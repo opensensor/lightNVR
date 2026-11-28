@@ -198,8 +198,19 @@ static void create_readable_database(void) {
     tracked_fixture_db = NULL;
 }
 
-static void test_legacy_database_enables_incremental_auto_vacuum(void) {
+static void test_legacy_database_does_not_vacuum_during_startup(void) {
     create_readable_database();
+    TEST_ASSERT_EQUAL_INT(0, init_database_ex(TEST_DB_PATH, DB_INIT_NO_BACKUP));
+    tracked_fixture_stmt = NULL;
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(
+        get_db_handle(), "PRAGMA auto_vacuum;", -1, &tracked_fixture_stmt, NULL));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(tracked_fixture_stmt));
+    TEST_ASSERT_EQUAL_INT(0, sqlite3_column_int(tracked_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(tracked_fixture_stmt));
+    tracked_fixture_stmt = NULL;
+}
+
+static void test_new_database_enables_incremental_auto_vacuum(void) {
     TEST_ASSERT_EQUAL_INT(0, init_database_ex(TEST_DB_PATH, DB_INIT_NO_BACKUP));
     tracked_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(
@@ -528,7 +539,8 @@ static void test_private_backup_creation_failure_is_reported_and_can_retry(void)
 
 int main(void) {
     UNITY_BEGIN();
-    RUN_TEST(test_legacy_database_enables_incremental_auto_vacuum);
+    RUN_TEST(test_legacy_database_does_not_vacuum_during_startup);
+    RUN_TEST(test_new_database_enables_incremental_auto_vacuum);
     RUN_TEST(test_overlong_database_path_is_rejected_before_initialization);
     RUN_TEST(test_new_database_and_sidecars_are_private_with_permissive_umask);
     RUN_TEST(test_writable_startup_tightens_legacy_database_and_wal_permissions);
