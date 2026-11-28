@@ -161,6 +161,40 @@ void test_parse_json_valid_body(void) {
     cJSON_Delete(json);
 }
 
+void test_parse_json_valid_body_without_nul_terminator(void) {
+    const unsigned char js[] = { '{', '\"', 'f', 'o', 'o', '\"', ':', '4', '2', '}' };
+    http_request_t req;
+    http_request_init(&req);
+    req.body     = (void *)js;
+    req.body_len = sizeof(js);
+
+    cJSON *json = httpd_parse_json_body(&req);
+    TEST_ASSERT_NOT_NULL(json);
+
+    cJSON *foo = cJSON_GetObjectItem(json, "foo");
+    TEST_ASSERT_NOT_NULL(foo);
+    TEST_ASSERT_EQUAL_INT(42, (int)cJSON_GetNumberValue(foo));
+    cJSON_Delete(json);
+}
+
+void test_parse_json_ignores_bytes_beyond_body_len(void) {
+    const unsigned char js[] = {
+        '{', '\"', 'f', 'o', 'o', '\"', ':', '4', '2', '}', '!', '!', '!'
+    };
+    http_request_t req;
+    http_request_init(&req);
+    req.body     = (void *)js;
+    req.body_len = 10; /* Parse only {"foo":42}; trailing bytes must be ignored */
+
+    cJSON *json = httpd_parse_json_body(&req);
+    TEST_ASSERT_NOT_NULL(json);
+
+    cJSON *foo = cJSON_GetObjectItem(json, "foo");
+    TEST_ASSERT_NOT_NULL(foo);
+    TEST_ASSERT_EQUAL_INT(42, (int)cJSON_GetNumberValue(foo));
+    cJSON_Delete(json);
+}
+
 void test_parse_json_invalid_body_returns_null(void) {
     const char *bad = "not json at all {{{";
     http_request_t req;
@@ -307,6 +341,21 @@ void test_get_effective_client_ip_uses_forwarded_for_from_comma_separated_truste
     int rc = httpd_get_effective_client_ip(&req, client_ip, sizeof(client_ip));
     TEST_ASSERT_EQUAL_INT(0, rc);
     TEST_ASSERT_EQUAL_STRING("198.51.100.44", client_ip);
+}
+
+void test_get_effective_client_ip_stops_at_untrusted_intermediary(void) {
+    safe_strcpy(g_config.trusted_proxy_cidrs, "127.0.0.1/32",
+            sizeof(g_config.trusted_proxy_cidrs), 0);
+
+    http_request_t req;
+    http_request_init(&req);
+    safe_strcpy(req.client_ip, "127.0.0.1", sizeof(req.client_ip), 0);
+    add_header(&req, "X-Forwarded-For", "198.51.100.200, 203.0.113.10, 127.0.0.1");
+
+    char client_ip[64] = {0};
+    int rc = httpd_get_effective_client_ip(&req, client_ip, sizeof(client_ip));
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_EQUAL_STRING("203.0.113.10", client_ip);
 }
 
 void test_get_effective_client_ip_ignores_forwarded_for_from_untrusted_proxy(void) {
@@ -539,12 +588,20 @@ void test_get_authenticated_user_rejects_session_from_disallowed_ip(void) {
     char cookie[160] = {0};
     snprintf(cookie, sizeof(cookie), "session=%s", token);
     add_header(&req, "Cookie", cookie);
-    safe_strcpy(req.client_ip, "198.51.100.10", sizeof(req.client_ip), 0);
     safe_strcpy(req.user_agent, "TestAgent", sizeof(req.user_agent), 0);
 
     user_t user;
     memset(&user, 0, sizeof(user));
+
+    /* Control: same session must authenticate from an allowed IP. */
+    safe_strcpy(req.client_ip, "192.0.2.10", sizeof(req.client_ip), 0);
     int rc = httpd_get_authenticated_user(&req, &user);
+    TEST_ASSERT_EQUAL_INT(1, rc);
+
+    /* Then verify rejection from a disallowed IP. */
+    memset(&user, 0, sizeof(user));
+    safe_strcpy(req.client_ip, "198.51.100.10", sizeof(req.client_ip), 0);
+    rc = httpd_get_authenticated_user(&req, &user);
     TEST_ASSERT_EQUAL_INT(0, rc);
 }
 
