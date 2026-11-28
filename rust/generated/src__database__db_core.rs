@@ -12019,67 +12019,19 @@ pub unsafe extern "C" fn init_database_ex(
         sqlite3_finalize(av_stmt);
         av_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     }
-    rc = sqlite3_exec(
-        db,
-        b"PRAGMA auto_vacuum=INCREMENTAL;\0".as_ptr() as *const ::core::ffi::c_char,
-        None,
-        NULL,
-        &raw mut err_msg,
-    );
-    let mut auto_vacuum_requested: bool = rc == SQLITE_OK;
-    if rc != SQLITE_OK {
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_WARN,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"Failed to request auto_vacuum=INCREMENTAL: %s\0".as_ptr()
-                as *const ::core::ffi::c_char,
-            err_msg,
-        );
-        if !err_msg.is_null() {
-            sqlite3_free(err_msg as *mut ::core::ffi::c_void);
-            err_msg = ::core::ptr::null_mut::<::core::ffi::c_char>();
-        }
-    }
-    rc = sqlite3_prepare_v2(
-        db,
-        b"PRAGMA auto_vacuum;\0".as_ptr() as *const ::core::ffi::c_char,
-        -1 as ::core::ffi::c_int,
-        &raw mut av_stmt,
-        ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
-    );
-    if rc == SQLITE_OK {
-        if sqlite3_step(av_stmt) == SQLITE_ROW {
-            auto_vacuum_after = sqlite3_column_int(av_stmt, 0 as ::core::ffi::c_int);
-        }
-    } else {
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_WARN,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"Failed to verify auto_vacuum mode after PRAGMA: %s\0".as_ptr()
-                as *const ::core::ffi::c_char,
-            sqlite3_errmsg(db),
-        );
-    }
-    if !av_stmt.is_null() {
-        sqlite3_finalize(av_stmt);
-        av_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-    }
-    if auto_vacuum_requested as ::core::ffi::c_int != 0
-        && auto_vacuum_before == 0 as ::core::ffi::c_int
-        && auto_vacuum_after != 2 as ::core::ffi::c_int
-    {
+    if auto_vacuum_before == 0 as ::core::ffi::c_int && !is_new_database {
+        auto_vacuum_after = auto_vacuum_before;
         _log_message_ctx(
             log_level_t::LOG_LEVEL_INFO,
             LOG_COMPONENT,
             _log_stream_name,
-            b"auto_vacuum transition from NONE requires VACUUM; rebuilding database file\0".as_ptr()
-                as *const ::core::ffi::c_char,
+            b"Deferring incremental auto_vacuum conversion for existing database; VACUUM must be run during scheduled maintenance\0"
+                .as_ptr() as *const ::core::ffi::c_char,
         );
+    } else {
         rc = sqlite3_exec(
             db,
-            b"VACUUM;\0".as_ptr() as *const ::core::ffi::c_char,
+            b"PRAGMA auto_vacuum=INCREMENTAL;\0".as_ptr() as *const ::core::ffi::c_char,
             None,
             NULL,
             &raw mut err_msg,
@@ -12089,7 +12041,7 @@ pub unsafe extern "C" fn init_database_ex(
                 log_level_t::LOG_LEVEL_WARN,
                 LOG_COMPONENT,
                 _log_stream_name,
-                b"VACUUM failed while enabling incremental auto_vacuum: %s\0".as_ptr()
+                b"Failed to request auto_vacuum=INCREMENTAL: %s\0".as_ptr()
                     as *const ::core::ffi::c_char,
                 err_msg,
             );
@@ -12097,22 +12049,71 @@ pub unsafe extern "C" fn init_database_ex(
                 sqlite3_free(err_msg as *mut ::core::ffi::c_void);
                 err_msg = ::core::ptr::null_mut::<::core::ffi::c_char>();
             }
+        }
+        rc = sqlite3_prepare_v2(
+            db,
+            b"PRAGMA auto_vacuum;\0".as_ptr() as *const ::core::ffi::c_char,
+            -1 as ::core::ffi::c_int,
+            &raw mut av_stmt,
+            ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+        );
+        if rc == SQLITE_OK {
+            if sqlite3_step(av_stmt) == SQLITE_ROW {
+                auto_vacuum_after = sqlite3_column_int(av_stmt, 0 as ::core::ffi::c_int);
+            }
         } else {
-            rc = sqlite3_prepare_v2(
-                db,
-                b"PRAGMA auto_vacuum;\0".as_ptr() as *const ::core::ffi::c_char,
-                -1 as ::core::ffi::c_int,
-                &raw mut av_stmt,
-                ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+            _log_message_ctx(
+                log_level_t::LOG_LEVEL_WARN,
+                LOG_COMPONENT,
+                _log_stream_name,
+                b"Failed to verify auto_vacuum mode after PRAGMA: %s\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                sqlite3_errmsg(db),
             );
-            if rc == SQLITE_OK {
-                if sqlite3_step(av_stmt) == SQLITE_ROW {
+        }
+        if !av_stmt.is_null() {
+            sqlite3_finalize(av_stmt);
+            av_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+        }
+        if is_new_database as ::core::ffi::c_int != 0
+            && auto_vacuum_before == 0 as ::core::ffi::c_int
+            && auto_vacuum_after != 2 as ::core::ffi::c_int
+        {
+            rc = sqlite3_exec(
+                db,
+                b"VACUUM;\0".as_ptr() as *const ::core::ffi::c_char,
+                None,
+                NULL,
+                &raw mut err_msg,
+            );
+            if rc != SQLITE_OK {
+                _log_message_ctx(
+                    log_level_t::LOG_LEVEL_WARN,
+                    LOG_COMPONENT,
+                    _log_stream_name,
+                    b"VACUUM failed while initializing auto_vacuum: %s\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    err_msg,
+                );
+                if !err_msg.is_null() {
+                    sqlite3_free(err_msg as *mut ::core::ffi::c_void);
+                    err_msg = ::core::ptr::null_mut::<::core::ffi::c_char>();
+                }
+            } else {
+                rc = sqlite3_prepare_v2(
+                    db,
+                    b"PRAGMA auto_vacuum;\0".as_ptr() as *const ::core::ffi::c_char,
+                    -1 as ::core::ffi::c_int,
+                    &raw mut av_stmt,
+                    ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+                );
+                if rc == SQLITE_OK && sqlite3_step(av_stmt) == SQLITE_ROW {
                     auto_vacuum_after = sqlite3_column_int(av_stmt, 0 as ::core::ffi::c_int);
                 }
-            }
-            if !av_stmt.is_null() {
-                sqlite3_finalize(av_stmt);
-                av_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+                if !av_stmt.is_null() {
+                    sqlite3_finalize(av_stmt);
+                    av_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+                }
             }
         }
     }
