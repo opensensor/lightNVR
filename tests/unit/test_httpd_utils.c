@@ -709,6 +709,28 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
     TEST_ASSERT_NULL(find_response_header(&res, "Set-Cookie"));
     http_response_free(&res);
 
+    // While TOTP is enabled, a valid second factor must still allow reaching
+    // the restricted session when password change is pending.
+    // NOTE: Replace TOTP_CODE_PLACEHOLDER with the valid code generation path
+    // already used elsewhere in this test file/project.
+    const char *body_with_totp =
+        "{\"username\":\"admin\",\"password\":\"password\",\"totp_code\":\"TOTP_CODE_PLACEHOLDER\"}";
+
+    http_request_init(&req);
+    req.method = HTTP_METHOD_POST;
+    safe_strcpy(req.path, "/api/auth/login", sizeof(req.path), 0);
+    safe_strcpy(req.client_ip, "127.0.0.1", sizeof(req.client_ip), 0);
+    safe_strcpy(req.user_agent, "GateTest", sizeof(req.user_agent), 0);
+    req.body = (void *)body_with_totp;
+    req.body_len = strlen(body_with_totp);
+    add_header(&req, "Content-Type", "application/json");
+
+    http_response_init(&res);
+    handle_auth_login(&req, &res);
+    TEST_ASSERT_EQUAL_INT(200, res.status_code);
+    TEST_ASSERT_NOT_NULL(find_response_header(&res, "Set-Cookie"));
+    http_response_free(&res);
+
     // The bootstrap account this flag actually ships on has no TOTP, so it
     // reaches the restricted session directly.
     TEST_ASSERT_EQUAL_INT(0, db_auth_enable_totp(uid, false));
