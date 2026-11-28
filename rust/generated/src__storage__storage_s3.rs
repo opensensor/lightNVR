@@ -1163,6 +1163,10 @@ pub const S3_REPLY_LIMIT: ::core::ffi::c_uint =
 pub const S3_SECRET_LIMIT: ::core::ffi::c_int = 8192 as ::core::ffi::c_int;
 pub const S3_ERROR_BODY_LIMIT: ::core::ffi::c_uint =
     (64 as ::core::ffi::c_uint).wrapping_mul(1024 as ::core::ffi::c_uint);
+pub const S3_SINGLE_PUT_MAX_BYTES: ::core::ffi::c_ulonglong = (5 as ::core::ffi::c_ulonglong)
+    .wrapping_mul(1024 as ::core::ffi::c_ulonglong)
+    .wrapping_mul(1024 as ::core::ffi::c_ulonglong)
+    .wrapping_mul(1024 as ::core::ffi::c_ulonglong);
 unsafe extern "C" fn error_set(
     mut error: *mut ::core::ffi::c_char,
     mut message: *const ::core::ffi::c_char,
@@ -12789,6 +12793,18 @@ pub unsafe extern "C" fn storage_s3_upload(
         close(descriptor);
         return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
     }
+    let can_multipart: bool = !control.is_null() && !(*control).job_uuid.is_null();
+    if !can_multipart
+        && status.st_size as uint64_t as ::core::ffi::c_ulonglong > S3_SINGLE_PUT_MAX_BYTES
+    {
+        fclose(file);
+        error_set(
+            error,
+            b"Archive is larger than 5 GiB; a job UUID is required for multipart upload\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+    }
     let mut io: s3_io_t = s3_io_t {
         body: ::core::ptr::null_mut::<::core::ffi::c_char>(),
         length: 0,
@@ -12805,8 +12821,7 @@ pub unsafe extern "C" fn storage_s3_upload(
         data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
         anonymous: false,
     };
-    let mut result: ::core::ffi::c_int = if !control.is_null()
-        && !(*control).job_uuid.is_null()
+    let mut result: ::core::ffi::c_int = if can_multipart as ::core::ffi::c_int != 0
         && status.st_size as uint64_t as ::core::ffi::c_ulonglong >= S3_PART_BYTES
     {
         multipart_upload(
@@ -13094,6 +13109,18 @@ unsafe extern "C" fn safe_lifecycle(mut body: *mut ::core::ffi::c_char) -> bool 
         return r#false != 0;
     }
     let mut safe: bool = r#true != 0;
+    let mut p: *const ::core::ffi::c_char = (*root).txt;
+    while safe as ::core::ffi::c_int != 0 && !p.is_null() && *p as ::core::ffi::c_int != 0 {
+        if *(*__ctype_b_loc()).offset(*p as ::core::ffi::c_uchar as ::core::ffi::c_int as isize)
+            as ::core::ffi::c_int
+            & C2Rust_Unnamed_0::_ISspace.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
+                as ::core::ffi::c_int
+            == 0
+        {
+            safe = r#false != 0;
+        }
+        p = p.offset(1);
+    }
     let mut rule: ezxml_t = (*root).child;
     while !rule.is_null() && safe as ::core::ffi::c_int != 0 {
         if strcmp(
