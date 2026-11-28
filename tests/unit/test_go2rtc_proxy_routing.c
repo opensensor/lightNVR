@@ -216,6 +216,9 @@ void test_raw_static_file_traversal_is_rejected_outside_go2rtc(void) {
     // traversal: a path that would otherwise concatenate past web_root is
     // refused before static_file_resolve_handler can resolve it.
     const char *paths[] = {
+        "/../private.txt",
+        "/assets/../../private.txt",
+        "/..%2fprivate.txt",
         "/../../private.txt",
         "/assets/../../../private.txt",
         "/././private.txt",
