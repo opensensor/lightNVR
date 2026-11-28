@@ -259,6 +259,23 @@ void test_raw_go2rtc_requests_enforce_methods_before_static_fallback(void) {
     assert_no_upstream_contact();
 }
 
+void test_raw_go2rtc_allowed_methods_reach_authorization(void) {
+    const char *paths[] = {
+        "/go2rtc/api/streams?src=cam_a",
+        "/go2rtc/api/reload",
+        "/go2rtc/api/stream.m3u8?src=cam_a",
+        "/go2rtc/api/frame.jpeg?src=cam_a",
+        "/go2rtc/api/hls/segment.ts?id=test_session",
+        "/go2rtc/api/webrtc?src=cam_a"
+    };
+    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
+        const char *allowed = i == 1 || i == 5 ? "POST" : "GET";
+        char response[4096];
+        TEST_ASSERT_EQUAL_INT_MESSAGE(401, raw_request(allowed, paths[i], response), paths[i]);
+    }
+    assert_no_upstream_contact();
+}
+
 void test_webrtc_signaling_requires_authentication_before_upstream(void) {
     char response[4096];
     TEST_ASSERT_EQUAL_INT(401, raw_request("POST", "/go2rtc/api/webrtc?src=cam_a", response));
@@ -272,5 +289,6 @@ int main(void) {
     RUN_TEST(test_raw_go2rtc_traversal_never_falls_through_to_static_files);
     RUN_TEST(test_raw_static_file_traversal_is_rejected_outside_go2rtc);
     RUN_TEST(test_raw_go2rtc_requests_enforce_methods_before_static_fallback);
+    RUN_TEST(test_raw_go2rtc_allowed_methods_reach_authorization);
     return UNITY_END();
 }
