@@ -1595,8 +1595,10 @@ int init_database_ex(const char *db_path, unsigned flags) {
         // Continue anyway
     }
 
-    // Enable auto_vacuum to keep the database file size manageable.
-    // NOTE: transitioning from NONE to INCREMENTAL on an existing DB requires VACUUM.
+    // Enable auto_vacuum for new databases. Converting a populated legacy
+    // database from NONE requires VACUUM, which can take longer than the
+    // container startup deadline and needs substantial temporary disk space.
+    // Leave that conversion to an explicit maintenance operation.
     log_info("Configuring auto_vacuum=INCREMENTAL");
     int auto_vacuum_before = -1;
     int auto_vacuum_after = -1;
@@ -1615,50 +1617,53 @@ int init_database_ex(const char *db_path, unsigned flags) {
         av_stmt = NULL;
     }
 
-    rc = sqlite3_exec(db, "PRAGMA auto_vacuum=INCREMENTAL;", NULL, NULL, &err_msg);
-    bool auto_vacuum_requested = (rc == SQLITE_OK);
-    if (rc != SQLITE_OK) {
-        log_warn("Failed to request auto_vacuum=INCREMENTAL: %s", err_msg);
-        if (err_msg) {
-            sqlite3_free(err_msg);
-            err_msg = NULL;
-        }
-        // Continue anyway
-    }
-
-    rc = sqlite3_prepare_v2(db, "PRAGMA auto_vacuum;", -1, &av_stmt, NULL);
-    if (rc == SQLITE_OK) {
-        if (sqlite3_step(av_stmt) == SQLITE_ROW) {
-            auto_vacuum_after = sqlite3_column_int(av_stmt, 0);
-        }
+    if (auto_vacuum_before == 0 && !is_new_database) {
+        auto_vacuum_after = auto_vacuum_before;
+        log_info("Deferring incremental auto_vacuum conversion for existing database; "
+                 "VACUUM must be run during scheduled maintenance");
     } else {
-        log_warn("Failed to verify auto_vacuum mode after PRAGMA: %s", sqlite3_errmsg(db));
-    }
-    if (av_stmt) {
-        sqlite3_finalize(av_stmt);
-        av_stmt = NULL;
-    }
-
-    if (auto_vacuum_requested && auto_vacuum_before == 0 && auto_vacuum_after != 2) {
-        log_info("auto_vacuum transition from NONE requires VACUUM; rebuilding database file");
-        rc = sqlite3_exec(db, "VACUUM;", NULL, NULL, &err_msg);
+        rc = sqlite3_exec(db, "PRAGMA auto_vacuum=INCREMENTAL;", NULL, NULL, &err_msg);
         if (rc != SQLITE_OK) {
-            log_warn("VACUUM failed while enabling incremental auto_vacuum: %s", err_msg);
+            log_warn("Failed to request auto_vacuum=INCREMENTAL: %s", err_msg);
             if (err_msg) {
                 sqlite3_free(err_msg);
                 err_msg = NULL;
             }
             // Continue anyway
+        }
+
+        rc = sqlite3_prepare_v2(db, "PRAGMA auto_vacuum;", -1, &av_stmt, NULL);
+        if (rc == SQLITE_OK) {
+            if (sqlite3_step(av_stmt) == SQLITE_ROW) {
+                auto_vacuum_after = sqlite3_column_int(av_stmt, 0);
+            }
         } else {
-            rc = sqlite3_prepare_v2(db, "PRAGMA auto_vacuum;", -1, &av_stmt, NULL);
-            if (rc == SQLITE_OK) {
-                if (sqlite3_step(av_stmt) == SQLITE_ROW) {
+            log_warn("Failed to verify auto_vacuum mode after PRAGMA: %s", sqlite3_errmsg(db));
+        }
+        if (av_stmt) {
+            sqlite3_finalize(av_stmt);
+            av_stmt = NULL;
+        }
+
+        // WAL setup has already written the header, even for a new database.
+        // An empty database can be rebuilt immediately before migrations.
+        if (is_new_database && auto_vacuum_before == 0 && auto_vacuum_after != 2) {
+            rc = sqlite3_exec(db, "VACUUM;", NULL, NULL, &err_msg);
+            if (rc != SQLITE_OK) {
+                log_warn("VACUUM failed while initializing auto_vacuum: %s", err_msg);
+                if (err_msg) {
+                    sqlite3_free(err_msg);
+                    err_msg = NULL;
+                }
+            } else {
+                rc = sqlite3_prepare_v2(db, "PRAGMA auto_vacuum;", -1, &av_stmt, NULL);
+                if (rc == SQLITE_OK && sqlite3_step(av_stmt) == SQLITE_ROW) {
                     auto_vacuum_after = sqlite3_column_int(av_stmt, 0);
                 }
-            }
-            if (av_stmt) {
-                sqlite3_finalize(av_stmt);
-                av_stmt = NULL;
+                if (av_stmt) {
+                    sqlite3_finalize(av_stmt);
+                    av_stmt = NULL;
+                }
             }
         }
     }
