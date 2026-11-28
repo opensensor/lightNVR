@@ -2028,7 +2028,7 @@ unsafe extern "C" fn detection_summaries_for_scope(
         }
         safe_strcat(
             &raw mut sql as *mut ::core::ffi::c_char,
-            b"), label_counts AS (SELECT q.recording_id, d.label, COUNT(*) AS cnt FROM requested q CROSS JOIN detections d ON d.recording_id = q.recording_id \0"
+            b"), label_counts AS (SELECT q.recording_id, d.label, COUNT(*) AS cnt FROM requested q CROSS JOIN detections d ON d.recording_id = q.recording_id AND d.timestamp >= q.start_time AND d.timestamp <= q.end_time \0"
                 .as_ptr() as *const ::core::ffi::c_char,
             ::core::mem::size_of::<[::core::ffi::c_char; 8192]>(),
         );
