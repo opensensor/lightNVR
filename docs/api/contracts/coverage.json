@@ -3,8 +3,8 @@
   "source_revision": "8de25fa08522e6c4f6ce677a44940991d1855209",
   "partial": true,
   "notes": [
-    "Reconciled four-PR review stack: 246 literal native registrations, 237 OpenAPI operations, eight explicitly documented media-protocol surfaces and one internal lease callback. No unassigned residual registrations.",
-    "OpenAPI coverage includes JSON, binary downloads and other explicitly described responses. The eight media-protocol registrations remain outside the projected OpenAPI document; partial=true preserves that distinction.",
+    "Reconciled four-PR review stack: 248 literal native registrations, 238 OpenAPI operations, nine explicitly documented media-protocol surfaces and one internal lease callback. No unassigned residual registrations.",
+    "OpenAPI coverage includes JSON, binary downloads and other explicitly described responses. The nine media-protocol registrations remain outside the projected OpenAPI document; partial=true preserves that distinction.",
     "Discovery is descriptive. Every request must independently satisfy current principal, token, action, resource and deployment checks. Inventory coverage never grants access.",
     "Historical slices and their counts are retained in execution receipts, not repeated as current coverage. The original baseline had 57 accepted operations out of 240 registrations.",
     "F3 administration: 20 operations; Basic/legacy-key compatibility remains, while scoped users.manage cannot issue unrestricted legacy keys.",
@@ -12,7 +12,7 @@
     "F5/F6 storage: 28 operations; scheduling acknowledgments do not prove asynchronous file completion. Local lifecycle evidence does not qualify remote providers.",
     "F7 system/settings/bootstrap: 23 operations; owned process/backup effects, credential masks, zero values and snapshot-bound bootstrap discovery are tested.",
     "F8 events: 13 operations; owned MQTT packet, retry and suppression evidence is separate from JSON acknowledgments.",
-    "F9/F10: 15 stream lifecycle JSON operations, 22 ONVIF/device operations and eight explicit protocol dispositions. Owned media/SOAP evidence does not qualify physical cameras or multicast discovery.",
+    "F9/F10: 15 stream lifecycle JSON operations, 22 ONVIF/device operations and nine explicit protocol dispositions. Owned media/SOAP evidence does not qualify physical cameras or multicast discovery.",
     "F11 evidence: 23 operations; captured UUID is authoritative where present, legacy identity fallback is explicitly bounded, and media/image/CSV bytes have independent evidence.",
     "INT_01 observations: 5 operations (getIntegrationCapabilities, listObservations, getObservation, getObservationSnapshot, putObservationClassification) registered as authenticated 501 not_implemented stubs (task C2); L8 and L14 replace them. Refresh line numbers and sha256 with node scripts/contracts/coverage.mjs.",
     "See docs/internal/plans/engineering-hardening-four-pr-plan.md and docs/api/contracts/*-evidence.md for accepted behavior, exact validation and remaining limitations."
@@ -2820,11 +2820,21 @@
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
     },
     {
+      "method": "OPTIONS",
+      "route_pattern": "/go2rtc/*",
+      "handler": "handle_go2rtc_proxy",
+      "source": "src/web/libuv_api_handlers.c",
+      "line": 527,
+      "coverage": "excluded",
+      "classification": "media-protocol",
+      "reason": "CORS preflight for supported go2rtc proxy routes; returns a route-specific Allow header without contacting upstream media services."
+    },
+    {
       "method": "GET",
       "route_pattern": "/go2rtc/api/ws",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 527,
+      "line": 528,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2834,7 +2844,7 @@
       "route_pattern": "/go2rtc/api/webrtc",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 528,
+      "line": 529,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2844,7 +2854,7 @@
       "route_pattern": "/go2rtc/api/streams",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 530,
+      "line": 531,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2854,7 +2864,7 @@
       "route_pattern": "/go2rtc/api/reload",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 532,
+      "line": 533,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2864,7 +2874,7 @@
       "route_pattern": "/go2rtc/api/stream.m3u8",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 534,
+      "line": 535,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2874,7 +2884,7 @@
       "route_pattern": "/go2rtc/api/hls/*",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 536,
+      "line": 537,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2884,7 +2894,7 @@
       "route_pattern": "/go2rtc/api/frame.jpeg",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 538,
+      "line": 539,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2912,5 +2922,5 @@
       "reason": "Loopback-only opaque lease renewal between managed go2rtc and LightNVR; deliberately excluded from public discovery."
     }
   ],
-  "source_sha256": "5a73eb5bd230cbdb9253ef61a807bd64bf93482bf3035af222113870ea67c654"
+  "source_sha256": "1897846bc74a314bd8382254d92efa4ce503afef83e2a796b450e849bcd114ac"
 }
