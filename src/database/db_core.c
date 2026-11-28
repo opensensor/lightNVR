@@ -1599,7 +1599,7 @@ int init_database_ex(const char *db_path, unsigned flags) {
     // database from NONE requires VACUUM, which can take longer than the
     // container startup deadline and needs substantial temporary disk space.
     // Leave that conversion to an explicit maintenance operation.
-    log_info("Configuring auto_vacuum=INCREMENTAL");
+    log_info("Checking auto_vacuum mode");
     int auto_vacuum_before = -1;
     int auto_vacuum_after = -1;
     sqlite3_stmt *av_stmt = NULL;
@@ -1670,6 +1670,8 @@ int init_database_ex(const char *db_path, unsigned flags) {
 
     if (auto_vacuum_after == 2) {
         log_info("auto_vacuum is enabled in INCREMENTAL mode");
+    } else if (auto_vacuum_before == 0 && !is_new_database) {
+        log_info("auto_vacuum remains NONE until scheduled conversion");
     } else {
         log_warn("auto_vacuum is not INCREMENTAL after configuration attempt (mode=%d)", auto_vacuum_after);
     }
