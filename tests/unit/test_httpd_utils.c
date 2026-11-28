@@ -21,9 +21,12 @@
 #include <stdio.h>
 #include <string.h>
 #include <stdlib.h>
+#include <stdint.h>
+#include <time.h>
 #include <unistd.h>
 
 #include <sqlite3.h>
+#include <mbedtls/md.h>
 
 #include <cjson/cJSON.h>
 
@@ -96,6 +99,29 @@ void setUp(void) {
     clear_auth_data();
 }
 void tearDown(void) {}
+
+static void current_test_totp_code(char code[7]) {
+    /* Raw bytes of the JBSWY3DPEHPK3PXP secret configured by the test. */
+    const unsigned char key[] = {'H', 'e', 'l', 'l', 'o', '!', 0xde, 0xad, 0xbe, 0xef};
+    time_t now = time(NULL);
+    TEST_ASSERT_TRUE(now >= 0);
+    uint64_t step = (uint64_t)now / 30;
+    unsigned char counter[8], digest[20];
+    for (int i = 7; i >= 0; i--) {
+        counter[i] = (unsigned char)(step & 0xff);
+        step >>= 8;
+    }
+    const mbedtls_md_info_t *sha1 = mbedtls_md_info_from_type(MBEDTLS_MD_SHA1);
+    TEST_ASSERT_NOT_NULL(sha1);
+    TEST_ASSERT_EQUAL_INT(0, mbedtls_md_hmac(sha1, key, sizeof(key),
+                                            counter, sizeof(counter), digest));
+    int offset = digest[19] & 0x0f;
+    uint32_t value = ((uint32_t)(digest[offset] & 0x7f) << 24) |
+                     ((uint32_t)digest[offset + 1] << 16) |
+                     ((uint32_t)digest[offset + 2] << 8) |
+                     digest[offset + 3];
+    snprintf(code, 7, "%06u", value % 1000000);
+}
 
 static void set_must_change_password(int64_t user_id, bool required) {
     sqlite3 *db = get_db_handle();
@@ -711,10 +737,11 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
 
     // While TOTP is enabled, a valid second factor must still allow reaching
     // the restricted session when password change is pending.
-    // NOTE: Replace TOTP_CODE_PLACEHOLDER with the valid code generation path
-    // already used elsewhere in this test file/project.
-    const char *body_with_totp =
-        "{\"username\":\"admin\",\"password\":\"password\",\"totp_code\":\"TOTP_CODE_PLACEHOLDER\"}";
+    char totp_code[7], body_with_totp[160];
+    current_test_totp_code(totp_code);
+    snprintf(body_with_totp, sizeof(body_with_totp),
+             "{\"username\":\"loginadmin\",\"password\":\"password123\",\"totp_code\":\"%s\"}",
+             totp_code);
 
     http_request_init(&req);
     req.method = HTTP_METHOD_POST;
@@ -729,6 +756,10 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
     handle_auth_login(&req, &res);
     TEST_ASSERT_EQUAL_INT(200, res.status_code);
     TEST_ASSERT_NOT_NULL(find_response_header(&res, "Set-Cookie"));
+    cJSON *totp_json = cJSON_Parse((const char *)res.body);
+    TEST_ASSERT_NOT_NULL(totp_json);
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(totp_json, "must_change_password")));
+    cJSON_Delete(totp_json);
     http_response_free(&res);
 
     // The bootstrap account this flag actually ships on has no TOTP, so it
@@ -1223,7 +1254,7 @@ int main(void) {
     RUN_TEST(test_check_admin_privileges_auth_disabled_returns_one);
     RUN_TEST(test_check_admin_privileges_no_auth_returns_zero);
     RUN_TEST(test_sanitize_attachment_filename_removes_path_and_header_bytes);
-    RUN_TEST(test_go2rtc_hls_session_is_credential_bound_and_followups_do_not_use_filename_as_camera);
+    RUN_TEST(test_go2rtc_hls_session_is_ip_bound_when_auth_is_disabled_and_followups_do_not_use_filename_as_camera);
     RUN_TEST(test_go2rtc_proxy_only_intercepts_supported_http_paths);
     RUN_TEST(test_go2rtc_proxy_rejects_traversal_with_a_valid_viewer_hls_session);
     RUN_TEST(test_webrtc_proxy_rejects_publishing_and_ambiguous_sources);
