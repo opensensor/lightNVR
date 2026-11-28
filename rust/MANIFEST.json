@@ -283,9 +283,9 @@
     },
     {
       "c": "src/database/db_core.c",
-      "c_sha256": "6311c41f6481b8ab73f5653b6158a51bdaf628c10e31694ed0cafbd87533a1ff",
+      "c_sha256": "4ddda7d36e9be2ec0e4de00b4772cde9def94f7e767e964aeb11270648e58170",
       "rust": "generated/src__database__db_core.rs",
-      "rust_sha256": "4c803637438c98d8c90b5d13ac8e310d7d9a912b22a34e4d822978cce9d64436",
+      "rust_sha256": "4716fd225b67e7ec7fa7eb8661f4de9072fe25aaab2bc5c96f86fc36cbf4faf0",
       "adapted": true
     },
     {

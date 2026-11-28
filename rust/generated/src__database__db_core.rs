@@ -11990,7 +11990,7 @@ pub unsafe extern "C" fn init_database_ex(
         log_level_t::LOG_LEVEL_INFO,
         LOG_COMPONENT,
         _log_stream_name,
-        b"Configuring auto_vacuum=INCREMENTAL\0".as_ptr() as *const ::core::ffi::c_char,
+        b"Checking auto_vacuum mode\0".as_ptr() as *const ::core::ffi::c_char,
     );
     let mut auto_vacuum_before: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
     let mut auto_vacuum_after: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
@@ -12123,6 +12123,14 @@ pub unsafe extern "C" fn init_database_ex(
             LOG_COMPONENT,
             _log_stream_name,
             b"auto_vacuum is enabled in INCREMENTAL mode\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+    } else if auto_vacuum_before == 0 as ::core::ffi::c_int && !is_new_database {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_INFO,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"auto_vacuum remains NONE until scheduled conversion\0".as_ptr()
+                as *const ::core::ffi::c_char,
         );
     } else {
         _log_message_ctx(
