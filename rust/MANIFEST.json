@@ -297,9 +297,9 @@
     },
     {
       "c": "src/database/db_detections.c",
-      "c_sha256": "9df9543bbc74df2d7f422631be32b5be460fde98296ae2674bda007aae87de31",
+      "c_sha256": "24c96f0cc1b0c433e6bbaa34931501df86bd0791ad7e59dca4802c06f65b7dc1",
       "rust": "generated/src__database__db_detections.rs",
-      "rust_sha256": "2a1f3cddb49a13e935bf5a7dcadfe9a59eca282c526ea22d9952c34080620198",
+      "rust_sha256": "fb9d5a984a70410e40163e4069f7f2f030b60c8e124208fbf82bb05dbccee06e",
       "adapted": false
     },
     {
@@ -1109,9 +1109,9 @@
     },
     {
       "c": "src/video/mp4_writer_thread.c",
-      "c_sha256": "a295174f4d26fe83af9979a84189fe00ba7ed6b9b1d35b4c49df0e3c1c11b442",
+      "c_sha256": "b14d08e8712591b1658fd071759aaf8f869e09e50f80193bb16686fefd68fa18",
       "rust": "generated/src__video__mp4_writer_thread.rs",
-      "rust_sha256": "b73b395b0033f1934aeaf901bdb351f947e3ae431000087699ff934bf73d5c28",
+      "rust_sha256": "0bb0874f117b009774e088f4156faf992e826537c4b7845b2806846099564cf1",
       "adapted": false
     },
     {

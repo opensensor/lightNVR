@@ -1120,7 +1120,8 @@ static int detection_summaries_for_scope(
         safe_strcat(sql,
             "), label_counts AS ("
             "SELECT q.recording_id, d.label, COUNT(*) AS cnt "
-            "FROM requested q CROSS JOIN detections d ON d.recording_id = q.recording_id ", sizeof(sql));
+            "FROM requested q CROSS JOIN detections d ON d.recording_id = q.recording_id "
+            "AND d.timestamp >= q.start_time AND d.timestamp <= q.end_time ", sizeof(sql));
         if (camera_scope) safe_strcat(sql, "AND " DB_CAPTURE_CAMERA_MATCH_SQL("d", "q") " ", sizeof(sql));
         safe_strcat(sql,
             "WHERE d.source != 'external_motion' "

@@ -2629,17 +2629,6 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                             &raw mut stream_name as *mut ::core::ffi::c_char,
                             &raw mut new_placement.reason as *mut ::core::ffi::c_char,
                         );
-                        av_usleep(1000000 as ::core::ffi::c_int as ::core::ffi::c_uint);
-                        continue;
-                    } else {
-                        let mut current_path: [::core::ffi::c_char; 512] = [0; 512];
-                        safe_strcpy(
-                            &raw mut current_path as *mut ::core::ffi::c_char,
-                            &raw mut (*(*thread_ctx).writer).output_path
-                                as *mut ::core::ffi::c_char,
-                            MAX_PATH_LENGTH as size_t,
-                            0 as size_t,
-                        );
                         if (*(*thread_ctx).writer).current_recording_id > 0 as uint64_t {
                             let mut st: stat = stat {
                                 st_dev: 0,
@@ -2667,12 +2656,71 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                 },
                                 __glibc_reserved: [0; 3],
                             };
+                            let mut size_bytes: uint64_t = 0 as uint64_t;
                             if stat(
-                                &raw mut current_path as *mut ::core::ffi::c_char,
+                                &raw mut (*(*thread_ctx).writer).output_path
+                                    as *mut ::core::ffi::c_char,
                                 &raw mut st,
                             ) == 0 as ::core::ffi::c_int
                             {
-                                let mut size_bytes: uint64_t = st.st_size as uint64_t;
+                                size_bytes = st.st_size as uint64_t;
+                            }
+                            update_recording_metadata(
+                                (*(*thread_ctx).writer).current_recording_id,
+                                current_time,
+                                size_bytes,
+                                r#true != 0,
+                            );
+                            update_stream_storage_cache_add_recording(
+                                &raw mut stream_name as *mut ::core::ffi::c_char,
+                                size_bytes,
+                            );
+                            (*(*thread_ctx).writer).current_recording_id = 0 as uint64_t;
+                        }
+                        av_usleep(1000000 as ::core::ffi::c_int as ::core::ffi::c_uint);
+                        continue;
+                    } else {
+                        let mut current_path: [::core::ffi::c_char; 512] = [0; 512];
+                        safe_strcpy(
+                            &raw mut current_path as *mut ::core::ffi::c_char,
+                            &raw mut (*(*thread_ctx).writer).output_path
+                                as *mut ::core::ffi::c_char,
+                            MAX_PATH_LENGTH as size_t,
+                            0 as size_t,
+                        );
+                        if (*(*thread_ctx).writer).current_recording_id > 0 as uint64_t {
+                            let mut st_0: stat = stat {
+                                st_dev: 0,
+                                st_ino: 0,
+                                st_nlink: 0,
+                                st_mode: 0,
+                                st_uid: 0,
+                                st_gid: 0,
+                                __pad0: 0,
+                                st_rdev: 0,
+                                st_size: 0,
+                                st_blksize: 0,
+                                st_blocks: 0,
+                                st_atim: timespec {
+                                    tv_sec: 0,
+                                    tv_nsec: 0,
+                                },
+                                st_mtim: timespec {
+                                    tv_sec: 0,
+                                    tv_nsec: 0,
+                                },
+                                st_ctim: timespec {
+                                    tv_sec: 0,
+                                    tv_nsec: 0,
+                                },
+                                __glibc_reserved: [0; 3],
+                            };
+                            if stat(
+                                &raw mut current_path as *mut ::core::ffi::c_char,
+                                &raw mut st_0,
+                            ) == 0 as ::core::ffi::c_int
+                            {
+                                let mut size_bytes_0: uint64_t = st_0.st_size as uint64_t;
                                 _log_message_ctx(
                                     log_level_t::LOG_LEVEL_INFO,
                                     LOG_COMPONENT,
@@ -2680,13 +2728,13 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                     b"File size for %s: %llu bytes\0".as_ptr()
                                         as *const ::core::ffi::c_char,
                                     &raw mut current_path as *mut ::core::ffi::c_char,
-                                    size_bytes as ::core::ffi::c_ulonglong,
+                                    size_bytes_0 as ::core::ffi::c_ulonglong,
                                 );
                                 let mut end_time: time_t = current_time;
                                 update_recording_metadata(
                                     (*(*thread_ctx).writer).current_recording_id,
                                     end_time,
-                                    size_bytes,
+                                    size_bytes_0,
                                     r#true != 0,
                                 );
                                 _log_message_ctx(
@@ -2698,11 +2746,11 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                     (*(*thread_ctx).writer).current_recording_id
                                         as ::core::ffi::c_ulonglong,
                                     &raw mut stream_name as *mut ::core::ffi::c_char,
-                                    size_bytes as ::core::ffi::c_ulonglong,
+                                    size_bytes_0 as ::core::ffi::c_ulonglong,
                                 );
                                 update_stream_storage_cache_add_recording(
                                     &raw mut stream_name as *mut ::core::ffi::c_char,
-                                    size_bytes,
+                                    size_bytes_0,
                                 );
                             } else {
                                 _log_message_ctx(
@@ -2904,7 +2952,7 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                     (*thread_ctx).segment_info.last_frame_was_key as ::core::ffi::c_int,
                 );
                 if ret >= 0 as ::core::ffi::c_int {
-                    let mut st_0: stat = stat {
+                    let mut st_1: stat = stat {
                         st_dev: 0,
                         st_ino: 0,
                         st_nlink: 0,
@@ -2933,10 +2981,10 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                     let mut seg_bytes: uint64_t = 0 as uint64_t;
                     if stat(
                         &raw mut (*(*thread_ctx).writer).output_path as *mut ::core::ffi::c_char,
-                        &raw mut st_0,
+                        &raw mut st_1,
                     ) == 0 as ::core::ffi::c_int
                     {
-                        seg_bytes = st_0.st_size as uint64_t;
+                        seg_bytes = st_1.st_size as uint64_t;
                     }
                     metrics_record_segment_complete(
                         &raw mut stream_name as *mut ::core::ffi::c_char,
@@ -3063,7 +3111,7 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                     (*(*thread_ctx).writer).last_packet_time =
                         time(::core::ptr::null_mut::<time_t>());
                     if (*(*thread_ctx).writer).current_recording_id > 0 as uint64_t {
-                        let mut st_1: stat = stat {
+                        let mut st_2: stat = stat {
                             st_dev: 0,
                             st_ino: 0,
                             st_nlink: 0,
@@ -3092,14 +3140,14 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                         if stat(
                             &raw mut (*(*thread_ctx).writer).output_path
                                 as *mut ::core::ffi::c_char,
-                            &raw mut st_1,
+                            &raw mut st_2,
                         ) == 0 as ::core::ffi::c_int
                         {
-                            let mut size_bytes_0: uint64_t = st_1.st_size as uint64_t;
+                            let mut size_bytes_1: uint64_t = st_2.st_size as uint64_t;
                             update_recording_metadata(
                                 (*(*thread_ctx).writer).current_recording_id,
                                 0 as time_t,
-                                size_bytes_0,
+                                size_bytes_1,
                                 r#false != 0,
                             );
                             _log_message_ctx(
@@ -3111,7 +3159,7 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                     as *const ::core::ffi::c_char,
                                 (*(*thread_ctx).writer).current_recording_id
                                     as ::core::ffi::c_ulonglong,
-                                size_bytes_0 as ::core::ffi::c_ulonglong,
+                                size_bytes_1 as ::core::ffi::c_ulonglong,
                             );
                         }
                     }

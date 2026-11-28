@@ -351,7 +351,7 @@ void test_get_recording_detection_summaries_batches_linked_and_fallback_rows(voi
 
     TEST_ASSERT_TRUE(summaries[0].has_detection);
     TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[0], "person"));
-    TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[0], "bottle"));
+    TEST_ASSERT_EQUAL_INT(0, summary_count_for_label(&summaries[0], "bottle"));
     TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[0], "motion"));
     TEST_ASSERT_EQUAL_INT(0, summary_count_for_label(&summaries[0], "vehicle"));
 
