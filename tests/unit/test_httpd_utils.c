@@ -539,12 +539,20 @@ void test_get_authenticated_user_rejects_session_from_disallowed_ip(void) {
     char cookie[160] = {0};
     snprintf(cookie, sizeof(cookie), "session=%s", token);
     add_header(&req, "Cookie", cookie);
-    safe_strcpy(req.client_ip, "198.51.100.10", sizeof(req.client_ip), 0);
     safe_strcpy(req.user_agent, "TestAgent", sizeof(req.user_agent), 0);
 
     user_t user;
     memset(&user, 0, sizeof(user));
+
+    /* Control: same session must authenticate from an allowed IP. */
+    safe_strcpy(req.client_ip, "192.0.2.10", sizeof(req.client_ip), 0);
     int rc = httpd_get_authenticated_user(&req, &user);
+    TEST_ASSERT_EQUAL_INT(1, rc);
+
+    /* Then verify rejection from a disallowed IP. */
+    memset(&user, 0, sizeof(user));
+    safe_strcpy(req.client_ip, "198.51.100.10", sizeof(req.client_ip), 0);
+    rc = httpd_get_authenticated_user(&req, &user);
     TEST_ASSERT_EQUAL_INT(0, rc);
 }
 
