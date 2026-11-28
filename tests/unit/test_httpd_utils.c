@@ -805,7 +805,7 @@ void test_sanitize_attachment_filename_removes_path_and_header_bytes(void) {
     TEST_ASSERT_EQUAL_STRING("", filename);
 }
 
-void test_go2rtc_hls_session_is_credential_bound_and_followups_do_not_use_filename_as_camera(void) {
+void test_go2rtc_hls_session_is_ip_bound_when_auth_is_disabled_and_followups_do_not_use_filename_as_camera(void) {
     g_config.web_auth_enabled = false;
     stream_config_t stream;
     memset(&stream, 0, sizeof(stream));
