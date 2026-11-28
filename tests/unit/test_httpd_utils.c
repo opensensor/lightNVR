@@ -309,6 +309,21 @@ void test_get_effective_client_ip_uses_forwarded_for_from_comma_separated_truste
     TEST_ASSERT_EQUAL_STRING("198.51.100.44", client_ip);
 }
 
+void test_get_effective_client_ip_stops_at_untrusted_intermediary(void) {
+    safe_strcpy(g_config.trusted_proxy_cidrs, "127.0.0.1/32",
+            sizeof(g_config.trusted_proxy_cidrs), 0);
+
+    http_request_t req;
+    http_request_init(&req);
+    safe_strcpy(req.client_ip, "127.0.0.1", sizeof(req.client_ip), 0);
+    add_header(&req, "X-Forwarded-For", "198.51.100.200, 203.0.113.10, 127.0.0.1");
+
+    char client_ip[64] = {0};
+    int rc = httpd_get_effective_client_ip(&req, client_ip, sizeof(client_ip));
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_EQUAL_STRING("203.0.113.10", client_ip);
+}
+
 void test_get_effective_client_ip_ignores_forwarded_for_from_untrusted_proxy(void) {
     safe_strcpy(g_config.trusted_proxy_cidrs, "127.0.0.1/32", sizeof(g_config.trusted_proxy_cidrs), 0);
 
