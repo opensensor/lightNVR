@@ -404,6 +404,20 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                         new_path, sizeof(new_path), &new_placement) != 0) {
                     log_warn("Storage placement blocked rotated MP4 path for %s (reason: %s)",
                              stream_name, new_placement.reason);
+                    /* The previous segment has already ended. Keep its ID
+                     * from being attached to later detections while placement
+                     * is blocked. */
+                    if (thread_ctx->writer->current_recording_id > 0) {
+                        struct stat st;
+                        uint64_t size_bytes = 0;
+                        if (stat(thread_ctx->writer->output_path, &st) == 0) {
+                            size_bytes = (uint64_t)st.st_size;
+                        }
+                        update_recording_metadata(thread_ctx->writer->current_recording_id,
+                                                  current_time, size_bytes, true);
+                        update_stream_storage_cache_add_recording(stream_name, size_bytes);
+                        thread_ctx->writer->current_recording_id = 0;
+                    }
                     // Failed segments now retry through this branch too; don't spin.
                     av_usleep(1000000);
                     continue;
