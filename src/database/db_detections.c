@@ -1526,7 +1526,8 @@ int get_unique_detection_labels_for_cameras_on_connection(
         for (int camera = 0; camera < camera_count; camera++) {
             if (!camera_uuids[camera] || !camera_uuids[camera][0]) continue;
             char *cursor = NULL;
-            for (int step = 0; step < max_labels; step++) {
+            for (;;) {
+                if (count >= max_labels) break;
                 sqlite3_reset(stmt);
                 sqlite3_clear_bindings(stmt);
                 sqlite3_bind_text(stmt, 1, camera_uuids[camera], -1, SQLITE_STATIC);
