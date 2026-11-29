@@ -356,8 +356,7 @@ static int upsert_violation(sqlite3 *db, const char *policy_uuid,
     int result = sqlite3_prepare_v2(db,
         "INSERT INTO storage_policy_violations(uuid,policy_uuid,recording_id,"
         "scope_key,violation_type,details) SELECT ?1,?2,NULLIF(?3,0),?4,?5,?6 "
-        "WHERE EXISTS(SELECT 1 FROM storage_policies WHERE uuid=?2) "
-        "AND (?3=0 OR EXISTS(SELECT 1 FROM recordings WHERE id=?3)) "
+        "WHERE (?3=0 OR EXISTS(SELECT 1 FROM recordings WHERE id=?3)) "
         "ON CONFLICT(policy_uuid,scope_key,violation_type) DO UPDATE SET "
         "details=excluded.details,last_seen_at=strftime('%s','now'),resolved_at=NULL;",
         -1, &statement, NULL);
