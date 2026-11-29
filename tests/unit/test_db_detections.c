@@ -588,6 +588,10 @@ void test_completed_recording_backfills_contained_detection_links(void) {
     TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
         "cam_rotation", &contained, now - 10, 0));
 
+    detection_result_t before_segment = make_result("before", 0.92f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "cam_rotation", &before_segment, now - 30, 0));
+
     detection_result_t after_segment = make_result("vehicle", 0.90f);
     TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
         "cam_rotation", &after_segment, now + 10, 0));
@@ -602,11 +606,15 @@ void test_completed_recording_backfills_contained_detection_links(void) {
     sqlite3_stmt *stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
         "SELECT label, COALESCE(recording_id, 0) FROM detections "
-        "WHERE label IN ('person', 'vehicle', 'animal') ORDER BY label;",
+        "WHERE label IN ('person', 'vehicle', 'animal', 'before') ORDER BY label;",
         -1, &stmt, NULL));
 
     TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
     TEST_ASSERT_EQUAL_STRING("animal", sqlite3_column_text(stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(stmt, 1));
+
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
+    TEST_ASSERT_EQUAL_STRING("before", sqlite3_column_text(stmt, 0));
     TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(stmt, 1));
 
     TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
