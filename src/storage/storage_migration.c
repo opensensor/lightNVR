@@ -391,7 +391,30 @@ static int copy_and_verify(
     char error[STORAGE_MIGRATION_ERROR_MAX]) {
     int existing = verified_existing_destination(
         source_path, destination_path, &job->bytes_total, checksum, error);
-    if (existing != 0) return existing > 0 ? 0 : existing;
+    if (existing != 0) {
+        if (existing < 0) return existing;
+
+        /* Existing verified destination: bind publication identity without
+         * taking ownership so rollback/cancel never unlinks a pre-existing file. */
+        int existing_fd = open(destination_path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+        if (existing_fd < 0) {
+            set_error(error, "Cannot open existing destination", destination_path);
+            return -1;
+        }
+        struct stat existing_status;
+        if (fstat(existing_fd, &existing_status) != 0 || !S_ISREG(existing_status.st_mode)) {
+            if (errno == 0) errno = EINVAL;
+            set_error(error, "Existing destination is not a regular file", destination_path);
+            close(existing_fd);
+            return -2;
+        }
+
+        publication->fd = existing_fd;
+        publication->verified_identity = existing_status;
+        publication->retained = true;
+        publication->published = true;
+        return 0;
+    }
 
     char temporary_path[MAX_PATH_LENGTH];
     int length = snprintf(temporary_path, sizeof(temporary_path),
