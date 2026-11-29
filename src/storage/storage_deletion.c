@@ -169,8 +169,8 @@ static int finalize_deletions_locked(sqlite3 *db, const char *uuid) {
 static int process_due(const char *deletion_uuid, bool local_only, uint64_t *removed) {
     /* One deletion: probe its objects through idx_storage_deletion_object_deletion.
      * Sweep: take the earliest-due window from idx_storage_deletion_object_open
-     * (a partial index over open objects) and keep FIFO order inside it; the
-     * plain ORDER BY o.id form makes the planner walk the whole table. */
+     * (a partial index over open objects) and process it in next_attempt_at,id
+     * order; plain ORDER BY o.id can make the planner walk the whole table. */
     static const char *const scoped = DELETION_DUE_SELECT
         "o.deletion_uuid=?1 AND o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now')"
         DELETION_DUE_FILTER " ORDER BY o.id LIMIT ?3;";
