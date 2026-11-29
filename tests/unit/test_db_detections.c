@@ -138,6 +138,21 @@ void test_store_and_get_detections(void) {
     TEST_ASSERT_GREATER_THAN(0, n);
 }
 
+void test_store_preserves_explicit_camera_uuid(void) {
+    detection_result_t r = make_result("person", 0.9f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db_for_camera(
+        "capture-camera", "renamed-stream", &r, time(NULL), 0));
+
+    sqlite3_stmt *stmt = NULL;
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
+        "SELECT camera_uuid FROM detections WHERE stream_name = ? LIMIT 1;",
+        -1, &stmt, NULL));
+    sqlite3_bind_text(stmt, 1, "renamed-stream", -1, SQLITE_STATIC);
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
+    TEST_ASSERT_EQUAL_STRING("capture-camera", sqlite3_column_text(stmt, 0));
+    sqlite3_finalize(stmt);
+}
+
 /* Invalid counts must fail before a transaction or any array access. */
 void test_store_rejects_invalid_detection_counts(void) {
     detection_result_t r = make_result("person", 0.9f);
@@ -790,6 +805,7 @@ int main(void) {
     }
     UNITY_BEGIN();
     RUN_TEST(test_store_and_get_detections);
+    RUN_TEST(test_store_preserves_explicit_camera_uuid);
     RUN_TEST(test_store_rejects_invalid_detection_counts);
     RUN_TEST(test_get_detections_time_range);
     RUN_TEST(test_get_detections_time_range_reports_step_error);
