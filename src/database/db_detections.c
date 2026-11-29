@@ -464,7 +464,8 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
     
     // Execute query and fetch results
     int count = 0;
-    while (sqlite3_step(stmt) == SQLITE_ROW && count < MAX_DETECTIONS) {
+    int step_rc = SQLITE_ROW;
+    while (count < MAX_DETECTIONS && (step_rc = sqlite3_step(stmt)) == SQLITE_ROW) {
         // Get detection data
         const char *label = (const char *)sqlite3_column_text(stmt, 0);
         float confidence = (float)sqlite3_column_double(stmt, 1);
@@ -487,6 +488,13 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
         result->detections[count].height = height;
         
         count++;
+    }
+
+    if (step_rc != SQLITE_DONE && !(count == MAX_DETECTIONS && step_rc == SQLITE_ROW)) {
+        log_error("Failed to execute detection query: %s", sqlite3_errmsg(db));
+        sqlite3_finalize(stmt);
+        pthread_mutex_unlock(db_mutex);
+        return -1;
     }
     
     result->count = count;
