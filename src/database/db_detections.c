@@ -364,7 +364,7 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
                 "SELECT label, confidence, x, y, width, height, track_id, zone_id FROM ("
                 "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
-                "AND source != 'external_motion' AND timestamp >= ? AND timestamp <= ? "
+                "AND (source IS NULL OR source != 'external_motion') AND timestamp >= ? AND timestamp <= ? "
                 "UNION ALL "
                 "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
