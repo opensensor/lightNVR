@@ -440,11 +440,10 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                         log_info("File size for %s: %llu bytes",
                                 current_path, (unsigned long long)size_bytes);
 
-                        // Use current_time as end_time directly instead of probing
-                        // the MP4 file with avformat_open_input + avformat_find_stream_info.
-                        // The probing was taking ~3-4 seconds of blocking I/O between
-                        // segments, causing consistent gaps in continuous recording.
-                        time_t end_time = current_time;
+                        // Use the captured segment_end_time (sampled immediately after
+                        // record_segment returns) instead of loop current_time to avoid
+                        // drift caused by retry/backoff/reconnect waits.
+                        time_t end_time = segment_end_time;
 
                         // Mark the recording as complete with the correct file size and end time
                         update_recording_metadata(thread_ctx->writer->current_recording_id, end_time, size_bytes, true);
@@ -457,7 +456,7 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                                 current_path, strerror(errno));
 
                         // Still mark the recording as complete, but with size 0
-                        update_recording_metadata(thread_ctx->writer->current_recording_id, current_time, 0, true);
+                        update_recording_metadata(thread_ctx->writer->current_recording_id, segment_end_time, 0, true);
                         log_info("Marked previous recording (ID: %llu) as complete for stream %s (size unknown)",
                                 (unsigned long long)thread_ctx->writer->current_recording_id, stream_name);
                         update_stream_storage_cache_add_recording(stream_name, 0);
