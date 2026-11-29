@@ -36,7 +36,6 @@
 /* Due objects considered per worker pass, in earliest-due order, before the
  * FIFO ordering below picks among them. Bounds the sort to a window the
  * partial index can deliver without scanning the ledger. */
-#define STORAGE_DELETION_DUE_WINDOW 256
 
 typedef struct {
     int64_t id;
@@ -165,7 +164,7 @@ static int finalize_deletions_locked(sqlite3 *db, const char *uuid) {
     "AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_read_leases l ON l.recording_id=d.recording_id " \
     "WHERE d.uuid=o.deletion_uuid AND l.expires_at>strftime('%s','now')) " \
     "AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_retrieval_jobs j ON j.recording_id=d.recording_id " \
-    "WHERE d.uuid=o.deletion_uuid AND j.state='fetching') ORDER BY o.id LIMIT ?3;"
+    "WHERE d.uuid=o.deletion_uuid AND j.state='fetching')"
 
 static int process_due(const char *deletion_uuid, bool local_only, uint64_t *removed) {
     /* One deletion: probe its objects through idx_storage_deletion_object_deletion.
@@ -173,11 +172,11 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
      * (a partial index over open objects) and keep FIFO order inside it; the
      * plain ORDER BY o.id form makes the planner walk the whole table. */
     static const char *const scoped = DELETION_DUE_SELECT
-        "o.deletion_uuid=?1 AND o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now')" DELETION_DUE_FILTER;
+        "o.deletion_uuid=?1 AND o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now')"
+        DELETION_DUE_FILTER " ORDER BY o.id LIMIT ?3;";
     static const char *const sweep = DELETION_DUE_SELECT
         "o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now')"
-        DELETION_DUE_FILTER
-        " AND 1=1 ORDER BY o.next_attempt_at,o.id LIMIT ?1;";
+        DELETION_DUE_FILTER " ORDER BY o.next_attempt_at,o.id LIMIT ?3;";
     static time_t last_sweep;
     sqlite3 *db = get_db_handle();
     pthread_mutex_t *mutex = get_db_mutex();
@@ -188,7 +187,6 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
     sqlite3_stmt *statement = NULL;
     if (sqlite3_prepare_v2(db, deletion_uuid ? scoped : sweep, -1, &statement, NULL) == SQLITE_OK) {
         if (deletion_uuid) sqlite3_bind_text(statement, 1, deletion_uuid, -1, SQLITE_TRANSIENT);
-        else sqlite3_bind_int(statement, 1, STORAGE_DELETION_DUE_WINDOW);
         sqlite3_bind_int(statement, 2, local_only);
         sqlite3_bind_int(statement, 3, local_only ? 32 : 1);
         while (count < 32 && sqlite3_step(statement) == SQLITE_ROW) {

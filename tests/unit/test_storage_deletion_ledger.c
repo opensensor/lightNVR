@@ -277,9 +277,10 @@ static void test_ledger_indexes_exist_and_serve_hot_path(void) {
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(plan, "idx_recordings_deletion_pending"), plan);
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(plan, "idx_storage_deletion_recording"), plan);
     /* Worker due-object window: the partial index over open objects. */
-    query_plan("SELECT o.id FROM storage_deletion_objects o WHERE o.id IN (SELECT id FROM storage_deletion_objects "
-               "WHERE state<>'completed' AND next_attempt_at<=strftime('%s','now') ORDER BY next_attempt_at,id LIMIT ?1) "
-               "ORDER BY o.id LIMIT ?3;", plan, sizeof(plan));
+    query_plan("SELECT o.id FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid "
+               "WHERE o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now') "
+               "AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') "
+               "ORDER BY o.next_attempt_at,o.id LIMIT ?3;", plan, sizeof(plan));
     TEST_ASSERT_NOT_NULL_MESSAGE(strstr(plan, "idx_storage_deletion_object_open"), plan);
     /* Prune: completed_at range, objects by deletion_uuid. */
     query_plan("DELETE FROM storage_deletion_objects WHERE deletion_uuid IN (SELECT uuid FROM storage_deletions "
