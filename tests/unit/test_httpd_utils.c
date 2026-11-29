@@ -940,17 +940,8 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
     http_response_init(&res);
     handle_auth_login(&req, &res);
     TEST_ASSERT_EQUAL_INT(200, res.status_code);
-    const char *totp_set_cookie = find_response_header(&res, "Set-Cookie");
-    TEST_ASSERT_NOT_NULL(totp_set_cookie);
-    const char *totp_token_start = strstr(totp_set_cookie, "session=");
-    TEST_ASSERT_NOT_NULL(totp_token_start);
-    totp_token_start += strlen("session=");
-    const char *totp_token_end = strchr(totp_token_start, ';');
-    TEST_ASSERT_NOT_NULL(totp_token_end);
     char totp_token[128] = {0};
-    size_t totp_token_len = (size_t)(totp_token_end - totp_token_start);
-    TEST_ASSERT_TRUE(totp_token_len < sizeof(totp_token));
-    memcpy(totp_token, totp_token_start, totp_token_len);
+    TEST_ASSERT_TRUE(extract_session_token_from_response(&res, totp_token, sizeof(totp_token)));
     cJSON *totp_json = cJSON_Parse((const char *)res.body);
     TEST_ASSERT_NOT_NULL(totp_json);
     TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(totp_json, "must_change_password")));
