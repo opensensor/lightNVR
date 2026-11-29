@@ -722,22 +722,27 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
         uint64_t source_bytes = 0;
         char source_hash[65] = {0};
         bool source_matches_migrated = false;
+        bool source_missing = false;
 
         if (db_storage_target_mount_guard_active(&source) &&
             db_storage_target_resolve_path(source.uuid, job->source_object_key, resolved_source_path) == 0 &&
-            strcmp(resolved_source_path, source_path) == 0 &&
-            sha256_file(source_path, &source_bytes, source_hash, error) == 0 &&
-            source_bytes == job->bytes_total &&
-            !strcmp(source_hash, job->checksum)) {
-            source_matches_migrated = true;
+            strcmp(resolved_source_path, source_path) == 0) {
+            struct stat source_status;
+            if (lstat(source_path, &source_status) != 0 && errno == ENOENT) {
+                source_missing = true;
+            } else if (sha256_file(source_path, &source_bytes, source_hash, error) == 0 &&
+                       source_bytes == job->bytes_total &&
+                       !strcmp(source_hash, job->checksum)) {
+                source_matches_migrated = true;
+            }
         }
 
-        if (!source_matches_migrated) {
+        if (!source_matches_migrated && !source_missing) {
             db_storage_migration_defer_cleanup(job, "Source retained: source identity/content changed before cleanup");
             return -1;
         }
 
-        removed = unlink(source_path);
+        removed = source_missing ? 0 : unlink(source_path);
         if (removed != 0 && errno == ENOENT) removed = 0;
         if (removed == 0) fsync_parent(source_path);
     }
@@ -778,12 +783,17 @@ static void cleanup_abandoned(void) {
         if (!strcmp(target.target_type, "s3")) {
             result = storage_s3_probe(&target, false);
             if (!result) result = storage_s3_abort_upload(&target, job.destination_object_key, upload, error);
-            if (!result && !retained) {
-                safe_strcpy(error, "Final destination retained: migration ownership is not recorded",
-                            sizeof(error), 0);
-                log_warn("Unowned migration destination retained for inspection: %s",
-                         job.destination_object_key);
-                result = -1;
+            if (!result && retained <= 0) {
+                uint64_t remote_size = 0;
+                int found = storage_s3_stat(&target, job.destination_object_key,
+                                            &remote_size, error);
+                if (retained < 0 || found != STORAGE_S3_MISSING) {
+                    safe_strcpy(error, "Final destination retained: migration ownership is not recorded",
+                                sizeof(error), 0);
+                    log_warn("Unowned migration destination retained for inspection: %s",
+                             job.destination_object_key);
+                    result = -1;
+                }
             }
         } else if (db_storage_target_mount_guard_active(&target) &&
                    !db_storage_target_resolve_path(target.uuid, job.destination_object_key, path)) {
