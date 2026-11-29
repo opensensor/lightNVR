@@ -191,10 +191,6 @@ static void *mp4_writer_rtsp_thread(void *arg) {
     // Set running flag at start of thread
     thread_ctx->running = 1;
 
-    // Create a local copy of needed values to prevent use-after-free
-    char rtsp_url[MAX_PATH_LENGTH];
-    safe_strcpy(rtsp_url, thread_ctx->rtsp_url, sizeof(rtsp_url), 0);
-
     int segment_duration;
 
     int ret;
@@ -592,6 +588,13 @@ static void *mp4_writer_rtsp_thread(void *arg) {
         if (ret < 0) {
             log_error("Failed to record segment for stream %s (error: %d), implementing retry strategy...",
                      stream_name, ret);
+
+            // A failed segment may discard/replace the current input connection.
+            // Clear connection-scoped detection/measurement so the next
+            // connection does not inherit stale parameters or finalized FPS.
+            thread_ctx->video_params_detected = false;
+            memset(&thread_ctx->segment_info.fps_measurement, 0,
+                   sizeof(thread_ctx->segment_info.fps_measurement));
 
             // "404 Not Found" from rtsp://localhost:<port>/<stream> means go2rtc
             // cannot produce media for this stream right now (missing entry or

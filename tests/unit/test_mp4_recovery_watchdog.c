@@ -32,7 +32,9 @@ int __wrap_mp4_writer_start_recording_thread(mp4_writer_t *writer, const char *u
 }
 
 void __wrap_mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
-    stops++;
+    // Close may issue an idempotent stop after the outer loop already stopped
+    // this reader. Count only transitions that actually retire a reader.
+    if (writer->thread_ctx) stops++;
     writer->thread_ctx = NULL;
 }
 
@@ -133,7 +135,7 @@ static void test_failed_restart_cleans_up_writer_registration(void) {
     fail_restart = true;
     run_script(script, sizeof(script) / sizeof(script[0]));
     TEST_ASSERT_EQUAL_INT(2, starts);
-    TEST_ASSERT_EQUAL_INT(2, stops);
+    TEST_ASSERT_EQUAL_INT(1, stops); // failed restart did not publish a reader
     TEST_ASSERT_EQUAL_INT(0, responses);
 }
 
