@@ -502,6 +502,7 @@ static void *mp4_writer_rtsp_thread(void *arg) {
             trigger_storage_cleanup(true);
             for (int w = 0; w < 30 && thread_ctx->running && !thread_ctx->shutdown_requested; w++) {
                 if (!storage_should_pause_recording()) break;
+                thread_ctx->writer->last_packet_time = time(NULL);
                 av_usleep(1000000);  // 1s between pressure re-checks
             }
             continue;  // Re-evaluate connection/rotation state before recording.
