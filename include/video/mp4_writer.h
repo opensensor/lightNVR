@@ -166,7 +166,7 @@ void mp4_writer_set_audio(mp4_writer_t *writer, int enable);
  */
 void mp4_writer_set_segment_duration(mp4_writer_t *writer, int segment_duration);
 
-// Rotation is now handled entirely by the writer thread in mp4_writer_rtsp.c
+// Rotation is now handled entirely by the writer thread in src/video/mp4_writer_thread.c
 
 /**
  * Start a recording thread that reads from the RTSP stream and writes to the MP4 file
