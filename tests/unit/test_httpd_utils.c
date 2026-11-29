@@ -813,6 +813,28 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
     current_test_totp_code(totp_code);
     memcpy(invalid_totp_code, totp_code, sizeof(invalid_totp_code));
     invalid_totp_code[0] = (char)('0' + (totp_code[0] - '0' + 1) % 10);
+
+    // Ensure the "invalid" code cannot match any commonly accepted time step
+    // (current, previous, next), avoiding flaky false negatives in this test.
+    {
+        time_t now = time(NULL);
+        char step_code[7];
+        int collision = 0;
+        for (int dt = -30; dt <= 30; dt += 30) {
+            current_test_totp_code_at(now + dt, step_code);
+            if (strcmp(invalid_totp_code, step_code) == 0) {
+                collision = 1;
+                break;
+            }
+        }
+        if (collision) {
+            safe_strcpy(invalid_totp_code, "000000", sizeof(invalid_totp_code), 0);
+            if (strcmp(invalid_totp_code, totp_code) == 0) {
+                safe_strcpy(invalid_totp_code, "999999", sizeof(invalid_totp_code), 0);
+            }
+        }
+    }
+
     snprintf(invalid_totp_body, sizeof(invalid_totp_body),
              "{\"username\":\"loginadmin\",\"password\":\"password123\",\"totp_code\":\"%s\"}",
              invalid_totp_code);
