@@ -868,21 +868,17 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
         safe_strcpy(error, "Restore would exceed destination free-space reserve", 256, 0); return -1;
     }
     char temporary[MAX_PATH_LENGTH];
-    int temp_fd = -1;
-    bool created = false;
-    for (int attempt = 0; attempt < 16 && !created; ++attempt) {
-        int n = snprintf(temporary, sizeof(temporary), "%s.migration-%s.%08x.part",
-                         path, job->uuid, (unsigned int)rand());
-        if (n < 0 || n >= (int)sizeof(temporary) || ensure_path(temporary)) return -1;
-        temp_fd = open(temporary, O_CREAT | O_EXCL | O_WRONLY, 0600);
-        if (temp_fd >= 0) created = true;
-        else if (errno != EEXIST) return -1;
-    }
-    if (!created) return -1;
-    close(temp_fd);
+    char attempt_uuid[LIGHTNVR_UUID_STRING_SIZE];
+    if (lightnvr_uuid_generate_v4(attempt_uuid) != 0) return -1;
+    int n = snprintf(temporary, sizeof(temporary), "%s.migration-%s.%s.part",
+                     path, job->uuid, attempt_uuid);
+    if (n < 0 || n >= (int)sizeof(temporary) || ensure_path(temporary)) return -1;
     storage_transfer_control_t control = {.cancelled = transfer_cancelled, .context = job,
                                           .bandwidth_bps = job->bandwidth_limit_bps};
     int result = storage_s3_download(source, job->source_object_key, temporary, job->bytes_total, checksum, &control, error);
+    /* The downloader owns and cleans its O_EXCL staging file on failure. A
+     * name collision is never ours to unlink. */
+    if (result) return result;
     if (!result && transfer_cancelled(job)) result = -3;
     if (!result) {
         // Publishing a restore must never replace a file that appeared meanwhile.
