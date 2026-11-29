@@ -841,8 +841,11 @@ int mp4_writer_start_recording_thread(mp4_writer_t *writer, const char *rtsp_url
  * This function signals the recording thread to stop and waits for it to exit
  */
 void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
+    static pthread_mutex_t stop_lock = PTHREAD_MUTEX_INITIALIZER;
+    pthread_mutex_lock(&stop_lock);
+
     if (!writer || !writer->thread_ctx) {
-        return;
+        goto out_unlock;
     }
 
     // SAFETY: Copy stream name to a local buffer immediately.
@@ -865,7 +868,7 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
     mp4_writer_thread_t *tctx = __atomic_exchange_n(&writer->thread_ctx, NULL,
                                                     __ATOMIC_ACQ_REL);
     if (!tctx) {
-        return;
+        goto out_unlock;
     }
     pthread_t thread_handle = tctx->thread;
 
@@ -918,6 +921,9 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
     }
 
     log_info("Stopped RTSP reading thread for %s", sname);
+
+out_unlock:
+    pthread_mutex_unlock(&stop_lock);
 }
 
 /**
