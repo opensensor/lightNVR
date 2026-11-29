@@ -538,32 +538,8 @@ static void *mp4_writer_rtsp_thread(void *arg) {
         thread_ctx->segment_count++;
         if (thread_ctx->segment_count % 10 == 0) {
             log_info("Stream %s has processed %d segments since startup", stream_name, thread_ctx->segment_count);
-
-            // Recycle the AVPacket every 10 segments to release any accumulated buffer
-            // memory without disturbing the live RTSP connection.
-            //
-            // BUGFIX (#156): The previous code also called avformat_close_input() here,
-            // which forced a full RTSP reconnect + avformat_find_stream_info() probe on
-            // every 10th segment boundary (~every 5 minutes at the default 30-second
-            // segment duration).  That probe takes 3-4 seconds and creates a visible
-            // recording gap.  The input context is designed to be reused across segments
-            // and must NOT be closed during this housekeeping pass.
-            log_info("Recycling AVPacket for stream %s after %d segments (RTSP connection kept alive)",
-                    stream_name, thread_ctx->segment_count);
-
-            // Free and reallocate the packet to release any retained buffer memory.
-            if (pkt) {
-                av_packet_unref(pkt);
-                av_packet_free(&pkt);
-                pkt = NULL;
-            }
-            pkt = av_packet_alloc();
-            if (!pkt) {
-                log_error("Failed to allocate packet during periodic recycle for stream %s", stream_name);
-                // Continue anyway — record_segment will allocate its own packet if needed
-            }
-
-            log_info("Successfully recycled AVPacket for stream %s", stream_name);
+            log_info("Periodic segment maintenance checkpoint for stream %s; packet lifecycle is managed by record_segment",
+                    stream_name);
         }
 
         // Record the segment with timestamp continuity and keyframe handling
