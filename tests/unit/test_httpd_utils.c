@@ -1292,14 +1292,18 @@ void test_go2rtc_proxy_enforces_registered_methods_even_for_admins(void) {
     const char *paths[] = {
         "/go2rtc/api/streams", "/go2rtc/api/reload",
         "/go2rtc/api/stream.m3u8", "/go2rtc/api/frame.jpeg",
-        "/go2rtc/api/hls/segment.ts", "/go2rtc/api/webrtc"
+        "/go2rtc/api/hls/segment.ts", "/go2rtc/api/webrtc",
+        "/go2rtc/api/ws"
+    };
+    const char *allowed_methods[] = {
+        "GET", "POST", "GET", "GET", "GET", "POST", "GET"
     };
     const char *methods[] = {"GET", "POST", "PUT", "DELETE", "HEAD", "PATCH", "OPTIONS", ""};
     http_request_t req;
     http_request_init(&req);
     for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
         safe_strcpy(req.path, paths[i], sizeof(req.path), 0);
-        const char *allowed = i == 1 || i == 5 ? "POST" : "GET";
+        const char *allowed = allowed_methods[i];
         for (size_t j = 0; j < sizeof(methods) / sizeof(methods[0]); j++) {
             if (strcmp(allowed, methods[j]) == 0) continue;
             safe_strcpy(req.method_str, methods[j], sizeof(req.method_str), 0);
