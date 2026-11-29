@@ -95,10 +95,14 @@ static int store_detections_with_source(const char *camera_uuid,
     }
     
     const char *sql = "INSERT INTO detections (stream_name, timestamp, label, confidence, x, y, width, height, track_id, zone_id, recording_id, source, event_end_time, camera_uuid) "
-                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                      "COALESCE((SELECT camera_uuid FROM recordings WHERE id = NULLIF(?, 0)), "
-                      "NULLIF(?, ''), "
-                      "(SELECT camera_uuid FROM streams WHERE name = ?)));";
+                      "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                      "COALESCE(NULLIF(?, ''), "
+                      "NULLIF((SELECT camera_uuid FROM recordings WHERE id = NULLIF(?, 0)), ''), "
+                      "(SELECT camera_uuid FROM streams WHERE name = ?)) "
+                      "WHERE (NULLIF(?, 0) IS NULL "
+                      "OR NULLIF(?, '') IS NULL "
+                      "OR NULLIF((SELECT camera_uuid FROM recordings WHERE id = NULLIF(?, 0)), '') IS NULL "
+                      "OR NULLIF((SELECT camera_uuid FROM recordings WHERE id = NULLIF(?, 0)), '') = NULLIF(?, ''));";
 
     rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK) {
@@ -152,6 +156,13 @@ static int store_detections_with_source(const char *camera_uuid,
         // Reset statement and clear bindings for next detection
         sqlite3_reset(stmt);
         sqlite3_clear_bindings(stmt);
+        if (rc == SQLITE_DONE && sqlite3_changes(db) == 0) {
+            log_error("Rejected detection insert due to camera_uuid/recording_id mismatch");
+            sqlite3_finalize(stmt);
+            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+            pthread_mutex_unlock(db_mutex);
+            return -1;
+        }
     }
     
     // Untrack and finalize the prepared statement
