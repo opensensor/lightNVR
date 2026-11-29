@@ -479,9 +479,9 @@
     },
     {
       "c": "src/database/db_storage_lifecycle.c",
-      "c_sha256": "42aec99c61a9d7e4185af6de6677f9902a8cf5697c9dd8ff888f82ac33629a66",
+      "c_sha256": "8033fc2a8ea1720fd4c32c9da78957646a7d7ba09f3106d08e5ff5656ed3beb5",
       "rust": "generated/src__database__db_storage_lifecycle.rs",
-      "rust_sha256": "0ceee58d261628230e4da9a768c99b05ddf22466dac8798412ce9486746c6902",
+      "rust_sha256": "ed03c2a752c742305be6883f605707028cb0de6aa6678660b605e91a32283a53",
       "adapted": false
     },
     {
