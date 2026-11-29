@@ -121,7 +121,7 @@ static void on_segment_activity_cb(void *user_ctx) {
     if (!thread_ctx || !thread_ctx->writer) return;
 
     atomic_store_explicit(&thread_ctx->writer->last_packet_time,
-                          time(NULL),
+                          (int_fast64_t)time(NULL),
                           memory_order_relaxed);
 }
 
