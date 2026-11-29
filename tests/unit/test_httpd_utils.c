@@ -812,11 +812,36 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
     http_response_init(&res);
     handle_auth_login(&req, &res);
     TEST_ASSERT_EQUAL_INT(200, res.status_code);
-    TEST_ASSERT_NOT_NULL(find_response_header(&res, "Set-Cookie"));
+    const char *totp_set_cookie = find_response_header(&res, "Set-Cookie");
+    TEST_ASSERT_NOT_NULL(totp_set_cookie);
     cJSON *totp_json = cJSON_Parse((const char *)res.body);
     TEST_ASSERT_NOT_NULL(totp_json);
     TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(totp_json, "must_change_password")));
     cJSON_Delete(totp_json);
+    http_response_free(&res);
+
+    // Verify the exact TOTP-issued session is restricted: verify is allowed...
+    http_request_init(&req);
+    req.method = HTTP_METHOD_GET;
+    safe_strcpy(req.path, "/api/auth/verify", sizeof(req.path), 0);
+    safe_strcpy(req.client_ip, "127.0.0.1", sizeof(req.client_ip), 0);
+    safe_strcpy(req.user_agent, "GateTest", sizeof(req.user_agent), 0);
+    add_header(&req, "Cookie", totp_set_cookie);
+    http_response_init(&res);
+    handle_auth_verify(&req, &res);
+    TEST_ASSERT_EQUAL_INT(200, res.status_code);
+    http_response_free(&res);
+
+    // ...but settings access must be denied while password-change is pending.
+    http_request_init(&req);
+    req.method = HTTP_METHOD_GET;
+    safe_strcpy(req.path, "/api/settings", sizeof(req.path), 0);
+    safe_strcpy(req.client_ip, "127.0.0.1", sizeof(req.client_ip), 0);
+    safe_strcpy(req.user_agent, "GateTest", sizeof(req.user_agent), 0);
+    add_header(&req, "Cookie", totp_set_cookie);
+    http_response_init(&res);
+    handle_api_settings(&req, &res);
+    TEST_ASSERT_EQUAL_INT(403, res.status_code);
     http_response_free(&res);
 
     // The bootstrap account this flag actually ships on has no TOTP, so it
