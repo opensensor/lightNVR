@@ -311,7 +311,7 @@ static void *mp4_writer_rtsp_thread(void *arg) {
         int db_config_result = get_stream_config_by_name(stream_name, &db_stream_config);
 
         // Define segment_duration variable outside the if block
-        segment_duration = thread_ctx->writer->segment_duration;
+        segment_duration = atomic_load(&thread_ctx->writer->segment_duration);
 
         // Update configuration from database if available
         if (db_config_result == 0) {
@@ -320,10 +320,11 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                 segment_duration = db_stream_config.segment_duration;
 
                 // Update the writer's segment duration if it has changed
-                if (thread_ctx->writer->segment_duration != segment_duration) {
+                int current_segment_duration = atomic_load(&thread_ctx->writer->segment_duration);
+                if (current_segment_duration != segment_duration) {
                     log_info("Updating segment duration for stream %s from %d to %d seconds (from database)",
-                            stream_name, thread_ctx->writer->segment_duration, segment_duration);
-                    thread_ctx->writer->segment_duration = segment_duration;
+                            stream_name, current_segment_duration, segment_duration);
+                    atomic_store(&thread_ctx->writer->segment_duration, segment_duration);
                 }
             }
 
