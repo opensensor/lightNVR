@@ -1960,11 +1960,15 @@ pub unsafe extern "C" fn delete_old_detections_for_stream(
         return -1 as ::core::ffi::c_int;
     }
     pthread_mutex_lock(db_mutex);
-    let mut sql: *const ::core::ffi::c_char = b"DELETE FROM detections WHERE id IN (  SELECT id FROM detections  WHERE stream_name = ?    AND ((event_end_time IS NOT NULL AND event_end_time < ?)      OR (event_end_time IS NULL AND          (source IS NULL OR source != 'external_motion') AND timestamp < ?))  LIMIT ?);\0"
+    let mut sql_closed_intervals: *const ::core::ffi::c_char = b"DELETE FROM detections WHERE id IN (  SELECT id FROM detections  WHERE stream_name = ?    AND event_end_time IS NOT NULL    AND event_end_time < ?  LIMIT ?);\0"
         .as_ptr() as *const ::core::ffi::c_char;
+    let mut sql_points_non_external_motion: *const ::core::ffi::c_char = b"DELETE FROM detections WHERE id IN (  SELECT id FROM detections  WHERE stream_name = ?    AND event_end_time IS NULL    AND (source IS NULL OR source != 'external_motion')    AND timestamp < ?  LIMIT ?);\0"
+        .as_ptr() as *const ::core::ffi::c_char;
+    let mut cutoff_time: time_t = time(::core::ptr::null_mut::<time_t>()) - max_age as time_t;
+    let mut remaining: ::core::ffi::c_int = batch_limit;
     rc = sqlite3_prepare_v2(
         db,
-        sql,
+        sql_closed_intervals,
         -1 as ::core::ffi::c_int,
         &raw mut stmt,
         ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
@@ -1974,14 +1978,13 @@ pub unsafe extern "C" fn delete_old_detections_for_stream(
             log_level_t::LOG_LEVEL_ERROR,
             LOG_COMPONENT,
             _log_stream_name,
-            b"Failed to prepare detection prune statement: %s\0".as_ptr()
+            b"Failed to prepare closed-interval prune statement: %s\0".as_ptr()
                 as *const ::core::ffi::c_char,
             sqlite3_errmsg(db),
         );
         pthread_mutex_unlock(db_mutex);
         return -1 as ::core::ffi::c_int;
     }
-    let mut cutoff_time: time_t = time(::core::ptr::null_mut::<time_t>()) - max_age as time_t;
     sqlite3_bind_text(
         stmt,
         1 as ::core::ffi::c_int,
@@ -1990,8 +1993,7 @@ pub unsafe extern "C" fn delete_old_detections_for_stream(
         SQLITE_STATIC,
     );
     sqlite3_bind_int64(stmt, 2 as ::core::ffi::c_int, cutoff_time as sqlite3_int64);
-    sqlite3_bind_int64(stmt, 3 as ::core::ffi::c_int, cutoff_time as sqlite3_int64);
-    sqlite3_bind_int(stmt, 4 as ::core::ffi::c_int, batch_limit);
+    sqlite3_bind_int(stmt, 3 as ::core::ffi::c_int, remaining);
     rc = sqlite3_step(stmt);
     if rc != SQLITE_DONE {
         _log_message_ctx(
@@ -2009,6 +2011,54 @@ pub unsafe extern "C" fn delete_old_detections_for_stream(
     }
     deleted_count = sqlite3_changes(db);
     sqlite3_finalize(stmt);
+    remaining -= deleted_count;
+    if remaining > 0 as ::core::ffi::c_int {
+        rc = sqlite3_prepare_v2(
+            db,
+            sql_points_non_external_motion,
+            -1 as ::core::ffi::c_int,
+            &raw mut stmt,
+            ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+        );
+        if rc != SQLITE_OK {
+            _log_message_ctx(
+                log_level_t::LOG_LEVEL_ERROR,
+                LOG_COMPONENT,
+                _log_stream_name,
+                b"Failed to prepare point-detection prune statement: %s\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                sqlite3_errmsg(db),
+            );
+            pthread_mutex_unlock(db_mutex);
+            return -1 as ::core::ffi::c_int;
+        }
+        sqlite3_bind_text(
+            stmt,
+            1 as ::core::ffi::c_int,
+            stream_name,
+            -1 as ::core::ffi::c_int,
+            SQLITE_STATIC,
+        );
+        sqlite3_bind_int64(stmt, 2 as ::core::ffi::c_int, cutoff_time as sqlite3_int64);
+        sqlite3_bind_int(stmt, 3 as ::core::ffi::c_int, remaining);
+        rc = sqlite3_step(stmt);
+        if rc != SQLITE_DONE {
+            _log_message_ctx(
+                log_level_t::LOG_LEVEL_ERROR,
+                LOG_COMPONENT,
+                _log_stream_name,
+                b"Failed to prune point detections for stream %s: %s\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                stream_name,
+                sqlite3_errmsg(db),
+            );
+            sqlite3_finalize(stmt);
+            pthread_mutex_unlock(db_mutex);
+            return -1 as ::core::ffi::c_int;
+        }
+        deleted_count += sqlite3_changes(db);
+        sqlite3_finalize(stmt);
+    }
     pthread_mutex_unlock(db_mutex);
     return deleted_count;
 }
