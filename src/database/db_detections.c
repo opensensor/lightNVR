@@ -579,7 +579,7 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
                 "SELECT timestamp, COALESCE(event_end_time, timestamp) AS interval_end, "
                 "label, confidence, x, y, width, height, track_id, zone_id "
                 "FROM detections WHERE stream_name = ? "
-                "AND source != 'external_motion' AND timestamp >= ? AND timestamp <= ? "
+                "AND (source IS NULL OR source != 'external_motion') AND timestamp >= ? AND timestamp <= ? "
                 "UNION ALL "
                 "SELECT timestamp, COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)) AS interval_end, "
                 "label, confidence, x, y, width, height, track_id, zone_id "
