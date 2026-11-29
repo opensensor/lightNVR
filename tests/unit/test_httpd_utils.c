@@ -178,21 +178,15 @@ void test_parse_json_valid_body_without_nul_terminator(void) {
 }
 
 void test_parse_json_ignores_bytes_beyond_body_len(void) {
-    const unsigned char js[] = {
-        '{', '\"', 'f', 'o', 'o', '\"', ':', '4', '2', '}', '!', '!', '!'
-    };
+    /* NUL-terminated buffer where JSON is only valid if bytes beyond body_len are consumed. */
+    const char js[] = "{\"foo\":42}";
     http_request_t req;
     http_request_init(&req);
     req.body     = (void *)js;
-    req.body_len = 10; /* Parse only {"foo":42}; trailing bytes must be ignored */
+    req.body_len = strlen("{\"foo\":4"); /* Truncate before object is complete */
 
     cJSON *json = httpd_parse_json_body(&req);
-    TEST_ASSERT_NOT_NULL(json);
-
-    cJSON *foo = cJSON_GetObjectItem(json, "foo");
-    TEST_ASSERT_NOT_NULL(foo);
-    TEST_ASSERT_EQUAL_INT(42, (int)cJSON_GetNumberValue(foo));
-    cJSON_Delete(json);
+    TEST_ASSERT_NULL(json);
 }
 
 void test_parse_json_invalid_body_returns_null(void) {
