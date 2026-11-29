@@ -755,6 +755,7 @@ void test_update_detections_recording_id_preserves_captured_camera(void) {
     TEST_ASSERT_EQUAL_INT(SQLITE_NULL, sqlite3_column_type(g_fixture_stmt, 2));
     TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(g_fixture_stmt));
+    g_fixture_stmt = NULL;
 }
 
 /* Regression for #547: a detection can arrive after the continuous writer
