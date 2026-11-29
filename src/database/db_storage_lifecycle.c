@@ -509,7 +509,8 @@ static int lifecycle_reconcile(void) {
         "instr(r.placement_reason,':')+1)) WHERE j.state='failed' AND NOT EXISTS("
         "SELECT 1 FROM storage_migration_jobs newer WHERE "
         "newer.recording_id=j.recording_id AND newer.state='completed' AND "
-        "newer.created_at>=j.created_at);";
+        "newer.created_at>=j.created_at AND newer.operation=j.operation AND "
+        "newer.target_pool_uuid IS j.target_pool_uuid);";
     statement = NULL;
     result = sqlite3_prepare_v2(db, failed_sql, -1, &statement, NULL);
     while ((result == SQLITE_OK || result == SQLITE_ROW) &&
