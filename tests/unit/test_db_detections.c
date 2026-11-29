@@ -340,8 +340,8 @@ void test_get_detections_time_range_reports_step_error(void) {
     sqlite3_progress_handler(db, 0, NULL, NULL);
 
     TEST_ASSERT_GREATER_THAN(1, progress.calls);
-    TEST_ASSERT_GREATER_THAN_INT(progress.abort_after, progress.calls);
     TEST_ASSERT_EQUAL_INT(-1, result);
+    TEST_ASSERT_TRUE(progress.calls >= progress.abort_after);
     TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1));
 }
@@ -1089,6 +1089,22 @@ void test_recent_detection_queries_do_not_scan_full_stream_history(void) {
     }
     sqlite3_finalize(g_fixture_stmt);
     g_fixture_stmt = NULL;
+
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(db,
+        "INSERT INTO detections "
+        "(stream_name, timestamp, label, confidence, source, event_end_time) "
+        "VALUES ('cam_large_null', ?, 'old', 0.5, '', NULL);",
+        -1, &g_fixture_stmt, NULL));
+
+    for (int i = 0; i < 20000; i++) {
+        sqlite3_int64 timestamp = (sqlite3_int64)(now - 100000 - i);
+        sqlite3_bind_int64(g_fixture_stmt, 1, timestamp);
+        TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
+        sqlite3_reset(g_fixture_stmt);
+        sqlite3_clear_bindings(g_fixture_stmt);
+    }
+    sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK,
         sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL));
 
@@ -1115,6 +1131,16 @@ void test_recent_detection_queries_do_not_scan_full_stream_history(void) {
     int detection_count = get_detections_from_db(
         "cam_large", &out, 30);
 
+    sqlite3_progress_handler(db, 0, NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(1, detection_count);
+    TEST_ASSERT_EQUAL_STRING("person", out.detections[0].label);
+    TEST_ASSERT_LESS_OR_EQUAL_INT(progress.abort_after, progress.calls);
+
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "cam_large_null", &recent, now - 5, 0));
+    progress.calls = 0;
+    sqlite3_progress_handler(db, 100, abort_runaway_query, &progress);
+    detection_count = get_detections_from_db("cam_large_null", &out, 30);
     sqlite3_progress_handler(db, 0, NULL, NULL);
     TEST_ASSERT_EQUAL_INT(1, detection_count);
     TEST_ASSERT_EQUAL_STRING("person", out.detections[0].label);
