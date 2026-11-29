@@ -873,9 +873,18 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
         safe_strcpy(error, "Restore would exceed destination free-space reserve", 256, 0); return -1;
     }
     char temporary[MAX_PATH_LENGTH];
-    int n = snprintf(temporary, sizeof(temporary), "%s.migration-%s.part", path, job->uuid);
-    if (n < 0 || n >= (int)sizeof(temporary) || ensure_path(temporary)) return -1;
-    if (unlink(temporary) && errno != ENOENT) return -1;
+    int temp_fd = -1;
+    bool created = false;
+    for (int attempt = 0; attempt < 16 && !created; ++attempt) {
+        int n = snprintf(temporary, sizeof(temporary), "%s.migration-%s.%08x.part",
+                         path, job->uuid, (unsigned int)rand());
+        if (n < 0 || n >= (int)sizeof(temporary) || ensure_path(temporary)) return -1;
+        temp_fd = open(temporary, O_CREAT | O_EXCL | O_WRONLY, 0600);
+        if (temp_fd >= 0) created = true;
+        else if (errno != EEXIST) return -1;
+    }
+    if (!created) return -1;
+    close(temp_fd);
     storage_transfer_control_t control = {.cancelled = transfer_cancelled, .context = job,
                                           .bandwidth_bps = job->bandwidth_limit_bps};
     int result = storage_s3_download(source, job->source_object_key, temporary, job->bytes_total, checksum, &control, error);
