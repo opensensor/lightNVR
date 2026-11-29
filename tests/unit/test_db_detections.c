@@ -254,44 +254,30 @@ void test_readonly_detections_preserve_track_and_zone(void) {
     safe_strcpy(after_end.detections[0].zone_id, "after", MAX_ZONE_ID_LENGTH, 0);
     TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam_readonly_meta", &after_end, now + 10, 0));
 
-    {
+    const struct {
+        uint64_t max_age;
+        time_t start, end;
+        int count;
+        const char *labels[3];
+    } cases[] = {
+        {120, 0, 0, 3, {"after_end", "tracked", "before_start"}},
+        {0, now - 1, 0, 2, {"after_end", "tracked"}},
+        {0, 0, now + 1, 3, {"tracked", "before_start", "too_old"}},
+        {0, now - 1, now + 1, 1, {"tracked"}},
+    };
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         detection_result_t out;
         time_t timestamps[MAX_DETECTIONS];
-        TEST_ASSERT_EQUAL_INT(1, get_detection_results_readonly(
-            "cam_readonly_meta", &out, timestamps, NULL, 120, 0, now + 1));
-        TEST_ASSERT_EQUAL_STRING("tracked", out.detections[0].label);
-        TEST_ASSERT_EQUAL_INT(17, out.detections[0].track_id);
-        TEST_ASSERT_EQUAL_STRING("front", out.detections[0].zone_id);
-    }
-
-    {
-        detection_result_t out;
-        time_t timestamps[MAX_DETECTIONS];
-        TEST_ASSERT_EQUAL_INT(1, get_detection_results_readonly(
-            "cam_readonly_meta", &out, timestamps, NULL, 0, now - 1, 0));
-        TEST_ASSERT_EQUAL_STRING("tracked", out.detections[0].label);
-        TEST_ASSERT_EQUAL_INT(17, out.detections[0].track_id);
-        TEST_ASSERT_EQUAL_STRING("front", out.detections[0].zone_id);
-    }
-
-    {
-        detection_result_t out;
-        time_t timestamps[MAX_DETECTIONS];
-        TEST_ASSERT_EQUAL_INT(1, get_detection_results_readonly(
-            "cam_readonly_meta", &out, timestamps, NULL, 0, 0, now + 1));
-        TEST_ASSERT_EQUAL_STRING("tracked", out.detections[0].label);
-        TEST_ASSERT_EQUAL_INT(17, out.detections[0].track_id);
-        TEST_ASSERT_EQUAL_STRING("front", out.detections[0].zone_id);
-    }
-
-    {
-        detection_result_t out;
-        time_t timestamps[MAX_DETECTIONS];
-        TEST_ASSERT_EQUAL_INT(1, get_detection_results_readonly(
-            "cam_readonly_meta", &out, timestamps, NULL, 0, now - 1, now + 1));
-        TEST_ASSERT_EQUAL_STRING("tracked", out.detections[0].label);
-        TEST_ASSERT_EQUAL_INT(17, out.detections[0].track_id);
-        TEST_ASSERT_EQUAL_STRING("front", out.detections[0].zone_id);
+        TEST_ASSERT_EQUAL_INT(cases[i].count, get_detection_results_readonly(
+            "cam_readonly_meta", &out, timestamps, NULL,
+            cases[i].max_age, cases[i].start, cases[i].end));
+        for (int j = 0; j < cases[i].count; j++) {
+            TEST_ASSERT_EQUAL_STRING(cases[i].labels[j], out.detections[j].label);
+            if (strcmp(cases[i].labels[j], "tracked") == 0) {
+                TEST_ASSERT_EQUAL_INT(17, out.detections[j].track_id);
+                TEST_ASSERT_EQUAL_STRING("front", out.detections[j].zone_id);
+            }
+        }
     }
 }
 
