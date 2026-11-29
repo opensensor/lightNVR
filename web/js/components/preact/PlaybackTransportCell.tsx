@@ -112,7 +112,7 @@ export function PlaybackTransportCell({
         stream={stream}
         {...cellProps}
         fullscreenUpgraded={activeTransport === 'webrtc' ? fullscreenUpgraded : undefined}
-        onTransportFailure={hasRuntimeFallback ? handleTransportFailure : undefined}
+        onTransportFailure={handleTransportFailure}
       />
       {fallbackUsed && (
         <span
