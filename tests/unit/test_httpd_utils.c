@@ -467,7 +467,9 @@ void test_auth_cookie_helpers_add_and_clear_expected_headers(void) {
 
 void test_auth_cookies_are_secure_only_while_https_is_on(void) {
     http_response_t res;
+    http_response_t res_disabled;
     http_response_init(&res);
+    http_response_init(&res_disabled);
     g_config.trusted_device_days = 7;
 
     httpd_set_secure_cookies(true);
@@ -475,7 +477,6 @@ void test_auth_cookies_are_secure_only_while_https_is_on(void) {
     httpd_clear_session_cookie(&res);
     httpd_add_trusted_device_cookie(&res, "trusted-token");
     httpd_clear_trusted_device_cookie(&res);
-    httpd_set_secure_cookies(false);
 
     TEST_ASSERT_EQUAL_INT(4, res.num_headers);
     for (int i = 0; i < res.num_headers; i++) {
@@ -485,7 +486,23 @@ void test_auth_cookies_are_secure_only_while_https_is_on(void) {
     }
     TEST_ASSERT_EQUAL_STRING("session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax; Secure",
                              res.headers[1].value);
+
+    httpd_set_secure_cookies(false);
     TEST_ASSERT_FALSE(httpd_secure_cookies());
+
+    httpd_add_session_cookie(&res_disabled, "session-token");
+    httpd_clear_session_cookie(&res_disabled);
+    httpd_add_trusted_device_cookie(&res_disabled, "trusted-token");
+    httpd_clear_trusted_device_cookie(&res_disabled);
+
+    TEST_ASSERT_EQUAL_INT(4, res_disabled.num_headers);
+    for (int i = 0; i < res_disabled.num_headers; i++) {
+        TEST_ASSERT_NULL(strstr(res_disabled.headers[i].value, "Secure"));
+    }
+    TEST_ASSERT_EQUAL_STRING("session=; Path=/; Max-Age=0; HttpOnly; SameSite=Lax",
+                             res_disabled.headers[1].value);
+
+    http_response_free(&res_disabled);
     http_response_free(&res);
 }
 
