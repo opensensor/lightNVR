@@ -709,22 +709,22 @@ void test_completed_recording_backfills_contained_detection_links(void) {
     TEST_ASSERT_EQUAL_INT(0, update_recording_metadata(
         recording.id, now, 4096, true));
 
-    sqlite3_stmt *stmt = NULL;
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
         "SELECT label, COALESCE(recording_id, 0) FROM detections "
         "WHERE label IN ('person', 'vehicle', 'animal', 'before') ORDER BY label;",
-        -1, &stmt, NULL));
+        -1, &g_fixture_stmt, NULL));
 
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("animal", sqlite3_column_text(stmt, 0));
-    TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(stmt, 1));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("animal", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
 
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("before", sqlite3_column_text(stmt, 0));
-    TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(stmt, 1));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("before", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
 
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("person", sqlite3_column_text(stmt, 0));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("person", sqlite3_column_text(g_fixture_stmt, 0));
     TEST_ASSERT_EQUAL_UINT64(recording.id,
                              (uint64_t)sqlite3_column_int64(stmt, 1));
 
