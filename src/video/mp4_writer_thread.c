@@ -154,7 +154,8 @@ static void update_recording_video_params(mp4_writer_thread_t *thread_ctx,
                     det_codec = desc->name;
                 }
 
-                if (det_width > 0 && det_height > 0) {
+                bool has_valid_dimensions = (det_width > 0 && det_height > 0);
+                if (has_valid_dimensions) {
                     log_info("[%s] Recording thread detected video params: %dx%d @ %d fps, codec=%s",
                              stream_name, det_width, det_height, det_fps,
                              det_codec ? det_codec : "unknown");
@@ -164,7 +165,9 @@ static void update_recording_video_params(mp4_writer_thread_t *thread_ctx,
                 }
                 // Short segments may finish before the measurement window.
                 // Revisit provisional rates after the next segment.
-                thread_ctx->video_params_detected = !fps_is_provisional;
+                // Mark as detected only when FPS is final and dimensions are valid.
+                thread_ctx->video_params_detected =
+                    (!fps_is_provisional && has_valid_dimensions);
                 break;
             }
         }
