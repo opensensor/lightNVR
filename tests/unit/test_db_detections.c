@@ -24,7 +24,7 @@
 #include "database/db_recordings.h"
 #include "video/detection_result.h"
 
-#define TEST_DB_PATH "/tmp/lightnvr_unit_detections_test.db"
+static char TEST_DB_PATH[] = "/tmp/lightnvr_unit_detections_test.XXXXXX.db";
 
 static detection_result_t make_result(const char *label, float conf) {
     detection_result_t r;
@@ -66,6 +66,33 @@ static int summary_count_for_label(const recording_detection_summary_t *summary,
         }
     }
     return 0;
+}
+
+static void init_unique_test_db_path(void) {
+    char tmp_template[] = "/tmp/lightnvr_unit_detections_test.XXXXXX";
+    int fd = mkstemp(tmp_template);
+    TEST_ASSERT_TRUE_MESSAGE(fd >= 0, "mkstemp failed for test database path");
+    close(fd);
+
+    /* We only need a unique pathname; SQLite will create the DB file itself. */
+    unlink(tmp_template);
+
+    snprintf(TEST_DB_PATH, sizeof(TEST_DB_PATH), "%s.db", tmp_template);
+}
+
+static void cleanup_test_db_path(void) {
+    char sidecar_path[sizeof(TEST_DB_PATH) + 16];
+
+    unlink(TEST_DB_PATH);
+
+    snprintf(sidecar_path, sizeof(sidecar_path), "%s-wal", TEST_DB_PATH);
+    unlink(sidecar_path);
+
+    snprintf(sidecar_path, sizeof(sidecar_path), "%s-shm", TEST_DB_PATH);
+    unlink(sidecar_path);
+
+    snprintf(sidecar_path, sizeof(sidecar_path), "%s-journal", TEST_DB_PATH);
+    unlink(sidecar_path);
 }
 
 static void clear_detections(void) {
