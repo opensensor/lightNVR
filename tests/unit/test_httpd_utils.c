@@ -744,6 +744,16 @@ void test_forced_password_handler_verifies_current_password_clears_flag_and_sess
     http_response_init(&res);
     handle_users_change_password(&req, &res);
     TEST_ASSERT_EQUAL_INT(401, res.status_code);
+
+    user_t user_after_wrong_password;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_get_user_by_id(uid, &user_after_wrong_password));
+    TEST_ASSERT_TRUE(user_after_wrong_password.must_change_password);
+    TEST_ASSERT_EQUAL_INT(0, db_auth_authenticate(
+        "changeadmin", "password123", NULL));
+    TEST_ASSERT_NOT_EQUAL(0, db_auth_authenticate(
+        "changeadmin", "replacement1", NULL));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_validate_session(token, NULL));
+
     http_response_free(&res);
 
     const char *body =
