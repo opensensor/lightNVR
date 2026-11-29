@@ -95,14 +95,10 @@ static int store_detections_with_source(const char *camera_uuid,
     }
     
     const char *sql = "INSERT INTO detections (stream_name, timestamp, label, confidence, x, y, width, height, track_id, zone_id, recording_id, source, event_end_time, camera_uuid) "
-                      "SELECT ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                      "COALESCE(NULLIF(?, ''), "
-                      "NULLIF((SELECT camera_uuid FROM recordings WHERE id = NULLIF(?, 0)), ''), "
-                      "(SELECT camera_uuid FROM streams WHERE name = ?)) "
-                      "WHERE (NULLIF(?, 0) IS NULL "
-                      "OR NULLIF(?, '') IS NULL "
-                      "OR NULLIF((SELECT camera_uuid FROM recordings WHERE id = NULLIF(?, 0)), '') IS NULL "
-                      "OR NULLIF((SELECT camera_uuid FROM recordings WHERE id = NULLIF(?, 0)), '') = NULLIF(?, ''));";
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                      "COALESCE((SELECT camera_uuid FROM recordings WHERE id = NULLIF(?, 0)), "
+                      "NULLIF(?, ''), "
+                      "(SELECT camera_uuid FROM streams WHERE name = ?)));";
 
     rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK) {
@@ -156,13 +152,6 @@ static int store_detections_with_source(const char *camera_uuid,
         // Reset statement and clear bindings for next detection
         sqlite3_reset(stmt);
         sqlite3_clear_bindings(stmt);
-        if (rc == SQLITE_DONE && sqlite3_changes(db) == 0) {
-            log_error("Rejected detection insert due to camera_uuid/recording_id mismatch");
-            sqlite3_finalize(stmt);
-            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
-            pthread_mutex_unlock(db_mutex);
-            return -1;
-        }
     }
     
     // Untrack and finalize the prepared statement
@@ -654,7 +643,8 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
     } else {
         // No filters, just get the latest detections
         snprintf(sql, sizeof(sql),
-                "SELECT timestamp, COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)), label, confidence, x, y, width, height "
+                "SELECT timestamp, COALESCE(event_end_time, CASE WHEN source = 'external_motion' "
+                "THEN CAST(strftime('%%s','now') AS INTEGER) ELSE timestamp END), label, confidence, x, y, width, height "
                 "FROM detections "
                 "WHERE stream_name = ? "
                 "ORDER BY timestamp DESC "
@@ -1415,10 +1405,9 @@ int get_unique_detection_labels_for_streams_on_connection(
         if (!stream_name || stream_name[0] == '\0') continue;
         free(cursor);
         cursor = NULL;
-        /* Keep walking until this stream is exhausted or result storage is
-         * full. Do not budget by raw rows, because multiple raw labels can
-         * collapse to one stored label after truncation/deduplication. */
-        while (count < max_labels) {
+        /* A stream stops contributing after max_labels entries, matching the
+         * per-batch LIMIT the DISTINCT query used to apply. */
+        for (int step = 0; step < max_labels; step++) {
             sqlite3_reset(stmt);
             sqlite3_clear_bindings(stmt);
             sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
