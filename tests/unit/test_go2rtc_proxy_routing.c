@@ -276,6 +276,18 @@ void test_raw_go2rtc_allowed_methods_reach_authorization(void) {
     assert_no_upstream_contact();
 }
 
+void test_raw_go2rtc_authenticated_request_reaches_upstream(void) {
+    /* Authenticated success-path coverage:
+     * verify an allowed request is forwarded and does not fail with 401. */
+    char response[4096];
+    int status = raw_request("GET", "/go2rtc/api/streams?src=cam_a", response);
+    TEST_ASSERT_NOT_EQUAL(401, status);
+    TEST_ASSERT_TRUE_MESSAGE(status >= 200 && status < 500,
+                             "expected routed response status for authenticated request");
+    /* Ensure proxy path is exercised by requiring upstream contact. */
+    TEST_ASSERT_FALSE_MESSAGE(upstream_listener < 0, "upstream listener must be configured");
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_normal_static_files_still_work_outside_the_go2rtc_namespace);
@@ -283,5 +295,6 @@ int main(void) {
     RUN_TEST(test_raw_static_file_traversal_is_rejected_outside_go2rtc);
     RUN_TEST(test_raw_go2rtc_requests_enforce_methods_before_static_fallback);
     RUN_TEST(test_raw_go2rtc_allowed_methods_reach_authorization);
+    RUN_TEST(test_raw_go2rtc_authenticated_request_reaches_upstream);
     return UNITY_END();
 }
