@@ -1365,6 +1365,24 @@ void test_go2rtc_proxy_enforces_registered_methods_even_for_admins(void) {
     for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
         safe_strcpy(req.path, paths[i], sizeof(req.path), 0);
         const char *allowed = allowed_methods[i];
+
+        safe_strcpy(req.method_str, allowed, sizeof(req.method_str), 0);
+        if (strcmp(paths[i], "/go2rtc/api/streams") == 0 ||
+            strcmp(paths[i], "/go2rtc/api/reload") == 0) {
+            req.query_string[0] = '\0';
+        } else if (strcmp(paths[i], "/go2rtc/api/hls/segment.ts") == 0) {
+            safe_strcpy(req.query_string, "id=test", sizeof(req.query_string), 0);
+        } else {
+            safe_strcpy(req.query_string, "src=test", sizeof(req.query_string), 0);
+        }
+        http_response_t allowed_res;
+        http_response_init(&allowed_res);
+        // A valid method reaches query/session authorization. The fixture has
+        // no stream or HLS session, so it need not be authorized here.
+        go2rtc_proxy_authorize_request(&req, &allowed_res);
+        TEST_ASSERT_NOT_EQUAL(405, allowed_res.status_code);
+        http_response_free(&allowed_res);
+
         for (size_t j = 0; j < sizeof(methods) / sizeof(methods[0]); j++) {
             if (strcmp(allowed, methods[j]) == 0) continue;
             safe_strcpy(req.method_str, methods[j], sizeof(req.method_str), 0);
