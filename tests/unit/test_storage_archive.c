@@ -384,7 +384,7 @@ static void test_archive_budget_queues_only_needed_oldest_recordings(void) {
 
     uint64_t ids[4];
     for (int i = 0; i < 4; i++) {
-        ids[i] = recording(i == 2);
+        ids[i] = recording(i == 0);
         char query[1024];
         snprintf(query, sizeof(query),
             "UPDATE recordings SET storage_target_uuid='%s',file_path='',"
@@ -400,13 +400,13 @@ static void test_archive_budget_queues_only_needed_oldest_recordings(void) {
     char query[256];
     snprintf(query, sizeof(query), "SELECT deletion_pending FROM recordings WHERE id=%llu;",
              (unsigned long long)ids[0]);
-    TEST_ASSERT_EQUAL_INT(1, scalar(query));
+    TEST_ASSERT_EQUAL_INT(0, scalar(query));
     snprintf(query, sizeof(query), "SELECT deletion_pending FROM recordings WHERE id=%llu;",
              (unsigned long long)ids[1]);
     TEST_ASSERT_EQUAL_INT(1, scalar(query));
     snprintf(query, sizeof(query), "SELECT deletion_pending FROM recordings WHERE id=%llu;",
              (unsigned long long)ids[2]);
-    TEST_ASSERT_EQUAL_INT(0, scalar(query));
+    TEST_ASSERT_EQUAL_INT(1, scalar(query));
     snprintf(query, sizeof(query), "SELECT deletion_pending FROM recordings WHERE id=%llu;",
              (unsigned long long)ids[3]);
     TEST_ASSERT_EQUAL_INT(0, scalar(query));
