@@ -365,6 +365,7 @@ void test_null_detection_end_respects_source_in_unbounded_queries(void) {
         int count = get_detection_results_readonly(
             "cam_null_end", &result, starts, ends, 0, 0,
             with_end_filter ? now : 0);
+        time_t after_query = time(NULL);
         TEST_ASSERT_EQUAL_INT(2, count);
         TEST_ASSERT_EQUAL_STRING("point", result.detections[0].label);
         TEST_ASSERT_EQUAL_INT64(point_time, starts[0]);
@@ -372,6 +373,7 @@ void test_null_detection_end_respects_source_in_unbounded_queries(void) {
         TEST_ASSERT_EQUAL_STRING("motion", result.detections[1].label);
         TEST_ASSERT_EQUAL_INT64(point_time - 1, starts[1]);
         TEST_ASSERT_GREATER_OR_EQUAL_INT64(now - 2, ends[1]);
+        TEST_ASSERT_LESS_OR_EQUAL_INT64(after_query, ends[1]);
     }
 }
 
