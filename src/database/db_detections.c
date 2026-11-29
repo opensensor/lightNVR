@@ -718,13 +718,21 @@ int get_detection_results_for_camera_readonly(const char *camera_uuid,
      * and timestamps. Reusing a display name cannot attach another camera's
      * captured detections; legacy NULL/empty identities retain name fallback. */
     const char *sql =
-        "SELECT timestamp, COALESCE(event_end_time, CASE WHEN source='external_motion' "
-        "THEN ?5 ELSE timestamp END), label,confidence,x,y,width,height "
+        "SELECT timestamp, event_end, label, confidence, x, y, width, height FROM ("
+        "SELECT timestamp, timestamp AS event_end, label, confidence, x, y, width, height "
         "FROM detections WHERE (camera_uuid=?1 OR "
         "((camera_uuid IS NULL OR camera_uuid='') AND stream_name=?2)) "
-        "AND (?3<=0 OR (source='external_motion' AND COALESCE(event_end_time,?5)>=?3) "
-        "OR (source!='external_motion' AND timestamp>=?3)) "
-        "AND (?4<=0 OR timestamp<=?4) ORDER BY timestamp DESC LIMIT ?6";
+        "AND source!='external_motion' "
+        "AND (?3<=0 OR timestamp>=?3) "
+        "AND (?4<=0 OR timestamp<=?4) "
+        "UNION ALL "
+        "SELECT timestamp, COALESCE(event_end_time, ?5) AS event_end, label, confidence, x, y, width, height "
+        "FROM detections WHERE (camera_uuid=?1 OR "
+        "((camera_uuid IS NULL OR camera_uuid='') AND stream_name=?2)) "
+        "AND source='external_motion' "
+        "AND (?3<=0 OR COALESCE(event_end_time, ?5)>=?3) "
+        "AND (?4<=0 OR timestamp<=?4)"
+        ") ORDER BY timestamp DESC LIMIT ?6";
     sqlite3_stmt *statement = NULL;
     int rc = sqlite3_prepare_v2(connection, sql, -1, &statement, NULL);
     if (rc == SQLITE_OK) {
