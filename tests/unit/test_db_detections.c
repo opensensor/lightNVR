@@ -771,9 +771,33 @@ void test_completed_recording_backfills_contained_detection_links(void) {
     recording.id = add_recording_metadata(&recording);
     TEST_ASSERT_NOT_EQUAL_UINT64(0, recording.id);
 
+    recording_metadata_t other_recording = make_recording(
+        "cam_rotation", "/tmp/cam-rotation-other.mp4", now - 100, now - 50);
+    other_recording.is_complete = true;
+    other_recording.id = add_recording_metadata(&other_recording);
+    TEST_ASSERT_NOT_EQUAL_UINT64(0, other_recording.id);
+
     detection_result_t contained = make_result("person", 0.95f);
     TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
         "cam_rotation", &contained, now - 10, 0));
+
+    detection_result_t boundary_start = make_result("boundary_start", 0.88f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "cam_rotation", &boundary_start, now - 20, 0));
+
+    detection_result_t boundary_end = make_result("boundary_end", 0.89f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "cam_rotation", &boundary_end, now, 0));
+
+    detection_result_t preserved_link = make_result("preserved_link", 0.91f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "cam_rotation", &preserved_link, now - 10, 0));
+
+    TEST_ASSERT_EQUAL_INT(0, sqlite3_exec(get_db_handle(),
+        "UPDATE detections SET recording_id = ("
+        "SELECT id FROM recordings WHERE file_path = '/tmp/cam-rotation-other.mp4' LIMIT 1"
+        ") WHERE label = 'preserved_link';",
+        NULL, NULL, NULL));
 
     detection_result_t before_segment = make_result("before", 0.92f);
     TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
@@ -793,7 +817,8 @@ void test_completed_recording_backfills_contained_detection_links(void) {
     g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
         "SELECT label, COALESCE(recording_id, 0) FROM detections "
-        "WHERE label IN ('person', 'vehicle', 'animal', 'before') ORDER BY label;",
+        "WHERE label IN ('person', 'vehicle', 'animal', 'before', "
+        "'boundary_start', 'boundary_end', 'preserved_link') ORDER BY label;",
         -1, &g_fixture_stmt, NULL));
 
     TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
