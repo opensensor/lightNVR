@@ -339,7 +339,7 @@ void test_get_detections_time_range_reports_step_error(void) {
         "cam_step_error", &out, 0, now - 1, now + 1);
     sqlite3_progress_handler(db, 0, NULL, NULL);
 
-    TEST_ASSERT_GREATER_THAN(0, progress.calls);
+    TEST_ASSERT_GREATER_THAN(1, progress.calls);
     TEST_ASSERT_GREATER_THAN_INT(progress.abort_after, progress.calls);
     TEST_ASSERT_EQUAL_INT(-1, result);
     TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
