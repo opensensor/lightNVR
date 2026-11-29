@@ -505,6 +505,55 @@ void test_get_recording_detection_summaries_batches_linked_and_fallback_rows(voi
     TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[1], "motion"));
 }
 
+void test_get_recording_detection_summaries_batches_over_100_recordings(void) {
+    enum { RECORDING_COUNT = 120 };
+    time_t now = time(NULL);
+    recording_metadata_t *recordings =
+        (recording_metadata_t *)calloc(RECORDING_COUNT, sizeof(*recordings));
+    recording_detection_summary_t *summaries =
+        (recording_detection_summary_t *)calloc(RECORDING_COUNT, sizeof(*summaries));
+
+    TEST_ASSERT_NOT_NULL(recordings);
+    TEST_ASSERT_NOT_NULL(summaries);
+
+    for (int i = 0; i < RECORDING_COUNT; i++) {
+        char path[64];
+        snprintf(path, sizeof(path), "/tmp/batch-many-%03d.mp4", i);
+        recordings[i] = make_recording("batch_many_cam", path,
+                                       now - ((RECORDING_COUNT - i) * 10),
+                                       now - ((RECORDING_COUNT - i) * 10) + 9);
+        recordings[i].id = add_recording_metadata(&recordings[i]);
+        TEST_ASSERT_NOT_EQUAL(0, recordings[i].id);
+    }
+
+    detection_result_t d99 = make_result("edge99", 0.9f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "batch_many_cam", &d99, recordings[99].start_time + 1, recordings[99].id));
+
+    detection_result_t d100 = make_result("edge100", 0.9f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "batch_many_cam", &d100, recordings[100].start_time + 1, recordings[100].id));
+
+    detection_result_t d101 = make_result("edge101", 0.9f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "batch_many_cam", &d101, recordings[101].start_time + 1, recordings[101].id));
+
+    TEST_ASSERT_EQUAL_INT(0, get_recording_detection_summaries(
+        recordings, RECORDING_COUNT, summaries));
+
+    TEST_ASSERT_TRUE(summaries[99].has_detection);
+    TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[99], "edge99"));
+
+    TEST_ASSERT_TRUE(summaries[100].has_detection);
+    TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[100], "edge100"));
+
+    TEST_ASSERT_TRUE(summaries[101].has_detection);
+    TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[101], "edge101"));
+
+    free(summaries);
+    free(recordings);
+}
+
 /* update_detections_recording_id */
 void test_update_detections_recording_id(void) {
     time_t now = time(NULL);
