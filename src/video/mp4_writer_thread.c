@@ -276,9 +276,15 @@ static void *mp4_writer_rtsp_thread(void *arg) {
             // Reset retry count to give the reconnection a clean slate
             thread_ctx->retry_count = 0;
 
-            // Re-detect video params after reconnect — the stream resolution
+            // Re-detect video params after reconnect — stream characteristics
             // may have changed (e.g., camera firmware update, stream switch).
             thread_ctx->video_params_detected = false;
+
+            // FPS measurement is connection-specific; discard any samples/finalized
+            // value from the previous connection to avoid carrying stale FPS into
+            // metadata updates for the new stream.
+            memset(&thread_ctx->segment_info.fps_measurement, 0,
+                   sizeof(thread_ctx->segment_info.fps_measurement));
 
             // Wait a moment for the upstream to be ready (go2rtc may still be initializing streams)
             // Check for shutdown every 500ms during the wait
