@@ -294,12 +294,24 @@ static bool publication_still_verified(const migration_publication_t *publicatio
 static int move_migration_noreplace(int from, const char *old_name,
                                     int to, const char *new_name) {
 #if defined(__linux__) && defined(SYS_renameat2)
-    return (int)syscall(SYS_renameat2, from, old_name, to, new_name, 1U);
-#else
-    (void)from; (void)old_name; (void)to; (void)new_name;
-    errno = ENOSYS;
-    return -1;
+    if ((int)syscall(SYS_renameat2, from, old_name, to, new_name, 1U) == 0) {
+        return 0;
+    }
+    if (!(errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP)) {
+        return -1;
+    }
 #endif
+
+    if (linkat(from, old_name, to, new_name, 0) != 0) {
+        return -1;
+    }
+    if (unlinkat(from, old_name, 0) != 0) {
+        int saved = errno;
+        (void)unlinkat(to, new_name, 0);
+        errno = saved;
+        return -1;
+    }
+    return 0;
 }
 
 /* Bind the pathname to the already verified descriptor inside an owned private
