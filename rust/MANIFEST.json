@@ -1083,7 +1083,7 @@
       "c": "src/video/mp4_recording_writer.c",
       "c_sha256": "fccf132d2ca713231d856107e2732254d6f4afe7e191927b172bf975cf3f0e79",
       "rust": "generated/src__video__mp4_recording_writer.rs",
-      "rust_sha256": "2edf384ddb9a93d3d2d449ef25beabecca2db96111718ea1f09125929a835bfe",
+      "rust_sha256": "25abfdc79a2cf2bb62478c85c76777ab976d0c57e565bb57e26bcc2028e9c91d",
       "adapted": false
     },
     {
@@ -1116,9 +1116,9 @@
     },
     {
       "c": "src/video/mp4_writer_utils.c",
-      "c_sha256": "159b983b061e1090597003cffae2ad6937acc373c45585f064fe27bce27c0a23",
+      "c_sha256": "34779ee2178088f1825a14bb4da7a6bf4c3c6da7640019685cb6d646a57be53a",
       "rust": "generated/src__video__mp4_writer_utils.rs",
-      "rust_sha256": "2719282001b65f15b10e2f4bcffbcff23af1b940ca2aa6b7aaa8b54f13c0c618",
+      "rust_sha256": "65aff477eef5e7d7e16ec177eab4fabb26fbf41e5f1e02d5dd6f50f9362fb1b9",
       "adapted": false
     },
     {
@@ -1573,7 +1573,7 @@
       "c": "src/web/api_handlers_recording_control.c",
       "c_sha256": "e13ad69f4a331bb3b373ec08db72bdaed4bde904aaccdd83eecfa5c408f3b01d",
       "rust": "generated/src__web__api_handlers_recording_control.rs",
-      "rust_sha256": "8dbdaa1e7c1f2e1905e7940b55fc34202a677324e5d69501e0066a3953de307d",
+      "rust_sha256": "0a069691936a157ce42a165e3e7ef8c5e67876e612940c68874b6e4b8662646f",
       "adapted": false
     },
     {

@@ -33490,6 +33490,21 @@ pub unsafe extern "C" fn mp4_writer_add_audio_stream(
         );
         return -1 as ::core::ffi::c_int;
     }
+    if (*writer).is_initialized != 0 {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_ERROR,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Cannot add audio stream after MP4 header for %s\0".as_ptr()
+                as *const ::core::ffi::c_char,
+            if !(&raw mut (*writer).stream_name as *mut ::core::ffi::c_char).is_null() {
+                &raw mut (*writer).stream_name as *mut ::core::ffi::c_char
+            } else {
+                b"unknown\0".as_ptr() as *const ::core::ffi::c_char
+            },
+        );
+        return -1 as ::core::ffi::c_int;
+    }
     if (*writer).audio.first_dts != AV_NOPTS_VALUE {
         _log_message_ctx(
             log_level_t::LOG_LEVEL_DEBUG,

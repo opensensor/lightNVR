@@ -42,6 +42,9 @@ unsafe extern "C" {
         info: *mut recording_runtime_info_t,
     ) -> ::core::ffi::c_int;
     unsafe fn is_recording_scheduled(config: *const stream_config_t) -> bool;
+    unsafe fn get_unified_detection_recording_id(
+        stream_name: *const ::core::ffi::c_char,
+    ) -> uint64_t;
     unsafe fn http_request_extract_path_param(
         req: *const http_request_t,
         prefix: *const ::core::ffi::c_char,
@@ -58,9 +61,6 @@ unsafe extern "C" {
         status_code: ::core::ffi::c_int,
         error_message: *const ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
-    unsafe fn get_unified_detection_recording_id(
-        stream_name: *const ::core::ffi::c_char,
-    ) -> uint64_t;
     unsafe fn httpd_parse_json_body(req: *const http_request_t) -> *mut cJSON;
     unsafe fn httpd_authorize_stream_action_with_context(
         req: *const http_request_t,

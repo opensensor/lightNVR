@@ -349,6 +349,8 @@ pub struct config_t {
     pub health: system_health_policy_settings_t,
     pub detection_engine: detection_engine_config_t,
 }
+pub type atomic_int = ::core::ffi::c_int;
+pub type atomic_int_fast64_t = int_fast64_t;
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct AVMediaType(pub ::core::ffi::c_int);
@@ -1664,8 +1666,6 @@ pub struct AVInputFormat {
     pub priv_class: *const AVClass,
     pub mime_type: *const ::core::ffi::c_char,
 }
-pub type atomic_int = ::core::ffi::c_int;
-pub type atomic_int_fast64_t = int_fast64_t;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct stream_frame_rate_measurement_t {
@@ -1819,6 +1819,7 @@ pub const LOG_COMPONENT: *const ::core::ffi::c_char = NULL as *const ::core::ffi
 pub const _log_stream_name: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const MAX_PATH_LENGTH: ::core::ffi::c_int = 512 as ::core::ffi::c_int;
 pub const MAX_STREAMS: ::core::ffi::c_int = LIGHTNVR_MAX_STREAMS;
+pub const MAX_STREAM_NAME: ::core::ffi::c_int = 256 as ::core::ffi::c_int;
 static mut mp4_writers: [*mut mp4_writer_t; 1024] = [
     ::core::ptr::null_mut::<mp4_writer_t>(),
     ::core::ptr::null_mut::<mp4_writer_t>(),
@@ -4394,7 +4395,6 @@ pub unsafe extern "C" fn close_all_mp4_writers() {
         num_writers_to_close,
     );
 }
-pub const MAX_STREAM_NAME: ::core::ffi::c_int = 256 as ::core::ffi::c_int;
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
