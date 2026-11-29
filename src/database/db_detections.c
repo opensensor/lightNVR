@@ -759,29 +759,48 @@ int get_detection_results_for_camera_readonly(const char *camera_uuid,
     /* Bind the already-authorized capture identity in the same SELECT as rows
      * and timestamps. Reusing a display name cannot attach another camera's
      * captured detections; legacy NULL/empty identities retain name fallback. */
-    const char *sql =
+    char sql[2048];
+    int offset = snprintf(sql, sizeof(sql),
         "SELECT timestamp, event_end, label, confidence, x, y, width, height FROM ("
         "SELECT timestamp, timestamp AS event_end, label, confidence, x, y, width, height "
         "FROM detections WHERE (camera_uuid=?1 OR "
         "((camera_uuid IS NULL OR camera_uuid='') AND stream_name=?2)) "
-        "AND source!='external_motion' "
-        "AND (?3<=0 OR timestamp>=?3) "
-        "AND (?4<=0 OR timestamp<=?4) "
+        "AND source!='external_motion' ");
+    if (lower > 0) {
+        offset += snprintf(sql + offset, sizeof(sql) - (size_t)offset,
+            "AND timestamp>=?3 ");
+    }
+    if (end_time > 0) {
+        offset += snprintf(sql + offset, sizeof(sql) - (size_t)offset,
+            "AND timestamp<=?4 ");
+    }
+    offset += snprintf(sql + offset, sizeof(sql) - (size_t)offset,
         "UNION ALL "
         "SELECT timestamp, COALESCE(event_end_time, ?5) AS event_end, label, confidence, x, y, width, height "
         "FROM detections WHERE (camera_uuid=?1 OR "
         "((camera_uuid IS NULL OR camera_uuid='') AND stream_name=?2)) "
-        "AND source='external_motion' "
-        "AND (?3<=0 OR COALESCE(event_end_time, ?5)>=?3) "
-        "AND (?4<=0 OR timestamp<=?4)"
-        ") ORDER BY timestamp DESC LIMIT ?6";
+        "AND source='external_motion' ");
+    if (lower > 0) {
+        offset += snprintf(sql + offset, sizeof(sql) - (size_t)offset,
+            "AND COALESCE(event_end_time, ?5)>=?3 ");
+    }
+    if (end_time > 0) {
+        offset += snprintf(sql + offset, sizeof(sql) - (size_t)offset,
+            "AND timestamp<=?4 ");
+    }
+    snprintf(sql + offset, sizeof(sql) - (size_t)offset,
+        ") ORDER BY timestamp DESC LIMIT ?6");
     sqlite3_stmt *statement = NULL;
     int rc = sqlite3_prepare_v2(connection, sql, -1, &statement, NULL);
     if (rc == SQLITE_OK) {
         sqlite3_bind_text(statement, 1, camera_uuid, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(statement, 2, legacy_stream_name, -1, SQLITE_TRANSIENT);
-        sqlite3_bind_int64(statement, 3, (sqlite3_int64)lower);
-        sqlite3_bind_int64(statement, 4, (sqlite3_int64)end_time);
+        if (lower > 0) {
+            sqlite3_bind_int64(statement, 3, (sqlite3_int64)lower);
+        }
+        if (end_time > 0) {
+            sqlite3_bind_int64(statement, 4, (sqlite3_int64)end_time);
+        }
         sqlite3_bind_int64(statement, 5, (sqlite3_int64)now);
         sqlite3_bind_int(statement, 6, MAX_DETECTIONS);
         while ((rc = sqlite3_step(statement)) == SQLITE_ROW) {
