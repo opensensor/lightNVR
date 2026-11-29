@@ -194,7 +194,6 @@ static void *mp4_writer_rtsp_thread(void *arg) {
 
     int segment_duration;
 
-    AVPacket *pkt = NULL;
     int ret;
 
     // BUGFIX: Initialize per-stream context and segment info
@@ -538,32 +537,6 @@ static void *mp4_writer_rtsp_thread(void *arg) {
         thread_ctx->segment_count++;
         if (thread_ctx->segment_count % 10 == 0) {
             log_info("Stream %s has processed %d segments since startup", stream_name, thread_ctx->segment_count);
-
-            // Recycle the AVPacket every 10 segments to release any accumulated buffer
-            // memory without disturbing the live RTSP connection.
-            //
-            // BUGFIX (#156): The previous code also called avformat_close_input() here,
-            // which forced a full RTSP reconnect + avformat_find_stream_info() probe on
-            // every 10th segment boundary (~every 5 minutes at the default 30-second
-            // segment duration).  That probe takes 3-4 seconds and creates a visible
-            // recording gap.  The input context is designed to be reused across segments
-            // and must NOT be closed during this housekeeping pass.
-            log_info("Recycling AVPacket for stream %s after %d segments (RTSP connection kept alive)",
-                    stream_name, thread_ctx->segment_count);
-
-            // Free and reallocate the packet to release any retained buffer memory.
-            if (pkt) {
-                av_packet_unref(pkt);
-                av_packet_free(&pkt);
-                pkt = NULL;
-            }
-            pkt = av_packet_alloc();
-            if (!pkt) {
-                log_error("Failed to allocate packet during periodic recycle for stream %s", stream_name);
-                // Continue anyway — record_segment will allocate its own packet if needed
-            }
-
-            log_info("Successfully recycled AVPacket for stream %s", stream_name);
         }
 
         // Record the segment with timestamp continuity and keyframe handling
@@ -724,20 +697,7 @@ thread_cleanup:
     // MEMORY LEAK FIX: Aggressive cleanup of all FFmpeg resources
     log_info("Performing aggressive cleanup of all FFmpeg resources for stream %s", stream_name);
 
-    // 1. Clean up packet resources
-    if (pkt) {
-        // Make a local copy of the packet pointer and NULL out the original
-        // to prevent double-free if another thread accesses it
-        AVPacket *pkt_to_free = pkt;
-        pkt = NULL;
-
-        // Now safely free the packet - first unref then free to prevent memory leaks
-        av_packet_unref(pkt_to_free);
-        av_packet_free(&pkt_to_free);
-        log_debug("Freed packet resources");
-    }
-
-    // 2. BUGFIX: Always ensure per-stream input_ctx is properly closed to prevent memory leaks
+    // Always ensure per-stream input_ctx is properly closed to prevent memory leaks
     if (thread_ctx->input_ctx) {
         // Make a local copy of the context pointer and NULL out the original
         AVFormatContext *ctx_to_close = thread_ctx->input_ctx;
