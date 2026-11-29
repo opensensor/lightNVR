@@ -391,11 +391,28 @@ void test_get_detection_labels_summary(void) {
     detection_result_t r2 = make_result("car",    0.8f);
     store_detections_in_db("cam5", &r1, now - 10, 0);
     store_detections_in_db("cam5", &r2, now - 5,  0);
+    /* Repeat one label so the test verifies aggregation, not just retrieval. */
+    store_detections_in_db("cam5", &r1, now - 1,  0);
 
     detection_label_summary_t labels[MAX_DETECTION_LABELS];
     int n = get_detection_labels_summary("cam5", now - 100, now,
                                          labels, MAX_DETECTION_LABELS);
-    TEST_ASSERT_GREATER_THAN(0, n);
+    TEST_ASSERT_EQUAL_INT(2, n);
+
+    int person_count = -1;
+    int car_count = -1;
+    for (int i = 0; i < n; i++) {
+        if (strcmp(labels[i].label, "person") == 0) {
+            person_count = labels[i].count;
+        } else if (strcmp(labels[i].label, "car") == 0) {
+            car_count = labels[i].count;
+        } else {
+            TEST_FAIL_MESSAGE("Unexpected label in summary");
+        }
+    }
+
+    TEST_ASSERT_EQUAL_INT(2, person_count);
+    TEST_ASSERT_EQUAL_INT(1, car_count);
 }
 
 void test_get_unique_detection_labels_for_streams(void) {
