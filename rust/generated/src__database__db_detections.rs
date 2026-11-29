@@ -1033,7 +1033,11 @@ pub unsafe extern "C" fn get_detections_from_db_time_range(
         sqlite3_bind_int(stmt, 2 as ::core::ffi::c_int, MAX_DETECTIONS);
     }
     let mut count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while sqlite3_step(stmt) == SQLITE_ROW && count < MAX_DETECTIONS {
+    let mut step_rc: ::core::ffi::c_int = SQLITE_ROW;
+    while count < MAX_DETECTIONS && {
+        step_rc = sqlite3_step(stmt);
+        step_rc == SQLITE_ROW
+    } {
         let mut label: *const ::core::ffi::c_char =
             sqlite3_column_text(stmt, 0 as ::core::ffi::c_int) as *const ::core::ffi::c_char;
         let mut confidence: ::core::ffi::c_float =
@@ -1071,6 +1075,18 @@ pub unsafe extern "C" fn get_detections_from_db_time_range(
         (*result).detections[count as usize].width = width;
         (*result).detections[count as usize].height = height;
         count += 1;
+    }
+    if step_rc != SQLITE_DONE && !(count == MAX_DETECTIONS && step_rc == SQLITE_ROW) {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_ERROR,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Failed to execute detection query: %s\0".as_ptr() as *const ::core::ffi::c_char,
+            sqlite3_errmsg(db),
+        );
+        sqlite3_finalize(stmt);
+        pthread_mutex_unlock(db_mutex);
+        return -1 as ::core::ffi::c_int;
     }
     (*result).count = count;
     sqlite3_finalize(stmt);
@@ -2489,8 +2505,8 @@ pub unsafe extern "C" fn get_unique_detection_labels_for_streams_on_connection(
         {
             free(cursor as *mut ::core::ffi::c_void);
             cursor = ::core::ptr::null_mut::<::core::ffi::c_char>();
-            let mut step: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-            while step < max_labels {
+            let mut stream_distinct: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+            while stream_distinct < max_labels {
                 sqlite3_reset(stmt);
                 sqlite3_clear_bindings(stmt);
                 sqlite3_bind_text(
@@ -2551,8 +2567,11 @@ pub unsafe extern "C" fn get_unique_detection_labels_for_streams_on_connection(
                     } else {
                         free(cursor as *mut ::core::ffi::c_void);
                         cursor = next;
+                        let mut prev_count: ::core::ffi::c_int = count;
                         count = merge_unique_label(labels, count, max_labels, label);
-                        step += 1;
+                        if count > prev_count {
+                            stream_distinct += 1;
+                        }
                     }
                 }
             }
@@ -2766,7 +2785,7 @@ pub unsafe extern "C" fn update_detections_recording_id(
         return -1 as ::core::ffi::c_int;
     }
     pthread_mutex_lock(db_mutex);
-    let mut sql: *const ::core::ffi::c_char = b"UPDATE detections SET recording_id = ?, camera_uuid = COALESCE((SELECT camera_uuid FROM recordings WHERE id = ?), camera_uuid) WHERE stream_name = ? AND timestamp >= ? AND (recording_id IS NULL OR recording_id = 0);\0"
+    let mut sql: *const ::core::ffi::c_char = b"UPDATE detections SET recording_id = ?, camera_uuid = CASE   WHEN camera_uuid IS NULL OR camera_uuid = '' THEN     COALESCE((SELECT camera_uuid FROM recordings WHERE id = ?), camera_uuid)   WHEN camera_uuid = (SELECT camera_uuid FROM recordings WHERE id = ?) THEN camera_uuid   ELSE camera_uuid END WHERE stream_name = ? AND timestamp >= ? AND (recording_id IS NULL OR recording_id = 0) AND (camera_uuid IS NULL OR camera_uuid = '' OR      camera_uuid = (SELECT camera_uuid FROM recordings WHERE id = ?));\0"
         .as_ptr() as *const ::core::ffi::c_char;
     rc = sqlite3_prepare_v2(
         db,
@@ -2789,14 +2808,16 @@ pub unsafe extern "C" fn update_detections_recording_id(
     }
     sqlite3_bind_int64(stmt, 1 as ::core::ffi::c_int, recording_id as sqlite3_int64);
     sqlite3_bind_int64(stmt, 2 as ::core::ffi::c_int, recording_id as sqlite3_int64);
+    sqlite3_bind_int64(stmt, 3 as ::core::ffi::c_int, recording_id as sqlite3_int64);
     sqlite3_bind_text(
         stmt,
-        3 as ::core::ffi::c_int,
+        4 as ::core::ffi::c_int,
         stream_name,
         -1 as ::core::ffi::c_int,
         SQLITE_STATIC,
     );
-    sqlite3_bind_int64(stmt, 4 as ::core::ffi::c_int, since_time as sqlite3_int64);
+    sqlite3_bind_int64(stmt, 5 as ::core::ffi::c_int, since_time as sqlite3_int64);
+    sqlite3_bind_int64(stmt, 6 as ::core::ffi::c_int, recording_id as sqlite3_int64);
     rc = sqlite3_step(stmt);
     if rc != SQLITE_DONE {
         _log_message_ctx(
