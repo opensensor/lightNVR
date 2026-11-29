@@ -389,13 +389,30 @@ void test_get_detection_labels_summary(void) {
     time_t now = time(NULL);
     detection_result_t r1 = make_result("person", 0.9f);
     detection_result_t r2 = make_result("car",    0.8f);
-    store_detections_in_db("cam5", &r1, now - 10, 0);
-    store_detections_in_db("cam5", &r2, now - 5,  0);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam5", &r1, now - 10, 0));
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam5", &r2, now - 5, 0));
+    /* Repeat one label so the test verifies aggregation, not just retrieval. */
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam5", &r1, now - 1, 0));
 
     detection_label_summary_t labels[MAX_DETECTION_LABELS];
     int n = get_detection_labels_summary("cam5", now - 100, now,
                                          labels, MAX_DETECTION_LABELS);
-    TEST_ASSERT_GREATER_THAN(0, n);
+    TEST_ASSERT_EQUAL_INT(2, n);
+
+    int person_count = -1;
+    int car_count = -1;
+    for (int i = 0; i < n; i++) {
+        if (strcmp(labels[i].label, "person") == 0) {
+            person_count = labels[i].count;
+        } else if (strcmp(labels[i].label, "car") == 0) {
+            car_count = labels[i].count;
+        } else {
+            TEST_FAIL_MESSAGE("Unexpected label in summary");
+        }
+    }
+
+    TEST_ASSERT_EQUAL_INT(2, person_count);
+    TEST_ASSERT_EQUAL_INT(1, car_count);
 }
 
 void test_get_unique_detection_labels_for_streams(void) {
@@ -895,7 +912,6 @@ void test_store_detection_treats_quoted_stream_name_as_data(void) {
 void test_recent_detection_queries_do_not_scan_full_stream_history(void) {
     sqlite3 *db = get_db_handle();
     time_t now = time(NULL);
-    sqlite3_stmt *stmt = NULL;
 
     TEST_ASSERT_EQUAL_INT(SQLITE_OK,
         sqlite3_exec(db, "BEGIN TRANSACTION;", NULL, NULL, NULL));
@@ -903,17 +919,18 @@ void test_recent_detection_queries_do_not_scan_full_stream_history(void) {
         "INSERT INTO detections "
         "(stream_name, timestamp, label, confidence, source, event_end_time) "
         "VALUES ('cam_large', ?, 'old', 0.5, '', ?);",
-        -1, &stmt, NULL));
+        -1, &g_fixture_stmt, NULL));
 
     for (int i = 0; i < 20000; i++) {
         sqlite3_int64 timestamp = (sqlite3_int64)(now - 100000 - i);
-        sqlite3_bind_int64(stmt, 1, timestamp);
-        sqlite3_bind_int64(stmt, 2, timestamp);
-        TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(stmt));
-        sqlite3_reset(stmt);
-        sqlite3_clear_bindings(stmt);
+        sqlite3_bind_int64(g_fixture_stmt, 1, timestamp);
+        sqlite3_bind_int64(g_fixture_stmt, 2, timestamp);
+        TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
+        sqlite3_reset(g_fixture_stmt);
+        sqlite3_clear_bindings(g_fixture_stmt);
     }
-    sqlite3_finalize(stmt);
+    sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK,
         sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL));
 
