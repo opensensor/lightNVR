@@ -379,15 +379,10 @@ static int move_migration_noreplace(int from, const char *old_name,
     }
 #endif
 
-    if (linkat(from, old_name, to, new_name, 0) != 0) {
-        return -1;
-    }
-    if (unlinkat(from, old_name, 0) != 0) {
-        /* The new name may have been replaced already. Retain it for
-         * inspection instead of risking deletion of another writer's file. */
-        return -1;
-    }
-    return 0;
+    /* Avoid link+unlink emulation: it is not atomic and can unlink another
+     * writer's file if old_name is replaced between operations. */
+    errno = ENOTSUP;
+    return -1;
 }
 
 /* Bind the pathname to the already verified descriptor inside an owned private
