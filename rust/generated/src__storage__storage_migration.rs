@@ -97,10 +97,6 @@ unsafe extern "C" {
         __n: size_t,
     ) -> ssize_t;
     unsafe fn geteuid() -> __uid_t;
-    unsafe fn link(
-        __from: *const ::core::ffi::c_char,
-        __to: *const ::core::ffi::c_char,
-    ) -> ::core::ffi::c_int;
     unsafe fn unlink(__name: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
     unsafe fn unlinkat(
         __fd: ::core::ffi::c_int,
@@ -476,6 +472,15 @@ impl db_storage_migration_result_t {
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
+pub struct mbedtls_sha256_context {
+    pub private_buffer: [::core::ffi::c_uchar; 64],
+    pub private_total: [uint32_t; 2],
+    pub private_state: [uint32_t; 8],
+    pub private_is224: ::core::ffi::c_int,
+}
+pub type uint32_t = u32;
+#[derive(Copy, Clone)]
+#[repr(C)]
 pub struct storage_target_t {
     pub uuid: [::core::ffi::c_char; 37],
     pub name: [::core::ffi::c_char; 128],
@@ -526,15 +531,6 @@ impl db_storage_target_result_t {
     pub const DB_STORAGE_TARGET_UNAVAILABLE: Self = Self(-7);
     pub const DB_STORAGE_TARGET_ERROR: Self = Self(-8);
 }
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct mbedtls_sha256_context {
-    pub private_buffer: [::core::ffi::c_uchar; 64],
-    pub private_total: [uint32_t; 2],
-    pub private_state: [uint32_t; 8],
-    pub private_is224: ::core::ffi::c_int,
-}
-pub type uint32_t = u32;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct storage_transfer_control_t {
@@ -613,6 +609,7 @@ pub const O_DIRECTORY: ::core::ffi::c_int = __O_DIRECTORY;
 pub const O_NOFOLLOW: ::core::ffi::c_int = __O_NOFOLLOW;
 pub const O_CLOEXEC: ::core::ffi::c_int = __O_CLOEXEC;
 pub const __NR_renameat2: ::core::ffi::c_int = 316 as ::core::ffi::c_int;
+pub const AT_FDCWD: ::core::ffi::c_int = -100 as ::core::ffi::c_int;
 pub const AT_SYMLINK_NOFOLLOW: ::core::ffi::c_int = 0x100 as ::core::ffi::c_int;
 pub const AT_REMOVEDIR: ::core::ffi::c_int = 0x200 as ::core::ffi::c_int;
 pub const CLOCK_REALTIME: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
@@ -3289,16 +3286,147 @@ unsafe extern "C" fn finish_cleanup(
             -1 as ::core::ffi::c_int
         };
     } else {
-        removed =
-            if db_storage_target_mount_guard_active(&raw mut source) as ::core::ffi::c_int != 0 {
-                unlink(source_path)
-            } else {
-                -1 as ::core::ffi::c_int
-            };
-        if removed != 0 as ::core::ffi::c_int
-            && db_storage_target_mount_guard_active(&raw mut source) as ::core::ffi::c_int != 0
-            && *__errno_location() == ENOENT
+        let mut resolved_source_path: [::core::ffi::c_char; 512] = [0; 512];
+        let mut source_bytes: uint64_t = 0 as uint64_t;
+        let mut source_hash: [::core::ffi::c_char; 65] = [
+            0 as ::core::ffi::c_char,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ];
+        let mut source_matches_migrated: bool = r#false != 0;
+        let mut source_missing: bool = r#false != 0;
+        if db_storage_target_mount_guard_active(&raw mut source) as ::core::ffi::c_int != 0
+            && db_storage_target_resolve_path(
+                &raw mut source.uuid as *mut ::core::ffi::c_char,
+                &raw mut (*job).source_object_key as *mut ::core::ffi::c_char,
+                &raw mut resolved_source_path as *mut ::core::ffi::c_char,
+            ) == 0 as ::core::ffi::c_int
+            && strcmp(
+                &raw mut resolved_source_path as *mut ::core::ffi::c_char,
+                source_path,
+            ) == 0 as ::core::ffi::c_int
         {
+            let mut source_status: stat = stat {
+                st_dev: 0,
+                st_ino: 0,
+                st_nlink: 0,
+                st_mode: 0,
+                st_uid: 0,
+                st_gid: 0,
+                __pad0: 0,
+                st_rdev: 0,
+                st_size: 0,
+                st_blksize: 0,
+                st_blocks: 0,
+                st_atim: timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                },
+                st_mtim: timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                },
+                st_ctim: timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                },
+                __glibc_reserved: [0; 3],
+            };
+            if lstat(source_path, &raw mut source_status) != 0 as ::core::ffi::c_int
+                && *__errno_location() == ENOENT
+            {
+                source_missing = r#true != 0;
+            } else if sha256_file(
+                source_path,
+                &raw mut source_bytes,
+                &raw mut source_hash as *mut ::core::ffi::c_char,
+                &raw mut error as *mut ::core::ffi::c_char,
+            ) == 0 as ::core::ffi::c_int
+                && source_bytes == (*job).bytes_total
+                && strcmp(
+                    &raw mut source_hash as *mut ::core::ffi::c_char,
+                    &raw mut (*job).checksum as *mut ::core::ffi::c_char,
+                ) == 0
+            {
+                source_matches_migrated = r#true != 0;
+            }
+        }
+        if !source_matches_migrated && !source_missing {
+            db_storage_migration_defer_cleanup(
+                job,
+                b"Source retained: source identity/content changed before cleanup\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+            );
+            return -1 as ::core::ffi::c_int;
+        }
+        removed = if source_missing as ::core::ffi::c_int != 0 {
+            0 as ::core::ffi::c_int
+        } else {
+            unlink(source_path)
+        };
+        if removed != 0 as ::core::ffi::c_int && *__errno_location() == ENOENT {
             removed = 0 as ::core::ffi::c_int;
         }
         if removed == 0 as ::core::ffi::c_int {
@@ -4774,12 +4902,34 @@ unsafe extern "C" fn cleanup_abandoned() {
                     &raw mut error as *mut ::core::ffi::c_char,
                 );
             }
-            if result == 0 && retained == 0 {
-                result = storage_s3_delete(
+            if result == 0 && retained <= 0 as ::core::ffi::c_int {
+                let mut remote_size: uint64_t = 0 as uint64_t;
+                let mut found: ::core::ffi::c_int = storage_s3_stat(
                     &raw mut target,
                     &raw mut job.destination_object_key as *mut ::core::ffi::c_char,
+                    &raw mut remote_size,
                     &raw mut error as *mut ::core::ffi::c_char,
                 );
+                if retained < 0 as ::core::ffi::c_int
+                    || found != C2Rust_Unnamed_1::STORAGE_S3_MISSING.0
+                {
+                    safe_strcpy(
+                        &raw mut error as *mut ::core::ffi::c_char,
+                        b"Final destination retained: migration ownership is not recorded\0"
+                            .as_ptr() as *const ::core::ffi::c_char,
+                        ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                        0 as size_t,
+                    );
+                    _log_message_ctx(
+                        log_level_t::LOG_LEVEL_WARN,
+                        LOG_COMPONENT,
+                        _log_stream_name,
+                        b"Unowned migration destination retained for inspection: %s\0".as_ptr()
+                            as *const ::core::ffi::c_char,
+                        &raw mut job.destination_object_key as *mut ::core::ffi::c_char,
+                    );
+                    result = -1 as ::core::ffi::c_int;
+                }
             }
         } else if db_storage_target_mount_guard_active(&raw mut target) as ::core::ffi::c_int != 0
             && db_storage_target_resolve_path(
@@ -5172,22 +5322,96 @@ unsafe extern "C" fn restore_to_filesystem(
     if result != 0 {
         return result;
     }
-    if result == 0 && transfer_cancelled(job as *mut ::core::ffi::c_void) as ::core::ffi::c_int != 0
-    {
+    let mut temp_fd: ::core::ffi::c_int = open(
+        &raw mut temporary as *mut ::core::ffi::c_char,
+        O_RDONLY | O_CLOEXEC | O_NOFOLLOW,
+    );
+    if temp_fd < 0 as ::core::ffi::c_int {
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut temp_fd_stat: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    if fstat(temp_fd, &raw mut temp_fd_stat) != 0 as ::core::ffi::c_int {
+        close(temp_fd);
+        return -1 as ::core::ffi::c_int;
+    }
+    if transfer_cancelled(job as *mut ::core::ffi::c_void) {
         result = -3 as ::core::ffi::c_int;
     }
     if result == 0 {
-        if link(&raw mut temporary as *mut ::core::ffi::c_char, path) != 0 {
+        if move_migration_noreplace(
+            AT_FDCWD,
+            &raw mut temporary as *mut ::core::ffi::c_char,
+            AT_FDCWD,
+            path,
+        ) != 0 as ::core::ffi::c_int
+        {
             result = if *__errno_location() == EEXIST {
                 -2 as ::core::ffi::c_int
             } else {
                 -1 as ::core::ffi::c_int
             };
-        } else if fsync_parent(path) != 0 {
-            result = -1 as ::core::ffi::c_int;
+        } else {
+            let mut published: stat = stat {
+                st_dev: 0,
+                st_ino: 0,
+                st_nlink: 0,
+                st_mode: 0,
+                st_uid: 0,
+                st_gid: 0,
+                __pad0: 0,
+                st_rdev: 0,
+                st_size: 0,
+                st_blksize: 0,
+                st_blocks: 0,
+                st_atim: timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                },
+                st_mtim: timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                },
+                st_ctim: timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                },
+                __glibc_reserved: [0; 3],
+            };
+            if lstat(path, &raw mut published) != 0 as ::core::ffi::c_int
+                || !same_verified_file(&raw mut temp_fd_stat, &raw mut published)
+            {
+                result = -2 as ::core::ffi::c_int;
+            } else if fsync_parent(path) != 0 as ::core::ffi::c_int {
+                result = -1 as ::core::ffi::c_int;
+            }
         }
     }
-    unlink(&raw mut temporary as *mut ::core::ffi::c_char);
+    close(temp_fd);
     return result;
 }
 #[unsafe(no_mangle)]

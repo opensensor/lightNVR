@@ -5133,7 +5133,7 @@ pub unsafe extern "C" fn delete_old_recording_metadata(
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     if sqlite3_prepare_v2(
         db,
-        b"SELECT r.id FROM recordings r LEFT JOIN storage_recording_policies p ON p.recording_id=r.id WHERE r.end_time<?1 AND r.is_complete=1 AND COALESCE(r.retention_override_days,-1)<>0 AND (COALESCE(p.minimum_retention_days,0)=0 OR r.start_time<strftime('%s','now')-p.minimum_retention_days*86400) AND ((r.retention_override_days>0 AND r.start_time<strftime('%s','now')-r.retention_override_days*86400) OR (COALESCE(r.retention_override_days,-1)<0 AND (p.recording_id IS NULL OR (p.maximum_retention_days>0 AND r.start_time<strftime('%s','now')-p.maximum_retention_days*86400)))) AND r.protected=0 AND r.deletion_pending=0 ORDER BY r.end_time LIMIT 256;\0"
+        b"SELECT r.id FROM recordings r LEFT JOIN storage_recording_policies p ON p.recording_id=r.id WHERE r.is_complete=1 AND COALESCE(r.retention_override_days,-1)<>0 AND (COALESCE(p.minimum_retention_days,0)=0 OR r.start_time<strftime('%s','now')-p.minimum_retention_days*86400) AND ((r.retention_override_days>0 AND r.start_time<strftime('%s','now')-r.retention_override_days*86400) OR (COALESCE(r.retention_override_days,-1)<0 AND ((p.recording_id IS NULL AND r.end_time<?1) OR (p.maximum_retention_days>0 AND r.start_time<strftime('%s','now')-p.maximum_retention_days*86400)))) AND r.protected=0 AND r.deletion_pending=0 ORDER BY r.end_time LIMIT 256;\0"
             .as_ptr() as *const ::core::ffi::c_char,
         -1 as ::core::ffi::c_int,
         &raw mut statement,

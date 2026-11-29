@@ -507,7 +507,6 @@ pub const SQLITE_STATIC: sqlite3_destructor_type = None;
 pub const F_OK: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const STORAGE_DELETION_SWEEP_INTERVAL_SEC: ::core::ffi::c_int = 60 as ::core::ffi::c_int;
 pub const STORAGE_DELETION_PRUNE_BATCH: ::core::ffi::c_int = 500 as ::core::ffi::c_int;
-pub const STORAGE_DELETION_DUE_WINDOW: ::core::ffi::c_int = 256 as ::core::ffi::c_int;
 unsafe extern "C" fn execute_id(
     mut db: *mut sqlite3,
     mut sql: *const ::core::ffi::c_char,
@@ -1654,7 +1653,7 @@ unsafe extern "C" fn process_due(
 ) -> ::core::ffi::c_int {
     static mut scoped: *const ::core::ffi::c_char = b"SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.deletion_uuid=?1 AND o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now') AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_read_leases l ON l.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND l.expires_at>strftime('%s','now')) AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_retrieval_jobs j ON j.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND j.state='fetching') ORDER BY o.id LIMIT ?3;\0"
         .as_ptr() as *const ::core::ffi::c_char;
-    static mut sweep: *const ::core::ffi::c_char = b"SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.id IN (SELECT id FROM storage_deletion_objects WHERE state<>'completed' AND next_attempt_at<=strftime('%s','now') ORDER BY next_attempt_at,id LIMIT ?1) AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_read_leases l ON l.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND l.expires_at>strftime('%s','now')) AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_retrieval_jobs j ON j.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND j.state='fetching') ORDER BY o.id LIMIT ?3;\0"
+    static mut sweep: *const ::core::ffi::c_char = b"SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now') AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_read_leases l ON l.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND l.expires_at>strftime('%s','now')) AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_retrieval_jobs j ON j.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND j.state='fetching') ORDER BY o.next_attempt_at,o.id LIMIT ?3;\0"
         .as_ptr() as *const ::core::ffi::c_char;
     static mut last_sweep: time_t = 0;
     let mut db: *mut sqlite3 = get_db_handle();
@@ -1696,12 +1695,6 @@ unsafe extern "C" fn process_due(
                     ::libc::intptr_t,
                     Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
                 >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
-            );
-        } else {
-            sqlite3_bind_int(
-                statement,
-                1 as ::core::ffi::c_int,
-                STORAGE_DELETION_DUE_WINDOW,
             );
         }
         sqlite3_bind_int(
@@ -2235,7 +2228,7 @@ unsafe extern "C" fn recording_delete(
         statement = ::core::ptr::null_mut::<sqlite3_stmt>();
         result = sqlite3_prepare_v2(
             db,
-            b"SELECT 1 FROM recordings r LEFT JOIN storage_recording_policies p ON p.recording_id=r.id WHERE r.end_time<?1 AND r.is_complete=1 AND COALESCE(r.retention_override_days,-1)<>0 AND (COALESCE(p.minimum_retention_days,0)=0 OR r.start_time<strftime('%s','now')-p.minimum_retention_days*86400) AND ((r.retention_override_days>0 AND r.start_time<strftime('%s','now')-r.retention_override_days*86400) OR (COALESCE(r.retention_override_days,-1)<0 AND (p.recording_id IS NULL OR (p.maximum_retention_days>0 AND r.start_time<strftime('%s','now')-p.maximum_retention_days*86400)))) AND r.id=?2;\0"
+            b"SELECT 1 FROM recordings r LEFT JOIN storage_recording_policies p ON p.recording_id=r.id WHERE r.is_complete=1 AND COALESCE(r.retention_override_days,-1)<>0 AND (COALESCE(p.minimum_retention_days,0)=0 OR r.start_time<strftime('%s','now')-p.minimum_retention_days*86400) AND ((r.retention_override_days>0 AND r.start_time<strftime('%s','now')-r.retention_override_days*86400) OR (COALESCE(r.retention_override_days,-1)<0 AND ((p.recording_id IS NULL AND r.end_time<?1) OR (p.maximum_retention_days>0 AND r.start_time<strftime('%s','now')-p.maximum_retention_days*86400)))) AND r.id=?2;\0"
                 .as_ptr() as *const ::core::ffi::c_char,
             -1 as ::core::ffi::c_int,
             &raw mut statement,
@@ -2451,7 +2444,7 @@ unsafe extern "C" fn recording_delete(
     );
     pthread_mutex_lock(mutex);
     statement = ::core::ptr::null_mut::<sqlite3_stmt>();
-    let mut still_pending: bool = r#true != 0;
+    let mut pending_status: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
     if sqlite3_prepare_v2(
         db,
         b"SELECT 1 FROM recordings WHERE id=?;\0".as_ptr() as *const ::core::ffi::c_char,
@@ -2461,17 +2454,18 @@ unsafe extern "C" fn recording_delete(
     ) == SQLITE_OK
     {
         sqlite3_bind_int64(statement, 1 as ::core::ffi::c_int, id as sqlite3_int64);
-        still_pending = sqlite3_step(statement) == SQLITE_ROW;
+        let mut step_result: ::core::ffi::c_int = sqlite3_step(statement);
+        if step_result == SQLITE_ROW {
+            pending_status = 1 as ::core::ffi::c_int;
+        } else if step_result == SQLITE_DONE {
+            pending_status = 0 as ::core::ffi::c_int;
+        }
     }
     if !statement.is_null() {
         sqlite3_finalize(statement);
     }
     pthread_mutex_unlock(mutex);
-    return if still_pending as ::core::ffi::c_int != 0 {
-        1 as ::core::ffi::c_int
-    } else {
-        0 as ::core::ffi::c_int
-    };
+    return pending_status;
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn storage_recording_delete(
