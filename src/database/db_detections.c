@@ -361,12 +361,12 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
                 stream_name, (long long)start_time, (long long)end_time, MAX_DETECTIONS);
 
         snprintf(sql, sizeof(sql),
-                "SELECT label, confidence, x, y, width, height FROM ("
-                "SELECT label, confidence, x, y, width, height, timestamp "
+                "SELECT label, confidence, x, y, width, height, track_id, zone_id FROM ("
+                "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
                 "AND source != 'external_motion' AND timestamp >= ? AND timestamp <= ? "
                 "UNION ALL "
-                "SELECT label, confidence, x, y, width, height, timestamp "
+                "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
                 "AND source = 'external_motion' AND timestamp <= ? "
                 "AND COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)) >= ?"
