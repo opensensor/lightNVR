@@ -2099,7 +2099,7 @@ static void test_expired_multipart_upload_restarts_from_source(void) {
     }
 }
 
-static void test_unpublished_corrupt_destination_is_repaired(void) {
+static void test_unpublished_corrupt_destination_is_retained(void) {
     for (int same_size = 0; same_size < 3; same_size++) {
         uint64_t id = recording(false);
         storage_target_t target = archive_target(same_size == 2 ? "retained-corrupt" : (same_size ? "stale-hash" : "stale-size"), true);
@@ -2128,14 +2128,9 @@ static void test_unpublished_corrupt_destination_is_repaired(void) {
         }
         TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
         TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
-        if (same_size == 2) {
-            TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
-            TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
-            TEST_ASSERT_EQUAL_INT(0, storage_s3_verify(&target, job.destination_object_key, bytes, hash, NULL, error));
-            continue;
-        }
-        TEST_ASSERT_EQUAL_STRING("completed", job.state);
-        TEST_ASSERT_EQUAL_INT(0, storage_s3_verify(&target, job.destination_object_key, strlen(payload), job.checksum, NULL, error));
+        TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+        TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
+        TEST_ASSERT_EQUAL_INT(0, storage_s3_verify(&target, job.destination_object_key, bytes, hash, NULL, error));
     }
 }
 
@@ -2594,7 +2589,7 @@ int main(void) {
     RUN_TEST(test_batch_export_waits_for_verified_archive_source);
     RUN_TEST(test_legacy_age_cleanup_honors_archive_retention_override);
     RUN_TEST(test_expired_multipart_upload_restarts_from_source);
-    RUN_TEST(test_unpublished_corrupt_destination_is_repaired);
+    RUN_TEST(test_unpublished_corrupt_destination_is_retained);
     RUN_TEST(test_archive_replica_failover_and_local_status);
     RUN_TEST(test_retrieval_queue_counts_only_active_work);
     RUN_TEST(test_catalog_failure_only_reclaims_idle_owned_cache);

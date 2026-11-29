@@ -361,17 +361,8 @@ static void publication_failure(int error) {
     TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
     assert_bytes(temporary_path, payload);
 }
-static void publication_fallback(int error) {
-    storage_migration_job_t job; create_job(&job, "move");
-    publication_error = error;
-    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
-    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
-    TEST_ASSERT_EQUAL_STRING("completed", job.state);
-    assert_bytes(destination_path, payload);
-    TEST_ASSERT_EQUAL_INT(-1, access(source_path, F_OK));
-}
-static void test_unsupported_atomic_publication_uses_hardlink_fallback(void) { publication_fallback(ENOSYS); }
-static void test_unsupported_filesystem_publication_uses_hardlink_fallback(void) { publication_fallback(EINVAL); }
+static void test_unsupported_atomic_publication_retains_temporary(void) { publication_failure(ENOSYS); }
+static void test_unsupported_filesystem_publication_retains_temporary(void) { publication_failure(EINVAL); }
 static void test_publication_io_failure_retains_source_and_temporary(void) { publication_failure(EIO); }
 static void test_collision_cleanup_failure_never_overwrites_competing_destination(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
@@ -496,14 +487,15 @@ static void test_fresh_attempt_without_legacy_name_keeps_cleanup_pending(void) {
     TEST_ASSERT_EQUAL_INT(-1, access(temporary_path, F_OK));
     assert_cleanup_pending(&job, "cancelled");
 }
-static void test_quarantine_unsupported_uses_hardlink_fallback(void) {
+static void test_quarantine_unsupported_retains_temporary(void) {
     storage_migration_job_t job; create_job(&job, "move");
     quarantine_error = ENOSYS;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
-    TEST_ASSERT_EQUAL_STRING("completed", job.state);
-    assert_bytes(destination_path, payload);
-    TEST_ASSERT_EQUAL_INT(-1, access(source_path, F_OK));
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    assert_bytes(temporary_path, payload);
+    assert_bytes(source_path, payload);
+    TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
 }
 static void test_post_publication_substitution_is_rejected_before_commit(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
@@ -580,8 +572,8 @@ int main(void) {
     RUN_TEST(test_matching_destination_replaced_after_hash);
     RUN_TEST(test_unverified_temporary_replacement_is_not_committed);
     RUN_TEST(test_unavailable_registered_source_preserves_metadata_and_bytes);
-    RUN_TEST(test_unsupported_atomic_publication_uses_hardlink_fallback);
-    RUN_TEST(test_unsupported_filesystem_publication_uses_hardlink_fallback);
+    RUN_TEST(test_unsupported_atomic_publication_retains_temporary);
+    RUN_TEST(test_unsupported_filesystem_publication_retains_temporary);
     RUN_TEST(test_publication_io_failure_retains_source_and_temporary);
     RUN_TEST(test_collision_cleanup_failure_never_overwrites_competing_destination);
     RUN_TEST(test_abandoned_cleanup_retains_unowned_symlink);
@@ -594,7 +586,7 @@ int main(void) {
     RUN_TEST(test_retry_preserves_previous_attempt_and_uses_fresh_artifact);
     RUN_TEST(test_preexisting_temporary_symlink_and_target_survive);
     RUN_TEST(test_fresh_attempt_without_legacy_name_keeps_cleanup_pending);
-    RUN_TEST(test_quarantine_unsupported_uses_hardlink_fallback);
+    RUN_TEST(test_quarantine_unsupported_retains_temporary);
     RUN_TEST(test_post_publication_substitution_is_rejected_before_commit);
     RUN_TEST(test_restore_collision_retains_private_entry_and_cleanup_debt);
     RUN_TEST(test_failed_commit_does_not_unlink_substituted_destination);
