@@ -956,20 +956,21 @@ void test_close_external_motion_uses_captured_identity(void) {
     const char *labels[] = {"clamped", "closed", "legacy_empty", "legacy_null",
                             "other_legacy", "point", "renamed", "replacement"};
     const int ends[] = {300, 150, 200, 200, 0, 0, 200, 0};
-    sqlite3_stmt *stmt = NULL;
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
-        "SELECT label, event_end_time FROM detections ORDER BY label;", -1, &stmt, NULL));
+        "SELECT label, event_end_time FROM detections ORDER BY label;", -1, &g_fixture_stmt, NULL));
     for (size_t i = 0; i < sizeof(ends) / sizeof(ends[0]); i++) {
-        TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-        TEST_ASSERT_EQUAL_STRING(labels[i], sqlite3_column_text(stmt, 0));
+        TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+        TEST_ASSERT_EQUAL_STRING(labels[i], sqlite3_column_text(g_fixture_stmt, 0));
         if (ends[i] == 0) {
-            TEST_ASSERT_EQUAL_INT(SQLITE_NULL, sqlite3_column_type(stmt, 1));
+            TEST_ASSERT_EQUAL_INT(SQLITE_NULL, sqlite3_column_type(g_fixture_stmt, 1));
         } else {
-            TEST_ASSERT_EQUAL_INT64(ends[i], sqlite3_column_int64(stmt, 1));
+            TEST_ASSERT_EQUAL_INT64(ends[i], sqlite3_column_int64(g_fixture_stmt, 1));
         }
     }
-    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(stmt));
-    sqlite3_finalize(stmt);
+    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
+    sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
 }
 
 void test_store_detection_treats_quoted_stream_name_as_data(void) {
