@@ -1273,6 +1273,8 @@ int main(void) {
 
     UNITY_BEGIN();
     RUN_TEST(test_parse_json_valid_body);
+    RUN_TEST(test_parse_json_valid_body_without_nul_terminator);
+    RUN_TEST(test_parse_json_ignores_bytes_beyond_body_len);
     RUN_TEST(test_parse_json_invalid_body_returns_null);
     RUN_TEST(test_parse_json_null_request_returns_null);
     RUN_TEST(test_parse_json_empty_body_returns_null);
