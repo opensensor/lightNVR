@@ -101,13 +101,6 @@ unsafe extern "C" {
         __from: *const ::core::ffi::c_char,
         __to: *const ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
-    unsafe fn linkat(
-        __fromfd: ::core::ffi::c_int,
-        __from: *const ::core::ffi::c_char,
-        __tofd: ::core::ffi::c_int,
-        __to: *const ::core::ffi::c_char,
-        __flags: ::core::ffi::c_int,
-    ) -> ::core::ffi::c_int;
     unsafe fn unlink(__name: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
     unsafe fn unlinkat(
         __fd: ::core::ffi::c_int,
@@ -299,6 +292,7 @@ unsafe extern "C" {
     ) -> *mut ::core::ffi::c_char;
     unsafe fn strlen(__s: *const ::core::ffi::c_char) -> size_t;
     unsafe fn strerror(__errnum: ::core::ffi::c_int) -> *mut ::core::ffi::c_char;
+    unsafe fn rand() -> ::core::ffi::c_int;
     unsafe fn malloc(__size: size_t) -> *mut ::core::ffi::c_void;
     unsafe fn calloc(__nmemb: size_t, __size: size_t) -> *mut ::core::ffi::c_void;
     unsafe fn free(__ptr: *mut ::core::ffi::c_void);
@@ -602,7 +596,14 @@ impl C2Rust_Unnamed_2 {
 }
 pub const __S_IFMT: ::core::ffi::c_int = 0o170000 as ::core::ffi::c_int;
 pub const __O_CLOEXEC: ::core::ffi::c_int = 0o2000000 as ::core::ffi::c_int;
+pub const EPERM: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
+pub const ENOENT: ::core::ffi::c_int = 2 as ::core::ffi::c_int;
+pub const EINTR: ::core::ffi::c_int = 4 as ::core::ffi::c_int;
+pub const EIO: ::core::ffi::c_int = 5 as ::core::ffi::c_int;
+pub const EEXIST: ::core::ffi::c_int = 17 as ::core::ffi::c_int;
+pub const EINVAL: ::core::ffi::c_int = 22 as ::core::ffi::c_int;
 pub const O_RDONLY: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+pub const O_WRONLY: ::core::ffi::c_int = 0o1 as ::core::ffi::c_int;
 pub const O_RDWR: ::core::ffi::c_int = 0o2 as ::core::ffi::c_int;
 pub const O_CREAT: ::core::ffi::c_int = 0o100 as ::core::ffi::c_int;
 pub const O_EXCL: ::core::ffi::c_int = 0o200 as ::core::ffi::c_int;
@@ -1502,13 +1503,8 @@ unsafe extern "C" fn move_migration_noreplace(
     {
         return -1 as ::core::ffi::c_int;
     }
-    if linkat(from, old_name, to, new_name, 0 as ::core::ffi::c_int) != 0 as ::core::ffi::c_int {
-        return -1 as ::core::ffi::c_int;
-    }
-    if unlinkat(from, old_name, 0 as ::core::ffi::c_int) != 0 as ::core::ffi::c_int {
-        return -1 as ::core::ffi::c_int;
-    }
-    return 0 as ::core::ffi::c_int;
+    *__errno_location() = ENOTSUP;
+    return -1 as ::core::ffi::c_int;
 }
 unsafe extern "C" fn publish_verified_temporary(
     mut descriptor: ::core::ffi::c_int,
@@ -5138,23 +5134,40 @@ unsafe extern "C" fn restore_to_filesystem(
         return -1 as ::core::ffi::c_int;
     }
     let mut temporary: [::core::ffi::c_char; 512] = [0; 512];
-    let mut n: ::core::ffi::c_int = snprintf(
-        &raw mut temporary as *mut ::core::ffi::c_char,
-        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-        b"%s.migration-%s.part\0".as_ptr() as *const ::core::ffi::c_char,
-        path,
-        &raw mut (*job).uuid as *mut ::core::ffi::c_char,
-    );
-    if n < 0 as ::core::ffi::c_int
-        || n >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>() as ::core::ffi::c_int
-        || ensure_path(&raw mut temporary as *mut ::core::ffi::c_char) != 0
-    {
+    let mut temp_fd: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
+    let mut created: bool = r#false != 0;
+    let mut attempt: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    while attempt < 16 as ::core::ffi::c_int && !created {
+        let mut n: ::core::ffi::c_int = snprintf(
+            &raw mut temporary as *mut ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+            b"%s.migration-%s.%08x.part\0".as_ptr() as *const ::core::ffi::c_char,
+            path,
+            &raw mut (*job).uuid as *mut ::core::ffi::c_char,
+            rand() as ::core::ffi::c_uint,
+        );
+        if n < 0 as ::core::ffi::c_int
+            || n >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>() as ::core::ffi::c_int
+            || ensure_path(&raw mut temporary as *mut ::core::ffi::c_char) != 0
+        {
+            return -1 as ::core::ffi::c_int;
+        }
+        temp_fd = open(
+            &raw mut temporary as *mut ::core::ffi::c_char,
+            O_CREAT | O_EXCL | O_WRONLY,
+            0o600 as ::core::ffi::c_int,
+        );
+        if temp_fd >= 0 as ::core::ffi::c_int {
+            created = r#true != 0;
+        } else if *__errno_location() != EEXIST {
+            return -1 as ::core::ffi::c_int;
+        }
+        attempt += 1;
+    }
+    if !created {
         return -1 as ::core::ffi::c_int;
     }
-    if unlink(&raw mut temporary as *mut ::core::ffi::c_char) != 0 && *__errno_location() != ENOENT
-    {
-        return -1 as ::core::ffi::c_int;
-    }
+    close(temp_fd);
     let mut control: storage_transfer_control_t = storage_transfer_control_t {
         cancelled: Some(
             transfer_cancelled as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> bool,
@@ -6804,18 +6817,8 @@ pub unsafe extern "C" fn storage_migration_process_one() -> ::core::ffi::c_int {
                 } else {
                     C2Rust_Unnamed_1::STORAGE_S3_CONFLICT.0
                 };
-                if copied == C2Rust_Unnamed_1::STORAGE_S3_CONFLICT.0
-                    && !transfer_cancelled(&raw mut job as *mut ::core::ffi::c_void)
-                    && destination_retained(&raw mut job) == 0 as ::core::ffi::c_int
-                {
-                    copied = storage_s3_delete(
-                        &raw mut destination_target,
-                        &raw mut job.destination_object_key as *mut ::core::ffi::c_char,
-                        &raw mut error as *mut ::core::ffi::c_char,
-                    );
-                    if copied == 0 {
-                        found = C2Rust_Unnamed_1::STORAGE_S3_MISSING.0;
-                    }
+                if copied == C2Rust_Unnamed_1::STORAGE_S3_CONFLICT.0 {
+                    found = C2Rust_Unnamed_1::STORAGE_S3_OK.0;
                 }
             } else if found != C2Rust_Unnamed_1::STORAGE_S3_MISSING.0 {
                 copied = -1 as ::core::ffi::c_int;
@@ -7258,13 +7261,8 @@ pub unsafe extern "C" fn storage_migration_worker_shutdown() {
     );
 }
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
+pub const ENOTSUP: ::core::ffi::c_int = EOPNOTSUPP;
 pub const ENAMETOOLONG: ::core::ffi::c_int = 36 as ::core::ffi::c_int;
 pub const ENOSYS: ::core::ffi::c_int = 38 as ::core::ffi::c_int;
 pub const EOPNOTSUPP: ::core::ffi::c_int = 95 as ::core::ffi::c_int;
-pub const EPERM: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
-pub const ENOENT: ::core::ffi::c_int = 2 as ::core::ffi::c_int;
-pub const EINTR: ::core::ffi::c_int = 4 as ::core::ffi::c_int;
-pub const EIO: ::core::ffi::c_int = 5 as ::core::ffi::c_int;
-pub const EEXIST: ::core::ffi::c_int = 17 as ::core::ffi::c_int;
-pub const EINVAL: ::core::ffi::c_int = 22 as ::core::ffi::c_int;
 pub const __ATOMIC_SEQ_CST: ::core::ffi::c_int = 5 as ::core::ffi::c_int;
