@@ -713,6 +713,21 @@ void test_required_password_change_restricts_password_auth_but_not_api_keys_or_d
              (long long)uid);
     TEST_ASSERT_EQUAL_INT(1, httpd_get_authenticated_user(&req, &user));
 
+    req.method = HTTP_METHOD_GET;
+    TEST_ASSERT_EQUAL_INT(0, httpd_get_authenticated_user(&req, &user));
+    req.method = HTTP_METHOD_POST;
+    TEST_ASSERT_EQUAL_INT(0, httpd_get_authenticated_user(&req, &user));
+    req.method = HTTP_METHOD_DELETE;
+    TEST_ASSERT_EQUAL_INT(0, httpd_get_authenticated_user(&req, &user));
+
+    req.method = HTTP_METHOD_PUT;
+    snprintf(req.path, sizeof(req.path), "/api/auth/users/%lld/password/reset",
+             (long long)uid);
+    TEST_ASSERT_EQUAL_INT(0, httpd_get_authenticated_user(&req, &user));
+    snprintf(req.path, sizeof(req.path), "/api/auth/users/%lld/password/extra",
+             (long long)uid);
+    TEST_ASSERT_EQUAL_INT(0, httpd_get_authenticated_user(&req, &user));
+
     safe_strcpy(req.path, "/api/auth/users/999/password", sizeof(req.path), 0);
     TEST_ASSERT_EQUAL_INT(0, httpd_get_authenticated_user(&req, &user));
 
