@@ -222,6 +222,23 @@ void test_readonly_detections_preserve_track_and_zone(void) {
     }
 }
 
+void test_camera_readonly_detections_preserve_track_and_zone(void) {
+    time_t now = time(NULL);
+    detection_result_t row = make_result("tracked-camera", 0.9f);
+    row.detections[0].track_id = 23;
+    safe_strcpy(row.detections[0].zone_id, "side", MAX_ZONE_ID_LENGTH, 0);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db_for_camera(
+        "camera-readonly", "cam_readonly_scope", &row, now, 0));
+
+    detection_result_t out;
+    time_t timestamps[MAX_DETECTIONS];
+    TEST_ASSERT_EQUAL_INT(1, get_detection_results_for_camera_readonly(
+        "camera-readonly", "cam_readonly_scope", &out, timestamps, NULL,
+        0, now - 1, now + 1));
+    TEST_ASSERT_EQUAL_INT(23, out.detections[0].track_id);
+    TEST_ASSERT_EQUAL_STRING("side", out.detections[0].zone_id);
+}
+
 void test_camera_labels_keep_smallest_across_cameras(void) {
     insert_raw_detection("cam_labels", "zebra", 100);
     insert_raw_detection("cam_labels", "yak", 101);
@@ -869,6 +886,7 @@ int main(void) {
     RUN_TEST(test_get_detections_time_range);
     RUN_TEST(test_time_range_preserves_track_and_zone);
     RUN_TEST(test_readonly_detections_preserve_track_and_zone);
+    RUN_TEST(test_camera_readonly_detections_preserve_track_and_zone);
     RUN_TEST(test_camera_labels_keep_smallest_across_cameras);
     RUN_TEST(test_get_detections_time_range_reports_step_error);
     RUN_TEST(test_null_detection_end_respects_source_in_unbounded_queries);

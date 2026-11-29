@@ -819,6 +819,11 @@ int get_detection_results_for_camera_readonly(const char *camera_uuid,
             detection->y = (float)sqlite3_column_double(statement, 5);
             detection->width = (float)sqlite3_column_double(statement, 6);
             detection->height = (float)sqlite3_column_double(statement, 7);
+            detection->track_id = sqlite3_column_type(statement, 8) == SQLITE_NULL
+                ? -1 : sqlite3_column_int(statement, 8);
+            const char *zone_id = (const char *)sqlite3_column_text(statement, 9);
+            safe_strcpy(detection->zone_id, zone_id ? zone_id : "",
+                        sizeof(detection->zone_id), 0);
             result->count++;
         }
     }
