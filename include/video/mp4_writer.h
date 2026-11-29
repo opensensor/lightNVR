@@ -13,6 +13,10 @@
 #define MP4_WRITER_H
 
 #include <stddef.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <stdatomic.h>
+#include <time.h>
 #include <libavformat/avformat.h>
 #include <pthread.h>
 #include "core/config.h"  // For MAX_PATH_LENGTH and MAX_STREAM_NAME
