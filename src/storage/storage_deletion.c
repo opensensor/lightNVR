@@ -520,14 +520,16 @@ static int recording_delete(uint64_t id, const char *reason, uint64_t *removed,
     process_due(uuid, true, removed);
     pthread_mutex_lock(mutex);
     statement = NULL;
-    bool still_pending = true;
+    int pending_status = -1;
     if (sqlite3_prepare_v2(db, "SELECT 1 FROM recordings WHERE id=?;", -1, &statement, NULL) == SQLITE_OK) {
         sqlite3_bind_int64(statement, 1, (sqlite3_int64)id);
-        still_pending = sqlite3_step(statement) == SQLITE_ROW;
+        int step_result = sqlite3_step(statement);
+        if (step_result == SQLITE_ROW) pending_status = 1;
+        else if (step_result == SQLITE_DONE) pending_status = 0;
     }
     if (statement) sqlite3_finalize(statement);
     pthread_mutex_unlock(mutex);
-    return still_pending ? 1 : 0;
+    return pending_status;
 }
 
 int storage_recording_delete(uint64_t id, const char *reason, uint64_t *removed) {
