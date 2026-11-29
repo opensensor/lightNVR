@@ -71,6 +71,27 @@ static const char *find_response_header(const http_response_t *res, const char *
     return NULL;
 }
 
+static void extract_session_token_from_response(const http_response_t *res, char *token_out, size_t token_out_size) {
+    TEST_ASSERT_NOT_NULL(token_out);
+    TEST_ASSERT_TRUE(token_out_size > 0);
+
+    const char *set_cookie = find_response_header(res, "Set-Cookie");
+    TEST_ASSERT_NOT_NULL(set_cookie);
+
+    const char *token_start = strstr(set_cookie, "session=");
+    TEST_ASSERT_NOT_NULL(token_start);
+    token_start += strlen("session=");
+
+    const char *token_end = strchr(token_start, ';');
+    TEST_ASSERT_NOT_NULL(token_end);
+
+    size_t token_len = (size_t)(token_end - token_start);
+    TEST_ASSERT_TRUE(token_len < token_out_size);
+
+    memcpy(token_out, token_start, token_len);
+    token_out[token_len] = '\0';
+}
+
 static void clear_auth_data(void) {
     sqlite3 *db = get_db_handle();
     TEST_ASSERT_NOT_NULL(db);
@@ -986,17 +1007,8 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
     TEST_ASSERT_NULL(cJSON_GetObjectItem(json, "totp_required"));
     cJSON_Delete(json);
 
-    const char *set_cookie = find_response_header(&res, "Set-Cookie");
-    TEST_ASSERT_NOT_NULL(set_cookie);
-    const char *token_start = strstr(set_cookie, "session=");
-    TEST_ASSERT_NOT_NULL(token_start);
-    token_start += strlen("session=");
-    const char *token_end = strchr(token_start, ';');
-    TEST_ASSERT_NOT_NULL(token_end);
     char token[128] = {0};
-    size_t token_len = (size_t)(token_end - token_start);
-    TEST_ASSERT_TRUE(token_len < sizeof(token));
-    memcpy(token, token_start, token_len);
+    extract_session_token_from_response(&res, token, sizeof(token));
     http_response_free(&res);
 
     http_request_init(&req);
@@ -1045,6 +1057,61 @@ void test_check_admin_privileges_no_auth_returns_zero(void) {
     int rc = httpd_check_admin_privileges(&req, &res);
     TEST_ASSERT_EQUAL_INT(0, rc);
     TEST_ASSERT_EQUAL_INT(401, res.status_code);
+
+    http_response_free(&res);
+}
+
+void test_check_admin_privileges_admin_user_returns_one(void) {
+    g_config.web_auth_enabled = true;
+
+    int64_t uid = 0;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user(
+        "privadmin", "password123", NULL, USER_ROLE_ADMIN, true, &uid));
+    char token[128] = {0};
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_session(
+        uid, "127.0.0.1", "GateTest", 3600, token, sizeof(token)));
+
+    http_request_t req;
+    http_request_init(&req);
+    req.method = HTTP_METHOD_GET;
+    safe_strcpy(req.path, "/api/settings", sizeof(req.path), 0);
+    safe_strcpy(req.client_ip, "127.0.0.1", sizeof(req.client_ip), 0);
+    safe_strcpy(req.user_agent, "GateTest", sizeof(req.user_agent), 0);
+    add_session_cookie(&req, token);
+
+    http_response_t res;
+    http_response_init(&res);
+
+    int rc = httpd_check_admin_privileges(&req, &res);
+    TEST_ASSERT_EQUAL_INT(1, rc);
+
+    http_response_free(&res);
+}
+
+void test_check_admin_privileges_non_admin_user_returns_zero_and_403(void) {
+    g_config.web_auth_enabled = true;
+
+    int64_t uid = 0;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user(
+        "privviewer", "password123", NULL, USER_ROLE_USER, true, &uid));
+    char token[128] = {0};
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_session(
+        uid, "127.0.0.1", "GateTest", 3600, token, sizeof(token)));
+
+    http_request_t req;
+    http_request_init(&req);
+    req.method = HTTP_METHOD_GET;
+    safe_strcpy(req.path, "/api/settings", sizeof(req.path), 0);
+    safe_strcpy(req.client_ip, "127.0.0.1", sizeof(req.client_ip), 0);
+    safe_strcpy(req.user_agent, "GateTest", sizeof(req.user_agent), 0);
+    add_session_cookie(&req, token);
+
+    http_response_t res;
+    http_response_init(&res);
+
+    int rc = httpd_check_admin_privileges(&req, &res);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_EQUAL_INT(403, res.status_code);
 
     http_response_free(&res);
 }
@@ -1463,6 +1530,8 @@ int main(void) {
     RUN_TEST(test_login_enforces_mfa_before_required_password_change_and_verify_recovers_it);
     RUN_TEST(test_check_admin_privileges_auth_disabled_returns_one);
     RUN_TEST(test_check_admin_privileges_no_auth_returns_zero);
+    RUN_TEST(test_check_admin_privileges_admin_user_returns_one);
+    RUN_TEST(test_check_admin_privileges_non_admin_user_returns_zero_and_403);
     RUN_TEST(test_sanitize_attachment_filename_removes_path_and_header_bytes);
     RUN_TEST(test_go2rtc_hls_session_is_ip_bound_when_auth_is_disabled_and_followups_do_not_use_filename_as_camera);
     RUN_TEST(test_go2rtc_proxy_only_intercepts_supported_http_paths);
