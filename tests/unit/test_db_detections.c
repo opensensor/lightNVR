@@ -27,6 +27,7 @@
 
 static char TEST_DB_PATH[] = "/tmp/lightnvr_unit_detections_test.XXXXXX.db";
 static bool inject_step_interrupt, step_interrupt_hit;
+static int inject_step_interrupt_countdown;
 
 int __real_sqlite3_step(sqlite3_stmt *statement);
 int __wrap_sqlite3_step(sqlite3_stmt *statement) {
@@ -34,16 +35,26 @@ int __wrap_sqlite3_step(sqlite3_stmt *statement) {
     if (inject_step_interrupt && sql &&
         strstr(sql, "FROM detections WHERE stream_name = ?") &&
         strstr(sql, "ORDER BY timestamp DESC LIMIT ?")) {
-        inject_step_interrupt = false;
-        step_interrupt_hit = true;
-        return SQLITE_INTERRUPT;
+        if (inject_step_interrupt_countdown > 0) {
+            inject_step_interrupt_countdown--;
+        }
+        if (inject_step_interrupt_countdown <= 0) {
+            inject_step_interrupt = false;
+            step_interrupt_hit = true;
+            return SQLITE_INTERRUPT;
+        }
     }
     return __real_sqlite3_step(statement);
 }
 
-static void sqlite_test_inject_interrupt_on_step(int enabled) {
-    inject_step_interrupt = enabled != 0;
+static void sqlite_test_inject_interrupt_on_step_after_matches(int match_count_before_interrupt) {
+    inject_step_interrupt = match_count_before_interrupt >= 0;
+    inject_step_interrupt_countdown = match_count_before_interrupt;
     step_interrupt_hit = false;
+}
+
+static void sqlite_test_inject_interrupt_on_step(int enabled) {
+    sqlite_test_inject_interrupt_on_step_after_matches(enabled != 0 ? 1 : -1);
 }
 
 static bool sqlite_test_interrupt_on_step_was_hit(void) {
@@ -367,6 +378,14 @@ void test_get_detections_time_range_reports_step_error(void) {
     sqlite_test_inject_interrupt_on_step(0);
     TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1));
+
+    /* Also fail after one row has been read, on the next sqlite3_step. */
+    sqlite_test_inject_interrupt_on_step_after_matches(2);
+    result = get_detections_from_db_time_range(
+        "cam_step_error", &out, 0, now - 1, now + 1);
+    TEST_ASSERT_TRUE(sqlite_test_interrupt_on_step_was_hit());
+    TEST_ASSERT_EQUAL_INT(-1, result);
+    sqlite_test_inject_interrupt_on_step(0);
 }
 
 /* A point detection with no stored end stays a point; only an open
