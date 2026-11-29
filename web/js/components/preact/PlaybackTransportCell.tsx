@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { HLSVideoCell } from './HLSVideoCell.tsx';
 import { MSEVideoCell } from './MSEVideoCell.tsx';
 import { WebRTCVideoCell } from './WebRTCVideoCell.tsx';
@@ -45,11 +45,27 @@ export function PlaybackTransportCell({
       offerings?.hls, defaultTransport, forcedTransport]
   );
   const [transportIndex, setTransportIndex] = useState(0);
+  const [transportEpoch, setTransportEpoch] = useState(0);
+  const hiddenFailureRef = useRef(false);
 
   useEffect(() => {
+    hiddenFailureRef.current = false;
     setTransportIndex(0);
   }, [stream?.name, stream?.playback_transport, offerings?.webrtc,
     offerings?.mse, offerings?.hls, defaultTransport, forcedTransport]);
+
+  useEffect(() => {
+    const resumePreferredTransport = () => {
+      if (document.visibilityState === 'hidden' || !hiddenFailureRef.current) return;
+      hiddenFailureRef.current = false;
+      setTransportIndex(0);
+      // A failed WebRTC cell may still be index zero. Remount it to start a
+      // fresh peer immediately when the browser resumes the page.
+      setTransportEpoch((current) => current + 1);
+    };
+    document.addEventListener('visibilitychange', resumePreferredTransport);
+    return () => document.removeEventListener('visibilitychange', resumePreferredTransport);
+  }, []);
 
   const activeTransport = plan.available[transportIndex];
   const hasRuntimeFallback = transportIndex + 1 < plan.available.length;
@@ -59,6 +75,13 @@ export function PlaybackTransportCell({
       streamStatus: stream?.status || stream?.state,
       sourceUnavailableMessage,
     })) {
+      // Background tabs may pause media and network activity. Keep the
+      // preferred player selected until the page is visible again, then
+      // retry it with a fresh connection instead of pinning the tile to HLS.
+      if (document.visibilityState === 'hidden') {
+        hiddenFailureRef.current = true;
+        return;
+      }
       setTransportIndex((current) => Math.min(current + 1, plan.available.length - 1));
     }
   }, [hasRuntimeFallback, plan.available.length, sourceUnavailableMessage,
@@ -85,7 +108,7 @@ export function PlaybackTransportCell({
   return (
     <>
       <Cell
-        key={`${stream?.name}:${activeTransport}`}
+        key={`${stream?.name}:${activeTransport}:${transportEpoch}`}
         stream={stream}
         {...cellProps}
         fullscreenUpgraded={activeTransport === 'webrtc' ? fullscreenUpgraded : undefined}
