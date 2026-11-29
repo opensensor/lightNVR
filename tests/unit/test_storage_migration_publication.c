@@ -27,7 +27,7 @@ static char temporary_path[MAX_PATH_LENGTH], sentinel[256], verified_part[256];
 static char source_uuid[LIGHTNVR_UUID_STRING_SIZE], destination_uuid[LIGHTNVR_UUID_STRING_SIZE];
 static bool armed, injected;
 static int replacement_kind, publication_error, destination_stat_error;
-static bool fail_part_unlink;
+static bool fail_part_unlinkat;
 static int quarantine_error, committing_replacement;
 static bool restore_collision, commit_failure_replacement, cancel_after_publication;
 static int existing_bind_injection;
@@ -370,7 +370,7 @@ static void test_unsupported_filesystem_publication_uses_hardlink_fallback(void)
 static void test_publication_io_failure_retains_source_and_temporary(void) { publication_failure(EIO); }
 static void test_collision_cleanup_failure_never_overwrites_competing_destination(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
-    replacement_kind = 1; armed = fail_part_unlink = true;
+    replacement_kind = 1; armed = fail_part_unlinkat = true;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one()); TEST_ASSERT_TRUE(injected);
     assert_bytes(destination_path, "concurrent destination data"); assert_source_location(id);
     assert_bytes(temporary_path, payload);
