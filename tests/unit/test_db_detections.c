@@ -16,7 +16,6 @@
 #include <string.h>
 #include <time.h>
 #include <unistd.h>
-#include <pthread.h>
 #include <sqlite3.h>
 
 #include "unity.h"
@@ -27,18 +26,6 @@
 #include "video/detection_result.h"
 
 static char TEST_DB_PATH[] = "/tmp/lightnvr_unit_detections_test.XXXXXX.db";
-
-typedef struct {
-    sqlite3 *db;
-    useconds_t delay_us;
-} interrupt_args_t;
-
-static void *interrupt_db_after_delay(void *arg) {
-    interrupt_args_t *args = (interrupt_args_t *)arg;
-    usleep(args->delay_us);
-    sqlite3_interrupt(args->db);
-    return NULL;
-}
 
 static detection_result_t make_result(const char *label, float conf) {
     detection_result_t r;
@@ -346,14 +333,15 @@ void test_get_detections_time_range_reports_step_error(void) {
     TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1));
 
-    interrupt_args_t args = {.db = db, .delay_us = 1000};
-    pthread_t interrupter;
-    TEST_ASSERT_EQUAL_INT(0, pthread_create(&interrupter, NULL, interrupt_db_after_delay, &args));
+    query_progress_t progress = {.calls = 0, .abort_after = 5};
+    sqlite3_progress_handler(db, 1, abort_runaway_query, &progress);
     int result = get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1);
-    TEST_ASSERT_EQUAL_INT(0, pthread_join(interrupter, NULL));
+    sqlite3_progress_handler(db, 0, NULL, NULL);
 
+    TEST_ASSERT_GREATER_THAN(1, progress.calls);
     TEST_ASSERT_EQUAL_INT(-1, result);
+    TEST_ASSERT_TRUE(progress.calls >= progress.abort_after);
     TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1));
 }
