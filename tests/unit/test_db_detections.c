@@ -427,19 +427,20 @@ void test_unique_detection_label_walk_seeks_instead_of_scanning(void) {
 
     TEST_ASSERT_EQUAL_INT(SQLITE_OK,
         sqlite3_exec(db, "BEGIN TRANSACTION;", NULL, NULL, NULL));
-    sqlite3_stmt *stmt = NULL;
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(db,
         "INSERT INTO detections (stream_name, timestamp, label, confidence, source) "
-        "VALUES ('walk_cam', ?, ?, 0.5, '');", -1, &stmt, NULL));
+        "VALUES ('walk_cam', ?, ?, 0.5, '');", -1, &g_fixture_stmt, NULL));
     for (int i = 0; i < 20000; i++) {
-        sqlite3_bind_int64(stmt, 1, (sqlite3_int64)(now - 100000 + i));
-        sqlite3_bind_text(stmt, 2, i == 777 ? long_label : cycle[i % 3], -1,
+        sqlite3_bind_int64(g_fixture_stmt, 1, (sqlite3_int64)(now - 100000 + i));
+        sqlite3_bind_text(g_fixture_stmt, 2, i == 777 ? long_label : cycle[i % 3], -1,
                           SQLITE_STATIC);
-        TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(stmt));
-        sqlite3_reset(stmt);
-        sqlite3_clear_bindings(stmt);
+        TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
+        sqlite3_reset(g_fixture_stmt);
+        sqlite3_clear_bindings(g_fixture_stmt);
     }
-    sqlite3_finalize(stmt);
+    sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK,
         sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL));
 
