@@ -689,6 +689,22 @@ void test_get_recording_detection_summaries_batches_over_100_recordings(void) {
     TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
         "batch_many_cam", &d101, recordings[101].start_time + 1, recordings[101].id));
 
+    detection_result_t d99_unlinked = make_result("edge99_unlinked", 0.9f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "batch_many_cam", &d99_unlinked, recordings[99].start_time + 2, 0));
+
+    detection_result_t d100_unlinked = make_result("edge100_unlinked", 0.9f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "batch_many_cam", &d100_unlinked, recordings[100].start_time + 2, 0));
+
+    detection_result_t d100_stale = make_result("edge100_stale", 0.9f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "batch_many_cam", &d100_stale, recordings[100].start_time + 3, recordings[100].id + 999999));
+
+    detection_result_t d101_stale = make_result("edge101_stale", 0.9f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "batch_many_cam", &d101_stale, recordings[101].start_time + 2, recordings[101].id + 999999));
+
     TEST_ASSERT_EQUAL_INT(0, get_recording_detection_summaries(
         recordings, RECORDING_COUNT, summaries));
 
@@ -702,12 +718,16 @@ void test_get_recording_detection_summaries_batches_over_100_recordings(void) {
 
     TEST_ASSERT_TRUE(summaries[99].has_detection);
     TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[99], "edge99"));
+    TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[99], "edge99_unlinked"));
 
     TEST_ASSERT_TRUE(summaries[100].has_detection);
     TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[100], "edge100"));
+    TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[100], "edge100_unlinked"));
+    TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[100], "edge100_stale"));
 
     TEST_ASSERT_TRUE(summaries[101].has_detection);
     TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[101], "edge101"));
+    TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[101], "edge101_stale"));
 
     free(summaries);
     free(recordings);
