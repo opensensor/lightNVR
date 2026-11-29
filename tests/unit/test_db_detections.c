@@ -99,6 +99,8 @@ static void clear_detections(void) {
     sqlite3_exec(get_db_handle(), "DELETE FROM detections;", NULL, NULL, NULL);
 }
 
+static sqlite3_stmt *g_fixture_stmt = NULL;
+
 static void insert_raw_detection(const char *stream, const char *label,
                                  time_t timestamp) {
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
@@ -116,8 +118,6 @@ typedef struct {
     int calls;
     int abort_after;
 } query_progress_t;
-
-static sqlite3_stmt *g_fixture_stmt = NULL;
 
 static int abort_runaway_query(void *context) {
     query_progress_t *progress = (query_progress_t *)context;
@@ -937,6 +937,7 @@ int main(void) {
     RUN_TEST(test_get_unique_detection_labels_for_streams);
     RUN_TEST(test_unique_detection_label_walk_seeks_instead_of_scanning);
     RUN_TEST(test_get_recording_detection_summaries_batches_linked_and_fallback_rows);
+    RUN_TEST(test_get_recording_detection_summaries_batches_over_100_recordings);
     RUN_TEST(test_update_detections_recording_id);
     RUN_TEST(test_update_detections_recording_id_preserves_captured_camera);
     RUN_TEST(test_completed_recording_backfills_contained_detection_links);
