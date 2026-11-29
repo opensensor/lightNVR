@@ -101,21 +101,23 @@ static void clear_detections(void) {
 
 static void insert_raw_detection(const char *stream, const char *label,
                                  time_t timestamp) {
-    sqlite3_stmt *stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
         "INSERT INTO detections (stream_name, timestamp, label, confidence, source) "
-        "VALUES (?, ?, ?, 0.5, '');", -1, &stmt, NULL));
-    sqlite3_bind_text(stmt, 1, stream, -1, SQLITE_STATIC);
-    sqlite3_bind_int64(stmt, 2, (sqlite3_int64)timestamp);
-    sqlite3_bind_text(stmt, 3, label, -1, SQLITE_STATIC);
-    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(stmt));
-    sqlite3_finalize(stmt);
+        "VALUES (?, ?, ?, 0.5, '');", -1, &g_fixture_stmt, NULL));
+    sqlite3_bind_text(g_fixture_stmt, 1, stream, -1, SQLITE_STATIC);
+    sqlite3_bind_int64(g_fixture_stmt, 2, (sqlite3_int64)timestamp);
+    sqlite3_bind_text(g_fixture_stmt, 3, label, -1, SQLITE_STATIC);
+    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
+    sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
 }
 
 typedef struct {
     int calls;
     int abort_after;
 } query_progress_t;
+
+static sqlite3_stmt *g_fixture_stmt = NULL;
 
 static int abort_runaway_query(void *context) {
     query_progress_t *progress = (query_progress_t *)context;
@@ -124,7 +126,14 @@ static int abort_runaway_query(void *context) {
 }
 
 void setUp(void)    { clear_detections(); }
-void tearDown(void) {}
+void tearDown(void) {
+    if (g_fixture_stmt != NULL) {
+        sqlite3_finalize(g_fixture_stmt);
+        g_fixture_stmt = NULL;
+    }
+
+    sqlite3_exec(get_db_handle(), "ROLLBACK;", NULL, NULL, NULL);
+}
 
 /* store and retrieve */
 void test_store_and_get_detections(void) {
@@ -143,14 +152,14 @@ void test_store_preserves_explicit_camera_uuid(void) {
     TEST_ASSERT_EQUAL_INT(0, store_detections_in_db_for_camera(
         "capture-camera", "renamed-stream", &r, time(NULL), 0));
 
-    sqlite3_stmt *stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
         "SELECT camera_uuid FROM detections WHERE stream_name = ? LIMIT 1;",
-        -1, &stmt, NULL));
-    sqlite3_bind_text(stmt, 1, "renamed-stream", -1, SQLITE_STATIC);
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("capture-camera", sqlite3_column_text(stmt, 0));
-    sqlite3_finalize(stmt);
+        -1, &g_fixture_stmt, NULL));
+    sqlite3_bind_text(g_fixture_stmt, 1, "renamed-stream", -1, SQLITE_STATIC);
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("capture-camera", sqlite3_column_text(g_fixture_stmt, 0));
+    sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
 }
 
 /* Invalid counts must fail before a transaction or any array access. */
