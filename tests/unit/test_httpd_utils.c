@@ -1064,12 +1064,20 @@ void test_check_admin_privileges_no_auth_returns_zero(void) {
 void test_check_admin_privileges_admin_user_returns_one(void) {
     g_config.web_auth_enabled = true;
 
-    /* Reuse known fixture credentials admin:password */
-    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("admin", "password", true));
+    int64_t uid = 0;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user(
+        "privadmin", "password123", NULL, USER_ROLE_ADMIN, true, &uid));
+    char token[128] = {0};
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_session(
+        uid, "127.0.0.1", "GateTest", 3600, token, sizeof(token)));
 
     http_request_t req;
     http_request_init(&req);
-    add_header(&req, "Authorization", "Basic YWRtaW46cGFzc3dvcmQ=");
+    req.method = HTTP_METHOD_GET;
+    safe_strcpy(req.path, "/api/settings", sizeof(req.path), 0);
+    safe_strcpy(req.client_ip, "127.0.0.1", sizeof(req.client_ip), 0);
+    safe_strcpy(req.user_agent, "GateTest", sizeof(req.user_agent), 0);
+    add_session_cookie(&req, token);
 
     http_response_t res;
     http_response_init(&res);
@@ -1083,11 +1091,20 @@ void test_check_admin_privileges_admin_user_returns_one(void) {
 void test_check_admin_privileges_non_admin_user_returns_zero_and_403(void) {
     g_config.web_auth_enabled = true;
 
-    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("viewer", "password", false));
+    int64_t uid = 0;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user(
+        "privviewer", "password123", NULL, USER_ROLE_USER, true, &uid));
+    char token[128] = {0};
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_session(
+        uid, "127.0.0.1", "GateTest", 3600, token, sizeof(token)));
 
     http_request_t req;
     http_request_init(&req);
-    add_header(&req, "Authorization", "Basic dmlld2VyOnBhc3N3b3Jk");
+    req.method = HTTP_METHOD_GET;
+    safe_strcpy(req.path, "/api/settings", sizeof(req.path), 0);
+    safe_strcpy(req.client_ip, "127.0.0.1", sizeof(req.client_ip), 0);
+    safe_strcpy(req.user_agent, "GateTest", sizeof(req.user_agent), 0);
+    add_session_cookie(&req, token);
 
     http_response_t res;
     http_response_init(&res);
@@ -1513,6 +1530,8 @@ int main(void) {
     RUN_TEST(test_login_enforces_mfa_before_required_password_change_and_verify_recovers_it);
     RUN_TEST(test_check_admin_privileges_auth_disabled_returns_one);
     RUN_TEST(test_check_admin_privileges_no_auth_returns_zero);
+    RUN_TEST(test_check_admin_privileges_admin_user_returns_one);
+    RUN_TEST(test_check_admin_privileges_non_admin_user_returns_zero_and_403);
     RUN_TEST(test_sanitize_attachment_filename_removes_path_and_header_bytes);
     RUN_TEST(test_go2rtc_hls_session_is_ip_bound_when_auth_is_disabled_and_followups_do_not_use_filename_as_camera);
     RUN_TEST(test_go2rtc_proxy_only_intercepts_supported_http_paths);
