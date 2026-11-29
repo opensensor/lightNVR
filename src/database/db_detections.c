@@ -1027,34 +1027,60 @@ int delete_old_detections_for_stream(const char *stream_name, uint64_t max_age, 
 
     pthread_mutex_lock(db_mutex);
 
-    // Selecting the ids first keeps the delete on idx_detections_stream_timestamp
-    // and lets LIMIT bound the batch without depending on SQLite being built
-    // with SQLITE_ENABLE_UPDATE_DELETE_LIMIT.
-    //
-    // An external_motion row with no event_end_time is an interval still open,
-    // so it is measured from now and never expires mid-event -- matching the
-    // age expression delete_old_detections() uses.
-    const char *sql =
+    // Prune non-open external_motion rows using an age predicate that can use
+    // stream/time indexes without a CASE expression.
+    const char *sql_regular =
         "DELETE FROM detections WHERE id IN ("
         "  SELECT id FROM detections"
         "  WHERE stream_name = ?"
-        "    AND CASE WHEN source = 'external_motion' AND event_end_time IS NULL"
-        "             THEN CAST(strftime('%s','now') AS INTEGER)"
-        "             ELSE COALESCE(event_end_time, timestamp) END < ?"
+        "    AND (source != 'external_motion' OR event_end_time IS NOT NULL)"
+        "    AND COALESCE(event_end_time, timestamp) < ?"
         "  LIMIT ?"
         ");";
 
-    rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
+    // Prune open external_motion intervals independently using timestamp age.
+    const char *sql_external_open =
+        "DELETE FROM detections WHERE id IN ("
+        "  SELECT id FROM detections"
+        "  WHERE stream_name = ?"
+        "    AND source = 'external_motion'"
+        "    AND event_end_time IS NULL"
+        "    AND timestamp < ?"
+        "  LIMIT ?"
+        ");";
+
+    time_t cutoff_time = time(NULL) - (time_t)max_age;
+
+    rc = sqlite3_prepare_v2(db, sql_regular, -1, &stmt, NULL);
     if (rc != SQLITE_OK) {
         log_error("Failed to prepare detection prune statement: %s", sqlite3_errmsg(db));
         pthread_mutex_unlock(db_mutex);
         return -1;
     }
 
-    time_t cutoff_time = time(NULL) - (time_t)max_age;
+    sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
+    sqlite3_bind_int64(stmt, 2, (sqlite3_int64)cutoff_time);
+    sqlite3_bind_int(stmt, 3, max_deletions);
+
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+
+    if (rc != SQLITE_DONE) {
+        log_error("Failed to prune detections: %s", sqlite3_errmsg(db));
+        pthread_mutex_unlock(db_mutex);
+        return -1;
+    }
+
+    rc = sqlite3_prepare_v2(db, sql_external_open, -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        log_error("Failed to prepare external-motion prune statement: %s", sqlite3_errmsg(db));
+        pthread_mutex_unlock(db_mutex);
+        return -1;
+    }
 
     sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
     sqlite3_bind_int64(stmt, 2, (sqlite3_int64)cutoff_time);
+    sqlite3_bind_int(stmt, 3, max_deletions);
     sqlite3_bind_int(stmt, 3, batch_limit);
 
     rc = sqlite3_step(stmt);
