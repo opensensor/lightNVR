@@ -187,13 +187,27 @@ void test_store_rejects_invalid_detection_counts(void) {
 /* time range filter */
 void test_get_detections_time_range(void) {
     time_t now = time(NULL);
-    detection_result_t r = make_result("car", 0.8f);
-    store_detections_in_db("cam2", &r, now - 100, 0);
+    time_t start = now - 200;
+    time_t end = now;
+
+    detection_result_t before = make_result("before", 0.8f);
+    detection_result_t at_start = make_result("at_start", 0.8f);
+    detection_result_t inside = make_result("inside", 0.8f);
+    detection_result_t at_end = make_result("at_end", 0.8f);
+    detection_result_t after = make_result("after", 0.8f);
+
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam2", &before, start - 1, 0));
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam2", &at_start, start, 0));
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam2", &inside, now - 100, 0));
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam2", &at_end, end, 0));
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam2", &after, end + 1, 0));
 
     detection_result_t out;
-    int n = get_detections_from_db_time_range("cam2", &out, 0,
-                                               now - 200, now);
-    TEST_ASSERT_GREATER_THAN(0, n);
+    int n = get_detections_from_db_time_range("cam2", &out, 0, start, end);
+    TEST_ASSERT_EQUAL_INT(3, n);
+    TEST_ASSERT_EQUAL_STRING("at_start", out.detections[0].label);
+    TEST_ASSERT_EQUAL_STRING("inside", out.detections[1].label);
+    TEST_ASSERT_EQUAL_STRING("at_end", out.detections[2].label);
 }
 
 void test_time_range_preserves_track_and_zone(void) {
