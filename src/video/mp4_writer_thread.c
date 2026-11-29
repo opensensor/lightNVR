@@ -973,13 +973,20 @@ int mp4_writer_is_recording(mp4_writer_t *writer) {
         return 1;
     }
 
+    int running = 0;
+    pthread_mutex_lock(&writer->thread_mutex);
     const mp4_writer_thread_t *thread_ctx = (const mp4_writer_thread_t *)writer->thread_ctx;
+    if (thread_ctx) {
+        running = thread_ctx->running;
+    }
+    pthread_mutex_unlock(&writer->thread_mutex);
+
     if (!thread_ctx) {
         return 0;
     }
 
     // Check if the thread is running
-    if (!thread_ctx->running) {
+    if (!running) {
         return 0;
     }
 
@@ -1027,8 +1034,10 @@ void mp4_writer_signal_reconnect(mp4_writer_t *writer) {
         return;
     }
 
+    pthread_mutex_lock(&writer->thread_mutex);
     mp4_writer_thread_t *thread_ctx = (mp4_writer_thread_t *)writer->thread_ctx;
     if (!thread_ctx) {
+        pthread_mutex_unlock(&writer->thread_mutex);
         return;
     }
 
@@ -1036,4 +1045,5 @@ void mp4_writer_signal_reconnect(mp4_writer_t *writer) {
         log_info("Signaling force reconnect for recording thread: %s", writer->stream_name);
         atomic_store(&thread_ctx->force_reconnect, 1);
     }
+    pthread_mutex_unlock(&writer->thread_mutex);
 }
