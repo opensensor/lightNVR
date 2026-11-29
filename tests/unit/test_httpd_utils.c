@@ -798,6 +798,8 @@ void test_forced_password_handler_verifies_current_password_clears_flag_and_sess
     TEST_ASSERT_FALSE(user.must_change_password);
     TEST_ASSERT_EQUAL_INT(0, db_auth_authenticate(
         "changeadmin", "replacement1", NULL));
+    TEST_ASSERT_NOT_EQUAL(0, db_auth_authenticate(
+        "changeadmin", "password123", NULL));
     TEST_ASSERT_NOT_EQUAL(0, db_auth_validate_session(token, NULL));
 }
 
