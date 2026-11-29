@@ -1287,6 +1287,7 @@ int main(void) {
     RUN_TEST(test_get_effective_client_ip_uses_forwarded_for_from_trusted_proxy);
     RUN_TEST(test_get_effective_client_ip_uses_forwarded_for_from_comma_separated_trusted_proxies);
     RUN_TEST(test_get_effective_client_ip_ignores_forwarded_for_from_untrusted_proxy);
+    RUN_TEST(test_get_effective_client_ip_stops_at_untrusted_intermediary);
     RUN_TEST(test_get_session_token_valid_cookie);
     RUN_TEST(test_get_session_token_cookie_with_other_fields);
     RUN_TEST(test_get_session_token_no_cookie_header_returns_error);
