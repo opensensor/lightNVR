@@ -424,7 +424,7 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                         thread_ctx->writer->current_recording_id = 0;
                     }
                     // Failed segments now retry through this branch too; don't spin.
-                    // Refresh heartbeat so intentional placement backoff is not treated as inactivity.
+                    // Placement backoff is deliberate activity, not a stalled stream.
                     thread_ctx->writer->last_packet_time = time(NULL);
                     av_usleep(1000000);
                     continue;
@@ -843,11 +843,8 @@ int mp4_writer_start_recording_thread(mp4_writer_t *writer, const char *rtsp_url
  * This function signals the recording thread to stop and waits for it to exit
  */
 void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
-    static pthread_mutex_t stop_lock = PTHREAD_MUTEX_INITIALIZER;
-    pthread_mutex_lock(&stop_lock);
-
     if (!writer || !writer->thread_ctx) {
-        goto out_unlock;
+        return;
     }
 
     // SAFETY: Copy stream name to a local buffer immediately.
@@ -870,7 +867,7 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
     mp4_writer_thread_t *tctx = __atomic_exchange_n(&writer->thread_ctx, NULL,
                                                     __ATOMIC_ACQ_REL);
     if (!tctx) {
-        goto out_unlock;
+        return;
     }
     pthread_t thread_handle = tctx->thread;
 
@@ -923,9 +920,6 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
     }
 
     log_info("Stopped RTSP reading thread for %s", sname);
-
-out_unlock:
-    pthread_mutex_unlock(&stop_lock);
 }
 
 /**
@@ -945,18 +939,13 @@ int mp4_writer_is_recording(mp4_writer_t *writer) {
         return 1;
     }
 
-    int is_recording = 0;
-    pthread_mutex_lock(&writer->thread_mutex);
-
     const mp4_writer_thread_t *thread_ctx = (const mp4_writer_thread_t *)writer->thread_ctx;
     if (!thread_ctx) {
-        pthread_mutex_unlock(&writer->thread_mutex);
         return 0;
     }
 
     // Check if the thread is running
     if (!thread_ctx->running) {
-        pthread_mutex_unlock(&writer->thread_mutex);
         return 0;
     }
 
@@ -978,25 +967,21 @@ int mp4_writer_is_recording(mp4_writer_t *writer) {
         if (creation_time > 0 && (now - creation_time) > 60) {
             log_debug("MP4 recording for stream %s has been running for %ld seconds but never reported activity - considering it dead",
                     writer->stream_name, (long)(now - creation_time));
-            is_recording = 0;
-        } else {
-            // Still initializing, consider it running
-            is_recording = 1;
+            return 0;
         }
-    } else {
-        // Check if packet/retry activity has been observed recently
-        long seconds_since_last_packet = (long)(now - last_packet);
-        if (seconds_since_last_packet > inactivity_timeout) {
-            log_debug("MP4 recording for stream %s has had no activity in %ld seconds (timeout %d) - considering it dead",
-                    writer->stream_name, seconds_since_last_packet, inactivity_timeout);
-            is_recording = 0;
-        } else {
-            is_recording = 1;
-        }
+        // Still initializing, consider it running
+        return 1;
     }
 
-    pthread_mutex_unlock(&writer->thread_mutex);
-    return is_recording;
+    // Check if packet/retry activity has been observed recently
+    long seconds_since_last_packet = (long)(now - last_packet);
+    if (seconds_since_last_packet > inactivity_timeout) {
+        log_debug("MP4 recording for stream %s has had no activity in %ld seconds (timeout %d) - considering it dead",
+                writer->stream_name, seconds_since_last_packet, inactivity_timeout);
+        return 0;
+    }
+
+    return 1;
 }
 
 /**
@@ -1008,11 +993,8 @@ void mp4_writer_signal_reconnect(mp4_writer_t *writer) {
         return;
     }
 
-    pthread_mutex_lock(&writer->thread_mutex);
-
     mp4_writer_thread_t *thread_ctx = (mp4_writer_thread_t *)writer->thread_ctx;
     if (!thread_ctx) {
-        pthread_mutex_unlock(&writer->thread_mutex);
         return;
     }
 
@@ -1020,6 +1002,4 @@ void mp4_writer_signal_reconnect(mp4_writer_t *writer) {
         log_info("Signaling force reconnect for recording thread: %s", writer->stream_name);
         atomic_store(&thread_ctx->force_reconnect, 1);
     }
-
-    pthread_mutex_unlock(&writer->thread_mutex);
 }
