@@ -144,7 +144,15 @@ void test_store_and_get_detections(void) {
 
     detection_result_t out;
     int n = get_detections_from_db("cam1", &out, 0);
-    TEST_ASSERT_GREATER_THAN(0, n);
+    TEST_ASSERT_EQUAL_INT(1, n);
+    TEST_ASSERT_EQUAL_INT(r.count, out.count);
+    TEST_ASSERT_EQUAL_STRING(r.detections[0].label, out.detections[0].label);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, r.detections[0].confidence, out.detections[0].confidence);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, r.detections[0].x, out.detections[0].x);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, r.detections[0].y, out.detections[0].y);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, r.detections[0].width, out.detections[0].width);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, r.detections[0].height, out.detections[0].height);
+    TEST_ASSERT_EQUAL_INT(r.detections[0].track_id, out.detections[0].track_id);
 }
 
 void test_store_preserves_explicit_camera_uuid(void) {
@@ -368,6 +376,7 @@ void test_stream_prune_keeps_open_motion_and_respects_batch_limit(void) {
     insert_raw_detection("prune_cam", "old-closed", now - 500);
     insert_raw_detection("prune_cam", "open-motion", now - 500);
     insert_raw_detection("prune_cam", "recent-closed", now - 500);
+    insert_raw_detection("other_cam", "other-old-point", now - 500);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
         "UPDATE detections SET source='external_motion' "
         "WHERE stream_name='prune_cam' AND label!='old-point';"
@@ -380,8 +389,26 @@ void test_stream_prune_keeps_open_motion_and_respects_batch_limit(void) {
     TEST_ASSERT_EQUAL_INT(1, delete_old_detections_for_stream("prune_cam", 100, 1));
     TEST_ASSERT_EQUAL_INT(1, delete_old_detections_for_stream("prune_cam", 100, 1));
     TEST_ASSERT_EQUAL_INT(0, delete_old_detections_for_stream("prune_cam", 100, 1));
+
     detection_result_t remaining;
     TEST_ASSERT_EQUAL_INT(2, get_detections_from_db("prune_cam", &remaining, 0));
+    int saw_open_motion = 0;
+    int saw_recent_closed = 0;
+    for (int i = 0; i < remaining.count; i++) {
+        if (strcmp(remaining.detections[i].label, "open-motion") == 0) {
+            saw_open_motion = 1;
+        } else if (strcmp(remaining.detections[i].label, "recent-closed") == 0) {
+            saw_recent_closed = 1;
+        } else {
+            TEST_FAIL_MESSAGE("Unexpected remaining label for prune_cam");
+        }
+    }
+    TEST_ASSERT_EQUAL_INT(1, saw_open_motion);
+    TEST_ASSERT_EQUAL_INT(1, saw_recent_closed);
+
+    detection_result_t other_remaining;
+    TEST_ASSERT_EQUAL_INT(1, get_detections_from_db("other_cam", &other_remaining, 0));
+    TEST_ASSERT_EQUAL_STRING("other-old-point", other_remaining.detections[0].label);
 }
 
 /* get_detection_labels_summary */
@@ -713,21 +740,22 @@ void test_update_detections_recording_id_preserves_captured_camera(void) {
     TEST_ASSERT_EQUAL_INT(1, update_detections_recording_id(
         "cam_uuid_reuse", rec_id, now - 5));
 
-    sqlite3_stmt *stmt = NULL;
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
         "SELECT label, camera_uuid, recording_id FROM detections "
         "WHERE stream_name = 'cam_uuid_reuse' ORDER BY label;",
-        -1, &stmt, NULL));
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("car", sqlite3_column_text(stmt, 0));
-    TEST_ASSERT_EQUAL_STRING("new-camera", sqlite3_column_text(stmt, 1));
-    TEST_ASSERT_EQUAL_UINT64(rec_id, (uint64_t)sqlite3_column_int64(stmt, 2));
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("person", sqlite3_column_text(stmt, 0));
-    TEST_ASSERT_EQUAL_STRING("old-camera", sqlite3_column_text(stmt, 1));
-    TEST_ASSERT_EQUAL_INT(SQLITE_NULL, sqlite3_column_type(stmt, 2));
-    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(stmt));
+        -1, &g_fixture_stmt, NULL));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("car", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_STRING("new-camera", sqlite3_column_text(g_fixture_stmt, 1));
+    TEST_ASSERT_EQUAL_UINT64(rec_id, (uint64_t)sqlite3_column_int64(g_fixture_stmt, 2));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("person", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_STRING("old-camera", sqlite3_column_text(g_fixture_stmt, 1));
+    TEST_ASSERT_EQUAL_INT(SQLITE_NULL, sqlite3_column_type(g_fixture_stmt, 2));
+    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(g_fixture_stmt));
+    g_fixture_stmt = NULL;
 }
 
 /* Regression for #547: a detection can arrive after the continuous writer
