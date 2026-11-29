@@ -921,11 +921,11 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
         // Cancelling a thread that is in the middle of FFmpeg operations
         // (av_read_frame, avformat_open_input, etc.) corrupts the heap
         // because FFmpeg's internal allocations are left in an inconsistent
-        // state.  Instead, detach the thread and let it exit on its own.
-        // The interrupt callback will eventually cause the blocking FFmpeg
-        // call to return, and the thread will clean up after itself.
-        // We accept the small resource leak — the OS will reclaim
-        // everything when the process exits during shutdown.
+        // state. Instead, detach the thread and let it exit on its own.
+        //
+        // IMPORTANT: keep ownership linkage intact while detached thread is
+        // still running; do not report full stop/clear writer->thread_ctx
+        // until a confirmed successful join.
         log_warn("Recording thread for %s did not exit within 10 seconds, "
                  "detaching thread to avoid heap corruption (thread will "
                  "clean up on its own)", sname);
@@ -934,11 +934,16 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
         // Do NOT free tctx — the detached thread may still be using it.
     } else if (join_ret != 0) {
         log_warn("pthread_timedjoin_np for %s returned error %d", sname, join_ret);
-        // Thread is in an unknown state — detach to be safe
+        // Thread is in an unknown state — detach to be safe.
+        // Keep writer/thread_ctx ownership unchanged until true exit is known.
         pthread_detach(thread_handle);
     } else {
-        // Thread exited cleanly — safe to free resources
+        // Thread exited cleanly — safe to clear ownership and free resources.
         tctx->running = 0;
+
+        if (tctx->writer != NULL && tctx->writer->thread_ctx == tctx) {
+            tctx->writer->thread_ctx = NULL;
+        }
 
         if (tctx->rtsp_url[0] != '\0') {
             memset(tctx->rtsp_url, 0, sizeof(tctx->rtsp_url));
