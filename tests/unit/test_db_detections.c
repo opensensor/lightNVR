@@ -27,6 +27,7 @@
 
 static char TEST_DB_PATH[] = "/tmp/lightnvr_unit_detections_test.XXXXXX.db";
 static bool inject_step_interrupt, step_interrupt_hit;
+static int inject_step_interrupt_countdown;
 
 int __real_sqlite3_step(sqlite3_stmt *statement);
 int __wrap_sqlite3_step(sqlite3_stmt *statement) {
@@ -34,16 +35,26 @@ int __wrap_sqlite3_step(sqlite3_stmt *statement) {
     if (inject_step_interrupt && sql &&
         strstr(sql, "FROM detections WHERE stream_name = ?") &&
         strstr(sql, "ORDER BY timestamp DESC LIMIT ?")) {
-        inject_step_interrupt = false;
-        step_interrupt_hit = true;
-        return SQLITE_INTERRUPT;
+        if (inject_step_interrupt_countdown > 0) {
+            inject_step_interrupt_countdown--;
+        }
+        if (inject_step_interrupt_countdown <= 0) {
+            inject_step_interrupt = false;
+            step_interrupt_hit = true;
+            return SQLITE_INTERRUPT;
+        }
     }
     return __real_sqlite3_step(statement);
 }
 
-static void sqlite_test_inject_interrupt_on_step(int enabled) {
-    inject_step_interrupt = enabled != 0;
+static void sqlite_test_inject_interrupt_on_step_after_matches(int match_count_before_interrupt) {
+    inject_step_interrupt = match_count_before_interrupt >= 0;
+    inject_step_interrupt_countdown = match_count_before_interrupt;
     step_interrupt_hit = false;
+}
+
+static void sqlite_test_inject_interrupt_on_step(int enabled) {
+    sqlite_test_inject_interrupt_on_step_after_matches(enabled != 0 ? 1 : -1);
 }
 
 static bool sqlite_test_interrupt_on_step_was_hit(void) {
