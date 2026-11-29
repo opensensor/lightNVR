@@ -71,7 +71,7 @@ CREATE TABLE object_observations (
             AND box_width > 0.0 AND box_height > 0.0
             AND box_x + box_width <= 1.000001 AND box_y + box_height <= 1.000001)),
     CHECK ((track_id IS NULL AND track_namespace IS NULL AND track_session IS NULL)
-        OR (length(track_id) BETWEEN 1 AND 64
+        OR (track_id IS NOT NULL AND length(track_id) BETWEEN 1 AND 64
             AND track_namespace IS NOT NULL AND track_session IS NOT NULL))
 );
 
