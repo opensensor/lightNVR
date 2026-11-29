@@ -412,6 +412,44 @@ void test_update_detections_recording_id(void) {
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, rc);
 }
 
+void test_update_detections_recording_id_preserves_captured_camera(void) {
+    time_t now = time(NULL);
+    detection_result_t old_detection = make_result("person", 0.9f);
+    detection_result_t legacy_detection = make_result("car", 0.8f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam_uuid_reuse", &old_detection, now - 2, 0));
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam_uuid_reuse", &legacy_detection, now - 1, 0));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE detections SET camera_uuid = 'old-camera' "
+        "WHERE stream_name = 'cam_uuid_reuse' AND label = 'person'; "
+        "UPDATE detections SET camera_uuid = '' "
+        "WHERE stream_name = 'cam_uuid_reuse' AND label = 'car';",
+        NULL, NULL, NULL));
+
+    recording_metadata_t rec = make_recording(
+        "cam_uuid_reuse", "/tmp/cam-uuid-reuse.mp4", now - 5, now);
+    safe_strcpy(rec.camera_uuid, "new-camera", sizeof(rec.camera_uuid), 0);
+    uint64_t rec_id = add_recording_metadata(&rec);
+    TEST_ASSERT_NOT_EQUAL(0, rec_id);
+    TEST_ASSERT_EQUAL_INT(1, update_detections_recording_id(
+        "cam_uuid_reuse", rec_id, now - 5));
+
+    sqlite3_stmt *stmt = NULL;
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
+        "SELECT label, camera_uuid, recording_id FROM detections "
+        "WHERE stream_name = 'cam_uuid_reuse' ORDER BY label;",
+        -1, &stmt, NULL));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
+    TEST_ASSERT_EQUAL_STRING("car", sqlite3_column_text(stmt, 0));
+    TEST_ASSERT_EQUAL_STRING("new-camera", sqlite3_column_text(stmt, 1));
+    TEST_ASSERT_EQUAL_UINT64(rec_id, (uint64_t)sqlite3_column_int64(stmt, 2));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
+    TEST_ASSERT_EQUAL_STRING("person", sqlite3_column_text(stmt, 0));
+    TEST_ASSERT_EQUAL_STRING("old-camera", sqlite3_column_text(stmt, 1));
+    TEST_ASSERT_EQUAL_INT(SQLITE_NULL, sqlite3_column_type(stmt, 2));
+    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(stmt));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(stmt));
+}
+
 /* Regression for #547: a detection can arrive after the continuous writer
  * closes one segment but before the next segment publishes its database ID.
  * Finalizing the segment must repair every unlinked detection whose timestamp
@@ -681,6 +719,7 @@ int main(void) {
     RUN_TEST(test_unique_detection_label_walk_seeks_instead_of_scanning);
     RUN_TEST(test_get_recording_detection_summaries_batches_linked_and_fallback_rows);
     RUN_TEST(test_update_detections_recording_id);
+    RUN_TEST(test_update_detections_recording_id_preserves_captured_camera);
     RUN_TEST(test_completed_recording_backfills_contained_detection_links);
     RUN_TEST(test_store_max_detections);
     RUN_TEST(test_external_motion_interval_spans_later_recording_segment);
