@@ -2199,7 +2199,7 @@ static const char migration_0095_up[] =
     "            AND box_width > 0.0 AND box_height > 0.0\n"
     "            AND box_x + box_width <= 1.000001 AND box_y + box_height <= 1.000001)),\n"
     "    CHECK ((track_id IS NULL AND track_namespace IS NULL AND track_session IS NULL)\n"
-    "        OR (length(track_id) BETWEEN 1 AND 64\n"
+    "        OR (track_id IS NOT NULL AND length(track_id) BETWEEN 1 AND 64\n"
     "            AND track_namespace IS NOT NULL AND track_session IS NOT NULL))\n"
     ");\n"
     "\n"
