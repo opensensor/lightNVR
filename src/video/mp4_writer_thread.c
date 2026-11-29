@@ -772,9 +772,16 @@ int mp4_writer_start_recording_thread(mp4_writer_t *writer, const char *rtsp_url
         return -1;
     }
 
+    pthread_mutex_lock(&writer->thread_mutex);
+    if (writer->thread_closing || writer->thread_ctx) {
+        pthread_mutex_unlock(&writer->thread_mutex);
+        return -1;
+    }
+
     // Allocate and initialize thread context
     writer->thread_ctx = (mp4_writer_thread_t *)calloc(1, sizeof(mp4_writer_thread_t));
     if (!writer->thread_ctx) {
+        pthread_mutex_unlock(&writer->thread_mutex);
         return -1;
     }
 
@@ -790,6 +797,7 @@ int mp4_writer_start_recording_thread(mp4_writer_t *writer, const char *rtsp_url
     if (ret != 0) {
         free(writer->thread_ctx);
         writer->thread_ctx = NULL;
+        pthread_mutex_unlock(&writer->thread_mutex);
         return -1;
     }
 
@@ -818,6 +826,7 @@ int mp4_writer_start_recording_thread(mp4_writer_t *writer, const char *rtsp_url
 
         free(writer->thread_ctx);
         writer->thread_ctx = NULL;
+        pthread_mutex_unlock(&writer->thread_mutex);
         return -1;
     }
 
@@ -838,6 +847,7 @@ int mp4_writer_start_recording_thread(mp4_writer_t *writer, const char *rtsp_url
 
     log_info("Started self-managing RTSP reading thread for %s", writer->stream_name);
 
+    pthread_mutex_unlock(&writer->thread_mutex);
     return 0;
 }
 
@@ -846,7 +856,12 @@ int mp4_writer_start_recording_thread(mp4_writer_t *writer, const char *rtsp_url
  * This function signals the recording thread to stop and waits for it to exit
  */
 void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
-    if (!writer || !writer->thread_ctx) {
+    if (!writer) {
+        return;
+    }
+    pthread_mutex_lock(&writer->thread_mutex);
+    if (!writer->thread_ctx) {
+        pthread_mutex_unlock(&writer->thread_mutex);
         return;
     }
 
@@ -862,16 +877,9 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
         safe_strcpy(sname, "unknown", MAX_STREAM_NAME, 0);
     }
 
-    // Claim the context atomically. Two stoppers (the outer recording
-    // thread restarting its reader and a close from another thread) must
-    // never both join and free the same context; the second one sees NULL
-    // and returns. Nothing below touches writer->thread_ctx again, so a
-    // reader started later by the owner is never clobbered.
-    mp4_writer_thread_t *tctx = __atomic_exchange_n(&writer->thread_ctx, NULL,
-                                                    __ATOMIC_ACQ_REL);
-    if (!tctx) {
-        return;
-    }
+    // Keep the context published while joining. A concurrent stopper or
+    // reader waits here until the worker has exited and the context is freed.
+    mp4_writer_thread_t *tctx = writer->thread_ctx;
     pthread_t thread_handle = tctx->thread;
 
     // Signal thread to stop — the interrupt callback now checks this flag,
@@ -914,6 +922,7 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
         }
 
         free(tctx);
+        writer->thread_ctx = NULL;
     }
 
     // Update component state in shutdown coordinator
@@ -923,6 +932,7 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
     }
 
     log_info("Stopped RTSP reading thread for %s", sname);
+    pthread_mutex_unlock(&writer->thread_mutex);
 }
 
 /**
@@ -933,23 +943,30 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
  * not made progress in a long time is considered dead and should be restarted.
  */
 int mp4_writer_is_recording(mp4_writer_t *writer) {
+    int is_recording = 0;
+
     if (!writer) {
         return 0;
     }
 
+    pthread_mutex_lock(&writer->thread_mutex);
+
     // If the writer is in the process of rotating, consider it as still recording
     if (writer->is_rotating) {
-        return 1;
+        is_recording = 1;
+        goto done;
     }
 
     const mp4_writer_thread_t *thread_ctx = (const mp4_writer_thread_t *)writer->thread_ctx;
     if (!thread_ctx) {
-        return 0;
+        is_recording = 0;
+        goto done;
     }
 
     // Check if the thread is running
     if (!thread_ctx->running) {
-        return 0;
+        is_recording = 0;
+        goto done;
     }
 
     // CRITICAL FIX: Check if the recording is actually making progress.
@@ -970,10 +987,12 @@ int mp4_writer_is_recording(mp4_writer_t *writer) {
         if (creation_time > 0 && (now - creation_time) > 60) {
             log_debug("MP4 recording for stream %s has been running for %ld seconds but never reported activity - considering it dead",
                     writer->stream_name, (long)(now - creation_time));
-            return 0;
+            is_recording = 0;
+            goto done;
         }
         // Still initializing, consider it running
-        return 1;
+        is_recording = 1;
+        goto done;
     }
 
     // Check if packet/retry activity has been observed recently
@@ -981,10 +1000,15 @@ int mp4_writer_is_recording(mp4_writer_t *writer) {
     if (seconds_since_last_packet > inactivity_timeout) {
         log_debug("MP4 recording for stream %s has had no activity in %ld seconds (timeout %d) - considering it dead",
                 writer->stream_name, seconds_since_last_packet, inactivity_timeout);
-        return 0;
+        is_recording = 0;
+        goto done;
     }
 
-    return 1;
+    is_recording = 1;
+
+done:
+    pthread_mutex_unlock(&writer->thread_mutex);
+    return is_recording;
 }
 
 /**
@@ -996,13 +1020,13 @@ void mp4_writer_signal_reconnect(mp4_writer_t *writer) {
         return;
     }
 
-    mp4_writer_thread_t *thread_ctx = (mp4_writer_thread_t *)writer->thread_ctx;
-    if (!thread_ctx) {
-        return;
-    }
+    pthread_mutex_lock(&writer->thread_mutex);
 
-    if (thread_ctx->running) {
+    mp4_writer_thread_t *thread_ctx = (mp4_writer_thread_t *)writer->thread_ctx;
+    if (thread_ctx && thread_ctx->running) {
         log_info("Signaling force reconnect for recording thread: %s", writer->stream_name);
         atomic_store(&thread_ctx->force_reconnect, 1);
     }
+
+    pthread_mutex_unlock(&writer->thread_mutex);
 }

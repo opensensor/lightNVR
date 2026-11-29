@@ -132,6 +132,7 @@ mp4_writer_t *mp4_writer_create(const char *output_path, const char *stream_name
     // Initialize mutexes
     pthread_mutex_init(&writer->mutex, NULL);
     pthread_mutex_init(&writer->audio.mutex, NULL);
+    pthread_mutex_init(&writer->thread_mutex, NULL);
 
     log_info("Created MP4 writer for stream %s at %s", stream_name, output_path);
 
@@ -214,15 +215,10 @@ void mp4_writer_close(mp4_writer_t *writer) {
     /* ------------------------------------------------------------------ *
      * 1. Stop the RTSP recording thread so it no longer writes packets.  *
      * ------------------------------------------------------------------ */
-    if (writer->thread_ctx) {
-        log_info("Stopping recording thread for %s during writer close",
-                writer->stream_name ? writer->stream_name : "unknown");
-        mp4_writer_stop_recording_thread(writer);
-        if (writer->thread_ctx) {
-            log_warn("Thread context still exists after stopping recording thread for %s",
-                   writer->stream_name ? writer->stream_name : "unknown");
-        }
-    }
+    pthread_mutex_lock(&writer->thread_mutex);
+    writer->thread_closing = true;
+    pthread_mutex_unlock(&writer->thread_mutex);
+    mp4_writer_stop_recording_thread(writer);
 
     /* ------------------------------------------------------------------ *
      * 2-3. Write trailer, close AVIOContext, free FFmpeg resources.      *
@@ -344,6 +340,7 @@ void mp4_writer_close(mp4_writer_t *writer) {
         writer->pending_audio_codecpar = NULL;
     }
 
+    pthread_mutex_destroy(&writer->thread_mutex);
     free(writer);
 
     log_info("MP4 writer closed and resources freed");

@@ -1,6 +1,7 @@
 #include "unity.h"
 
 #include <pthread.h>
+#include <stdatomic.h>
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
@@ -12,6 +13,7 @@
 
 static mp4_writer_t writer;
 static mp4_writer_thread_t thread_ctx;
+static atomic_int worker_exited;
 
 extern int register_mp4_writer_for_stream(const char *stream_name, mp4_writer_t *writer);
 extern void unregister_mp4_writer_for_stream(const char *stream_name);
@@ -22,9 +24,25 @@ static void *exit_immediately(void *arg) {
     return NULL;
 }
 
+static void *exit_after_delay(void *arg) {
+    (void)arg;
+    struct timespec delay = {.tv_sec = 0, .tv_nsec = 150000000};
+    nanosleep(&delay, NULL);
+    atomic_store(&worker_exited, 1);
+    return NULL;
+}
+
+static void *stop_and_observe(void *arg) {
+    int *observed = arg;
+    mp4_writer_stop_recording_thread(&writer);
+    *observed = atomic_load(&worker_exited);
+    return NULL;
+}
+
 void setUp(void) {
     memset(&writer, 0, sizeof(writer));
     memset(&thread_ctx, 0, sizeof(thread_ctx));
+    pthread_mutex_init(&writer.thread_mutex, NULL);
 
     strcpy(writer.stream_name, "watchdog-test");
     writer.creation_time = time(NULL);
@@ -34,6 +52,7 @@ void setUp(void) {
 }
 
 void tearDown(void) {
+    pthread_mutex_destroy(&writer.thread_mutex);
 }
 
 static void test_null_writer_is_not_recording(void) {
@@ -79,9 +98,7 @@ static void test_global_audio_policy_overrides_writer_setting(void) {
 }
 
 static void test_stop_recording_thread_claims_the_context_exactly_once(void) {
-    // Two stoppers racing on one writer (the outer recording thread restarting
-    // its reader and a close from another thread) used to both join and free
-    // the same context. The first caller now claims it; the second sees NULL.
+    // A repeated stop must not join or free the context twice.
     mp4_writer_thread_t *tctx = calloc(1, sizeof(*tctx));
     TEST_ASSERT_NOT_NULL(tctx);
     tctx->running = 1;
@@ -95,6 +112,25 @@ static void test_stop_recording_thread_claims_the_context_exactly_once(void) {
 
     // Idempotent: nothing left to claim, so nothing is joined or freed twice.
     mp4_writer_stop_recording_thread(&writer);
+    TEST_ASSERT_NULL(writer.thread_ctx);
+}
+
+static void test_concurrent_stoppers_wait_for_worker_exit(void) {
+    mp4_writer_thread_t *tctx = calloc(1, sizeof(*tctx));
+    TEST_ASSERT_NOT_NULL(tctx);
+    writer.thread_ctx = tctx;
+    writer.shutdown_component_id = -1;
+    atomic_store(&worker_exited, 0);
+    TEST_ASSERT_EQUAL_INT(0, pthread_create(&tctx->thread, NULL, exit_after_delay, NULL));
+
+    int first_observed = 0, second_observed = 0;
+    pthread_t first, second;
+    TEST_ASSERT_EQUAL_INT(0, pthread_create(&first, NULL, stop_and_observe, &first_observed));
+    TEST_ASSERT_EQUAL_INT(0, pthread_create(&second, NULL, stop_and_observe, &second_observed));
+    pthread_join(first, NULL);
+    pthread_join(second, NULL);
+    TEST_ASSERT_EQUAL_INT(1, first_observed);
+    TEST_ASSERT_EQUAL_INT(1, second_observed);
     TEST_ASSERT_NULL(writer.thread_ctx);
 }
 
@@ -134,6 +170,7 @@ int main(void) {
     RUN_TEST(test_audio_setting_is_enabled_when_policy_allows_it);
     RUN_TEST(test_global_audio_policy_overrides_writer_setting);
     RUN_TEST(test_stop_recording_thread_claims_the_context_exactly_once);
+    RUN_TEST(test_concurrent_stoppers_wait_for_worker_exit);
     RUN_TEST(test_registry_refuses_a_second_writer_for_a_live_stream);
     int result = UNITY_END();
 
