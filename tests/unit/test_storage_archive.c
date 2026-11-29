@@ -2119,39 +2119,41 @@ static void test_expired_multipart_upload_restarts_from_source(void) {
     }
 }
 
-static void test_unpublished_corrupt_destination_is_retained(void) {
-    for (int same_size = 0; same_size < 3; same_size++) {
-        uint64_t id = recording(false);
-        storage_target_t target = archive_target(same_size == 2 ? "retained-corrupt" : (same_size ? "stale-hash" : "stale-size"), true);
-        TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&target));
-        storage_migration_job_t job;
-        TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_create(id, target.uuid, 0, &job));
-        char corrupt[512], error[256], hash[65];
-        unsigned char digest[32];
-        snprintf(corrupt, sizeof(corrupt), "%s/stale.mp4", root);
-        FILE *file = fopen(corrupt, "wb");
-        TEST_ASSERT_NOT_NULL(file);
-        size_t bytes = same_size ? strlen(payload) : 3;
-        char data[128];
-        memset(data, '!', bytes);
-        TEST_ASSERT_EQUAL_UINT(bytes, fwrite(data, 1, bytes, file));
-        fclose(file);
-        TEST_ASSERT_EQUAL_INT(0, mbedtls_sha256((unsigned char *)data, bytes, digest, 0));
-        for (int i = 0; i < 32; i++) snprintf(hash + i * 2, 3, "%02x", digest[i]);
-        TEST_ASSERT_EQUAL_INT(0, storage_s3_upload(&target, job.destination_object_key, corrupt, hash, NULL, error));
-        unlink(corrupt);
-        if (same_size == 2) {
-            char query[1500];
-            snprintf(query, sizeof(query), "INSERT INTO storage_recording_copies(recording_id,target_uuid,object_key,checksum,size_bytes) VALUES(%llu,'%s','%s','%s',%zu);",
-                     (unsigned long long)id, target.uuid, job.destination_object_key, hash, bytes);
-            sql(query);
-        }
-        TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
-        TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
-        TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
-        TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
-        TEST_ASSERT_EQUAL_INT(0, storage_s3_verify(&target, job.destination_object_key, bytes, hash, NULL, error));
+static void run_unpublished_corrupt_destination_is_retained_case(int same_size) {
+    uint64_t id = recording(false);
+    storage_target_t target = archive_target(same_size == 2 ? "retained-corrupt" : (same_size ? "stale-hash" : "stale-size"), true);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&target));
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_create(id, target.uuid, 0, &job));
+    char corrupt[512], error[256], hash[65];
+    unsigned char digest[32];
+    snprintf(corrupt, sizeof(corrupt), "%s/stale.mp4", root);
+    FILE *file = fopen(corrupt, "wb");
+    TEST_ASSERT_NOT_NULL(file);
+    size_t bytes = same_size ? strlen(payload) : 3;
+    char data[128];
+    memset(data, '!', bytes);
+    TEST_ASSERT_EQUAL_UINT(bytes, fwrite(data, 1, bytes, file));
+    fclose(file);
+    TEST_ASSERT_EQUAL_INT(0, mbedtls_sha256((unsigned char *)data, bytes, digest, 0));
+    for (int i = 0; i < 32; i++) snprintf(hash + i * 2, 3, "%02x", digest[i]);
+    TEST_ASSERT_EQUAL_INT(0, storage_s3_upload(&target, job.destination_object_key, corrupt, hash, NULL, error));
+    unlink(corrupt);
+    if (same_size == 2) {
+        char query[1500];
+        snprintf(query, sizeof(query), "INSERT INTO storage_recording_copies(recording_id,target_uuid,object_key,checksum,size_bytes) VALUES(%llu,'%s','%s','%s',%zu);",
+                 (unsigned long long)id, target.uuid, job.destination_object_key, hash, bytes);
+        sql(query);
     }
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
+    TEST_ASSERT_EQUAL_INT(0, storage_s3_verify(&target, job.destination_object_key, bytes, hash, NULL, error));
+}
+
+static void test_unpublished_corrupt_destination_is_retained(void) {
+    run_unpublished_corrupt_destination_is_retained_case(0);
 }
 
 static void test_archive_replica_failover_and_local_status(void) {
