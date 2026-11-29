@@ -94,6 +94,8 @@ void setUp(void) {
     g_config.web_auth_enabled = true;
     g_config.demo_mode = false;
     g_config.force_mfa_on_login = false;
+    g_config.auth_absolute_timeout_hours = 0;
+    g_config.trusted_device_days = 30;
     g_config.web_password[0] = '\0';
     g_config.trusted_proxy_cidrs[0] = '\0';
     clear_auth_data();
