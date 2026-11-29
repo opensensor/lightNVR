@@ -2142,6 +2142,8 @@ static void run_unpublished_corrupt_destination_is_retained_case(int same_size) 
 
 static void test_unpublished_corrupt_destination_is_retained(void) {
     run_unpublished_corrupt_destination_is_retained_case(0);
+    run_unpublished_corrupt_destination_is_retained_case(1);
+    run_unpublished_corrupt_destination_is_retained_case(2);
 }
 
 static void test_archive_replica_failover_and_local_status(void) {
