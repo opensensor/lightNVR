@@ -721,7 +721,8 @@ void test_update_detections_recording_id(void) {
     TEST_ASSERT_EQUAL_INT(SQLITE_ROW, rc);
     TEST_ASSERT_EQUAL_UINT64(rec_id, (uint64_t)sqlite3_column_int64(g_fixture_stmt, 0));
 
-    rc = sqlite3_finalize(stmt);
+    rc = sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, rc);
 }
 
@@ -836,8 +837,23 @@ void test_completed_recording_backfills_contained_detection_links(void) {
     TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
 
     TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("boundary_end", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(recording.id,
+                             (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
+
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("boundary_start", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(recording.id,
+                             (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
+
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
     TEST_ASSERT_EQUAL_STRING("person", sqlite3_column_text(g_fixture_stmt, 0));
     TEST_ASSERT_EQUAL_UINT64(recording.id,
+                             (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
+
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("preserved_link", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(other_recording.id,
                              (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
 
     TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
