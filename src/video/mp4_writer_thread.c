@@ -194,7 +194,6 @@ static void *mp4_writer_rtsp_thread(void *arg) {
 
     int segment_duration;
 
-    AVPacket *pkt = NULL;
     int ret;
 
     // BUGFIX: Initialize per-stream context and segment info
@@ -538,8 +537,6 @@ static void *mp4_writer_rtsp_thread(void *arg) {
         thread_ctx->segment_count++;
         if (thread_ctx->segment_count % 10 == 0) {
             log_info("Stream %s has processed %d segments since startup", stream_name, thread_ctx->segment_count);
-            log_info("Periodic segment maintenance checkpoint for stream %s; packet lifecycle is managed by record_segment",
-                    stream_name);
         }
 
         // Record the segment with timestamp continuity and keyframe handling
@@ -700,20 +697,7 @@ thread_cleanup:
     // MEMORY LEAK FIX: Aggressive cleanup of all FFmpeg resources
     log_info("Performing aggressive cleanup of all FFmpeg resources for stream %s", stream_name);
 
-    // 1. Clean up packet resources
-    if (pkt) {
-        // Make a local copy of the packet pointer and NULL out the original
-        // to prevent double-free if another thread accesses it
-        AVPacket *pkt_to_free = pkt;
-        pkt = NULL;
-
-        // Now safely free the packet - first unref then free to prevent memory leaks
-        av_packet_unref(pkt_to_free);
-        av_packet_free(&pkt_to_free);
-        log_debug("Freed packet resources");
-    }
-
-    // 2. BUGFIX: Always ensure per-stream input_ctx is properly closed to prevent memory leaks
+    // Always ensure per-stream input_ctx is properly closed to prevent memory leaks
     if (thread_ctx->input_ctx) {
         // Make a local copy of the context pointer and NULL out the original
         AVFormatContext *ctx_to_close = thread_ctx->input_ctx;
@@ -948,54 +932,39 @@ int mp4_writer_is_recording(mp4_writer_t *writer) {
         return 0;
     }
 
-    time_t last_packet = 0;
-    time_t creation_time = 0;
-    int segment_duration = 0;
-    char stream_name_snapshot[256];
-
-    pthread_mutex_lock(&writer->recording_mutex);
-
     // If the writer is in the process of rotating, consider it as still recording
     if (writer->is_rotating) {
-        pthread_mutex_unlock(&writer->recording_mutex);
         return 1;
     }
 
     const mp4_writer_thread_t *thread_ctx = (const mp4_writer_thread_t *)writer->thread_ctx;
     if (!thread_ctx) {
-        pthread_mutex_unlock(&writer->recording_mutex);
         return 0;
     }
 
     // Check if the thread is running
     if (!thread_ctx->running) {
-        pthread_mutex_unlock(&writer->recording_mutex);
         return 0;
     }
-
-    last_packet = writer->last_packet_time;
-    creation_time = writer->creation_time;
-    segment_duration = writer->segment_duration;
-    safe_strcpy(stream_name_snapshot, writer->stream_name, sizeof(stream_name_snapshot), 0);
-
-    pthread_mutex_unlock(&writer->recording_mutex);
 
     // CRITICAL FIX: Check if the recording is actually making progress.
     // A thread can be "running" but stuck in FFmpeg or not receiving packets.
     // Use at least 45 seconds, and extend the allowance for installations with
     // longer MP4 segments so a valid in-progress segment is not interrupted.
     time_t now = time(NULL);
+    time_t last_packet = writer->last_packet_time;
     int inactivity_timeout = 45;
-    if (segment_duration > 0 && segment_duration + 15 > inactivity_timeout) {
-        inactivity_timeout = segment_duration + 15;
+    if (writer->segment_duration > 0 && writer->segment_duration + 15 > inactivity_timeout) {
+        inactivity_timeout = writer->segment_duration + 15;
     }
 
     // If last_packet_time is 0, the recording just started - give it time to initialize
     // Allow up to 60 seconds for initial connection and first packet
     if (last_packet == 0) {
+        time_t creation_time = writer->creation_time;
         if (creation_time > 0 && (now - creation_time) > 60) {
             log_debug("MP4 recording for stream %s has been running for %ld seconds but never reported activity - considering it dead",
-                    stream_name_snapshot, (long)(now - creation_time));
+                    writer->stream_name, (long)(now - creation_time));
             return 0;
         }
         // Still initializing, consider it running
@@ -1006,7 +975,7 @@ int mp4_writer_is_recording(mp4_writer_t *writer) {
     long seconds_since_last_packet = (long)(now - last_packet);
     if (seconds_since_last_packet > inactivity_timeout) {
         log_debug("MP4 recording for stream %s has had no activity in %ld seconds (timeout %d) - considering it dead",
-                stream_name_snapshot, seconds_since_last_packet, inactivity_timeout);
+                writer->stream_name, seconds_since_last_packet, inactivity_timeout);
         return 0;
     }
 
@@ -1022,11 +991,8 @@ void mp4_writer_signal_reconnect(mp4_writer_t *writer) {
         return;
     }
 
-    pthread_mutex_lock(&writer->recording_mutex);
-
     mp4_writer_thread_t *thread_ctx = (mp4_writer_thread_t *)writer->thread_ctx;
     if (!thread_ctx) {
-        pthread_mutex_unlock(&writer->recording_mutex);
         return;
     }
 
@@ -1034,6 +1000,4 @@ void mp4_writer_signal_reconnect(mp4_writer_t *writer) {
         log_info("Signaling force reconnect for recording thread: %s", writer->stream_name);
         atomic_store(&thread_ctx->force_reconnect, 1);
     }
-
-    pthread_mutex_unlock(&writer->recording_mutex);
 }
