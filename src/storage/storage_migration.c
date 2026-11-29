@@ -759,7 +759,13 @@ static void cleanup_abandoned(void) {
         if (!strcmp(target.target_type, "s3")) {
             result = storage_s3_probe(&target, false);
             if (!result) result = storage_s3_abort_upload(&target, job.destination_object_key, upload, error);
-            if (!result && !retained) result = storage_s3_delete(&target, job.destination_object_key, error);
+            if (!result && !retained) {
+                safe_strcpy(error, "Final destination retained: migration ownership is not recorded",
+                            sizeof(error), 0);
+                log_warn("Unowned migration destination retained for inspection: %s",
+                         job.destination_object_key);
+                result = -1;
+            }
         } else if (db_storage_target_mount_guard_active(&target) &&
                    !db_storage_target_resolve_path(target.uuid, job.destination_object_key, path)) {
             struct stat status;
