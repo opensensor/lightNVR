@@ -415,6 +415,41 @@ static void test_archive_budget_queues_only_needed_oldest_recordings(void) {
     TEST_ASSERT_EQUAL_INT(0, scalar(query));
 }
 
+static void test_archive_budget_rechecks_current_eligibility(void) {
+    storage_target_t target = archive_target("budget-recheck", true);
+    target.archive_budget_bytes = 1;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&target));
+    uint64_t id = recording(false);
+    char query[512];
+    snprintf(query, sizeof(query),
+        "UPDATE recordings SET storage_target_uuid='%s',file_path='',"
+        "object_key='recordings/recheck.mp4',size_bytes=100,"
+        "start_time=strftime('%%s','now')-20*86400 WHERE id=%llu;",
+        target.uuid, (unsigned long long)id);
+    sql(query);
+    TEST_ASSERT_EQUAL_INT(100, scalar("SELECT recording_bytes FROM storage_targets WHERE target_type='s3';"));
+
+    snprintf(query, sizeof(query),
+        "UPDATE storage_targets SET archive_budget_bytes=200 WHERE uuid='%s';",
+        target.uuid);
+    sql(query);
+    TEST_ASSERT_EQUAL_INT(-2, storage_recording_delete_archive_budget(id));
+    snprintf(query, sizeof(query),
+        "UPDATE storage_targets SET archive_budget_bytes=1 WHERE uuid='%s';",
+        target.uuid);
+    sql(query);
+    snprintf(query, sizeof(query),
+        "UPDATE recordings SET retention_override_days=0 WHERE id=%llu;",
+        (unsigned long long)id);
+    sql(query);
+    TEST_ASSERT_EQUAL_INT(-2, storage_recording_delete_archive_budget(id));
+    snprintf(query, sizeof(query),
+        "UPDATE recordings SET retention_override_days=-1 WHERE id=%llu;",
+        (unsigned long long)id);
+    sql(query);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(0, storage_recording_delete_archive_budget(id));
+}
+
 static void test_archive_budget_respects_policy_minimum_retention(void) {
     storage_target_t target = archive_target("budget-minimum", true);
     target.archive_budget_bytes = 1;
@@ -2519,6 +2554,7 @@ int main(void) {
     RUN_TEST(test_protected_recording_archives_after_ordinary_expiry);
     RUN_TEST(test_archive_budget_queues_only_needed_oldest_recordings);
     RUN_TEST(test_archive_budget_respects_policy_minimum_retention);
+    RUN_TEST(test_archive_budget_rechecks_current_eligibility);
     RUN_TEST(test_archive_budget_does_not_delete_primary_for_replica_usage);
     RUN_TEST(test_lifecycle_scheduler_with_large_migration_backlog);
     RUN_TEST(test_empty_policy_view_does_not_scan_recording_history);
