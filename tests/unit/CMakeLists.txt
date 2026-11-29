@@ -562,7 +562,7 @@ set_tests_properties(test_hls_cleanup PROPERTIES TIMEOUT 30)
 add_layer3_test(test_hls_reconnect_backoff)
 target_link_options(test_hls_reconnect_backoff PRIVATE "-Wl,--wrap=av_usleep")
 set_tests_properties(test_hls_reconnect_backoff PROPERTIES TIMEOUT 10)
-add_layer3_test(test_mp4_writer_watchdog)
+add_layer3_test(test_mp4_writer_watchdog CI_UNIT CI_SANITIZER)
 add_layer3_test(test_mp4_segment_timestamps)
 add_layer3_test(test_mp4_segment_boundaries CI_UNIT CI_SANITIZER)
 target_link_options(test_mp4_segment_boundaries PRIVATE

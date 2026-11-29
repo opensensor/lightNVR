@@ -97,6 +97,24 @@ static void test_global_audio_policy_overrides_writer_setting(void) {
     TEST_ASSERT_EQUAL_INT(0, writer.has_audio);
 }
 
+static void test_audio_stream_rejects_calls_after_header_write(void) {
+    AVFormatContext *output = avformat_alloc_context();
+    TEST_ASSERT_NOT_NULL(output);
+    writer.output_ctx = output;
+    writer.is_initialized = 1;
+    AVCodecParameters params = {0};
+    params.codec_type = AVMEDIA_TYPE_AUDIO;
+    params.codec_id = AV_CODEC_ID_AAC;
+    AVRational time_base = {1, 48000};
+
+    TEST_ASSERT_LESS_THAN_INT(0,
+        mp4_writer_add_audio_stream(&writer, &params, &time_base));
+    TEST_ASSERT_EQUAL_INT(0, output->nb_streams);
+
+    writer.output_ctx = NULL;
+    avformat_free_context(output);
+}
+
 static void test_stop_recording_thread_claims_the_context_exactly_once(void) {
     // A repeated stop must not join or free the context twice.
     mp4_writer_thread_t *tctx = calloc(1, sizeof(*tctx));
@@ -169,6 +187,7 @@ int main(void) {
     RUN_TEST(test_long_segment_still_marks_truly_stale_recording_dead);
     RUN_TEST(test_audio_setting_is_enabled_when_policy_allows_it);
     RUN_TEST(test_global_audio_policy_overrides_writer_setting);
+    RUN_TEST(test_audio_stream_rejects_calls_after_header_write);
     RUN_TEST(test_stop_recording_thread_claims_the_context_exactly_once);
     RUN_TEST(test_concurrent_stoppers_wait_for_worker_exit);
     RUN_TEST(test_registry_refuses_a_second_writer_for_a_live_stream);

@@ -13,6 +13,10 @@
 #define MP4_WRITER_H
 
 #include <stddef.h>
+#include <stdint.h>
+#include <stdbool.h>
+#include <stdatomic.h>
+#include <time.h>
 #include <libavformat/avformat.h>
 #include <pthread.h>
 #include "core/config.h"  // For MAX_PATH_LENGTH and MAX_STREAM_NAME
@@ -121,7 +125,14 @@ mp4_writer_t *mp4_writer_create(const char *output_path, const char *stream_name
 int mp4_writer_write_packet(mp4_writer_t *writer, const AVPacket *pkt, const AVStream *input_stream);
 
 /**
- * Safely add audio stream to MP4 writer
+ * Safely add an audio stream to the MP4 writer.
+ *
+ * Initialization/lifecycle restriction:
+ * This must be called during writer setup, before the container header is
+ * written (avformat_write_header()) and before packet writing begins.
+ * Calling this after header writing has started is invalid for MP4 muxing;
+ * in that case this function returns a negative error and does not add or
+ * modify the output audio stream configuration.
  *
  * @param writer The MP4 writer instance
  * @param codec_params Codec parameters for the audio stream
