@@ -98,9 +98,12 @@ void setUp(void) {
     g_config.trusted_device_days = 30;
     g_config.web_password[0] = '\0';
     g_config.trusted_proxy_cidrs[0] = '\0';
+    httpd_set_secure_cookies(false);
     clear_auth_data();
 }
-void tearDown(void) {}
+void tearDown(void) {
+    httpd_set_secure_cookies(false);
+}
 
 static void current_test_totp_code_at(time_t now, char code[7]) {
     /* Raw bytes of the JBSWY3DPEHPK3PXP secret configured by the test. */
