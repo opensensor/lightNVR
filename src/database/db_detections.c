@@ -364,7 +364,7 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
                 "SELECT label, confidence, x, y, width, height, track_id, zone_id FROM ("
                 "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
-                "AND source != 'external_motion' AND timestamp >= ? AND timestamp <= ? "
+                "AND (source IS NULL OR source != 'external_motion') AND timestamp >= ? AND timestamp <= ? "
                 "UNION ALL "
                 "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
@@ -1331,8 +1331,28 @@ int get_recording_detection_summaries(
         log_error("Database not initialized");
         return -1;
     }
+
+    if (sqlite3_exec(db, "BEGIN;", NULL, NULL, NULL) != SQLITE_OK) {
+        log_error("Failed to begin read transaction for recording detection summaries: %s",
+                  sqlite3_errmsg(db));
+        db_close_readonly_connection(db);
+        return -1;
+    }
+
     int result = get_recording_detection_summaries_on_connection(
         db, recordings, count, summaries);
+
+    if (result == 0) {
+        if (sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL) != SQLITE_OK) {
+            log_error("Failed to commit read transaction for recording detection summaries: %s",
+                      sqlite3_errmsg(db));
+            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+            result = -1;
+        }
+    } else {
+        sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+    }
+
     db_close_readonly_connection(db);
     return result;
 }
@@ -1350,8 +1370,28 @@ int get_recording_detection_summaries_for_cameras(
         log_error("Database not initialized");
         return -1;
     }
+
+    if (sqlite3_exec(db, "BEGIN;", NULL, NULL, NULL) != SQLITE_OK) {
+        log_error("Failed to begin read transaction for camera detection summaries: %s",
+                  sqlite3_errmsg(db));
+        db_close_readonly_connection(db);
+        return -1;
+    }
+
     int result = get_recording_detection_summaries_for_cameras_on_connection(
         db, recordings, count, summaries);
+
+    if (result == 0) {
+        if (sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL) != SQLITE_OK) {
+            log_error("Failed to commit read transaction for camera detection summaries: %s",
+                      sqlite3_errmsg(db));
+            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+            result = -1;
+        }
+    } else {
+        sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+    }
+
     db_close_readonly_connection(db);
     return result;
 }
