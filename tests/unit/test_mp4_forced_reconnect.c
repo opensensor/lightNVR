@@ -89,6 +89,7 @@ void setUp(void) {
     g_config.max_streams = MAX_STREAMS;
     g_config.audio_disabled = false;
     memset(&writer, 0, sizeof(writer));
+    pthread_mutex_init(&writer.thread_mutex, NULL);
     memset(&reader, 0, sizeof(reader));
     strcpy(writer.stream_name, "forced-reconnect");
     strcpy(writer.output_path, "/tmp/lightnvr-reconnect-test.mp4");
@@ -120,6 +121,7 @@ void setUp(void) {
 }
 
 void tearDown(void) {
+    pthread_mutex_destroy(&writer.thread_mutex);
     avformat_close_input(&reader.input_ctx);
     av_packet_free(&reader.segment_info.pending_video_keyframe);
     avformat_free_context(audio_input);

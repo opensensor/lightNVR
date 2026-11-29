@@ -73,7 +73,11 @@ struct mp4_writer {
     bool start_time_corrected;
 
     // RTSP thread context
+    // Protects publication, inspection, and teardown of thread_ctx. A stop
+    // holds this through join so another stopper waits for worker exit.
+    pthread_mutex_t thread_mutex;
     mp4_writer_thread_t *thread_ctx;  // Changed from void* to proper type
+    bool thread_closing;              // Close has begun; reject new readers
 
     // Shutdown coordination
     int shutdown_component_id; // ID assigned by the shutdown coordinator
@@ -132,6 +136,8 @@ int mp4_writer_add_audio_stream(mp4_writer_t *writer, const AVCodecParameters *c
  *
  * @param writer The MP4 writer instance
  */
+// The caller must own the writer and prevent new API calls once close begins.
+// A concurrent stop already in progress is joined before resources are freed.
 void mp4_writer_close(mp4_writer_t *writer);
 
 /**

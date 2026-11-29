@@ -52,8 +52,6 @@
 #include "telemetry/stream_metrics.h"
 #include "video/go2rtc/go2rtc_integration.h"
 
-static pthread_mutex_t g_mp4_stop_lifecycle_mutex = PTHREAD_MUTEX_INITIALIZER;
-
 static void update_writer_directory_from_path(mp4_writer_t *writer,
                                               const char *path) {
     safe_strcpy(writer->output_dir, path, sizeof(writer->output_dir), 0);
@@ -774,9 +772,16 @@ int mp4_writer_start_recording_thread(mp4_writer_t *writer, const char *rtsp_url
         return -1;
     }
 
+    pthread_mutex_lock(&writer->thread_mutex);
+    if (writer->thread_closing || writer->thread_ctx) {
+        pthread_mutex_unlock(&writer->thread_mutex);
+        return -1;
+    }
+
     // Allocate and initialize thread context
     writer->thread_ctx = (mp4_writer_thread_t *)calloc(1, sizeof(mp4_writer_thread_t));
     if (!writer->thread_ctx) {
+        pthread_mutex_unlock(&writer->thread_mutex);
         return -1;
     }
 
@@ -792,6 +797,7 @@ int mp4_writer_start_recording_thread(mp4_writer_t *writer, const char *rtsp_url
     if (ret != 0) {
         free(writer->thread_ctx);
         writer->thread_ctx = NULL;
+        pthread_mutex_unlock(&writer->thread_mutex);
         return -1;
     }
 
@@ -820,6 +826,7 @@ int mp4_writer_start_recording_thread(mp4_writer_t *writer, const char *rtsp_url
 
         free(writer->thread_ctx);
         writer->thread_ctx = NULL;
+        pthread_mutex_unlock(&writer->thread_mutex);
         return -1;
     }
 
@@ -840,6 +847,7 @@ int mp4_writer_start_recording_thread(mp4_writer_t *writer, const char *rtsp_url
 
     log_info("Started self-managing RTSP reading thread for %s", writer->stream_name);
 
+    pthread_mutex_unlock(&writer->thread_mutex);
     return 0;
 }
 
@@ -848,10 +856,12 @@ int mp4_writer_start_recording_thread(mp4_writer_t *writer, const char *rtsp_url
  * This function signals the recording thread to stop and waits for it to exit
  */
 void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
-    pthread_mutex_lock(&g_mp4_stop_lifecycle_mutex);
-
-    if (!writer || !writer->thread_ctx) {
-        pthread_mutex_unlock(&g_mp4_stop_lifecycle_mutex);
+    if (!writer) {
+        return;
+    }
+    pthread_mutex_lock(&writer->thread_mutex);
+    if (!writer->thread_ctx) {
+        pthread_mutex_unlock(&writer->thread_mutex);
         return;
     }
 
@@ -867,16 +877,9 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
         safe_strcpy(sname, "unknown", MAX_STREAM_NAME, 0);
     }
 
-    // Claim the context atomically. Two stoppers (the outer recording
-    // thread restarting its reader and a close from another thread) must
-    // never both join and free the same context; the second one now waits
-    // on the lifecycle mutex until the first finishes shutdown.
-    mp4_writer_thread_t *tctx = __atomic_exchange_n(&writer->thread_ctx, NULL,
-                                                    __ATOMIC_ACQ_REL);
-    if (!tctx) {
-        pthread_mutex_unlock(&g_mp4_stop_lifecycle_mutex);
-        return;
-    }
+    // Keep the context published while joining. A concurrent stopper or
+    // reader waits here until the worker has exited and the context is freed.
+    mp4_writer_thread_t *tctx = writer->thread_ctx;
     pthread_t thread_handle = tctx->thread;
 
     // Signal thread to stop — the interrupt callback now checks this flag,
@@ -919,6 +922,7 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
         }
 
         free(tctx);
+        writer->thread_ctx = NULL;
     }
 
     // Update component state in shutdown coordinator
@@ -928,7 +932,7 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
     }
 
     log_info("Stopped RTSP reading thread for %s", sname);
-    pthread_mutex_unlock(&g_mp4_stop_lifecycle_mutex);
+    pthread_mutex_unlock(&writer->thread_mutex);
 }
 
 /**

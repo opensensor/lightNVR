@@ -57,7 +57,7 @@ typedef struct {
  */
 typedef struct {
     pthread_t thread;         // Recording thread
-    int running;              // Flag indicating if the thread is running
+    atomic_int running;       // Flag indicating if the thread is running
     char rtsp_url[MAX_PATH_LENGTH]; // URL of the RTSP stream to record
     atomic_int shutdown_requested;  // Flag indicating if shutdown was requested
     mp4_writer_t *writer;     // MP4 writer instance
