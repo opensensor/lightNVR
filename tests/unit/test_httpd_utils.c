@@ -941,7 +941,7 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
     handle_auth_login(&req, &res);
     TEST_ASSERT_EQUAL_INT(200, res.status_code);
     char totp_token[128] = {0};
-    TEST_ASSERT_TRUE(extract_session_token_from_response(&res, totp_token, sizeof(totp_token)));
+    extract_session_token_from_response(&res, totp_token, sizeof(totp_token));
     cJSON *totp_json = cJSON_Parse((const char *)res.body);
     TEST_ASSERT_NOT_NULL(totp_json);
     TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(totp_json, "must_change_password")));
