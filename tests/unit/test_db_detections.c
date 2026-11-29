@@ -389,10 +389,10 @@ void test_get_detection_labels_summary(void) {
     time_t now = time(NULL);
     detection_result_t r1 = make_result("person", 0.9f);
     detection_result_t r2 = make_result("car",    0.8f);
-    store_detections_in_db("cam5", &r1, now - 10, 0);
-    store_detections_in_db("cam5", &r2, now - 5,  0);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam5", &r1, now - 10, 0));
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam5", &r2, now - 5, 0));
     /* Repeat one label so the test verifies aggregation, not just retrieval. */
-    store_detections_in_db("cam5", &r1, now - 1,  0);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam5", &r1, now - 1, 0));
 
     detection_label_summary_t labels[MAX_DETECTION_LABELS];
     int n = get_detection_labels_summary("cam5", now - 100, now,
