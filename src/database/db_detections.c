@@ -1405,9 +1405,11 @@ int get_unique_detection_labels_for_streams_on_connection(
         if (!stream_name || stream_name[0] == '\0') continue;
         free(cursor);
         cursor = NULL;
-        /* A stream stops contributing after max_labels entries, matching the
-         * per-batch LIMIT the DISTINCT query used to apply. */
-        for (int step = 0; step < max_labels; step++) {
+        /* A stream stops contributing after max_labels accepted entries.
+         * Keep walking past full labels that collapse to existing truncated
+         * stored labels so later distinct labels are still considered. */
+        int stream_added = 0;
+        while (stream_added < max_labels) {
             sqlite3_reset(stmt);
             sqlite3_clear_bindings(stmt);
             sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
@@ -1432,7 +1434,9 @@ int get_unique_detection_labels_for_streams_on_connection(
             }
             free(cursor);
             cursor = next;
+            int prev_count = count;
             count = merge_unique_label(labels, count, max_labels, label);
+            if (count > prev_count) stream_added++;
         }
     }
     free(cursor);
