@@ -193,6 +193,35 @@ void test_get_detections_time_range_reports_step_error(void) {
         "cam_step_error", &out, 0, now - 1, now + 1));
 }
 
+/* A point detection with no stored end stays a point; only an open
+ * external-motion interval extends to the current time. */
+void test_null_detection_end_respects_source_in_unbounded_queries(void) {
+    time_t now = time(NULL);
+    time_t point_time = now - 60;
+    insert_raw_detection("cam_null_end", "point", point_time);
+    insert_raw_detection("cam_null_end", "motion", point_time - 1);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE detections SET source = 'external_motion' "
+        "WHERE stream_name = 'cam_null_end' AND label = 'motion';",
+        NULL, NULL, NULL));
+
+    for (int with_end_filter = 0; with_end_filter < 2; with_end_filter++) {
+        detection_result_t result;
+        time_t starts[MAX_DETECTIONS] = {0};
+        time_t ends[MAX_DETECTIONS] = {0};
+        int count = get_detection_results_readonly(
+            "cam_null_end", &result, starts, ends, 0, 0,
+            with_end_filter ? now : 0);
+        TEST_ASSERT_EQUAL_INT(2, count);
+        TEST_ASSERT_EQUAL_STRING("point", result.detections[0].label);
+        TEST_ASSERT_EQUAL_INT64(point_time, starts[0]);
+        TEST_ASSERT_EQUAL_INT64(point_time, ends[0]);
+        TEST_ASSERT_EQUAL_STRING("motion", result.detections[1].label);
+        TEST_ASSERT_EQUAL_INT64(point_time - 1, starts[1]);
+        TEST_ASSERT_GREATER_OR_EQUAL_INT64(now - 2, ends[1]);
+    }
+}
+
 /* has_detections_in_time_range positive */
 void test_has_detections_in_time_range_found(void) {
     time_t now = time(NULL);
@@ -764,6 +793,7 @@ int main(void) {
     RUN_TEST(test_store_rejects_invalid_detection_counts);
     RUN_TEST(test_get_detections_time_range);
     RUN_TEST(test_get_detections_time_range_reports_step_error);
+    RUN_TEST(test_null_detection_end_respects_source_in_unbounded_queries);
     RUN_TEST(test_has_detections_in_time_range_found);
     RUN_TEST(test_has_detections_in_time_range_not_found);
     RUN_TEST(test_delete_old_detections);

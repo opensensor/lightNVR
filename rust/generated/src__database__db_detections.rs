@@ -1217,7 +1217,7 @@ unsafe extern "C" fn read_detection_rows(
         snprintf(
             &raw mut sql as *mut ::core::ffi::c_char,
             ::core::mem::size_of::<[::core::ffi::c_char; 2048]>(),
-            b"SELECT timestamp, COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)), label, confidence, x, y, width, height FROM detections WHERE stream_name = ? AND timestamp <= ? ORDER BY timestamp DESC LIMIT ?;\0"
+            b"SELECT timestamp, COALESCE(event_end_time, CASE WHEN source = 'external_motion' THEN CAST(strftime('%%s','now') AS INTEGER) ELSE timestamp END), label, confidence, x, y, width, height FROM detections WHERE stream_name = ? AND timestamp <= ? ORDER BY timestamp DESC LIMIT ?;\0"
                 .as_ptr() as *const ::core::ffi::c_char,
         );
         rc = sqlite3_prepare_v2(
@@ -1292,7 +1292,7 @@ unsafe extern "C" fn read_detection_rows(
         snprintf(
             &raw mut sql as *mut ::core::ffi::c_char,
             ::core::mem::size_of::<[::core::ffi::c_char; 2048]>(),
-            b"SELECT timestamp, COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)), label, confidence, x, y, width, height FROM detections WHERE stream_name = ? ORDER BY timestamp DESC LIMIT ?;\0"
+            b"SELECT timestamp, COALESCE(event_end_time, CASE WHEN source = 'external_motion' THEN CAST(strftime('%%s','now') AS INTEGER) ELSE timestamp END), label, confidence, x, y, width, height FROM detections WHERE stream_name = ? ORDER BY timestamp DESC LIMIT ?;\0"
                 .as_ptr() as *const ::core::ffi::c_char,
         );
         rc = sqlite3_prepare_v2(

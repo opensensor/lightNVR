@@ -591,7 +591,8 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
     } else if (end_time > 0) {
         // End time filter only
         snprintf(sql, sizeof(sql),
-                "SELECT timestamp, COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)), label, confidence, x, y, width, height "
+                "SELECT timestamp, COALESCE(event_end_time, CASE WHEN source = 'external_motion' "
+                "THEN CAST(strftime('%%s','now') AS INTEGER) ELSE timestamp END), label, confidence, x, y, width, height "
                 "FROM detections "
                 "WHERE stream_name = ? AND timestamp <= ? "
                 "ORDER BY timestamp DESC "
@@ -642,7 +643,8 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
     } else {
         // No filters, just get the latest detections
         snprintf(sql, sizeof(sql),
-                "SELECT timestamp, COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)), label, confidence, x, y, width, height "
+                "SELECT timestamp, COALESCE(event_end_time, CASE WHEN source = 'external_motion' "
+                "THEN CAST(strftime('%%s','now') AS INTEGER) ELSE timestamp END), label, confidence, x, y, width, height "
                 "FROM detections "
                 "WHERE stream_name = ? "
                 "ORDER BY timestamp DESC "
