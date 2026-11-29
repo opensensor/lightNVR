@@ -145,6 +145,26 @@ void test_get_detections_time_range(void) {
     TEST_ASSERT_GREATER_THAN(0, n);
 }
 
+/* An interrupted SQLite step must be reported as a query failure. */
+void test_get_detections_time_range_reports_step_error(void) {
+    sqlite3 *db = get_db_handle();
+    time_t now = time(NULL);
+    detection_result_t row = make_result("car", 0.8f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam_step_error", &row, now, 0));
+
+    query_progress_t progress = {.calls = 0, .abort_after = 0};
+    sqlite3_progress_handler(db, 1, abort_runaway_query, &progress);
+    detection_result_t out;
+    int result = get_detections_from_db_time_range(
+        "cam_step_error", &out, 0, now - 1, now + 1);
+    sqlite3_progress_handler(db, 0, NULL, NULL);
+
+    TEST_ASSERT_GREATER_THAN(0, progress.calls);
+    TEST_ASSERT_EQUAL_INT(-1, result);
+    TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
+        "cam_step_error", &out, 0, now - 1, now + 1));
+}
+
 /* has_detections_in_time_range positive */
 void test_has_detections_in_time_range_found(void) {
     time_t now = time(NULL);
@@ -711,6 +731,7 @@ int main(void) {
     RUN_TEST(test_store_and_get_detections);
     RUN_TEST(test_store_rejects_invalid_detection_counts);
     RUN_TEST(test_get_detections_time_range);
+    RUN_TEST(test_get_detections_time_range_reports_step_error);
     RUN_TEST(test_has_detections_in_time_range_found);
     RUN_TEST(test_has_detections_in_time_range_not_found);
     RUN_TEST(test_delete_old_detections);
