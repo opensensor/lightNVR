@@ -144,7 +144,15 @@ void test_store_and_get_detections(void) {
 
     detection_result_t out;
     int n = get_detections_from_db("cam1", &out, 0);
-    TEST_ASSERT_GREATER_THAN(0, n);
+    TEST_ASSERT_EQUAL_INT(1, n);
+    TEST_ASSERT_EQUAL_INT(r.count, out.count);
+    TEST_ASSERT_EQUAL_STRING(r.detections[0].label, out.detections[0].label);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, r.detections[0].confidence, out.detections[0].confidence);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, r.detections[0].x, out.detections[0].x);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, r.detections[0].y, out.detections[0].y);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, r.detections[0].width, out.detections[0].width);
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, r.detections[0].height, out.detections[0].height);
+    TEST_ASSERT_EQUAL_INT(r.detections[0].track_id, out.detections[0].track_id);
 }
 
 void test_store_preserves_explicit_camera_uuid(void) {
