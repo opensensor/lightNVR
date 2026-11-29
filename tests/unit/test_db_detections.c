@@ -408,19 +408,19 @@ void test_delete_old_detections(void) {
 
 void test_global_prune_batches_and_preserves_open_motion(void) {
     sqlite3 *db = get_db_handle();
-    sqlite3_stmt *insert = NULL;
     time_t now = time(NULL);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(db,
         "INSERT INTO detections (stream_name, timestamp, label, confidence, source) "
         "VALUES ('prune_many', ?, 'old-point', 0.5, '');",
-        -1, &insert, NULL));
+        -1, &g_fixture_stmt, NULL));
     for (int i = 0; i < 1001; i++) {
-        sqlite3_bind_int64(insert, 1, (sqlite3_int64)(now - 500));
-        TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(insert));
-        sqlite3_reset(insert);
-        sqlite3_clear_bindings(insert);
+        sqlite3_bind_int64(g_fixture_stmt, 1, (sqlite3_int64)(now - 500));
+        TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
+        sqlite3_reset(g_fixture_stmt);
+        sqlite3_clear_bindings(g_fixture_stmt);
     }
-    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(insert));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(g_fixture_stmt));
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db,
         "INSERT INTO detections (stream_name, timestamp, label, confidence, source, event_end_time) "
         "VALUES ('prune_many', strftime('%s','now')-500, 'closed-motion', 0.5, 'external_motion', strftime('%s','now')-200),"
@@ -430,13 +430,13 @@ void test_global_prune_batches_and_preserves_open_motion(void) {
 
     TEST_ASSERT_EQUAL_INT(1002, delete_old_detections(100));
     TEST_ASSERT_EQUAL_INT(0, delete_old_detections(100));
-    sqlite3_stmt *count = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(db,
         "SELECT COUNT(*) FROM detections WHERE stream_name='prune_many' "
-        "AND label IN ('open-motion', 'recent-point');", -1, &count, NULL));
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(count));
-    TEST_ASSERT_EQUAL_INT(2, sqlite3_column_int(count, 0));
-    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(count));
+        "AND label IN ('open-motion', 'recent-point');", -1, &g_fixture_stmt, NULL));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_INT(2, sqlite3_column_int(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(g_fixture_stmt));
+    g_fixture_stmt = NULL;
 }
 
 void test_stream_prune_keeps_open_motion_and_respects_batch_limit(void) {
