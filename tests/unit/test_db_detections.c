@@ -348,6 +348,28 @@ void test_delete_old_detections(void) {
     TEST_ASSERT_EQUAL_STRING("dog", remaining.detections[0].label);
 }
 
+void test_stream_prune_keeps_open_motion_and_respects_batch_limit(void) {
+    time_t now = time(NULL);
+    insert_raw_detection("prune_cam", "old-point", now - 500);
+    insert_raw_detection("prune_cam", "old-closed", now - 500);
+    insert_raw_detection("prune_cam", "open-motion", now - 500);
+    insert_raw_detection("prune_cam", "recent-closed", now - 500);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE detections SET source='external_motion' "
+        "WHERE stream_name='prune_cam' AND label!='old-point';"
+        "UPDATE detections SET event_end_time=CAST(strftime('%s','now') AS INTEGER)-200 "
+        "WHERE stream_name='prune_cam' AND label='old-closed';"
+        "UPDATE detections SET event_end_time=CAST(strftime('%s','now') AS INTEGER)-10 "
+        "WHERE stream_name='prune_cam' AND label='recent-closed';",
+        NULL, NULL, NULL));
+
+    TEST_ASSERT_EQUAL_INT(1, delete_old_detections_for_stream("prune_cam", 100, 1));
+    TEST_ASSERT_EQUAL_INT(1, delete_old_detections_for_stream("prune_cam", 100, 1));
+    TEST_ASSERT_EQUAL_INT(0, delete_old_detections_for_stream("prune_cam", 100, 1));
+    detection_result_t remaining;
+    TEST_ASSERT_EQUAL_INT(2, get_detections_from_db("prune_cam", &remaining, 0));
+}
+
 /* get_detection_labels_summary */
 void test_get_detection_labels_summary(void) {
     time_t now = time(NULL);
@@ -960,6 +982,7 @@ int main(void) {
     RUN_TEST(test_has_detections_in_time_range_found);
     RUN_TEST(test_has_detections_in_time_range_not_found);
     RUN_TEST(test_delete_old_detections);
+    RUN_TEST(test_stream_prune_keeps_open_motion_and_respects_batch_limit);
     RUN_TEST(test_get_detection_labels_summary);
     RUN_TEST(test_get_unique_detection_labels_for_streams);
     RUN_TEST(test_unique_detection_label_walk_seeks_instead_of_scanning);

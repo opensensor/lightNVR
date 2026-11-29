@@ -1031,16 +1031,16 @@ int delete_old_detections_for_stream(const char *stream_name, uint64_t max_age, 
     // and lets LIMIT bound the batch without depending on SQLite being built
     // with SQLITE_ENABLE_UPDATE_DELETE_LIMIT.
     //
-    // An external_motion row with no event_end_time is an interval still open,
-    // so it is measured from now and never expires mid-event -- matching the
-    // age expression delete_old_detections() uses.
+    // An open external-motion interval must never expire mid-event. Closed
+    // intervals expire by their end, while point detections expire by their
+    // end when set and otherwise by their timestamp.
     const char *sql =
         "DELETE FROM detections WHERE id IN ("
         "  SELECT id FROM detections"
         "  WHERE stream_name = ?"
-        "    AND CASE WHEN source = 'external_motion' AND event_end_time IS NULL"
-        "             THEN CAST(strftime('%s','now') AS INTEGER)"
-        "             ELSE COALESCE(event_end_time, timestamp) END < ?"
+        "    AND ((event_end_time IS NOT NULL AND event_end_time < ?)"
+        "      OR (event_end_time IS NULL AND"
+        "          (source IS NULL OR source != 'external_motion') AND timestamp < ?))"
         "  LIMIT ?"
         ");";
 
@@ -1055,7 +1055,8 @@ int delete_old_detections_for_stream(const char *stream_name, uint64_t max_age, 
 
     sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
     sqlite3_bind_int64(stmt, 2, (sqlite3_int64)cutoff_time);
-    sqlite3_bind_int(stmt, 3, batch_limit);
+    sqlite3_bind_int64(stmt, 3, (sqlite3_int64)cutoff_time);
+    sqlite3_bind_int(stmt, 4, batch_limit);
 
     rc = sqlite3_step(stmt);
     if (rc != SQLITE_DONE) {
