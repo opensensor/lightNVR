@@ -99,17 +99,19 @@ static void clear_detections(void) {
     sqlite3_exec(get_db_handle(), "DELETE FROM detections;", NULL, NULL, NULL);
 }
 
+static sqlite3_stmt *g_fixture_stmt = NULL;
+
 static void insert_raw_detection(const char *stream, const char *label,
                                  time_t timestamp) {
-    sqlite3_stmt *stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
         "INSERT INTO detections (stream_name, timestamp, label, confidence, source) "
-        "VALUES (?, ?, ?, 0.5, '');", -1, &stmt, NULL));
-    sqlite3_bind_text(stmt, 1, stream, -1, SQLITE_STATIC);
-    sqlite3_bind_int64(stmt, 2, (sqlite3_int64)timestamp);
-    sqlite3_bind_text(stmt, 3, label, -1, SQLITE_STATIC);
-    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(stmt));
-    sqlite3_finalize(stmt);
+        "VALUES (?, ?, ?, 0.5, '');", -1, &g_fixture_stmt, NULL));
+    sqlite3_bind_text(g_fixture_stmt, 1, stream, -1, SQLITE_STATIC);
+    sqlite3_bind_int64(g_fixture_stmt, 2, (sqlite3_int64)timestamp);
+    sqlite3_bind_text(g_fixture_stmt, 3, label, -1, SQLITE_STATIC);
+    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
+    sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
 }
 
 typedef struct {
@@ -124,7 +126,14 @@ static int abort_runaway_query(void *context) {
 }
 
 void setUp(void)    { clear_detections(); }
-void tearDown(void) {}
+void tearDown(void) {
+    if (g_fixture_stmt != NULL) {
+        sqlite3_finalize(g_fixture_stmt);
+        g_fixture_stmt = NULL;
+    }
+
+    sqlite3_exec(get_db_handle(), "ROLLBACK;", NULL, NULL, NULL);
+}
 
 /* store and retrieve */
 void test_store_and_get_detections(void) {
@@ -143,14 +152,14 @@ void test_store_preserves_explicit_camera_uuid(void) {
     TEST_ASSERT_EQUAL_INT(0, store_detections_in_db_for_camera(
         "capture-camera", "renamed-stream", &r, time(NULL), 0));
 
-    sqlite3_stmt *stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
         "SELECT camera_uuid FROM detections WHERE stream_name = ? LIMIT 1;",
-        -1, &stmt, NULL));
-    sqlite3_bind_text(stmt, 1, "renamed-stream", -1, SQLITE_STATIC);
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("capture-camera", sqlite3_column_text(stmt, 0));
-    sqlite3_finalize(stmt);
+        -1, &g_fixture_stmt, NULL));
+    sqlite3_bind_text(g_fixture_stmt, 1, "renamed-stream", -1, SQLITE_STATIC);
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("capture-camera", sqlite3_column_text(g_fixture_stmt, 0));
+    sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
 }
 
 /* Invalid counts must fail before a transaction or any array access. */
@@ -503,6 +512,55 @@ void test_get_recording_detection_summaries_batches_linked_and_fallback_rows(voi
     TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[1], "vehicle"));
     TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[1], "bottle"));
     TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[1], "motion"));
+}
+
+void test_get_recording_detection_summaries_batches_over_100_recordings(void) {
+    enum { RECORDING_COUNT = 120 };
+    time_t now = time(NULL);
+    recording_metadata_t *recordings =
+        (recording_metadata_t *)calloc(RECORDING_COUNT, sizeof(*recordings));
+    recording_detection_summary_t *summaries =
+        (recording_detection_summary_t *)calloc(RECORDING_COUNT, sizeof(*summaries));
+
+    TEST_ASSERT_NOT_NULL(recordings);
+    TEST_ASSERT_NOT_NULL(summaries);
+
+    for (int i = 0; i < RECORDING_COUNT; i++) {
+        char path[64];
+        snprintf(path, sizeof(path), "/tmp/batch-many-%03d.mp4", i);
+        recordings[i] = make_recording("batch_many_cam", path,
+                                       now - ((RECORDING_COUNT - i) * 10),
+                                       now - ((RECORDING_COUNT - i) * 10) + 9);
+        recordings[i].id = add_recording_metadata(&recordings[i]);
+        TEST_ASSERT_NOT_EQUAL(0, recordings[i].id);
+    }
+
+    detection_result_t d99 = make_result("edge99", 0.9f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "batch_many_cam", &d99, recordings[99].start_time + 1, recordings[99].id));
+
+    detection_result_t d100 = make_result("edge100", 0.9f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "batch_many_cam", &d100, recordings[100].start_time + 1, recordings[100].id));
+
+    detection_result_t d101 = make_result("edge101", 0.9f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "batch_many_cam", &d101, recordings[101].start_time + 1, recordings[101].id));
+
+    TEST_ASSERT_EQUAL_INT(0, get_recording_detection_summaries(
+        recordings, RECORDING_COUNT, summaries));
+
+    TEST_ASSERT_TRUE(summaries[99].has_detection);
+    TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[99], "edge99"));
+
+    TEST_ASSERT_TRUE(summaries[100].has_detection);
+    TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[100], "edge100"));
+
+    TEST_ASSERT_TRUE(summaries[101].has_detection);
+    TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[101], "edge101"));
+
+    free(summaries);
+    free(recordings);
 }
 
 /* update_detections_recording_id */
@@ -879,6 +937,7 @@ int main(void) {
     RUN_TEST(test_get_unique_detection_labels_for_streams);
     RUN_TEST(test_unique_detection_label_walk_seeks_instead_of_scanning);
     RUN_TEST(test_get_recording_detection_summaries_batches_linked_and_fallback_rows);
+    RUN_TEST(test_get_recording_detection_summaries_batches_over_100_recordings);
     RUN_TEST(test_update_detections_recording_id);
     RUN_TEST(test_update_detections_recording_id_preserves_captured_camera);
     RUN_TEST(test_completed_recording_backfills_contained_detection_links);
