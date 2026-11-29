@@ -1273,6 +1273,8 @@ int main(void) {
 
     UNITY_BEGIN();
     RUN_TEST(test_parse_json_valid_body);
+    RUN_TEST(test_parse_json_valid_body_without_nul_terminator);
+    RUN_TEST(test_parse_json_ignores_bytes_beyond_body_len);
     RUN_TEST(test_parse_json_invalid_body_returns_null);
     RUN_TEST(test_parse_json_null_request_returns_null);
     RUN_TEST(test_parse_json_empty_body_returns_null);
@@ -1287,6 +1289,7 @@ int main(void) {
     RUN_TEST(test_get_effective_client_ip_uses_forwarded_for_from_trusted_proxy);
     RUN_TEST(test_get_effective_client_ip_uses_forwarded_for_from_comma_separated_trusted_proxies);
     RUN_TEST(test_get_effective_client_ip_ignores_forwarded_for_from_untrusted_proxy);
+    RUN_TEST(test_get_effective_client_ip_stops_at_untrusted_intermediary);
     RUN_TEST(test_get_session_token_valid_cookie);
     RUN_TEST(test_get_session_token_cookie_with_other_fields);
     RUN_TEST(test_get_session_token_no_cookie_header_returns_error);
