@@ -998,6 +998,7 @@ static void *migration_worker_main(void *unused) {
     (void)unused;
     log_set_thread_context("StorageMigration", NULL);
     time_t last_lifecycle_check = 0;
+    time_t last_archive_budget_check = 0;
     for (;;) {
         pthread_mutex_lock(&worker.mutex);
         bool running = worker.running;
@@ -1006,6 +1007,10 @@ static void *migration_worker_main(void *unused) {
         int result = storage_migration_process_one();
         storage_deletion_process_one();
         time_t now = time(NULL);
+        if (now - last_archive_budget_check >= 10) {
+            last_archive_budget_check = now;
+            db_storage_lifecycle_enforce_archive_budgets(128);
+        }
         if (now - last_lifecycle_check >= 60) {
             last_lifecycle_check = now;
             // Object stores have no statvfs heartbeat. Probe periodically even
