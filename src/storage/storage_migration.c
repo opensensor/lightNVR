@@ -83,13 +83,24 @@ static int throttle_copy(const storage_migration_job_t *job,
         (int64_t)(now.tv_nsec - started->tv_nsec);
     if (expected_ns <= (long double)elapsed_ns) return 0;
     int64_t wait_ns = (int64_t)(expected_ns - (long double)elapsed_ns);
-    struct timespec delay = {
-        .tv_sec = wait_ns / 1000000000LL,
-        .tv_nsec = wait_ns % 1000000000LL,
-    };
-    while (nanosleep(&delay, &delay) != 0 && errno == EINTR) {
+    const int64_t max_sleep_slice_ns = 100000000LL; /* 100 ms */
+    while (wait_ns > 0) {
         if (atomic_load(&stop_requested)) return -1;
         if (migration_cancel_requested(job)) return 1;
+
+        int64_t slice_ns = wait_ns > max_sleep_slice_ns ? max_sleep_slice_ns : wait_ns;
+        struct timespec delay = {
+            .tv_sec = slice_ns / 1000000000LL,
+            .tv_nsec = slice_ns % 1000000000LL,
+        };
+
+        while (nanosleep(&delay, &delay) != 0) {
+            if (errno != EINTR) break;
+            if (atomic_load(&stop_requested)) return -1;
+            if (migration_cancel_requested(job)) return 1;
+        }
+
+        wait_ns -= slice_ns;
     }
     return migration_cancel_requested(job) ? 1 : 0;
 }
