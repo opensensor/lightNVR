@@ -83,13 +83,24 @@ static int throttle_copy(const storage_migration_job_t *job,
         (int64_t)(now.tv_nsec - started->tv_nsec);
     if (expected_ns <= (long double)elapsed_ns) return 0;
     int64_t wait_ns = (int64_t)(expected_ns - (long double)elapsed_ns);
-    struct timespec delay = {
-        .tv_sec = wait_ns / 1000000000LL,
-        .tv_nsec = wait_ns % 1000000000LL,
-    };
-    while (nanosleep(&delay, &delay) != 0 && errno == EINTR) {
+    const int64_t max_sleep_slice_ns = 100000000LL; /* 100 ms */
+    while (wait_ns > 0) {
         if (atomic_load(&stop_requested)) return -1;
         if (migration_cancel_requested(job)) return 1;
+
+        int64_t slice_ns = wait_ns > max_sleep_slice_ns ? max_sleep_slice_ns : wait_ns;
+        struct timespec delay = {
+            .tv_sec = slice_ns / 1000000000LL,
+            .tv_nsec = slice_ns % 1000000000LL,
+        };
+
+        while (nanosleep(&delay, &delay) != 0) {
+            if (errno != EINTR) return -1;
+            if (atomic_load(&stop_requested)) return -1;
+            if (migration_cancel_requested(job)) return 1;
+        }
+
+        wait_ns -= slice_ns;
     }
     return migration_cancel_requested(job) ? 1 : 0;
 }
@@ -291,15 +302,92 @@ static bool publication_still_verified(const migration_publication_t *publicatio
         same_inode(&publication->parent_identity, &parent);
 }
 
+/* A matching pre-existing destination is not owned by this job, but its
+ * identity still has to be held and checked before committing the catalog. */
+static int bind_existing_destination(const char *destination_path,
+                                     uint64_t expected_size,
+                                     const char *expected_checksum,
+                                     migration_publication_t *publication,
+                                     char error[STORAGE_MIGRATION_ERROR_MAX]) {
+    char parent_path[MAX_PATH_LENGTH];
+    safe_strcpy(parent_path, destination_path, sizeof(parent_path), 0);
+    char *parent_name = dirname(parent_path);
+    const char *leaf = strrchr(destination_path, '/');
+    leaf = leaf ? leaf + 1 : destination_path;
+    int parent = open(parent_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (parent < 0) {
+        set_error(error, "Cannot open existing destination parent", parent_name);
+        return -1;
+    }
+    int fd = openat(parent, leaf, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    struct stat before, after, named, parent_identity, parent_named;
+    uint64_t size = 0;
+    char checksum[STORAGE_MIGRATION_CHECKSUM_MAX];
+    int result = -1;
+    if (fd < 0 || fstat(fd, &before) != 0 ||
+        fstat(parent, &parent_identity) != 0) {
+        set_error(error, "Cannot bind existing destination", destination_path);
+        goto done;
+    }
+    if (!S_ISREG(before.st_mode)) {
+        errno = EINVAL;
+        set_error(error, "Existing destination is not a regular file", destination_path);
+        result = -2;
+        goto done;
+    }
+    if (sha256_descriptor(fd, destination_path, &size, checksum, error) != 0)
+        goto done;
+    if (size != expected_size || strcmp(checksum, expected_checksum) != 0) {
+        safe_strcpy(error, "Existing destination changed after verification",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        result = -2;
+        goto done;
+    }
+    if (fstat(fd, &after) != 0 ||
+        fstatat(parent, leaf, &named, AT_SYMLINK_NOFOLLOW) != 0 ||
+        lstat(parent_name, &parent_named) != 0 ||
+        !same_verified_file(&before, &after) ||
+        !same_verified_file(&after, &named) ||
+        !same_inode(&parent_identity, &parent_named)) {
+        safe_strcpy(error, "Existing destination identity changed after verification",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        result = -2;
+        goto done;
+    }
+    publication->fd = fd;
+    publication->parent = parent;
+    publication->identity = after;
+    publication->parent_identity = parent_identity;
+    safe_strcpy(publication->parent_path, parent_name,
+                sizeof(publication->parent_path), 0);
+    safe_strcpy(publication->leaf, leaf, sizeof(publication->leaf), 0);
+    return 0;
+done:
+    if (fd >= 0) close(fd);
+    close(parent);
+    return result;
+}
+
 static int move_migration_noreplace(int from, const char *old_name,
                                     int to, const char *new_name) {
 #if defined(__linux__) && defined(SYS_renameat2)
-    return (int)syscall(SYS_renameat2, from, old_name, to, new_name, 1U);
-#else
-    (void)from; (void)old_name; (void)to; (void)new_name;
-    errno = ENOSYS;
-    return -1;
+    if ((int)syscall(SYS_renameat2, from, old_name, to, new_name, 1U) == 0) {
+        return 0;
+    }
+    if (!(errno == ENOSYS || errno == EINVAL || errno == EOPNOTSUPP)) {
+        return -1;
+    }
 #endif
+
+    if (linkat(from, old_name, to, new_name, 0) != 0) {
+        return -1;
+    }
+    if (unlinkat(from, old_name, 0) != 0) {
+        /* The new name may have been replaced already. Retain it for
+         * inspection instead of risking deletion of another writer's file. */
+        return -1;
+    }
+    return 0;
 }
 
 /* Bind the pathname to the already verified descriptor inside an owned private
@@ -391,7 +479,11 @@ static int copy_and_verify(
     char error[STORAGE_MIGRATION_ERROR_MAX]) {
     int existing = verified_existing_destination(
         source_path, destination_path, &job->bytes_total, checksum, error);
-    if (existing != 0) return existing > 0 ? 0 : existing;
+    if (existing != 0) {
+        if (existing < 0) return existing;
+        return bind_existing_destination(destination_path, job->bytes_total,
+                                         checksum, publication, error);
+    }
 
     char temporary_path[MAX_PATH_LENGTH];
     int length = snprintf(temporary_path, sizeof(temporary_path),
