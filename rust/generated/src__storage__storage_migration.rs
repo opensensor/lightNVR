@@ -292,7 +292,6 @@ unsafe extern "C" {
     ) -> *mut ::core::ffi::c_char;
     unsafe fn strlen(__s: *const ::core::ffi::c_char) -> size_t;
     unsafe fn strerror(__errnum: ::core::ffi::c_int) -> *mut ::core::ffi::c_char;
-    unsafe fn rand() -> ::core::ffi::c_int;
     unsafe fn malloc(__size: size_t) -> *mut ::core::ffi::c_void;
     unsafe fn calloc(__nmemb: size_t, __size: size_t) -> *mut ::core::ffi::c_void;
     unsafe fn free(__ptr: *mut ::core::ffi::c_void);
@@ -603,7 +602,6 @@ pub const EIO: ::core::ffi::c_int = 5 as ::core::ffi::c_int;
 pub const EEXIST: ::core::ffi::c_int = 17 as ::core::ffi::c_int;
 pub const EINVAL: ::core::ffi::c_int = 22 as ::core::ffi::c_int;
 pub const O_RDONLY: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-pub const O_WRONLY: ::core::ffi::c_int = 0o1 as ::core::ffi::c_int;
 pub const O_RDWR: ::core::ffi::c_int = 0o2 as ::core::ffi::c_int;
 pub const O_CREAT: ::core::ffi::c_int = 0o100 as ::core::ffi::c_int;
 pub const O_EXCL: ::core::ffi::c_int = 0o200 as ::core::ffi::c_int;
@@ -5134,40 +5132,26 @@ unsafe extern "C" fn restore_to_filesystem(
         return -1 as ::core::ffi::c_int;
     }
     let mut temporary: [::core::ffi::c_char; 512] = [0; 512];
-    let mut temp_fd: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
-    let mut created: bool = r#false != 0;
-    let mut attempt: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while attempt < 16 as ::core::ffi::c_int && !created {
-        let mut n: ::core::ffi::c_int = snprintf(
-            &raw mut temporary as *mut ::core::ffi::c_char,
-            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-            b"%s.migration-%s.%08x.part\0".as_ptr() as *const ::core::ffi::c_char,
-            path,
-            &raw mut (*job).uuid as *mut ::core::ffi::c_char,
-            rand() as ::core::ffi::c_uint,
-        );
-        if n < 0 as ::core::ffi::c_int
-            || n >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>() as ::core::ffi::c_int
-            || ensure_path(&raw mut temporary as *mut ::core::ffi::c_char) != 0
-        {
-            return -1 as ::core::ffi::c_int;
-        }
-        temp_fd = open(
-            &raw mut temporary as *mut ::core::ffi::c_char,
-            O_CREAT | O_EXCL | O_WRONLY,
-            0o600 as ::core::ffi::c_int,
-        );
-        if temp_fd >= 0 as ::core::ffi::c_int {
-            created = r#true != 0;
-        } else if *__errno_location() != EEXIST {
-            return -1 as ::core::ffi::c_int;
-        }
-        attempt += 1;
-    }
-    if !created {
+    let mut attempt_uuid: [::core::ffi::c_char; 37] = [0; 37];
+    if lightnvr_uuid_generate_v4(&raw mut attempt_uuid as *mut ::core::ffi::c_char)
+        != 0 as ::core::ffi::c_int
+    {
         return -1 as ::core::ffi::c_int;
     }
-    close(temp_fd);
+    let mut n: ::core::ffi::c_int = snprintf(
+        &raw mut temporary as *mut ::core::ffi::c_char,
+        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+        b"%s.migration-%s.%s.part\0".as_ptr() as *const ::core::ffi::c_char,
+        path,
+        &raw mut (*job).uuid as *mut ::core::ffi::c_char,
+        &raw mut attempt_uuid as *mut ::core::ffi::c_char,
+    );
+    if n < 0 as ::core::ffi::c_int
+        || n >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>() as ::core::ffi::c_int
+        || ensure_path(&raw mut temporary as *mut ::core::ffi::c_char) != 0
+    {
+        return -1 as ::core::ffi::c_int;
+    }
     let mut control: storage_transfer_control_t = storage_transfer_control_t {
         cancelled: Some(
             transfer_cancelled as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> bool,
@@ -5185,6 +5169,9 @@ unsafe extern "C" fn restore_to_filesystem(
         &raw mut control,
         error,
     );
+    if result != 0 {
+        return result;
+    }
     if result == 0 && transfer_cancelled(job as *mut ::core::ffi::c_void) as ::core::ffi::c_int != 0
     {
         result = -3 as ::core::ffi::c_int;
