@@ -26,6 +26,29 @@
 #include "video/detection_result.h"
 
 static char TEST_DB_PATH[] = "/tmp/lightnvr_unit_detections_test.XXXXXX.db";
+static bool inject_step_interrupt, step_interrupt_hit;
+
+int __real_sqlite3_step(sqlite3_stmt *statement);
+int __wrap_sqlite3_step(sqlite3_stmt *statement) {
+    const char *sql = sqlite3_sql(statement);
+    if (inject_step_interrupt && sql &&
+        strstr(sql, "FROM detections WHERE stream_name = ?") &&
+        strstr(sql, "ORDER BY timestamp DESC LIMIT ?")) {
+        inject_step_interrupt = false;
+        step_interrupt_hit = true;
+        return SQLITE_INTERRUPT;
+    }
+    return __real_sqlite3_step(statement);
+}
+
+static void sqlite_test_inject_interrupt_on_step(int enabled) {
+    inject_step_interrupt = enabled != 0;
+    step_interrupt_hit = false;
+}
+
+static bool sqlite_test_interrupt_on_step_was_hit(void) {
+    return step_interrupt_hit;
+}
 
 static detection_result_t make_result(const char *label, float conf) {
     detection_result_t r;
@@ -127,8 +150,9 @@ static int abort_runaway_query(void *context) {
     return progress->calls > progress->abort_after;
 }
 
-void setUp(void)    { clear_detections(); }
+void setUp(void)    { inject_step_interrupt = step_interrupt_hit = false; clear_detections(); }
 void tearDown(void) {
+    inject_step_interrupt = false;
     if (g_fixture_stmt != NULL) {
         sqlite3_finalize(g_fixture_stmt);
         g_fixture_stmt = NULL;
@@ -333,15 +357,14 @@ void test_get_detections_time_range_reports_step_error(void) {
     TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1));
 
-    query_progress_t progress = {.calls = 0, .abort_after = 5};
-    sqlite3_progress_handler(db, 1, abort_runaway_query, &progress);
+    /* Inject SQLITE_INTERRUPT specifically at sqlite3_step so this test
+     * exercises step-error handling rather than prepare-time interruption. */
+    sqlite_test_inject_interrupt_on_step(1);
     int result = get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1);
-    sqlite3_progress_handler(db, 0, NULL, NULL);
-
-    TEST_ASSERT_GREATER_THAN(1, progress.calls);
+    TEST_ASSERT_TRUE(sqlite_test_interrupt_on_step_was_hit());
     TEST_ASSERT_EQUAL_INT(-1, result);
-    TEST_ASSERT_TRUE(progress.calls >= progress.abort_after);
+    sqlite_test_inject_interrupt_on_step(0);
     TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1));
 }
