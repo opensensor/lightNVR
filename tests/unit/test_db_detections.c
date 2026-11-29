@@ -322,33 +322,6 @@ void test_camera_labels_keep_smallest_across_cameras(void) {
     TEST_ASSERT_EQUAL_STRING("yak", labels[1]);
 }
 
-static int force_step_interrupt_after_prepare(
-    sqlite3 *db, const char *stream_name, time_t start_time, time_t end_time,
-    query_progress_t *progress) {
-    const char *sql =
-        "SELECT label, confidence, timestamp_start, timestamp_end "
-        "FROM detections "
-        "WHERE stream_name = ?1 "
-        "AND timestamp_start >= ?2 "
-        "AND timestamp_start <= ?3;";
-    sqlite3_stmt *stmt = NULL;
-    int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
-    if (rc != SQLITE_OK) {
-        return rc;
-    }
-
-    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_TRANSIENT));
-    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_bind_int64(stmt, 2, (sqlite3_int64)start_time));
-    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_bind_int64(stmt, 3, (sqlite3_int64)end_time));
-
-    sqlite3_progress_handler(db, 1, abort_runaway_query, progress);
-    rc = sqlite3_step(stmt);
-    sqlite3_progress_handler(db, 0, NULL, NULL);
-
-    sqlite3_finalize(stmt);
-    return rc;
-}
-
 /* An interrupted SQLite step must be reported as a query failure. */
 void test_get_detections_time_range_reports_step_error(void) {
     sqlite3 *db = get_db_handle();
@@ -361,13 +334,14 @@ void test_get_detections_time_range_reports_step_error(void) {
         "cam_step_error", &out, 0, now - 1, now + 1));
 
     query_progress_t progress = {.calls = 0, .abort_after = 5};
-    int step_rc = force_step_interrupt_after_prepare(
-        db, "cam_step_error", now - 1, now + 1, &progress);
+    sqlite3_progress_handler(db, 1, abort_runaway_query, &progress);
+    int result = get_detections_from_db_time_range(
+        "cam_step_error", &out, 0, now - 1, now + 1);
+    sqlite3_progress_handler(db, 0, NULL, NULL);
 
     TEST_ASSERT_GREATER_THAN(0, progress.calls);
-    TEST_ASSERT_EQUAL_INT(SQLITE_INTERRUPT, step_rc);
-    TEST_ASSERT_EQUAL_INT(-1, get_detections_from_db_time_range(
-        "cam_step_error", &out, 0, now - 1, now + 1));
+    TEST_ASSERT_GREATER_THAN_INT(progress.abort_after, progress.calls);
+    TEST_ASSERT_EQUAL_INT(-1, result);
     TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1));
 }
