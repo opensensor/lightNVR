@@ -248,6 +248,20 @@ pub struct stat {
 pub type uint8_t = u8;
 pub type uint32_t = u32;
 pub type uint64_t = u64;
+pub type int_fast64_t = ::core::ffi::c_long;
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct memory_order(pub ::core::ffi::c_uint);
+impl memory_order {
+    pub const memory_order_relaxed: Self = Self(0);
+    pub const memory_order_consume: Self = Self(1);
+    pub const memory_order_acquire: Self = Self(2);
+    pub const memory_order_release: Self = Self(3);
+    pub const memory_order_acq_rel: Self = Self(4);
+    pub const memory_order_seq_cst: Self = Self(5);
+}
+pub type atomic_int = ::core::ffi::c_int;
+pub type atomic_int_fast64_t = int_fast64_t;
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct AVMediaType(pub ::core::ffi::c_int);
@@ -1799,7 +1813,6 @@ pub struct config_t {
     pub health: system_health_policy_settings_t,
     pub detection_engine: detection_engine_config_t,
 }
-pub type atomic_int = ::core::ffi::c_int;
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct component_state_t(pub ::core::ffi::c_uint);
@@ -1843,12 +1856,12 @@ pub struct mp4_writer {
     pub time_base: AVRational,
     pub is_initialized: ::core::ffi::c_int,
     pub creation_time: time_t,
-    pub last_packet_time: time_t,
+    pub last_packet_time: atomic_int_fast64_t,
     pub audio: mp4_audio_state_t,
     pub mutex: pthread_mutex_t,
     pub current_recording_id: uint64_t,
     pub placement: storage_placement_t,
-    pub segment_duration: ::core::ffi::c_int,
+    pub segment_duration: atomic_int,
     pub last_rotation_time: time_t,
     pub waiting_for_keyframe: ::core::ffi::c_int,
     pub is_rotating: ::core::ffi::c_int,
@@ -2115,7 +2128,10 @@ unsafe extern "C" fn on_segment_activity_cb(mut user_ctx: *mut ::core::ffi::c_vo
     if thread_ctx.is_null() || (*thread_ctx).writer.is_null() {
         return;
     }
-    (*(*thread_ctx).writer).last_packet_time = time(::core::ptr::null_mut::<time_t>());
+    ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::Relaxed }>(
+        &raw mut (*(*thread_ctx).writer).last_packet_time,
+        time(::core::ptr::null_mut::<time_t>()),
+    );
 }
 unsafe extern "C" fn update_recording_video_params(
     mut thread_ctx: *mut mp4_writer_thread_t,
@@ -2218,13 +2234,6 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
         return NULL;
     }
     (*thread_ctx).running = 1 as ::core::ffi::c_int;
-    let mut rtsp_url: [::core::ffi::c_char; 512] = [0; 512];
-    safe_strcpy(
-        &raw mut rtsp_url as *mut ::core::ffi::c_char,
-        &raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char,
-        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-        0 as size_t,
-    );
     let mut segment_duration: ::core::ffi::c_int = 0;
     let mut ret: ::core::ffi::c_int = 0;
     (*thread_ctx).input_ctx = ::core::ptr::null_mut::<AVFormatContext>();
@@ -2370,6 +2379,12 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                         }
                         (*thread_ctx).retry_count = 0 as ::core::ffi::c_int;
                         (*thread_ctx).video_params_detected = r#false != 0;
+                        memset(
+                            &raw mut (*thread_ctx).segment_info.fps_measurement
+                                as *mut ::core::ffi::c_void,
+                            0 as ::core::ffi::c_int,
+                            ::core::mem::size_of::<stream_frame_rate_measurement_t>(),
+                        );
                         let mut wait_i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
                         while wait_i < 6 as ::core::ffi::c_int {
                             if is_shutdown_initiated() as ::core::ffi::c_int != 0
@@ -2468,11 +2483,22 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                         &raw mut stream_name as *mut ::core::ffi::c_char,
                         &raw mut db_stream_config,
                     );
-                    segment_duration = (*(*thread_ctx).writer).segment_duration;
+                    segment_duration =
+                        ::core::intrinsics::atomic_load::<
+                            _,
+                            { ::core::intrinsics::AtomicOrdering::SeqCst },
+                        >(&raw mut (*(*thread_ctx).writer).segment_duration);
                     if db_config_result == 0 as ::core::ffi::c_int {
                         if db_stream_config.segment_duration > 0 as ::core::ffi::c_int {
                             segment_duration = db_stream_config.segment_duration;
-                            if (*(*thread_ctx).writer).segment_duration != segment_duration {
+                            let mut current_segment_duration: ::core::ffi::c_int =
+                                ::core::intrinsics::atomic_load::<
+                                    _,
+                                    { ::core::intrinsics::AtomicOrdering::SeqCst },
+                                >(
+                                    &raw mut (*(*thread_ctx).writer).segment_duration
+                                );
+                            if current_segment_duration != segment_duration {
                                 _log_message_ctx(
                                     log_level_t::LOG_LEVEL_INFO,
                                     LOG_COMPONENT,
@@ -2480,10 +2506,16 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                     b"Updating segment duration for stream %s from %d to %d seconds (from database)\0"
                                         .as_ptr() as *const ::core::ffi::c_char,
                                     &raw mut stream_name as *mut ::core::ffi::c_char,
-                                    (*(*thread_ctx).writer).segment_duration,
+                                    current_segment_duration,
                                     segment_duration,
                                 );
-                                (*(*thread_ctx).writer).segment_duration = segment_duration;
+                                ::core::intrinsics::atomic_store::<
+                                    _,
+                                    { ::core::intrinsics::AtomicOrdering::SeqCst },
+                                >(
+                                    &raw mut (*(*thread_ctx).writer).segment_duration,
+                                    segment_duration,
+                                );
                             }
                         }
                         set_audio_voice_enhancement(
@@ -3014,6 +3046,13 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                     .as_ptr() as *const ::core::ffi::c_char,
                                 &raw mut stream_name as *mut ::core::ffi::c_char,
                                 ret,
+                            );
+                            (*thread_ctx).video_params_detected = r#false != 0;
+                            memset(
+                                &raw mut (*thread_ctx).segment_info.fps_measurement
+                                    as *mut ::core::ffi::c_void,
+                                0 as ::core::ffi::c_int,
+                                ::core::mem::size_of::<stream_frame_rate_measurement_t>(),
                             );
                             if ret == AVERROR_HTTP_NOT_FOUND
                                 && go2rtc_integration_is_using_go2rtc_for_recording(

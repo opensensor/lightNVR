@@ -1420,7 +1420,23 @@ static mut migration_0096_down: [::core::ffi::c_char; 257] = unsafe {
         *b"-- Drops all classification annotations; take a backup first.\nDELETE FROM authz_role_actions WHERE action_key = 'observations.annotate';\nDELETE FROM authz_actions WHERE action_key = 'observations.annotate';\nDROP TABLE IF EXISTS observation_classifications;\0",
     )
 };
-static mut embedded_migrations_data: [migration_t; 96] = unsafe {
+static mut migration_0097_up: [::core::ffi::c_char; 288] = unsafe {
+    ::core::mem::transmute::<
+        [u8; 288],
+        [::core::ffi::c_char; 288],
+    >(
+        *b"CREATE INDEX IF NOT EXISTS idx_detections_retention_end\nON detections(event_end_time)\nWHERE event_end_time IS NOT NULL;\n\nCREATE INDEX IF NOT EXISTS idx_detections_retention_point\nON detections(timestamp)\nWHERE event_end_time IS NULL\n  AND (source IS NULL OR source != 'external_motion');\0",
+    )
+};
+static mut migration_0097_down: [::core::ffi::c_char; 104] = unsafe {
+    ::core::mem::transmute::<
+        [u8; 104],
+        [::core::ffi::c_char; 104],
+    >(
+        *b"DROP INDEX IF EXISTS idx_detections_retention_point;\nDROP INDEX IF EXISTS idx_detections_retention_end;\0",
+    )
+};
+static mut embedded_migrations_data: [migration_t; 97] = unsafe {
     [
         migration_t {
             version: ::core::mem::transmute::<
@@ -3054,9 +3070,26 @@ static mut embedded_migrations_data: [migration_t; 96] = unsafe {
             status: migrate_status_t::MIGRATE_STATUS_PENDING,
             is_embedded: r#true != 0,
         },
+        migration_t {
+            version: ::core::mem::transmute::<
+                [u8; 32],
+                [::core::ffi::c_char; 32],
+            >(*b"0097\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"),
+            description: ::core::mem::transmute::<
+                [u8; 256],
+                [::core::ffi::c_char; 256],
+            >(
+                *b"index_detection_retention\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+            filepath: [0; 512],
+            sql_up: &raw const migration_0097_up as *const ::core::ffi::c_char,
+            sql_down: &raw const migration_0097_down as *const ::core::ffi::c_char,
+            status: migrate_status_t::MIGRATE_STATUS_PENDING,
+            is_embedded: r#true != 0,
+        },
     ]
 };
-pub const EMBEDDED_MIGRATIONS_COUNT: ::core::ffi::c_int = 96 as ::core::ffi::c_int;
+pub const EMBEDDED_MIGRATIONS_COUNT: ::core::ffi::c_int = 97 as ::core::ffi::c_int;
 pub const LOG_COMPONENT: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const _log_stream_name: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const DEFAULT_MIGRATIONS_DIR: [::core::ffi::c_char; 31] = unsafe {
