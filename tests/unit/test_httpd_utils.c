@@ -178,19 +178,16 @@ void test_parse_json_valid_body_without_nul_terminator(void) {
 }
 
 void test_parse_json_ignores_bytes_beyond_body_len(void) {
-    const unsigned char js[] = {
-        '{', '\"', 'f', 'o', 'o', '\"', ':', '4', '2', '}', '!', '!', '!'
-    };
+    const unsigned char js[] = { '4', '2', '7', '\0' };
     http_request_t req;
     http_request_init(&req);
     req.body     = (void *)js;
-    req.body_len = 10; /* Parse only {"foo":42}; trailing bytes must be ignored */
+    req.body_len = 2; /* Parse only "42"; reading past body_len would produce 427 */
 
     cJSON *json = httpd_parse_json_body(&req);
     TEST_ASSERT_NOT_NULL(json);
-    cJSON *foo = cJSON_GetObjectItem(json, "foo");
-    TEST_ASSERT_NOT_NULL(foo);
-    TEST_ASSERT_EQUAL_INT(42, (int)cJSON_GetNumberValue(foo));
+    TEST_ASSERT_TRUE(cJSON_IsNumber(json));
+    TEST_ASSERT_EQUAL_INT(42, (int)cJSON_GetNumberValue(json));
     cJSON_Delete(json);
 }
 
