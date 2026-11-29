@@ -261,9 +261,9 @@ static int lifecycle_enforce_archive_budgets(int maximum) {
     int count = 0;
     sqlite3_stmt *targets = NULL;
     int result = sqlite3_prepare_v2(db,
-        "SELECT uuid,archive_budget_bytes,recording_bytes+replica_bytes "
+        "SELECT uuid,archive_budget_bytes,recording_bytes "
         "FROM storage_targets WHERE target_type='s3' AND enabled=1 "
-        "AND archive_budget_bytes>0 AND recording_bytes+replica_bytes>archive_budget_bytes;",
+        "AND archive_budget_bytes>0 AND recording_bytes>archive_budget_bytes;",
         -1, &targets, NULL);
     if (result != SQLITE_OK) goto done;
 
