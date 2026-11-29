@@ -734,7 +734,7 @@ thread_cleanup:
         log_info("Closed input context for stream %s to prevent memory leaks", stream_name);
     }
 
-    // 2b. BUGFIX: Destroy the context mutex and free any carried-over packet
+    // 2b. BUGFIX: Free any carried-over packet and mark thread state as stopped
     // Free any carried-over packet to avoid leaking if the thread exits between segments
     if (thread_ctx->segment_info.pending_video_keyframe) {
         av_packet_unref(thread_ctx->segment_info.pending_video_keyframe);
@@ -742,6 +742,11 @@ thread_cleanup:
         thread_ctx->segment_info.pending_video_keyframe = NULL;
         log_debug("Freed pending keyframe during thread cleanup for stream %s", stream_name);
     }
+
+    // Clear running state on every thread exit using synchronization
+    pthread_mutex_lock(&thread_ctx->context_mutex);
+    thread_ctx->running = 0;
+    pthread_mutex_unlock(&thread_ctx->context_mutex);
 
     pthread_mutex_destroy(&thread_ctx->context_mutex);
 
