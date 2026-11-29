@@ -575,14 +575,14 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
     if (start_time > 0 && end_time > 0) {
         // Time range filter
         snprintf(sql, sizeof(sql),
-                "SELECT timestamp, interval_end, label, confidence, x, y, width, height FROM ("
+                "SELECT timestamp, interval_end, label, confidence, x, y, width, height, track_id, zone_id FROM ("
                 "SELECT timestamp, COALESCE(event_end_time, timestamp) AS interval_end, "
-                "label, confidence, x, y, width, height "
+                "label, confidence, x, y, width, height, track_id, zone_id "
                 "FROM detections WHERE stream_name = ? "
                 "AND source != 'external_motion' AND timestamp >= ? AND timestamp <= ? "
                 "UNION ALL "
                 "SELECT timestamp, COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)) AS interval_end, "
-                "label, confidence, x, y, width, height "
+                "label, confidence, x, y, width, height, track_id, zone_id "
                 "FROM detections WHERE stream_name = ? "
                 "AND source = 'external_motion' AND timestamp <= ? "
                 "AND COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)) >= ?"
@@ -605,14 +605,14 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
     } else if (start_time > 0) {
         // Start time filter only
         snprintf(sql, sizeof(sql),
-                "SELECT timestamp, interval_end, label, confidence, x, y, width, height FROM ("
+                "SELECT timestamp, interval_end, label, confidence, x, y, width, height, track_id, zone_id FROM ("
                 "SELECT timestamp, COALESCE(event_end_time, timestamp) AS interval_end, "
-                "label, confidence, x, y, width, height "
+                "label, confidence, x, y, width, height, track_id, zone_id "
                 "FROM detections WHERE stream_name = ? "
                 "AND source != 'external_motion' AND timestamp >= ? "
                 "UNION ALL "
                 "SELECT timestamp, COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)) AS interval_end, "
-                "label, confidence, x, y, width, height "
+                "label, confidence, x, y, width, height, track_id, zone_id "
                 "FROM detections WHERE stream_name = ? "
                 "AND source = 'external_motion' "
                 "AND COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)) >= ?"
@@ -657,14 +657,14 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
         
         // First get the latest timestamp
         snprintf(sql, sizeof(sql),
-                "SELECT timestamp, interval_end, label, confidence, x, y, width, height FROM ("
+                "SELECT timestamp, interval_end, label, confidence, x, y, width, height, track_id, zone_id FROM ("
                 "SELECT timestamp, COALESCE(event_end_time, timestamp) AS interval_end, "
-                "label, confidence, x, y, width, height "
+                "label, confidence, x, y, width, height, track_id, zone_id "
                 "FROM detections WHERE stream_name = ? "
                 "AND source != 'external_motion' AND timestamp >= ? "
                 "UNION ALL "
                 "SELECT timestamp, COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)) AS interval_end, "
-                "label, confidence, x, y, width, height "
+                "label, confidence, x, y, width, height, track_id, zone_id "
                 "FROM detections WHERE stream_name = ? "
                 "AND source = 'external_motion' "
                 "AND COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)) >= ?"
@@ -717,7 +717,9 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
             detection->width = (float)sqlite3_column_double(stmt, 6);
             detection->height = (float)sqlite3_column_double(stmt, 7);
             detection->track_id = (sqlite3_column_type(stmt, 8) == SQLITE_NULL) ? -1 : sqlite3_column_int(stmt, 8);
-            detection->zone_id = (sqlite3_column_type(stmt, 9) == SQLITE_NULL) ? 0 : sqlite3_column_int(stmt, 9);
+            const char *zone_id = (const char *)sqlite3_column_text(stmt, 9);
+            safe_strcpy(detection->zone_id, zone_id ? zone_id : "",
+                        sizeof(detection->zone_id), 0);
         }
         count++;
     }
