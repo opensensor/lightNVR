@@ -698,22 +698,22 @@ void test_update_detections_recording_id(void) {
     int updated = update_detections_recording_id("cam6", rec_id, now - 10);
     TEST_ASSERT_EQUAL_INT(1, updated);
 
-    sqlite3_stmt *stmt = NULL;
+    g_fixture_stmt = NULL;
     int rc = sqlite3_prepare_v2(
         get_db_handle(),
         "SELECT recording_id FROM detections WHERE stream_name = ? AND timestamp = ? LIMIT 1;",
-        -1, &stmt, NULL);
+        -1, &g_fixture_stmt, NULL);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, rc);
-    TEST_ASSERT_NOT_NULL(stmt);
+    TEST_ASSERT_NOT_NULL(g_fixture_stmt);
 
-    rc = sqlite3_bind_text(stmt, 1, "cam6", -1, SQLITE_STATIC);
+    rc = sqlite3_bind_text(g_fixture_stmt, 1, "cam6", -1, SQLITE_STATIC);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, rc);
-    rc = sqlite3_bind_int64(stmt, 2, (sqlite3_int64)det_ts);
+    rc = sqlite3_bind_int64(g_fixture_stmt, 2, (sqlite3_int64)det_ts);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, rc);
 
-    rc = sqlite3_step(stmt);
+    rc = sqlite3_step(g_fixture_stmt);
     TEST_ASSERT_EQUAL_INT(SQLITE_ROW, rc);
-    TEST_ASSERT_EQUAL_UINT64(rec_id, (uint64_t)sqlite3_column_int64(stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(rec_id, (uint64_t)sqlite3_column_int64(g_fixture_stmt, 0));
 
     rc = sqlite3_finalize(stmt);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, rc);
