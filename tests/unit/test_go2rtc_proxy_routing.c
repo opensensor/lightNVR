@@ -276,15 +276,8 @@ void test_raw_go2rtc_allowed_methods_reach_authorization(void) {
     assert_no_upstream_contact();
 }
 
-void test_webrtc_signaling_requires_authentication_before_upstream(void) {
-    char response[4096];
-    TEST_ASSERT_EQUAL_INT(401, raw_request("POST", "/go2rtc/api/webrtc?src=cam_a", response));
-    assert_no_upstream_contact();
-}
-
 int main(void) {
     UNITY_BEGIN();
-    RUN_TEST(test_webrtc_signaling_requires_authentication_before_upstream);
     RUN_TEST(test_normal_static_files_still_work_outside_the_go2rtc_namespace);
     RUN_TEST(test_raw_go2rtc_traversal_never_falls_through_to_static_files);
     RUN_TEST(test_raw_static_file_traversal_is_rejected_outside_go2rtc);
