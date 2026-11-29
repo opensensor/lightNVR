@@ -736,17 +736,14 @@ int get_detection_time_ranges(const char *stream_name,
                               const detection_result_t *result,
                               time_t *timestamps, time_t *end_timestamps,
                               uint64_t max_age, time_t start_time, time_t end_time) {
-    (void)stream_name;
-    (void)result;
-    (void)timestamps;
-    (void)end_timestamps;
-    (void)max_age;
-    (void)start_time;
-    (void)end_time;
-
-    log_error("get_detection_time_ranges is unsafe: it cannot guarantee timestamp/result matching. "
-              "Use single-query result-and-timestamp APIs.");
-    return -1;
+    if (!result) return -1;
+    pthread_mutex_t *mutex = get_db_mutex();
+    pthread_mutex_lock(mutex);
+    int count = read_detection_rows(get_db_handle(), stream_name, result->count,
+                                    NULL, timestamps, end_timestamps,
+                                    max_age, start_time, end_time);
+    pthread_mutex_unlock(mutex);
+    return (count < 0 || count != (int)result->count) ? -1 : 0;
 }
 
 int get_detection_results_for_camera_readonly(const char *camera_uuid,
@@ -1030,61 +1027,36 @@ int delete_old_detections_for_stream(const char *stream_name, uint64_t max_age, 
 
     pthread_mutex_lock(db_mutex);
 
-    // Prune non-open external_motion rows using an age predicate that can use
-    // stream/time indexes without a CASE expression.
-    const char *sql_regular =
+    // Selecting the ids first keeps the delete on idx_detections_stream_timestamp
+    // and lets LIMIT bound the batch without depending on SQLite being built
+    // with SQLITE_ENABLE_UPDATE_DELETE_LIMIT.
+    //
+    // An open external-motion interval must never expire mid-event. Closed
+    // intervals expire by their end, while point detections expire by their
+    // end when set and otherwise by their timestamp.
+    const char *sql =
         "DELETE FROM detections WHERE id IN ("
         "  SELECT id FROM detections"
         "  WHERE stream_name = ?"
-        "    AND (source != 'external_motion' OR event_end_time IS NOT NULL)"
-        "    AND COALESCE(event_end_time, timestamp) < ?"
+        "    AND ((event_end_time IS NOT NULL AND event_end_time < ?)"
+        "      OR (event_end_time IS NULL AND"
+        "          (source IS NULL OR source != 'external_motion') AND timestamp < ?))"
         "  LIMIT ?"
         ");";
 
-    // Prune open external_motion intervals independently using timestamp age.
-    const char *sql_external_open =
-        "DELETE FROM detections WHERE id IN ("
-        "  SELECT id FROM detections"
-        "  WHERE stream_name = ?"
-        "    AND source = 'external_motion'"
-        "    AND event_end_time IS NULL"
-        "    AND timestamp < ?"
-        "  LIMIT ?"
-        ");";
-
-    time_t cutoff_time = time(NULL) - (time_t)max_age;
-
-    rc = sqlite3_prepare_v2(db, sql_regular, -1, &stmt, NULL);
+    rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK) {
         log_error("Failed to prepare detection prune statement: %s", sqlite3_errmsg(db));
         pthread_mutex_unlock(db_mutex);
         return -1;
     }
 
-    sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
-    sqlite3_bind_int64(stmt, 2, (sqlite3_int64)cutoff_time);
-    sqlite3_bind_int(stmt, 3, max_deletions);
-
-    rc = sqlite3_step(stmt);
-    sqlite3_finalize(stmt);
-
-    if (rc != SQLITE_DONE) {
-        log_error("Failed to prune detections: %s", sqlite3_errmsg(db));
-        pthread_mutex_unlock(db_mutex);
-        return -1;
-    }
-
-    rc = sqlite3_prepare_v2(db, sql_external_open, -1, &stmt, NULL);
-    if (rc != SQLITE_OK) {
-        log_error("Failed to prepare external-motion prune statement: %s", sqlite3_errmsg(db));
-        pthread_mutex_unlock(db_mutex);
-        return -1;
-    }
+    time_t cutoff_time = time(NULL) - (time_t)max_age;
 
     sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
     sqlite3_bind_int64(stmt, 2, (sqlite3_int64)cutoff_time);
-    sqlite3_bind_int(stmt, 3, max_deletions);
-    sqlite3_bind_int(stmt, 3, batch_limit);
+    sqlite3_bind_int64(stmt, 3, (sqlite3_int64)cutoff_time);
+    sqlite3_bind_int(stmt, 4, batch_limit);
 
     rc = sqlite3_step(stmt);
     if (rc != SQLITE_DONE) {
