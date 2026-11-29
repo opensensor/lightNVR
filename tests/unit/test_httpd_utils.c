@@ -178,19 +178,16 @@ void test_parse_json_valid_body_without_nul_terminator(void) {
 }
 
 void test_parse_json_ignores_bytes_beyond_body_len(void) {
-    const unsigned char js[] = {
-        '{', '\"', 'f', 'o', 'o', '\"', ':', '4', '2', '}', '!', '!', '!'
-    };
+    const unsigned char js[] = { '4', '2', '7', '\0' };
     http_request_t req;
     http_request_init(&req);
     req.body     = (void *)js;
-    req.body_len = 10; /* Parse only {"foo":42}; trailing bytes must be ignored */
+    req.body_len = 2; /* Parse only "42"; reading past body_len would produce 427 */
 
     cJSON *json = httpd_parse_json_body(&req);
     TEST_ASSERT_NOT_NULL(json);
-    cJSON *foo = cJSON_GetObjectItem(json, "foo");
-    TEST_ASSERT_NOT_NULL(foo);
-    TEST_ASSERT_EQUAL_INT(42, (int)cJSON_GetNumberValue(foo));
+    TEST_ASSERT_TRUE(cJSON_IsNumber(json));
+    TEST_ASSERT_EQUAL_INT(42, (int)cJSON_GetNumberValue(json));
     cJSON_Delete(json);
 }
 
@@ -587,7 +584,6 @@ void test_get_authenticated_user_rejects_basic_auth_from_disallowed_ip(void) {
 void test_get_authenticated_user_rejects_session_from_disallowed_ip(void) {
     int64_t uid = 0;
     TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("sessip", "password123", NULL, USER_ROLE_USER, true, &uid));
-    TEST_ASSERT_EQUAL_INT(0, db_auth_set_allowed_login_cidrs(uid, "192.0.2.0/24"));
 
     char token[128] = {0};
     TEST_ASSERT_EQUAL_INT(0, db_auth_create_session(uid, "192.0.2.10", "TestAgent", 3600, token, sizeof(token)));
@@ -598,18 +594,18 @@ void test_get_authenticated_user_rejects_session_from_disallowed_ip(void) {
     snprintf(cookie, sizeof(cookie), "session=%s", token);
     add_header(&req, "Cookie", cookie);
     safe_strcpy(req.user_agent, "TestAgent", sizeof(req.user_agent), 0);
+    safe_strcpy(req.client_ip, "192.0.2.10", sizeof(req.client_ip), 0);
 
     user_t user;
     memset(&user, 0, sizeof(user));
 
-    /* Control: same session must authenticate from an allowed IP. */
-    safe_strcpy(req.client_ip, "192.0.2.10", sizeof(req.client_ip), 0);
+    /* Control: same session must authenticate from its recorded IP without CIDR restriction. */
     int rc = httpd_get_authenticated_user(&req, &user);
     TEST_ASSERT_EQUAL_INT(1, rc);
 
-    /* Then verify rejection from a disallowed IP. */
+    /* Apply an excluding CIDR and verify rejection using the same session and same IP. */
+    TEST_ASSERT_EQUAL_INT(0, db_auth_set_allowed_login_cidrs(uid, "198.51.100.0/24"));
     memset(&user, 0, sizeof(user));
-    safe_strcpy(req.client_ip, "198.51.100.10", sizeof(req.client_ip), 0);
     rc = httpd_get_authenticated_user(&req, &user);
     TEST_ASSERT_EQUAL_INT(0, rc);
 }
