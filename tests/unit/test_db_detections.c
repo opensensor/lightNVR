@@ -261,6 +261,12 @@ void test_camera_readonly_detections_preserve_track_and_zone(void) {
     TEST_ASSERT_EQUAL_INT(0, store_detections_in_db_for_camera(
         "camera-readonly", "cam_readonly_scope", &row, now, 0));
 
+    detection_result_t other = make_result("tracked-other-camera", 0.8f);
+    other.detections[0].track_id = 99;
+    safe_strcpy(other.detections[0].zone_id, "other-zone", MAX_ZONE_ID_LENGTH, 0);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db_for_camera(
+        "camera-other", "cam_readonly_scope", &other, now, 0));
+
     detection_result_t out;
     time_t timestamps[MAX_DETECTIONS];
     TEST_ASSERT_EQUAL_INT(1, get_detection_results_for_camera_readonly(
@@ -698,24 +704,25 @@ void test_update_detections_recording_id(void) {
     int updated = update_detections_recording_id("cam6", rec_id, now - 10);
     TEST_ASSERT_EQUAL_INT(1, updated);
 
-    sqlite3_stmt *stmt = NULL;
+    g_fixture_stmt = NULL;
     int rc = sqlite3_prepare_v2(
         get_db_handle(),
         "SELECT recording_id FROM detections WHERE stream_name = ? AND timestamp = ? LIMIT 1;",
-        -1, &stmt, NULL);
+        -1, &g_fixture_stmt, NULL);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, rc);
-    TEST_ASSERT_NOT_NULL(stmt);
+    TEST_ASSERT_NOT_NULL(g_fixture_stmt);
 
-    rc = sqlite3_bind_text(stmt, 1, "cam6", -1, SQLITE_STATIC);
+    rc = sqlite3_bind_text(g_fixture_stmt, 1, "cam6", -1, SQLITE_STATIC);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, rc);
-    rc = sqlite3_bind_int64(stmt, 2, (sqlite3_int64)det_ts);
+    rc = sqlite3_bind_int64(g_fixture_stmt, 2, (sqlite3_int64)det_ts);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, rc);
 
-    rc = sqlite3_step(stmt);
+    rc = sqlite3_step(g_fixture_stmt);
     TEST_ASSERT_EQUAL_INT(SQLITE_ROW, rc);
-    TEST_ASSERT_EQUAL_UINT64(rec_id, (uint64_t)sqlite3_column_int64(stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(rec_id, (uint64_t)sqlite3_column_int64(g_fixture_stmt, 0));
 
-    rc = sqlite3_finalize(stmt);
+    rc = sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, rc);
 }
 
@@ -771,9 +778,33 @@ void test_completed_recording_backfills_contained_detection_links(void) {
     recording.id = add_recording_metadata(&recording);
     TEST_ASSERT_NOT_EQUAL_UINT64(0, recording.id);
 
+    recording_metadata_t other_recording = make_recording(
+        "cam_rotation", "/tmp/cam-rotation-other.mp4", now - 100, now - 50);
+    other_recording.is_complete = true;
+    other_recording.id = add_recording_metadata(&other_recording);
+    TEST_ASSERT_NOT_EQUAL_UINT64(0, other_recording.id);
+
     detection_result_t contained = make_result("person", 0.95f);
     TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
         "cam_rotation", &contained, now - 10, 0));
+
+    detection_result_t boundary_start = make_result("boundary_start", 0.88f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "cam_rotation", &boundary_start, now - 20, 0));
+
+    detection_result_t boundary_end = make_result("boundary_end", 0.89f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "cam_rotation", &boundary_end, now, 0));
+
+    detection_result_t preserved_link = make_result("preserved_link", 0.91f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "cam_rotation", &preserved_link, now - 10, 0));
+
+    TEST_ASSERT_EQUAL_INT(0, sqlite3_exec(get_db_handle(),
+        "UPDATE detections SET recording_id = ("
+        "SELECT id FROM recordings WHERE file_path = '/tmp/cam-rotation-other.mp4' LIMIT 1"
+        ") WHERE label = 'preserved_link';",
+        NULL, NULL, NULL));
 
     detection_result_t before_segment = make_result("before", 0.92f);
     TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
@@ -793,7 +824,8 @@ void test_completed_recording_backfills_contained_detection_links(void) {
     g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
         "SELECT label, COALESCE(recording_id, 0) FROM detections "
-        "WHERE label IN ('person', 'vehicle', 'animal', 'before') ORDER BY label;",
+        "WHERE label IN ('person', 'vehicle', 'animal', 'before', "
+        "'boundary_start', 'boundary_end', 'preserved_link') ORDER BY label;",
         -1, &g_fixture_stmt, NULL));
 
     TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
@@ -805,8 +837,23 @@ void test_completed_recording_backfills_contained_detection_links(void) {
     TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
 
     TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("boundary_end", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(recording.id,
+                             (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
+
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("boundary_start", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(recording.id,
+                             (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
+
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
     TEST_ASSERT_EQUAL_STRING("person", sqlite3_column_text(g_fixture_stmt, 0));
     TEST_ASSERT_EQUAL_UINT64(recording.id,
+                             (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
+
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("preserved_link", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(other_recording.id,
                              (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
 
     TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
