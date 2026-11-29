@@ -895,7 +895,6 @@ void test_store_detection_treats_quoted_stream_name_as_data(void) {
 void test_recent_detection_queries_do_not_scan_full_stream_history(void) {
     sqlite3 *db = get_db_handle();
     time_t now = time(NULL);
-    sqlite3_stmt *stmt = NULL;
 
     TEST_ASSERT_EQUAL_INT(SQLITE_OK,
         sqlite3_exec(db, "BEGIN TRANSACTION;", NULL, NULL, NULL));
@@ -903,17 +902,18 @@ void test_recent_detection_queries_do_not_scan_full_stream_history(void) {
         "INSERT INTO detections "
         "(stream_name, timestamp, label, confidence, source, event_end_time) "
         "VALUES ('cam_large', ?, 'old', 0.5, '', ?);",
-        -1, &stmt, NULL));
+        -1, &g_fixture_stmt, NULL));
 
     for (int i = 0; i < 20000; i++) {
         sqlite3_int64 timestamp = (sqlite3_int64)(now - 100000 - i);
-        sqlite3_bind_int64(stmt, 1, timestamp);
-        sqlite3_bind_int64(stmt, 2, timestamp);
-        TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(stmt));
-        sqlite3_reset(stmt);
-        sqlite3_clear_bindings(stmt);
+        sqlite3_bind_int64(g_fixture_stmt, 1, timestamp);
+        sqlite3_bind_int64(g_fixture_stmt, 2, timestamp);
+        TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
+        sqlite3_reset(g_fixture_stmt);
+        sqlite3_clear_bindings(g_fixture_stmt);
     }
-    sqlite3_finalize(stmt);
+    sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK,
         sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL));
 
