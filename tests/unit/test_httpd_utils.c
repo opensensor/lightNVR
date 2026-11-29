@@ -94,16 +94,17 @@ void setUp(void) {
     g_config.web_auth_enabled = true;
     g_config.demo_mode = false;
     g_config.force_mfa_on_login = false;
+    g_config.auth_absolute_timeout_hours = 0;
+    g_config.trusted_device_days = 30;
     g_config.web_password[0] = '\0';
     g_config.trusted_proxy_cidrs[0] = '\0';
     clear_auth_data();
 }
 void tearDown(void) {}
 
-static void current_test_totp_code(char code[7]) {
+static void current_test_totp_code_at(time_t now, char code[7]) {
     /* Raw bytes of the JBSWY3DPEHPK3PXP secret configured by the test. */
     const unsigned char key[] = {'H', 'e', 'l', 'l', 'o', '!', 0xde, 0xad, 0xbe, 0xef};
-    time_t now = time(NULL);
     TEST_ASSERT_TRUE(now >= 0);
     uint64_t step = (uint64_t)now / 30;
     unsigned char counter[8], digest[20];
@@ -121,6 +122,10 @@ static void current_test_totp_code(char code[7]) {
                      ((uint32_t)digest[offset + 2] << 8) |
                      digest[offset + 3];
     snprintf(code, 7, "%06u", value % 1000000);
+}
+
+static void current_test_totp_code(char code[7]) {
+    current_test_totp_code_at(time(NULL), code);
 }
 
 static void set_must_change_password(int64_t user_id, bool required) {
@@ -813,6 +818,28 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
     current_test_totp_code(totp_code);
     memcpy(invalid_totp_code, totp_code, sizeof(invalid_totp_code));
     invalid_totp_code[0] = (char)('0' + (totp_code[0] - '0' + 1) % 10);
+
+    // Pick a numeric code that cannot match the accepted time window, including
+    // a nearby time-step rollover while this request is being prepared.
+    {
+        time_t now = time(NULL);
+        char step_code[7];
+        bool collision;
+        for (int digit = 1; digit <= 9; digit++) {
+            invalid_totp_code[0] = (char)('0' + (totp_code[0] - '0' + digit) % 10);
+            collision = false;
+            for (int dt = -60; dt <= 60; dt += 30) {
+                current_test_totp_code_at(now + dt, step_code);
+                if (strcmp(invalid_totp_code, step_code) == 0) {
+                    collision = true;
+                    break;
+                }
+            }
+            if (!collision) break;
+        }
+        TEST_ASSERT_FALSE(collision);
+    }
+
     snprintf(invalid_totp_body, sizeof(invalid_totp_body),
              "{\"username\":\"loginadmin\",\"password\":\"password123\",\"totp_code\":\"%s\"}",
              invalid_totp_code);
