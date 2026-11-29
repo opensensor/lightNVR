@@ -91,6 +91,11 @@ unsafe extern "C" {
         uuid: *const ::core::ffi::c_char,
         pool: *mut storage_pool_t,
     ) -> db_storage_pool_result_t;
+    unsafe fn storage_recording_delete(
+        recording_id: uint64_t,
+        reason: *const ::core::ffi::c_char,
+        local_bytes_removed: *mut uint64_t,
+    ) -> ::core::ffi::c_int;
     unsafe fn storage_recording_expire_policy(recording_id: uint64_t) -> ::core::ffi::c_int;
     unsafe fn safe_strcpy(
         dest: *mut ::core::ffi::c_char,
@@ -840,6 +845,143 @@ unsafe extern "C" fn lifecycle_expire(mut maximum: ::core::ffi::c_int) -> ::core
     }
     return accepted;
 }
+unsafe extern "C" fn lifecycle_enforce_archive_budgets(
+    mut maximum: ::core::ffi::c_int,
+) -> ::core::ffi::c_int {
+    if maximum < 1 as ::core::ffi::c_int {
+        return 0 as ::core::ffi::c_int;
+    }
+    if maximum > LIFECYCLE_CANDIDATE_MAX {
+        maximum = LIFECYCLE_CANDIDATE_MAX;
+    }
+    let mut db: *mut sqlite3 = ::core::ptr::null_mut::<sqlite3>();
+    if db_open_readonly_connection(&raw mut db) != 0 as ::core::ffi::c_int {
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut ids: [uint64_t; 128] = [0; 128];
+    let mut count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    let mut targets: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+    let mut result: ::core::ffi::c_int = sqlite3_prepare_v2(
+        db,
+        b"SELECT uuid,archive_budget_bytes,recording_bytes+replica_bytes FROM storage_targets WHERE target_type='s3' AND enabled=1 AND archive_budget_bytes>0 AND recording_bytes+replica_bytes>archive_budget_bytes;\0"
+            .as_ptr() as *const ::core::ffi::c_char,
+        -1 as ::core::ffi::c_int,
+        &raw mut targets,
+        ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+    );
+    if result == SQLITE_OK {
+        while count < maximum && {
+            result = sqlite3_step(targets);
+            result == SQLITE_ROW
+        } {
+            let mut target_uuid: *const ::core::ffi::c_char =
+                sqlite3_column_text(targets, 0 as ::core::ffi::c_int) as *const ::core::ffi::c_char;
+            let mut budget: sqlite3_int64 = sqlite3_column_int64(targets, 1 as ::core::ffi::c_int);
+            let mut occupied: sqlite3_int64 =
+                sqlite3_column_int64(targets, 2 as ::core::ffi::c_int);
+            let mut pending: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+            let mut rc: ::core::ffi::c_int = sqlite3_prepare_v2(
+                db,
+                b"SELECT COALESCE(SUM(size_bytes),0) FROM recordings WHERE storage_target_uuid=? AND deletion_pending=1;\0"
+                    .as_ptr() as *const ::core::ffi::c_char,
+                -1 as ::core::ffi::c_int,
+                &raw mut pending,
+                ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+            );
+            if rc == SQLITE_OK {
+                sqlite3_bind_text(
+                    pending,
+                    1 as ::core::ffi::c_int,
+                    target_uuid,
+                    -1 as ::core::ffi::c_int,
+                    ::core::mem::transmute::<
+                        ::libc::intptr_t,
+                        Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
+                    >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
+                );
+                rc = sqlite3_step(pending);
+            }
+            let mut pending_bytes: sqlite3_int64 = if rc == SQLITE_ROW {
+                sqlite3_column_int64(pending, 0 as ::core::ffi::c_int)
+            } else {
+                0 as sqlite3_int64
+            };
+            if !pending.is_null() {
+                sqlite3_finalize(pending);
+            }
+            if rc != SQLITE_ROW {
+                result = rc;
+                break;
+            } else {
+                let mut needed: sqlite3_int64 = occupied - pending_bytes - budget;
+                if needed <= 0 as sqlite3_int64 {
+                    continue;
+                }
+                let mut candidates: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+                rc = sqlite3_prepare_v2(
+                    db,
+                    b"SELECT r.id,r.size_bytes FROM recordings r LEFT JOIN storage_policy_versions v ON v.uuid=r.storage_policy_uuid AND v.revision=r.storage_policy_version LEFT JOIN storage_policies p ON p.uuid=COALESCE(r.storage_policy_uuid,substr(r.placement_reason,instr(r.placement_reason,':')+1)) AND v.uuid IS NULL WHERE r.storage_target_uuid=? AND r.is_complete=1 AND r.deletion_pending=0 AND r.protected=0 AND (COALESCE(r.retention_override_days,-1)<0 OR (r.retention_override_days>0 AND r.start_time<strftime('%s','now')-r.retention_override_days*86400)) AND r.start_time<strftime('%s','now')-COALESCE(v.minimum_retention_days,p.minimum_retention_days,0)*86400 AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=r.id) AND NOT EXISTS(SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=r.id AND j.state IN('copying','verifying','committing')) ORDER BY r.start_time LIMIT ?;\0"
+                        .as_ptr() as *const ::core::ffi::c_char,
+                    -1 as ::core::ffi::c_int,
+                    &raw mut candidates,
+                    ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+                );
+                if rc == SQLITE_OK {
+                    sqlite3_bind_text(
+                        candidates,
+                        1 as ::core::ffi::c_int,
+                        target_uuid,
+                        -1 as ::core::ffi::c_int,
+                        ::core::mem::transmute::<
+                            ::libc::intptr_t,
+                            Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
+                        >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
+                    );
+                    sqlite3_bind_int(candidates, 2 as ::core::ffi::c_int, maximum - count);
+                    while count < maximum && needed > 0 as sqlite3_int64 && {
+                        rc = sqlite3_step(candidates);
+                        rc == SQLITE_ROW
+                    } {
+                        let c2rust_fresh2 = count;
+                        count += 1;
+                        ids[c2rust_fresh2 as usize] =
+                            sqlite3_column_int64(candidates, 0 as ::core::ffi::c_int) as uint64_t;
+                        needed -= sqlite3_column_int64(candidates, 1 as ::core::ffi::c_int);
+                    }
+                }
+                if !candidates.is_null() {
+                    sqlite3_finalize(candidates);
+                }
+                if !(rc != SQLITE_DONE && rc != SQLITE_ROW) {
+                    continue;
+                }
+                result = rc;
+                break;
+            }
+        }
+    }
+    if !targets.is_null() {
+        sqlite3_finalize(targets);
+    }
+    db_close_readonly_connection(db);
+    if result != SQLITE_DONE && result != SQLITE_ROW {
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut accepted: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    while i < count {
+        if storage_recording_delete(
+            ids[i as usize],
+            b"archive budget\0".as_ptr() as *const ::core::ffi::c_char,
+            ::core::ptr::null_mut::<uint64_t>(),
+        ) >= 0 as ::core::ffi::c_int
+        {
+            accepted += 1;
+        }
+        i += 1;
+    }
+    return accepted;
+}
 unsafe extern "C" fn upsert_violation(
     mut db: *mut sqlite3,
     mut policy_uuid: *const ::core::ffi::c_char,
@@ -1013,9 +1155,9 @@ unsafe extern "C" fn collect_resolutions(
     let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     let mut item: *mut violation_t = active;
     while !item.is_null() {
-        let c2rust_fresh2 = i;
+        let c2rust_fresh3 = i;
         i += 1;
-        *index.offset(c2rust_fresh2 as isize) = item;
+        *index.offset(c2rust_fresh3 as isize) = item;
         item = (*item).next as *mut violation_t;
     }
     if count != 0 {
@@ -1682,6 +1824,23 @@ pub unsafe extern "C" fn db_storage_lifecycle_expire(
     let mut result: ::core::ffi::c_int = lifecycle_expire(maximum);
     log_lifecycle_duration(
         b"expire\0".as_ptr() as *const ::core::ffi::c_char,
+        start,
+        result,
+    );
+    return result;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn db_storage_lifecycle_enforce_archive_budgets(
+    mut maximum: ::core::ffi::c_int,
+) -> ::core::ffi::c_int {
+    let mut start: timespec = timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    clock_gettime(CLOCK_MONOTONIC, &raw mut start);
+    let mut result: ::core::ffi::c_int = lifecycle_enforce_archive_budgets(maximum);
+    log_lifecycle_duration(
+        b"archive budget\0".as_ptr() as *const ::core::ffi::c_char,
         start,
         result,
     );
