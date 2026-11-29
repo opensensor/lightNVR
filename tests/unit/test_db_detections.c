@@ -378,6 +378,14 @@ void test_get_detections_time_range_reports_step_error(void) {
     sqlite_test_inject_interrupt_on_step(0);
     TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1));
+
+    /* Also fail after one row has been read, on the next sqlite3_step. */
+    sqlite_test_inject_interrupt_on_step_after_matches(2);
+    result = get_detections_from_db_time_range(
+        "cam_step_error", &out, 0, now - 1, now + 1);
+    TEST_ASSERT_TRUE(sqlite_test_interrupt_on_step_was_hit());
+    TEST_ASSERT_EQUAL_INT(-1, result);
+    sqlite_test_inject_interrupt_on_step(0);
 }
 
 /* A point detection with no stored end stays a point; only an open
