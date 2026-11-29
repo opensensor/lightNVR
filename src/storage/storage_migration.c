@@ -969,11 +969,11 @@ int storage_migration_process_one(void) {
                 copied = remote_size == job.bytes_total ?
                     storage_s3_verify(&destination_target, job.destination_object_key,
                                       job.bytes_total, checksum, &control, error) : STORAGE_S3_CONFLICT;
-                // Only reconcile an unpublished object owned by this job. Never
-                // remove a retained replica or act on uncertain catalog state.
-                if (copied == STORAGE_S3_CONFLICT && !transfer_cancelled(&job) && destination_retained(&job) == 0) {
-                    copied = storage_s3_delete(&destination_target, job.destination_object_key, error);
-                    if (!copied) found = STORAGE_S3_MISSING;
+                // Do not delete on conflict without explicit persisted ownership
+                // and object-version preconditions. Treat uncertain ownership as
+                // a hard conflict and leave the existing object untouched.
+                if (copied == STORAGE_S3_CONFLICT) {
+                    found = STORAGE_S3_OK;
                 }
             } else if (found != STORAGE_S3_MISSING) copied = -1;
             if (!copied && found == STORAGE_S3_MISSING)
