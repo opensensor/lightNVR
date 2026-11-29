@@ -690,6 +690,14 @@ void test_get_recording_detection_summaries_batches_over_100_recordings(void) {
     TEST_ASSERT_EQUAL_INT(0, get_recording_detection_summaries(
         recordings, RECORDING_COUNT, summaries));
 
+    for (int i = 0; i < RECORDING_COUNT; i++) {
+        if (i == 99 || i == 100 || i == 101) {
+            continue;
+        }
+        TEST_ASSERT_FALSE(summaries[i].has_detection);
+        TEST_ASSERT_EQUAL_INT(0, summaries[i].label_count);
+    }
+
     TEST_ASSERT_TRUE(summaries[99].has_detection);
     TEST_ASSERT_EQUAL_INT(1, summary_count_for_label(&summaries[99], "edge99"));
 
