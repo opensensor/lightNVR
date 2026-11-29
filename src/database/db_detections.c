@@ -1043,8 +1043,6 @@ int delete_old_detections_for_stream(const char *stream_name, uint64_t max_age, 
     sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
     sqlite3_bind_int64(stmt, 2, (sqlite3_int64)cutoff_time);
     sqlite3_bind_int(stmt, 3, remaining);
-    sqlite3_bind_int64(stmt, 3, (sqlite3_int64)cutoff_time);
-    sqlite3_bind_int(stmt, 4, batch_limit);
 
     rc = sqlite3_step(stmt);
     if (rc != SQLITE_DONE) {
@@ -1058,6 +1056,30 @@ int delete_old_detections_for_stream(const char *stream_name, uint64_t max_age, 
     deleted_count = sqlite3_changes(db);
 
     sqlite3_finalize(stmt);
+    remaining -= deleted_count;
+    if (remaining > 0) {
+        rc = sqlite3_prepare_v2(db, sql_points_non_external_motion, -1, &stmt, NULL);
+        if (rc != SQLITE_OK) {
+            log_error("Failed to prepare point-detection prune statement: %s", sqlite3_errmsg(db));
+            pthread_mutex_unlock(db_mutex);
+            return -1;
+        }
+
+        sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
+        sqlite3_bind_int64(stmt, 2, (sqlite3_int64)cutoff_time);
+        sqlite3_bind_int(stmt, 3, remaining);
+
+        rc = sqlite3_step(stmt);
+        if (rc != SQLITE_DONE) {
+            log_error("Failed to prune point detections for stream %s: %s",
+                      stream_name, sqlite3_errmsg(db));
+            sqlite3_finalize(stmt);
+            pthread_mutex_unlock(db_mutex);
+            return -1;
+        }
+        deleted_count += sqlite3_changes(db);
+        sqlite3_finalize(stmt);
+    }
     pthread_mutex_unlock(db_mutex);
 
     return deleted_count;
