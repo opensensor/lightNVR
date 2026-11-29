@@ -504,8 +504,9 @@ static int lifecycle_reconcile(void) {
     const char *failed_sql =
         "SELECT p.uuid,r.id,j.uuid,COALESCE(j.last_error,'') FROM "
         "storage_migration_jobs j JOIN recordings r ON r.id=j.recording_id "
-        "JOIN storage_recording_policies p ON p.recording_id=r.id AND p.uuid=substr(r.placement_reason,"
-        "instr(r.placement_reason,':')+1) WHERE j.state='failed' AND NOT EXISTS("
+        "JOIN storage_recording_policies p ON p.recording_id=r.id AND "
+        "p.uuid=COALESCE(r.storage_policy_uuid,substr(r.placement_reason,"
+        "instr(r.placement_reason,':')+1)) WHERE j.state='failed' AND NOT EXISTS("
         "SELECT 1 FROM storage_migration_jobs newer WHERE "
         "newer.recording_id=j.recording_id AND newer.state='completed' AND "
         "newer.created_at>=j.created_at);";
