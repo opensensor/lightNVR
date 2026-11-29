@@ -406,6 +406,39 @@ void test_delete_old_detections(void) {
     TEST_ASSERT_EQUAL_STRING("dog", remaining.detections[0].label);
 }
 
+void test_global_prune_batches_and_preserves_open_motion(void) {
+    sqlite3 *db = get_db_handle();
+    sqlite3_stmt *insert = NULL;
+    time_t now = time(NULL);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(db,
+        "INSERT INTO detections (stream_name, timestamp, label, confidence, source) "
+        "VALUES ('prune_many', ?, 'old-point', 0.5, '');",
+        -1, &insert, NULL));
+    for (int i = 0; i < 1001; i++) {
+        sqlite3_bind_int64(insert, 1, (sqlite3_int64)(now - 500));
+        TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(insert));
+        sqlite3_reset(insert);
+        sqlite3_clear_bindings(insert);
+    }
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(insert));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db,
+        "INSERT INTO detections (stream_name, timestamp, label, confidence, source, event_end_time) "
+        "VALUES ('prune_many', strftime('%s','now')-500, 'closed-motion', 0.5, 'external_motion', strftime('%s','now')-200),"
+        "('prune_many', strftime('%s','now')-500, 'open-motion', 0.5, 'external_motion', NULL),"
+        "('prune_many', strftime('%s','now'), 'recent-point', 0.5, '', NULL);",
+        NULL, NULL, NULL));
+
+    TEST_ASSERT_EQUAL_INT(1002, delete_old_detections(100));
+    TEST_ASSERT_EQUAL_INT(0, delete_old_detections(100));
+    sqlite3_stmt *count = NULL;
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(db,
+        "SELECT COUNT(*) FROM detections WHERE stream_name='prune_many' "
+        "AND label IN ('open-motion', 'recent-point');", -1, &count, NULL));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(count));
+    TEST_ASSERT_EQUAL_INT(2, sqlite3_column_int(count, 0));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(count));
+}
+
 void test_stream_prune_keeps_open_motion_and_respects_batch_limit(void) {
     time_t now = time(NULL);
     insert_raw_detection("prune_cam", "old-point", now - 500);
@@ -964,8 +997,9 @@ void test_external_motion_interval_spans_later_recording_segment(void) {
 
     time_t starts[MAX_DETECTIONS] = {0};
     time_t ends[MAX_DETECTIONS] = {0};
-    TEST_ASSERT_EQUAL_INT(0, get_detection_time_ranges(
+    TEST_ASSERT_EQUAL_INT(1, get_detection_results_readonly(
         "cam_interval", &out, starts, ends, 0, now - 60, now));
+    TEST_ASSERT_EQUAL_STRING("person", out.detections[0].label);
     TEST_ASSERT_EQUAL_INT64(now - 120, starts[0]);
     TEST_ASSERT_EQUAL_INT64(now - 10, ends[0]);
 
@@ -1138,6 +1172,7 @@ int main(void) {
     RUN_TEST(test_has_detections_in_time_range_found);
     RUN_TEST(test_has_detections_in_time_range_not_found);
     RUN_TEST(test_delete_old_detections);
+    RUN_TEST(test_global_prune_batches_and_preserves_open_motion);
     RUN_TEST(test_stream_prune_keeps_open_motion_and_respects_batch_limit);
     RUN_TEST(test_get_detection_labels_summary);
     RUN_TEST(test_get_unique_detection_labels_for_streams);
