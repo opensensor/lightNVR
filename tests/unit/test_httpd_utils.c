@@ -188,11 +188,20 @@ void test_parse_json_ignores_bytes_beyond_body_len(void) {
 
     cJSON *json = httpd_parse_json_body(&req);
     TEST_ASSERT_NOT_NULL(json);
-
     cJSON *foo = cJSON_GetObjectItem(json, "foo");
     TEST_ASSERT_NOT_NULL(foo);
     TEST_ASSERT_EQUAL_INT(42, (int)cJSON_GetNumberValue(foo));
     cJSON_Delete(json);
+}
+
+void test_parse_json_rejects_truncated_body(void) {
+    const char js[] = "{\"foo\":42}";
+    http_request_t req;
+    http_request_init(&req);
+    req.body = (void *)js;
+    req.body_len = strlen("{\"foo\":4");
+
+    TEST_ASSERT_NULL(httpd_parse_json_body(&req));
 }
 
 void test_parse_json_invalid_body_returns_null(void) {
@@ -812,11 +821,49 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
     http_response_init(&res);
     handle_auth_login(&req, &res);
     TEST_ASSERT_EQUAL_INT(200, res.status_code);
-    TEST_ASSERT_NOT_NULL(find_response_header(&res, "Set-Cookie"));
+    const char *totp_set_cookie = find_response_header(&res, "Set-Cookie");
+    TEST_ASSERT_NOT_NULL(totp_set_cookie);
+    const char *totp_token_start = strstr(totp_set_cookie, "session=");
+    TEST_ASSERT_NOT_NULL(totp_token_start);
+    totp_token_start += strlen("session=");
+    const char *totp_token_end = strchr(totp_token_start, ';');
+    TEST_ASSERT_NOT_NULL(totp_token_end);
+    char totp_token[128] = {0};
+    size_t totp_token_len = (size_t)(totp_token_end - totp_token_start);
+    TEST_ASSERT_TRUE(totp_token_len < sizeof(totp_token));
+    memcpy(totp_token, totp_token_start, totp_token_len);
     cJSON *totp_json = cJSON_Parse((const char *)res.body);
     TEST_ASSERT_NOT_NULL(totp_json);
     TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(totp_json, "must_change_password")));
     cJSON_Delete(totp_json);
+    http_response_free(&res);
+
+    // Verify the exact TOTP-issued session is restricted: verify is allowed...
+    http_request_init(&req);
+    req.method = HTTP_METHOD_GET;
+    safe_strcpy(req.path, "/api/auth/verify", sizeof(req.path), 0);
+    safe_strcpy(req.client_ip, "127.0.0.1", sizeof(req.client_ip), 0);
+    safe_strcpy(req.user_agent, "GateTest", sizeof(req.user_agent), 0);
+    add_session_cookie(&req, totp_token);
+    http_response_init(&res);
+    handle_auth_verify(&req, &res);
+    TEST_ASSERT_EQUAL_INT(200, res.status_code);
+    cJSON *verify_json = cJSON_Parse((const char *)res.body);
+    TEST_ASSERT_NOT_NULL(verify_json);
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItem(verify_json, "must_change_password")));
+    cJSON_Delete(verify_json);
+    http_response_free(&res);
+
+    // ...but settings access must be denied while password-change is pending.
+    http_request_init(&req);
+    req.method = HTTP_METHOD_GET;
+    safe_strcpy(req.path, "/api/settings", sizeof(req.path), 0);
+    safe_strcpy(req.client_ip, "127.0.0.1", sizeof(req.client_ip), 0);
+    safe_strcpy(req.user_agent, "GateTest", sizeof(req.user_agent), 0);
+    add_session_cookie(&req, totp_token);
+    http_response_init(&res);
+    handle_get_settings(&req, &res);
+    TEST_ASSERT_EQUAL_INT(401, res.status_code);
     http_response_free(&res);
 
     // The bootstrap account this flag actually ships on has no TOTP, so it
@@ -1275,6 +1322,7 @@ int main(void) {
     RUN_TEST(test_parse_json_valid_body);
     RUN_TEST(test_parse_json_valid_body_without_nul_terminator);
     RUN_TEST(test_parse_json_ignores_bytes_beyond_body_len);
+    RUN_TEST(test_parse_json_rejects_truncated_body);
     RUN_TEST(test_parse_json_invalid_body_returns_null);
     RUN_TEST(test_parse_json_null_request_returns_null);
     RUN_TEST(test_parse_json_empty_body_returns_null);
