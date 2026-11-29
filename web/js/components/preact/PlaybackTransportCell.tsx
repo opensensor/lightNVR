@@ -56,6 +56,9 @@ export function PlaybackTransportCell({
 
   useEffect(() => {
     const resumePreferredTransport = () => {
+      // Only recover when page is visible *and* a hidden-time failure was recorded.
+      // This keeps ordinary visibility toggles from remounting a healthy player and
+      // makes recovery idempotent after the first successful resume.
       if (document.visibilityState === 'hidden' || !hiddenFailureRef.current) return;
       hiddenFailureRef.current = false;
       setTransportIndex(0);
