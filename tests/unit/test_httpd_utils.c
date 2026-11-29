@@ -809,8 +809,13 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
 
     // Supplying an invalid TOTP must be rejected as well; this guards against
     // implementations that only check for field presence.
-    const char *invalid_totp_body =
-        "{\"username\":\"loginadmin\",\"password\":\"password123\",\"totp_code\":\"000000\"}";
+    char totp_code[7], invalid_totp_code[7], invalid_totp_body[160];
+    current_test_totp_code(totp_code);
+    memcpy(invalid_totp_code, totp_code, sizeof(invalid_totp_code));
+    invalid_totp_code[0] = (char)('0' + (totp_code[0] - '0' + 1) % 10);
+    snprintf(invalid_totp_body, sizeof(invalid_totp_body),
+             "{\"username\":\"loginadmin\",\"password\":\"password123\",\"totp_code\":\"%s\"}",
+             invalid_totp_code);
 
     http_request_init(&req);
     req.method = HTTP_METHOD_POST;
@@ -829,7 +834,7 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
 
     // While TOTP is enabled, a valid second factor must still allow reaching
     // the restricted session when password change is pending.
-    char totp_code[7], body_with_totp[160];
+    char body_with_totp[160];
     current_test_totp_code(totp_code);
     snprintf(body_with_totp, sizeof(body_with_totp),
              "{\"username\":\"loginadmin\",\"password\":\"password123\",\"totp_code\":\"%s\"}",
