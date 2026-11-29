@@ -743,7 +743,7 @@ int get_detection_time_ranges(const char *stream_name,
                                     NULL, timestamps, end_timestamps,
                                     max_age, start_time, end_time);
     pthread_mutex_unlock(mutex);
-    return count < 0 ? -1 : 0;
+    return (count < 0 || count != (int)result->count) ? -1 : 0;
 }
 
 int get_detection_results_for_camera_readonly(const char *camera_uuid,
