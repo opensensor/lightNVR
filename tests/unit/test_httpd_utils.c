@@ -797,6 +797,26 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
     TEST_ASSERT_NULL(find_response_header(&res, "Set-Cookie"));
     http_response_free(&res);
 
+    // Supplying an invalid TOTP must be rejected as well; this guards against
+    // implementations that only check for field presence.
+    const char *invalid_totp_body =
+        "{\"username\":\"loginadmin\",\"password\":\"password123\",\"totp_code\":\"000000\"}";
+
+    http_request_init(&req);
+    req.method = HTTP_METHOD_POST;
+    safe_strcpy(req.path, "/api/auth/login", sizeof(req.path), 0);
+    safe_strcpy(req.client_ip, "127.0.0.1", sizeof(req.client_ip), 0);
+    safe_strcpy(req.user_agent, "GateTest", sizeof(req.user_agent), 0);
+    req.body = (void *)invalid_totp_body;
+    req.body_len = strlen(invalid_totp_body);
+    add_header(&req, "Content-Type", "application/json");
+
+    http_response_init(&res);
+    handle_auth_login(&req, &res);
+    TEST_ASSERT_EQUAL_INT(401, res.status_code);
+    TEST_ASSERT_NULL(find_response_header(&res, "Set-Cookie"));
+    http_response_free(&res);
+
     // While TOTP is enabled, a valid second factor must still allow reaching
     // the restricted session when password change is pending.
     char totp_code[7], body_with_totp[160];
