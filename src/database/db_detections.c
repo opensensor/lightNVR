@@ -1403,9 +1403,10 @@ int get_unique_detection_labels_for_streams_on_connection(
         if (!stream_name || stream_name[0] == '\0') continue;
         free(cursor);
         cursor = NULL;
-        /* A stream stops contributing after max_labels entries, matching the
-         * per-batch LIMIT the DISTINCT query used to apply. */
-        for (int step = 0; step < max_labels; step++) {
+        /* Keep walking until this stream is exhausted or result storage is
+         * full. Do not budget by raw rows, because multiple raw labels can
+         * collapse to one stored label after truncation/deduplication. */
+        while (count < max_labels) {
             sqlite3_reset(stmt);
             sqlite3_clear_bindings(stmt);
             sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
