@@ -368,6 +368,7 @@ void test_stream_prune_keeps_open_motion_and_respects_batch_limit(void) {
     insert_raw_detection("prune_cam", "old-closed", now - 500);
     insert_raw_detection("prune_cam", "open-motion", now - 500);
     insert_raw_detection("prune_cam", "recent-closed", now - 500);
+    insert_raw_detection("other_cam", "other-old-point", now - 500);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
         "UPDATE detections SET source='external_motion' "
         "WHERE stream_name='prune_cam' AND label!='old-point';"
@@ -380,8 +381,26 @@ void test_stream_prune_keeps_open_motion_and_respects_batch_limit(void) {
     TEST_ASSERT_EQUAL_INT(1, delete_old_detections_for_stream("prune_cam", 100, 1));
     TEST_ASSERT_EQUAL_INT(1, delete_old_detections_for_stream("prune_cam", 100, 1));
     TEST_ASSERT_EQUAL_INT(0, delete_old_detections_for_stream("prune_cam", 100, 1));
+
     detection_result_t remaining;
     TEST_ASSERT_EQUAL_INT(2, get_detections_from_db("prune_cam", &remaining, 0));
+    int saw_open_motion = 0;
+    int saw_recent_closed = 0;
+    for (int i = 0; i < remaining.count; i++) {
+        if (strcmp(remaining.detections[i].label, "open-motion") == 0) {
+            saw_open_motion = 1;
+        } else if (strcmp(remaining.detections[i].label, "recent-closed") == 0) {
+            saw_recent_closed = 1;
+        } else {
+            TEST_FAIL_MESSAGE("Unexpected remaining label for prune_cam");
+        }
+    }
+    TEST_ASSERT_EQUAL_INT(1, saw_open_motion);
+    TEST_ASSERT_EQUAL_INT(1, saw_recent_closed);
+
+    detection_result_t other_remaining;
+    TEST_ASSERT_EQUAL_INT(1, get_detections_from_db("other_cam", &other_remaining, 0));
+    TEST_ASSERT_EQUAL_STRING("other-old-point", other_remaining.detections[0].label);
 }
 
 /* get_detection_labels_summary */
