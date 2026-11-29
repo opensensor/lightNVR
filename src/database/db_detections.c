@@ -743,7 +743,7 @@ int get_detection_time_ranges(const char *stream_name,
                                     NULL, timestamps, end_timestamps,
                                     max_age, start_time, end_time);
     pthread_mutex_unlock(mutex);
-    return count < 0 ? -1 : 0;
+    return (count < 0 || count != (int)result->count) ? -1 : 0;
 }
 
 int get_detection_results_for_camera_readonly(const char *camera_uuid,
@@ -1210,7 +1210,11 @@ static int detection_summaries_for_scope(
             "SELECT q.recording_id, d.label, COUNT(*) AS cnt "
             "FROM requested q CROSS JOIN detections d ON d.recording_id = q.recording_id "
             "AND d.timestamp >= q.start_time AND d.timestamp <= q.end_time ", sizeof(sql));
-        if (camera_scope) safe_strcat(sql, "AND " DB_CAPTURE_CAMERA_MATCH_SQL("d", "q") " ", sizeof(sql));
+        if (camera_scope) {
+            safe_strcat(sql, "AND " DB_CAPTURE_CAMERA_MATCH_SQL("d", "q") " ", sizeof(sql));
+        } else {
+            safe_strcat(sql, "AND d.stream_name = q.stream_name ", sizeof(sql));
+        }
         safe_strcat(sql,
             "WHERE d.source != 'external_motion' "
             "GROUP BY q.recording_id, d.label "
