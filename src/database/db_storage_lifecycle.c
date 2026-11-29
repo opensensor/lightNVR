@@ -621,6 +621,7 @@ static int lifecycle_reconcile(void) {
         "FROM storage_policies p LEFT JOIN storage_targets pt ON "
         "pt.uuid=p.primary_target_uuid LEFT JOIN recordings r ON "
         "p.uuid=COALESCE(r.storage_policy_uuid,substr(r.placement_reason,instr(r.placement_reason,':')+1)) "
+        "AND r.start_time>=strftime('%s','now')-2592000 "
         "WHERE p.enabled=1 AND p.minimum_retention_days>0 GROUP BY p.uuid;";
     statement = NULL;
     result = sqlite3_prepare_v2(db, minimum_sql, -1, &statement, NULL);
