@@ -139,20 +139,8 @@ static cJSON *api(void (*handler)(const http_request_t *, http_response_t *),
 
 /* Status polling must not abort while the detached export worker is active. */
 static cJSON *batch_status_noassert(const char *path, int *status_code) {
-    http_request_t request;
-    http_response_t response;
-    http_request_init(&request);
-    http_response_init(&response);
-    request.method = HTTP_METHOD_GET;
-    safe_strcpy(request.method_str, "GET", sizeof(request.method_str), 0);
-    safe_strcpy(request.path, path, sizeof(request.path), 0);
-    safe_strcpy(request.uri, path, sizeof(request.uri), 0);
-    safe_strcpy(request.client_ip, "127.0.0.1", sizeof(request.client_ip), 0);
-    handle_batch_download_status(&request, &response);
-    cJSON *json = response.body ? cJSON_Parse(response.body) : NULL;
-    *status_code = response.status_code;
-    http_response_free(&response);
-    return json;
+    return api_noassert(handle_batch_download_status, HTTP_METHOD_GET, path,
+                        NULL, NULL, NULL, status_code);
 }
 
 static cJSON *field(cJSON *json, const char *name) {
