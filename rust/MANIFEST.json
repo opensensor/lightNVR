@@ -397,7 +397,7 @@
       "c": "src/database/db_migrations.c",
       "c_sha256": "b78ed025c94d3dd9f07a0512e67c4174f02dab07d9061a1cfcb10be5dcf1f52f",
       "rust": "generated/src__database__db_migrations.rs",
-      "rust_sha256": "95f22f546b25d035d494ea0a892ad491ef57322b8d794fd61ffe154e9a4b63bc",
+      "rust_sha256": "6a49b8c4bf610bb1054f6410b368bc3c3db2a521afcfc6fa8216ddfecd3a696e",
       "adapted": false
     },
     {
