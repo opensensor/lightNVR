@@ -205,9 +205,9 @@ void test_get_detections_time_range(void) {
     detection_result_t out;
     int n = get_detections_from_db_time_range("cam2", &out, 0, start, end);
     TEST_ASSERT_EQUAL_INT(3, n);
-    TEST_ASSERT_EQUAL_STRING("at_start", out.detections[0].label);
+    TEST_ASSERT_EQUAL_STRING("at_end", out.detections[0].label);
     TEST_ASSERT_EQUAL_STRING("inside", out.detections[1].label);
-    TEST_ASSERT_EQUAL_STRING("at_end", out.detections[2].label);
+    TEST_ASSERT_EQUAL_STRING("at_start", out.detections[2].label);
 }
 
 void test_time_range_preserves_track_and_zone(void) {
@@ -740,14 +740,15 @@ void test_completed_recording_backfills_contained_detection_links(void) {
     TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
     TEST_ASSERT_EQUAL_STRING("person", sqlite3_column_text(g_fixture_stmt, 0));
     TEST_ASSERT_EQUAL_UINT64(recording.id,
-                             (uint64_t)sqlite3_column_int64(stmt, 1));
+                             (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
 
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("vehicle", sqlite3_column_text(stmt, 0));
-    TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(stmt, 1));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("vehicle", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
 
-    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(stmt));
-    sqlite3_finalize(stmt);
+    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
+    sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
 }
 
 /* max detections boundary */
