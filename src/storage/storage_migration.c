@@ -1005,7 +1005,7 @@ static void *migration_worker_main(void *unused) {
         pthread_mutex_unlock(&worker.mutex);
         if (!running) break;
         int result = storage_migration_process_one();
-        storage_deletion_process_one();
+        int deletion_result = storage_deletion_process_one();
         time_t now = time(NULL);
         if (now - last_archive_budget_check >= 10) {
             last_archive_budget_check = now;
@@ -1036,7 +1036,7 @@ static void *migration_worker_main(void *unused) {
                 log_warn("Could not refresh storage lifecycle policy state");
             }
         }
-        if (result > 0) continue;
+        if (result > 0 || deletion_result > 0) continue;
         pthread_mutex_lock(&worker.mutex);
         if (worker.running) {
             struct timespec deadline;
