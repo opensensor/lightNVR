@@ -68,16 +68,10 @@ static int summary_count_for_label(const recording_detection_summary_t *summary,
     return 0;
 }
 
-static void init_unique_test_db_path(void) {
-    char tmp_template[] = "/tmp/lightnvr_unit_detections_test.XXXXXX";
-    int fd = mkstemp(tmp_template);
-    TEST_ASSERT_TRUE_MESSAGE(fd >= 0, "mkstemp failed for test database path");
-    close(fd);
-
-    /* We only need a unique pathname; SQLite will create the DB file itself. */
-    unlink(tmp_template);
-
-    snprintf(TEST_DB_PATH, sizeof(TEST_DB_PATH), "%s.db", tmp_template);
+static int init_unique_test_db_path(void) {
+    int fd = mkstemps(TEST_DB_PATH, 3);
+    if (fd < 0) return -1;
+    return close(fd);
 }
 
 static void cleanup_test_db_path(void) {
@@ -93,6 +87,11 @@ static void cleanup_test_db_path(void) {
 
     snprintf(sidecar_path, sizeof(sidecar_path), "%s-journal", TEST_DB_PATH);
     unlink(sidecar_path);
+
+    snprintf(sidecar_path, sizeof(sidecar_path), "%s.bak", TEST_DB_PATH);
+    unlink(sidecar_path);
+    snprintf(sidecar_path, sizeof(sidecar_path), "%s.backups", TEST_DB_PATH);
+    rmdir(sidecar_path);
 }
 
 static void clear_detections(void) {
@@ -749,9 +748,13 @@ void test_recent_detection_queries_do_not_scan_full_stream_history(void) {
 }
 
 int main(void) {
-    unlink(TEST_DB_PATH);
+    if (init_unique_test_db_path() != 0) {
+        perror("Failed to reserve unique detection test database");
+        return 1;
+    }
     if (init_database(TEST_DB_PATH) != 0) {
         fprintf(stderr, "FATAL: init_database failed\n");
+        cleanup_test_db_path();
         return 1;
     }
     UNITY_BEGIN();
@@ -776,6 +779,6 @@ int main(void) {
     RUN_TEST(test_recent_detection_queries_do_not_scan_full_stream_history);
     int result = UNITY_END();
     shutdown_database();
-    unlink(TEST_DB_PATH);
+    cleanup_test_db_path();
     return result;
 }
