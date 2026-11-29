@@ -96,7 +96,7 @@ static bool select_replica_target(const lifecycle_candidate_t *candidate,
                                   char uuid[LIGHTNVR_UUID_STRING_SIZE]) {
     storage_pool_t pool;
     if (db_storage_pool_get(candidate->replication_pool_uuid, &pool) !=
-            DB_STORAGE_POOL_OK || !pool.enabled) return false;
+            DB_STORAGE_POOL_OK || !pool.enabled || pool.member_count <= 0) return false;
     sqlite3 *db = get_db_handle();
     pthread_mutex_t *mutex = get_db_mutex();
     int selected = -1;
@@ -125,6 +125,25 @@ static bool select_replica_target(const lifecycle_candidate_t *candidate,
         }
     }
     if (selected < 0) return false;
+    if (strcmp(pool.strategy, "round_robin") == 0) {
+        sqlite3_stmt *statement = NULL;
+        int updated = 0;
+        pthread_mutex_lock(mutex);
+        if (sqlite3_prepare_v2(db,
+                "UPDATE storage_pools SET allocation_cursor=? WHERE uuid=? "
+                "AND revision=? AND allocation_cursor=? AND enabled=1;",
+                -1, &statement, NULL) == SQLITE_OK) {
+            sqlite3_bind_int(statement, 1, (selected + 1) % pool.member_count);
+            sqlite3_bind_text(statement, 2, pool.uuid, -1, SQLITE_TRANSIENT);
+            sqlite3_bind_int64(statement, 3, pool.revision);
+            sqlite3_bind_int(statement, 4, pool.allocation_cursor);
+            if (sqlite3_step(statement) == SQLITE_DONE)
+                updated = sqlite3_changes(db);
+        }
+        if (statement) sqlite3_finalize(statement);
+        pthread_mutex_unlock(mutex);
+        if (updated != 1) return false;
+    }
     safe_strcpy(uuid, pool.members[selected].target_uuid,
                 LIGHTNVR_UUID_STRING_SIZE, 0);
     return true;
@@ -509,7 +528,8 @@ static int lifecycle_reconcile(void) {
         "instr(r.placement_reason,':')+1)) WHERE j.state='failed' AND NOT EXISTS("
         "SELECT 1 FROM storage_migration_jobs newer WHERE "
         "newer.recording_id=j.recording_id AND newer.state='completed' AND "
-        "newer.created_at>=j.created_at);";
+        "newer.created_at>=j.created_at AND newer.operation=j.operation AND "
+        "newer.destination_target_uuid=j.destination_target_uuid);";
     statement = NULL;
     result = sqlite3_prepare_v2(db, failed_sql, -1, &statement, NULL);
     while ((result == SQLITE_OK || result == SQLITE_ROW) &&

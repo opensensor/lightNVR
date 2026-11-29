@@ -24,6 +24,7 @@
 #include "database/db_storage_lifecycle.h"
 #include "database/db_storage_policies.h"
 #include "database/db_storage_migrations.h"
+#include "database/db_storage_pools.h"
 #include "database/db_storage_targets.h"
 #include "storage/storage_deletion.h"
 #include "storage/storage_migration.h"
@@ -265,7 +266,9 @@ void setUp(void) {
     sql("DELETE FROM storage_deletion_objects;DELETE FROM storage_deletions;"
         "DELETE FROM storage_read_leases;DELETE FROM storage_retrieval_jobs;"
         "DELETE FROM storage_migration_jobs;DELETE FROM storage_recording_copies;"
-        "DELETE FROM detections;DELETE FROM recordings;DELETE FROM storage_policies;DELETE FROM storage_policy_versions;DELETE FROM storage_targets;DELETE FROM audit_events;");
+        "DELETE FROM detections;DELETE FROM recordings;DELETE FROM storage_policies;DELETE FROM storage_policy_versions;"
+        "DELETE FROM storage_pool_members;DELETE FROM storage_pools;"
+        "DELETE FROM storage_targets;DELETE FROM audit_events;");
     unlink(source_path);
     TEST_ASSERT_EQUAL_INT(0, db_storage_target_bootstrap_default(root, source_uuid));
 }
@@ -582,6 +585,65 @@ static void test_historical_policy_survives_current_policy_deletion(void) {
     TEST_ASSERT_EQUAL_INT(0, scalar("SELECT count(*) FROM recordings;"));
 }
 
+static void test_replica_round_robin_cursor_persists(void) {
+    storage_target_t first = archive_target("replica-first", true);
+    storage_target_t second = archive_target("replica-second", true);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&first));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&second));
+    char query[512];
+    snprintf(query, sizeof(query),
+        "UPDATE storage_targets SET available_bytes=100000 WHERE uuid IN ('%s','%s');",
+        first.uuid, second.uuid);
+    sql(query);
+    storage_pool_t pool = {0};
+    safe_strcpy(pool.name, "replica round robin", sizeof(pool.name), 0);
+    safe_strcpy(pool.strategy, "round_robin", sizeof(pool.strategy), 0);
+    pool.enabled = true;
+    pool.member_count = 2;
+    safe_strcpy(pool.members[0].target_uuid, first.uuid,
+                sizeof(pool.members[0].target_uuid), 0);
+    safe_strcpy(pool.members[1].target_uuid, second.uuid,
+                sizeof(pool.members[1].target_uuid), 0);
+    pool.members[0].weight = pool.members[1].weight = 1;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_POOL_OK, db_storage_pool_create(&pool));
+
+    storage_policy_t policy = {0};
+    safe_strcpy(policy.name, "replica cursor", sizeof(policy.name), 0);
+    safe_strcpy(policy.selector_json, "{\"version\":1,\"expression\":{\"op\":\"all\"}}",
+                sizeof(policy.selector_json), 0);
+    safe_strcpy(policy.primary_target_uuid, source_uuid,
+                sizeof(policy.primary_target_uuid), 0);
+    safe_strcpy(policy.replication_pool_uuid, pool.uuid,
+                sizeof(policy.replication_pool_uuid), 0);
+    safe_strcpy(policy.fallback_mode, "pause", sizeof(policy.fallback_mode), 0);
+    policy.enabled = true;
+    policy.required_copy_count = 2;
+    policy.archive_after_seconds = -1;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_POLICY_OK, db_storage_policy_create(&policy));
+    uint64_t ids[2] = {recording(false), recording(false)};
+    for (int i = 0; i < 2; i++) {
+        snprintf(query, sizeof(query),
+            "UPDATE recordings SET storage_policy_uuid='%s',"
+            "placement_reason='policy-primary:%s' WHERE id=%llu;",
+            policy.uuid, policy.uuid, (unsigned long long)ids[i]);
+        sql(query);
+    }
+    TEST_ASSERT_EQUAL_INT(1, db_storage_lifecycle_schedule(1));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_POOL_OK, db_storage_pool_get(pool.uuid, &pool));
+    TEST_ASSERT_EQUAL_INT(1, pool.allocation_cursor);
+    TEST_ASSERT_EQUAL_INT(1, db_storage_lifecycle_schedule(1));
+    snprintf(query, sizeof(query),
+        "SELECT count(*) FROM storage_migration_jobs WHERE operation='copy' "
+        "AND destination_target_uuid='%s';", first.uuid);
+    TEST_ASSERT_EQUAL_INT(1, scalar(query));
+    snprintf(query, sizeof(query),
+        "SELECT count(*) FROM storage_migration_jobs WHERE operation='copy' "
+        "AND destination_target_uuid='%s';", second.uuid);
+    TEST_ASSERT_EQUAL_INT(1, scalar(query));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_POOL_OK, db_storage_pool_get(pool.uuid, &pool));
+    TEST_ASSERT_EQUAL_INT(0, pool.allocation_cursor);
+}
+
 static void test_failed_migration_uses_recording_policy_uuid_for_violation(void) {
     uint64_t id = recording(false);
     create_history_policy();
@@ -597,6 +659,33 @@ static void test_failed_migration_uses_recording_policy_uuid_for_violation(void)
     sql(query);
     TEST_ASSERT_GREATER_THAN_INT(0, db_storage_lifecycle_reconcile());
     TEST_ASSERT_EQUAL_INT(1, scalar("SELECT count(*) FROM storage_policy_violations "
+        "WHERE violation_type='migration_failed' AND resolved_at IS NULL;"));
+
+    storage_target_t other = archive_target("other-failed-policy-job", true);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&other));
+    snprintf(query, sizeof(query),
+        "INSERT INTO storage_migration_jobs(uuid,recording_id,operation,source_target_uuid,"
+        "source_object_key,destination_target_uuid,destination_object_key,state,bytes_total) "
+        "VALUES('33333333-3333-4333-8333-333333333333',%llu,'copy','%s','clip.mp4',"
+        "'%s','archive/clip.mp4','completed',100),"
+        "('44444444-4444-4444-8444-444444444444',%llu,'move','%s','clip.mp4',"
+        "'%s','archive/clip.mp4','completed',100);",
+        (unsigned long long)id, source_uuid, target.uuid,
+        (unsigned long long)id, source_uuid, other.uuid);
+    sql(query);
+    TEST_ASSERT_GREATER_THAN_INT(0, db_storage_lifecycle_reconcile());
+    TEST_ASSERT_EQUAL_INT(1, scalar("SELECT count(*) FROM storage_policy_violations "
+        "WHERE violation_type='migration_failed' AND resolved_at IS NULL;"));
+
+    snprintf(query, sizeof(query),
+        "INSERT INTO storage_migration_jobs(uuid,recording_id,operation,source_target_uuid,"
+        "source_object_key,destination_target_uuid,destination_object_key,state,bytes_total) "
+        "VALUES('55555555-5555-4555-8555-555555555555',%llu,'move','%s','clip.mp4',"
+        "'%s','archive/clip.mp4','completed',100);",
+        (unsigned long long)id, source_uuid, target.uuid);
+    sql(query);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(0, db_storage_lifecycle_reconcile());
+    TEST_ASSERT_EQUAL_INT(0, scalar("SELECT count(*) FROM storage_policy_violations "
         "WHERE violation_type='migration_failed' AND resolved_at IS NULL;"));
 }
 
@@ -2436,6 +2525,7 @@ int main(void) {
     RUN_TEST(test_policy_view_preserves_revision_and_legacy_fallback);
     RUN_TEST(test_historical_policy_survives_current_policy_deletion);
     RUN_TEST(test_failed_migration_uses_recording_policy_uuid_for_violation);
+    RUN_TEST(test_replica_round_robin_cursor_persists);
     RUN_TEST(test_api_responsive_during_lifecycle_scan);
     RUN_TEST(test_reconcile_read_failure_preserves_violations);
     RUN_TEST(test_reconcile_batches_violation_writes_and_resolutions);
