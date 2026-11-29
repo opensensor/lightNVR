@@ -261,6 +261,12 @@ void test_camera_readonly_detections_preserve_track_and_zone(void) {
     TEST_ASSERT_EQUAL_INT(0, store_detections_in_db_for_camera(
         "camera-readonly", "cam_readonly_scope", &row, now, 0));
 
+    detection_result_t other = make_result("tracked-other-camera", 0.8f);
+    other.detections[0].track_id = 99;
+    safe_strcpy(other.detections[0].zone_id, "other-zone", MAX_ZONE_ID_LENGTH, 0);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db_for_camera(
+        "camera-other", "cam_readonly_scope", &other, now, 0));
+
     detection_result_t out;
     time_t timestamps[MAX_DETECTIONS];
     TEST_ASSERT_EQUAL_INT(1, get_detection_results_for_camera_readonly(
