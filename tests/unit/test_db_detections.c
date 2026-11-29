@@ -96,7 +96,9 @@ static void cleanup_test_db_path(void) {
 }
 
 static void clear_detections(void) {
-    sqlite3_exec(get_db_handle(), "DELETE FROM detections;", NULL, NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(
+        SQLITE_OK,
+        sqlite3_exec(get_db_handle(), "DELETE FROM detections;", NULL, NULL, NULL));
 }
 
 static sqlite3_stmt *g_fixture_stmt = NULL;
