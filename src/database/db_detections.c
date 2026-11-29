@@ -170,10 +170,9 @@ static int store_detections_with_source(const char *camera_uuid,
         } else {
             sqlite3_bind_int64(stmt, 13, (sqlite3_int64)timestamp);
         }
-        sqlite3_bind_int64(stmt, 14, (sqlite3_int64)recording_id);
-        sqlite3_bind_text(stmt, 15, camera_uuid ? camera_uuid : "", -1,
+        sqlite3_bind_text(stmt, 14, camera_uuid ? camera_uuid : "", -1,
                           SQLITE_STATIC);
-        sqlite3_bind_text(stmt, 16, stream_name, -1, SQLITE_STATIC);
+        sqlite3_bind_text(stmt, 15, stream_name, -1, SQLITE_STATIC);
         
         // Execute statement
         rc = sqlite3_step(stmt);
@@ -1478,6 +1477,10 @@ int get_unique_detection_labels_for_streams_on_connection(
             }
             free(cursor);
             cursor = next;
+            /* Subsequent labels are lexicographically larger and cannot
+             * enter an already full list once they reach its last entry. */
+            if (count == max_labels &&
+                strcmp(label, labels[count - 1]) >= 0) break;
             int prev_count = count;
             count = merge_unique_label(labels, count, max_labels, label);
             if (count > prev_count) stream_added++;
