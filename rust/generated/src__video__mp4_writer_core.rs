@@ -39,6 +39,8 @@ unsafe extern "C" {
         __mutexattr: *const pthread_mutexattr_t,
     ) -> ::core::ffi::c_int;
     unsafe fn pthread_mutex_destroy(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
+    unsafe fn pthread_mutex_lock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
+    unsafe fn pthread_mutex_unlock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn update_recording_metadata(
         id: uint64_t,
         end_time: time_t,
@@ -1594,7 +1596,9 @@ pub struct mp4_writer {
     pub trigger_type: [::core::ffi::c_char; 16],
     pub schedule_restricted: ::core::ffi::c_int,
     pub start_time_corrected: bool,
+    pub thread_mutex: pthread_mutex_t,
     pub thread_ctx: *mut mp4_writer_thread_t,
+    pub thread_closing: bool,
     pub shutdown_component_id: ::core::ffi::c_int,
     pub pre_buffer_seconds: ::core::ffi::c_int,
     pub pending_audio_codecpar: *mut AVCodecParameters,
@@ -1604,7 +1608,7 @@ pub struct mp4_writer {
 #[repr(C)]
 pub struct mp4_writer_thread_t {
     pub thread: pthread_t,
-    pub running: ::core::ffi::c_int,
+    pub running: atomic_int,
     pub rtsp_url: [::core::ffi::c_char; 512],
     pub shutdown_requested: atomic_int,
     pub writer: *mut mp4_writer_t,
@@ -1839,6 +1843,10 @@ pub unsafe extern "C" fn mp4_writer_create(
         &raw mut (*writer).audio.mutex,
         ::core::ptr::null::<pthread_mutexattr_t>(),
     );
+    pthread_mutex_init(
+        &raw mut (*writer).thread_mutex,
+        ::core::ptr::null::<pthread_mutexattr_t>(),
+    );
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,
         LOG_COMPONENT,
@@ -1943,35 +1951,10 @@ pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) {
             b"unknown\0".as_ptr() as *const ::core::ffi::c_char
         },
     );
-    if !(*writer).thread_ctx.is_null() {
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"Stopping recording thread for %s during writer close\0".as_ptr()
-                as *const ::core::ffi::c_char,
-            if !(&raw mut (*writer).stream_name as *mut ::core::ffi::c_char).is_null() {
-                &raw mut (*writer).stream_name as *mut ::core::ffi::c_char
-            } else {
-                b"unknown\0".as_ptr() as *const ::core::ffi::c_char
-            },
-        );
-        mp4_writer_stop_recording_thread(writer);
-        if !(*writer).thread_ctx.is_null() {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_WARN,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"Thread context still exists after stopping recording thread for %s\0".as_ptr()
-                    as *const ::core::ffi::c_char,
-                if !(&raw mut (*writer).stream_name as *mut ::core::ffi::c_char).is_null() {
-                    &raw mut (*writer).stream_name as *mut ::core::ffi::c_char
-                } else {
-                    b"unknown\0".as_ptr() as *const ::core::ffi::c_char
-                },
-            );
-        }
-    }
+    pthread_mutex_lock(&raw mut (*writer).thread_mutex);
+    (*writer).thread_closing = r#true != 0;
+    pthread_mutex_unlock(&raw mut (*writer).thread_mutex);
+    mp4_writer_stop_recording_thread(writer);
     if !(*writer).output_ctx.is_null() {
         if (*writer).is_initialized != 0 && !(*(*writer).output_ctx).pb.is_null() {
             flush_writer_audio(writer);
@@ -2255,6 +2238,7 @@ pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) {
         avcodec_parameters_free(&raw mut (*writer).pending_audio_codecpar);
         (*writer).pending_audio_codecpar = ::core::ptr::null_mut::<AVCodecParameters>();
     }
+    pthread_mutex_destroy(&raw mut (*writer).thread_mutex);
     free(writer as *mut ::core::ffi::c_void);
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,

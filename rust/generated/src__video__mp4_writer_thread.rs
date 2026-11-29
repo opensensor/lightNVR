@@ -31,6 +31,8 @@ unsafe extern "C" {
         __mutexattr: *const pthread_mutexattr_t,
     ) -> ::core::ffi::c_int;
     unsafe fn pthread_mutex_destroy(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
+    unsafe fn pthread_mutex_lock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
+    unsafe fn pthread_mutex_unlock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn stat(__file: *const ::core::ffi::c_char, __buf: *mut stat) -> ::core::ffi::c_int;
     unsafe fn __errno_location() -> *mut ::core::ffi::c_int;
     unsafe fn av_free(ptr: *mut ::core::ffi::c_void);
@@ -1854,7 +1856,9 @@ pub struct mp4_writer {
     pub trigger_type: [::core::ffi::c_char; 16],
     pub schedule_restricted: ::core::ffi::c_int,
     pub start_time_corrected: bool,
+    pub thread_mutex: pthread_mutex_t,
     pub thread_ctx: *mut mp4_writer_thread_t,
+    pub thread_closing: bool,
     pub shutdown_component_id: ::core::ffi::c_int,
     pub pre_buffer_seconds: ::core::ffi::c_int,
     pub pending_audio_codecpar: *mut AVCodecParameters,
@@ -1864,7 +1868,7 @@ pub struct mp4_writer {
 #[repr(C)]
 pub struct mp4_writer_thread_t {
     pub thread: pthread_t,
-    pub running: ::core::ffi::c_int,
+    pub running: atomic_int,
     pub rtsp_url: [::core::ffi::c_char; 512],
     pub shutdown_requested: atomic_int,
     pub writer: *mut mp4_writer_t,
@@ -3285,9 +3289,15 @@ pub unsafe extern "C" fn mp4_writer_start_recording_thread(
     if writer.is_null() || rtsp_url.is_null() {
         return -1 as ::core::ffi::c_int;
     }
+    pthread_mutex_lock(&raw mut (*writer).thread_mutex);
+    if (*writer).thread_closing as ::core::ffi::c_int != 0 || !(*writer).thread_ctx.is_null() {
+        pthread_mutex_unlock(&raw mut (*writer).thread_mutex);
+        return -1 as ::core::ffi::c_int;
+    }
     (*writer).thread_ctx = calloc(1 as size_t, ::core::mem::size_of::<mp4_writer_thread_t>())
         as *mut mp4_writer_thread_t;
     if (*writer).thread_ctx.is_null() {
+        pthread_mutex_unlock(&raw mut (*writer).thread_mutex);
         return -1 as ::core::ffi::c_int;
     }
     (*(*writer).thread_ctx).writer = writer;
@@ -3318,6 +3328,7 @@ pub unsafe extern "C" fn mp4_writer_start_recording_thread(
     if ret != 0 as ::core::ffi::c_int {
         free((*writer).thread_ctx as *mut ::core::ffi::c_void);
         (*writer).thread_ctx = ::core::ptr::null_mut::<mp4_writer_thread_t>();
+        pthread_mutex_unlock(&raw mut (*writer).thread_mutex);
         return -1 as ::core::ffi::c_int;
     }
     let max_wait_ms: ::core::ffi::c_int = 5000 as ::core::ffi::c_int;
@@ -3349,6 +3360,7 @@ pub unsafe extern "C" fn mp4_writer_start_recording_thread(
         );
         free((*writer).thread_ctx as *mut ::core::ffi::c_void);
         (*writer).thread_ctx = ::core::ptr::null_mut::<mp4_writer_thread_t>();
+        pthread_mutex_unlock(&raw mut (*writer).thread_mutex);
         return -1 as ::core::ffi::c_int;
     }
     (*writer).shutdown_component_id = register_component(
@@ -3385,11 +3397,17 @@ pub unsafe extern "C" fn mp4_writer_start_recording_thread(
             as *const ::core::ffi::c_char,
         &raw mut (*writer).stream_name as *mut ::core::ffi::c_char,
     );
+    pthread_mutex_unlock(&raw mut (*writer).thread_mutex);
     return 0 as ::core::ffi::c_int;
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mp4_writer_stop_recording_thread(mut writer: *mut mp4_writer_t) {
-    if writer.is_null() || (*writer).thread_ctx.is_null() {
+    if writer.is_null() {
+        return;
+    }
+    pthread_mutex_lock(&raw mut (*writer).thread_mutex);
+    if (*writer).thread_ctx.is_null() {
+        pthread_mutex_unlock(&raw mut (*writer).thread_mutex);
         return;
     }
     let mut sname: [::core::ffi::c_char; 256] = [0; 256];
@@ -3410,14 +3428,7 @@ pub unsafe extern "C" fn mp4_writer_stop_recording_thread(mut writer: *mut mp4_w
             0 as size_t,
         );
     }
-    let mut tctx: *mut mp4_writer_thread_t =
-        ::core::intrinsics::atomic_xchg::<_, { ::core::intrinsics::AtomicOrdering::AcqRel }>(
-            &raw mut (*writer).thread_ctx,
-            ::core::ptr::null_mut::<mp4_writer_thread_t>(),
-        );
-    if tctx.is_null() {
-        return;
-    }
+    let mut tctx: *mut mp4_writer_thread_t = (*writer).thread_ctx;
     let mut thread_handle: pthread_t = (*tctx).thread;
     ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
         &raw mut (*tctx).shutdown_requested,
@@ -3477,6 +3488,7 @@ pub unsafe extern "C" fn mp4_writer_stop_recording_thread(mut writer: *mut mp4_w
             );
         }
         free(tctx as *mut ::core::ffi::c_void);
+        (*writer).thread_ctx = ::core::ptr::null_mut::<mp4_writer_thread_t>();
     }
     if (*writer).shutdown_component_id >= 0 as ::core::ffi::c_int {
         update_component_state(
@@ -3499,75 +3511,86 @@ pub unsafe extern "C" fn mp4_writer_stop_recording_thread(mut writer: *mut mp4_w
         b"Stopped RTSP reading thread for %s\0".as_ptr() as *const ::core::ffi::c_char,
         &raw mut sname as *mut ::core::ffi::c_char,
     );
+    pthread_mutex_unlock(&raw mut (*writer).thread_mutex);
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mp4_writer_is_recording(
     mut writer: *mut mp4_writer_t,
 ) -> ::core::ffi::c_int {
+    let mut thread_ctx: *const mp4_writer_thread_t = ::core::ptr::null::<mp4_writer_thread_t>();
+    let mut now: time_t = 0;
+    let mut last_packet: time_t = 0;
+    let mut inactivity_timeout: ::core::ffi::c_int = 0;
+    let mut seconds_since_last_packet: ::core::ffi::c_long = 0;
+    let mut is_recording: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     if writer.is_null() {
         return 0 as ::core::ffi::c_int;
     }
+    pthread_mutex_lock(&raw mut (*writer).thread_mutex);
     if (*writer).is_rotating != 0 {
-        return 1 as ::core::ffi::c_int;
-    }
-    let mut thread_ctx: *const mp4_writer_thread_t =
-        (*writer).thread_ctx as *const mp4_writer_thread_t;
-    if thread_ctx.is_null() {
-        return 0 as ::core::ffi::c_int;
-    }
-    if (*thread_ctx).running == 0 {
-        return 0 as ::core::ffi::c_int;
-    }
-    let mut now: time_t = time(::core::ptr::null_mut::<time_t>());
-    let mut last_packet: time_t = (*writer).last_packet_time;
-    let mut inactivity_timeout: ::core::ffi::c_int = 45 as ::core::ffi::c_int;
-    if (*writer).segment_duration > 0 as ::core::ffi::c_int
-        && (*writer).segment_duration + 15 as ::core::ffi::c_int > inactivity_timeout
-    {
-        inactivity_timeout = (*writer).segment_duration + 15 as ::core::ffi::c_int;
-    }
-    if last_packet == 0 as time_t {
-        let mut creation_time: time_t = (*writer).creation_time;
-        if creation_time > 0 as time_t && now - creation_time > 60 as time_t {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_DEBUG,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"MP4 recording for stream %s has been running for %ld seconds but never reported activity - considering it dead\0"
-                    .as_ptr() as *const ::core::ffi::c_char,
-                &raw mut (*writer).stream_name as *mut ::core::ffi::c_char,
-                now - creation_time,
-            );
-            return 0 as ::core::ffi::c_int;
+        is_recording = 1 as ::core::ffi::c_int;
+    } else {
+        thread_ctx = (*writer).thread_ctx as *const mp4_writer_thread_t;
+        if thread_ctx.is_null() {
+            is_recording = 0 as ::core::ffi::c_int;
+        } else if (*thread_ctx).running == 0 {
+            is_recording = 0 as ::core::ffi::c_int;
+        } else {
+            now = time(::core::ptr::null_mut::<time_t>());
+            last_packet = (*writer).last_packet_time;
+            inactivity_timeout = 45 as ::core::ffi::c_int;
+            if (*writer).segment_duration > 0 as ::core::ffi::c_int
+                && (*writer).segment_duration + 15 as ::core::ffi::c_int > inactivity_timeout
+            {
+                inactivity_timeout = (*writer).segment_duration + 15 as ::core::ffi::c_int;
+            }
+            if last_packet == 0 as time_t {
+                let mut creation_time: time_t = (*writer).creation_time;
+                if creation_time > 0 as time_t && now - creation_time > 60 as time_t {
+                    _log_message_ctx(
+                        log_level_t::LOG_LEVEL_DEBUG,
+                        LOG_COMPONENT,
+                        _log_stream_name,
+                        b"MP4 recording for stream %s has been running for %ld seconds but never reported activity - considering it dead\0"
+                            .as_ptr() as *const ::core::ffi::c_char,
+                        &raw mut (*writer).stream_name as *mut ::core::ffi::c_char,
+                        now - creation_time,
+                    );
+                    is_recording = 0 as ::core::ffi::c_int;
+                } else {
+                    is_recording = 1 as ::core::ffi::c_int;
+                }
+            } else {
+                seconds_since_last_packet = now - last_packet;
+                if seconds_since_last_packet > inactivity_timeout as ::core::ffi::c_long {
+                    _log_message_ctx(
+                        log_level_t::LOG_LEVEL_DEBUG,
+                        LOG_COMPONENT,
+                        _log_stream_name,
+                        b"MP4 recording for stream %s has had no activity in %ld seconds (timeout %d) - considering it dead\0"
+                            .as_ptr() as *const ::core::ffi::c_char,
+                        &raw mut (*writer).stream_name as *mut ::core::ffi::c_char,
+                        seconds_since_last_packet,
+                        inactivity_timeout,
+                    );
+                    is_recording = 0 as ::core::ffi::c_int;
+                } else {
+                    is_recording = 1 as ::core::ffi::c_int;
+                }
+            }
         }
-        return 1 as ::core::ffi::c_int;
     }
-    let mut seconds_since_last_packet: ::core::ffi::c_long = now - last_packet;
-    if seconds_since_last_packet > inactivity_timeout as ::core::ffi::c_long {
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_DEBUG,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"MP4 recording for stream %s has had no activity in %ld seconds (timeout %d) - considering it dead\0"
-                .as_ptr() as *const ::core::ffi::c_char,
-            &raw mut (*writer).stream_name as *mut ::core::ffi::c_char,
-            seconds_since_last_packet,
-            inactivity_timeout,
-        );
-        return 0 as ::core::ffi::c_int;
-    }
-    return 1 as ::core::ffi::c_int;
+    pthread_mutex_unlock(&raw mut (*writer).thread_mutex);
+    return is_recording;
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mp4_writer_signal_reconnect(mut writer: *mut mp4_writer_t) {
     if writer.is_null() {
         return;
     }
+    pthread_mutex_lock(&raw mut (*writer).thread_mutex);
     let mut thread_ctx: *mut mp4_writer_thread_t = (*writer).thread_ctx;
-    if thread_ctx.is_null() {
-        return;
-    }
-    if (*thread_ctx).running != 0 {
+    if !thread_ctx.is_null() && (*thread_ctx).running != 0 {
         _log_message_ctx(
             log_level_t::LOG_LEVEL_INFO,
             LOG_COMPONENT,
@@ -3581,6 +3604,7 @@ pub unsafe extern "C" fn mp4_writer_signal_reconnect(mut writer: *mut mp4_writer
             1 as ::core::ffi::c_int,
         );
     }
+    pthread_mutex_unlock(&raw mut (*writer).thread_mutex);
 }
 pub const MAX_STREAM_NAME: ::core::ffi::c_int = 256 as ::core::ffi::c_int;
 pub const RETENTION_TIER_STANDARD: ::core::ffi::c_int = 2 as ::core::ffi::c_int;
@@ -3588,5 +3612,4 @@ pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::
 pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const ETIMEDOUT: ::core::ffi::c_int = 110 as ::core::ffi::c_int;
-pub const __ATOMIC_ACQ_REL: ::core::ffi::c_int = 4 as ::core::ffi::c_int;
 pub const __ATOMIC_SEQ_CST: ::core::ffi::c_int = 5 as ::core::ffi::c_int;
