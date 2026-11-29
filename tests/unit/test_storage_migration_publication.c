@@ -2,6 +2,7 @@
 #define _POSIX_C_SOURCE 200809L
 #include <errno.h>
 #include <dirent.h>
+#include <fcntl.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdio.h>
@@ -29,6 +30,7 @@ static int replacement_kind, publication_error, destination_stat_error;
 static bool fail_part_unlink;
 static int quarantine_error, committing_replacement;
 static bool restore_collision, commit_failure_replacement, cancel_after_publication;
+static int existing_bind_injection;
 static char private_artifact[MAX_PATH_LENGTH], active_job[LIGHTNVR_UUID_STRING_SIZE];
 static char relocated_parent[256];
 int __real_unlink(const char *);
@@ -42,6 +44,37 @@ static void put_file(const char *path, const char *bytes) {
     FILE *file = fopen(path, "w"); TEST_ASSERT_NOT_NULL(file);
     size_t length = fwrite(bytes, 1, strlen(bytes), file); int closed = fclose(file);
     TEST_ASSERT_EQUAL_UINT(strlen(bytes), length); TEST_ASSERT_EQUAL_INT(0, closed);
+}
+int __real_openat(int, const char *, int, ...);
+int __wrap_openat(int parent, const char *name, int flags, ...) {
+    if ((existing_bind_injection == 1 || existing_bind_injection == 2) &&
+        !strcmp(name, "clip.mp4")) {
+        int kind = existing_bind_injection;
+        existing_bind_injection = 0;
+        if (kind == 1) {
+            TEST_ASSERT_EQUAL_INT(0, rename(destination_path, verified_part));
+            TEST_ASSERT_EQUAL_INT(0, symlink(sentinel, destination_path));
+        } else if (kind == 2) {
+            put_file(destination_path, "changed while binding");
+        }
+    }
+    if (flags & O_CREAT) {
+        va_list args;
+        va_start(args, flags);
+        mode_t mode = (mode_t)va_arg(args, int);
+        va_end(args);
+        return __real_openat(parent, name, flags, mode);
+    }
+    return __real_openat(parent, name, flags);
+}
+int __real_fstatat(int, const char *, struct stat *, int);
+int __wrap_fstatat(int parent, const char *name, struct stat *info, int flags) {
+    if (existing_bind_injection == 3 && !strcmp(name, "clip.mp4")) {
+        existing_bind_injection = 0;
+        TEST_ASSERT_EQUAL_INT(0, rename(destination_path, verified_part));
+        put_file(destination_path, "changed after binding");
+    }
+    return __real_fstatat(parent, name, info, flags);
 }
 static void inject_before_publication(void) {
     armed = false; injected = true;
@@ -168,7 +201,8 @@ void setUp(void) {
         NULL, NULL, NULL));
     remove_owned_tree(source_root); remove_owned_tree(destination_root); remove_owned_tree(relocated_parent);
     TEST_ASSERT_EQUAL_INT(0, mkdir(source_root, 0700)); TEST_ASSERT_EQUAL_INT(0, mkdir(destination_root, 0700));
-    restore_collision = commit_failure_replacement = cancel_after_publication = false; private_artifact[0] = 0;
+    restore_collision = commit_failure_replacement = cancel_after_publication = false;
+    existing_bind_injection = 0; private_artifact[0] = 0;
     unlink(sentinel); unlink(verified_part); put_file(sentinel, "sentinel unchanged");
     configure_targets();
 }
@@ -267,6 +301,34 @@ static void test_matching_existing_destination_substitution_blocks_commit(void) 
     assert_source_location(id);
     assert_bytes(verified_part, payload);
     assert_bytes(destination_path, "substituted published destination");
+}
+static void test_matching_destination_replaced_with_symlink_during_bind(void) {
+    storage_migration_job_t job; uint64_t id = create_job(&job, "move");
+    put_file(destination_path, payload);
+    existing_bind_injection = 1;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    assert_source_location(id);
+    struct stat info;
+    TEST_ASSERT_EQUAL_INT(0, lstat(destination_path, &info));
+    TEST_ASSERT_TRUE(S_ISLNK(info.st_mode));
+    assert_bytes(verified_part, payload);
+}
+static void test_matching_destination_mutated_during_bind(void) {
+    storage_migration_job_t job; uint64_t id = create_job(&job, "move");
+    put_file(destination_path, payload);
+    existing_bind_injection = 2;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    assert_source_location(id);
+    assert_bytes(destination_path, "changed while binding");
+}
+static void test_matching_destination_replaced_after_hash(void) {
+    storage_migration_job_t job; uint64_t id = create_job(&job, "move");
+    put_file(destination_path, payload);
+    existing_bind_injection = 3;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    assert_source_location(id);
+    assert_bytes(verified_part, payload);
+    assert_bytes(destination_path, "changed after binding");
 }
 static void test_unverified_temporary_replacement_is_not_committed(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
@@ -507,6 +569,9 @@ int main(void) {
     RUN_TEST(test_existing_collision_survives_later_abandoned_cleanup);
     RUN_TEST(test_matching_existing_destination_commits_without_replacing_it);
     RUN_TEST(test_matching_existing_destination_substitution_blocks_commit);
+    RUN_TEST(test_matching_destination_replaced_with_symlink_during_bind);
+    RUN_TEST(test_matching_destination_mutated_during_bind);
+    RUN_TEST(test_matching_destination_replaced_after_hash);
     RUN_TEST(test_unverified_temporary_replacement_is_not_committed);
     RUN_TEST(test_unavailable_registered_source_preserves_metadata_and_bytes);
     RUN_TEST(test_unsupported_atomic_publication_uses_hardlink_fallback);
