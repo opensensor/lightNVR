@@ -229,7 +229,8 @@ static void *mp4_writer_rtsp_thread(void *arg) {
     // Check if we're still running (might have been stopped during initialization)
     if (!thread_ctx->running || thread_ctx->shutdown_requested) {
         log_info("RTSP reading thread for %s exiting early due to shutdown", stream_name);
-        return NULL;
+        thread_ctx->running = false;
+        goto cleanup;
     }
 
     // BUGFIX: Segment info is already initialized in the thread context initialization above
