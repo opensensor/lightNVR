@@ -13,6 +13,8 @@
  * recordings and actively transferring recordings return -2 without mutation. */
 int storage_recording_delete(uint64_t recording_id, const char *reason,
                              uint64_t *local_bytes_removed);
+/* Recheck archive budget and retention eligibility inside the deletion transaction. */
+int storage_recording_delete_archive_budget(uint64_t recording_id);
 /* Startup reconciliation only: the same journaled deletion, for an incomplete
  * row whose media the caller has established is missing or empty. Complete,
  * protected, transferring and archived rows return -2 without mutation. */

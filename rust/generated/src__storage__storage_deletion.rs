@@ -2145,6 +2145,7 @@ unsafe extern "C" fn recording_delete(
     mut require_policy_expiry: bool,
     mut age_cutoff: int64_t,
     mut stale_incomplete: bool,
+    mut require_archive_budget: bool,
 ) -> ::core::ffi::c_int {
     if recovery_read_only() {
         return -1 as ::core::ffi::c_int;
@@ -2273,6 +2274,39 @@ unsafe extern "C" fn recording_delete(
         result = sqlite3_prepare_v2(
             db,
             b"SELECT 1 FROM recordings r JOIN storage_recording_policies p ON p.recording_id=r.id WHERE r.id=? AND r.is_complete=1 AND COALESCE(r.retention_override_days,-1)<>0 AND (p.minimum_retention_days=0 OR r.start_time<strftime('%s','now')-p.minimum_retention_days*86400) AND ((r.retention_override_days>0 AND r.start_time<strftime('%s','now')-r.retention_override_days*86400) OR (COALESCE(r.retention_override_days,-1)<0 AND p.maximum_retention_days>0 AND r.start_time<strftime('%s','now')-p.maximum_retention_days*86400));\0"
+                .as_ptr() as *const ::core::ffi::c_char,
+            -1 as ::core::ffi::c_int,
+            &raw mut statement,
+            ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+        );
+        if result == SQLITE_OK {
+            sqlite3_bind_int64(statement, 1 as ::core::ffi::c_int, id as sqlite3_int64);
+            result = sqlite3_step(statement);
+        }
+        if !statement.is_null() {
+            sqlite3_finalize(statement);
+        }
+        if result != SQLITE_ROW {
+            sqlite3_exec(
+                db,
+                b"ROLLBACK;\0".as_ptr() as *const ::core::ffi::c_char,
+                None,
+                NULL,
+                ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+            );
+            pthread_mutex_unlock(mutex);
+            return if result == SQLITE_DONE {
+                -2 as ::core::ffi::c_int
+            } else {
+                -1 as ::core::ffi::c_int
+            };
+        }
+    }
+    if require_archive_budget {
+        statement = ::core::ptr::null_mut::<sqlite3_stmt>();
+        result = sqlite3_prepare_v2(
+            db,
+            b"SELECT 1 FROM recordings r JOIN storage_targets t ON t.uuid=r.storage_target_uuid LEFT JOIN storage_policy_versions v ON v.uuid=r.storage_policy_uuid AND v.revision=r.storage_policy_version LEFT JOIN storage_policies p ON p.uuid=COALESCE(r.storage_policy_uuid,substr(r.placement_reason,instr(r.placement_reason,':')+1)) AND v.uuid IS NULL WHERE r.id=? AND t.target_type='s3' AND t.enabled=1 AND t.archive_budget_bytes>0 AND t.recording_bytes-COALESCE((SELECT SUM(size_bytes) FROM recordings WHERE storage_target_uuid=t.uuid AND deletion_pending=1),0)>t.archive_budget_bytes AND r.deletion_pending=0 AND r.protected=0 AND (COALESCE(r.retention_override_days,-1)<0 OR (r.retention_override_days>0 AND r.start_time<strftime('%s','now')-r.retention_override_days*86400)) AND r.start_time<strftime('%s','now')-COALESCE(v.minimum_retention_days,p.minimum_retention_days,0)*86400 AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=r.id);\0"
                 .as_ptr() as *const ::core::ffi::c_char,
             -1 as ::core::ffi::c_int,
             &raw mut statement,
@@ -2452,6 +2486,21 @@ pub unsafe extern "C" fn storage_recording_delete(
         r#false != 0,
         0 as int64_t,
         r#false != 0,
+        r#false != 0,
+    );
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn storage_recording_delete_archive_budget(
+    mut id: uint64_t,
+) -> ::core::ffi::c_int {
+    return recording_delete(
+        id,
+        b"archive budget\0".as_ptr() as *const ::core::ffi::c_char,
+        ::core::ptr::null_mut::<uint64_t>(),
+        r#false != 0,
+        0 as int64_t,
+        r#false != 0,
+        r#true != 0,
     );
 }
 #[unsafe(no_mangle)]
@@ -2462,6 +2511,7 @@ pub unsafe extern "C" fn storage_recording_expire_policy(mut id: uint64_t) -> ::
         ::core::ptr::null_mut::<uint64_t>(),
         r#true != 0,
         0 as int64_t,
+        r#false != 0,
         r#false != 0,
     );
 }
@@ -2480,6 +2530,7 @@ pub unsafe extern "C" fn storage_recording_expire_age(
         r#false != 0,
         cutoff,
         r#false != 0,
+        r#false != 0,
     );
 }
 #[unsafe(no_mangle)]
@@ -2493,6 +2544,7 @@ pub unsafe extern "C" fn storage_recording_delete_stale_incomplete(
         r#false != 0,
         0 as int64_t,
         r#true != 0,
+        r#false != 0,
     );
 }
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();

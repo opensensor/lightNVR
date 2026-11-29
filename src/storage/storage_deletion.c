@@ -363,7 +363,7 @@ static int inventory_derivatives(sqlite3 *db, const char *uuid, const derivative
 
 static int recording_delete(uint64_t id, const char *reason, uint64_t *removed,
                             bool require_policy_expiry, int64_t age_cutoff,
-                            bool stale_incomplete) {
+                            bool stale_incomplete, bool require_archive_budget) {
     if (recovery_read_only()) return -1;
     if (removed) *removed = 0;
     sqlite3 *db = get_db_handle();
@@ -442,6 +442,42 @@ static int recording_delete(uint64_t id, const char *reason, uint64_t *removed,
             return result == SQLITE_DONE ? -2 : -1;
         }
     }
+    if (require_archive_budget) {
+        /* Candidate selection happens on a separate snapshot. Recheck under
+         * the deletion transaction so policy edits and queued deletions cannot
+         * turn a previously eligible recording into an excess deletion. */
+        statement = NULL;
+        result = sqlite3_prepare_v2(db,
+            "SELECT 1 FROM recordings r JOIN storage_targets t "
+            "ON t.uuid=r.storage_target_uuid "
+            "LEFT JOIN storage_policy_versions v ON v.uuid=r.storage_policy_uuid "
+            "AND v.revision=r.storage_policy_version "
+            "LEFT JOIN storage_policies p ON p.uuid=COALESCE(r.storage_policy_uuid,"
+            "substr(r.placement_reason,instr(r.placement_reason,':')+1)) "
+            "AND v.uuid IS NULL "
+            "WHERE r.id=? AND t.target_type='s3' AND t.enabled=1 "
+            "AND t.archive_budget_bytes>0 AND t.recording_bytes-"
+            "COALESCE((SELECT SUM(size_bytes) FROM recordings "
+            "WHERE storage_target_uuid=t.uuid AND deletion_pending=1),0)>t.archive_budget_bytes "
+            "AND r.deletion_pending=0 AND r.protected=0 "
+            "AND (COALESCE(r.retention_override_days,-1)<0 OR "
+            "(r.retention_override_days>0 AND r.start_time<"
+            "strftime('%s','now')-r.retention_override_days*86400)) "
+            "AND r.start_time<strftime('%s','now')-"
+            "COALESCE(v.minimum_retention_days,p.minimum_retention_days,0)*86400 "
+            "AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c "
+            "WHERE c.recording_id=r.id);", -1, &statement, NULL);
+        if (result == SQLITE_OK) {
+            sqlite3_bind_int64(statement, 1, (sqlite3_int64)id);
+            result = sqlite3_step(statement);
+        }
+        if (statement) sqlite3_finalize(statement);
+        if (result != SQLITE_ROW) {
+            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+            pthread_mutex_unlock(mutex);
+            return result == SQLITE_DONE ? -2 : -1;
+        }
+    }
     result = SQLITE_OK;
     statement = NULL;
     if (result == SQLITE_OK) result = sqlite3_prepare_v2(db,
@@ -496,18 +532,22 @@ static int recording_delete(uint64_t id, const char *reason, uint64_t *removed,
 }
 
 int storage_recording_delete(uint64_t id, const char *reason, uint64_t *removed) {
-    return recording_delete(id, reason, removed, false, 0, false);
+    return recording_delete(id, reason, removed, false, 0, false, false);
+}
+
+int storage_recording_delete_archive_budget(uint64_t id) {
+    return recording_delete(id, "archive budget", NULL, false, 0, false, true);
 }
 
 int storage_recording_expire_policy(uint64_t id) {
-    return recording_delete(id, "policy expiry", NULL, true, 0, false);
+    return recording_delete(id, "policy expiry", NULL, true, 0, false, false);
 }
 
 int storage_recording_expire_age(uint64_t id, int64_t cutoff) {
     if (!cutoff) return -2;
-    return recording_delete(id, "legacy age retention", NULL, false, cutoff, false);
+    return recording_delete(id, "legacy age retention", NULL, false, cutoff, false, false);
 }
 
 int storage_recording_delete_stale_incomplete(uint64_t id) {
-    return recording_delete(id, "stale incomplete recording", NULL, false, 0, true);
+    return recording_delete(id, "stale incomplete recording", NULL, false, 0, true, false);
 }

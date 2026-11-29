@@ -92,11 +92,8 @@ unsafe extern "C" {
         uuid: *const ::core::ffi::c_char,
         pool: *mut storage_pool_t,
     ) -> db_storage_pool_result_t;
-    unsafe fn storage_recording_delete(
-        recording_id: uint64_t,
-        reason: *const ::core::ffi::c_char,
-        local_bytes_removed: *mut uint64_t,
-    ) -> ::core::ffi::c_int;
+    unsafe fn storage_recording_delete_archive_budget(recording_id: uint64_t)
+    -> ::core::ffi::c_int;
     unsafe fn storage_recording_expire_policy(recording_id: uint64_t) -> ::core::ffi::c_int;
     unsafe fn safe_strcpy(
         dest: *mut ::core::ffi::c_char,
@@ -1022,12 +1019,7 @@ unsafe extern "C" fn lifecycle_enforce_archive_budgets(
     let mut accepted: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     while i < count {
-        if storage_recording_delete(
-            ids[i as usize],
-            b"archive budget\0".as_ptr() as *const ::core::ffi::c_char,
-            ::core::ptr::null_mut::<uint64_t>(),
-        ) >= 0 as ::core::ffi::c_int
-        {
+        if storage_recording_delete_archive_budget(ids[i as usize]) >= 0 as ::core::ffi::c_int {
             accepted += 1;
         }
         i += 1;
@@ -1512,7 +1504,9 @@ unsafe extern "C" fn lifecycle_reconcile() -> ::core::ffi::c_int {
                     &raw mut details_0 as *mut ::core::ffi::c_char,
                     ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
                     b"%s\0".as_ptr() as *const ::core::ffi::c_char,
-                    if !error.is_null() {
+                    if !error.is_null()
+                        && *error.offset(0isize) as ::core::ffi::c_int != '\0' as ::core::ffi::c_int
+                    {
                         error
                     } else {
                         b"Migration failed\0".as_ptr() as *const ::core::ffi::c_char
@@ -1676,7 +1670,7 @@ unsafe extern "C" fn lifecycle_reconcile() -> ::core::ffi::c_int {
                     }
                     statement = ::core::ptr::null_mut::<sqlite3_stmt>();
                     if result == SQLITE_DONE {
-                        minimum_sql = b"SELECT p.uuid,p.minimum_retention_days,COALESCE(SUM(CASE WHEN r.start_time>=strftime('%s','now')-2592000 THEN r.size_bytes ELSE 0 END),0),MIN(CASE WHEN r.start_time>=strftime('%s','now')-2592000 THEN r.start_time END),MAX(CASE WHEN r.start_time>=strftime('%s','now')-2592000 THEN r.start_time END),CASE WHEN p.primary_pool_uuid IS NOT NULL THEN COALESCE((SELECT SUM(group_usable) FROM (SELECT MAX(MAX(CAST(t.capacity_bytes*t.high_watermark_pct/100 AS INTEGER)-t.reserve_bytes,0)) group_usable FROM storage_pool_members pm JOIN storage_targets t ON t.uuid=pm.target_uuid WHERE pm.pool_uuid=p.primary_pool_uuid AND t.enabled=1 GROUP BY CASE WHEN t.filesystem_device<>0 THEN printf('%llu',t.filesystem_device) ELSE t.uuid END)),0) ELSE MAX(CAST(pt.capacity_bytes*pt.high_watermark_pct/100 AS INTEGER)-pt.reserve_bytes,0) END FROM storage_policies p LEFT JOIN storage_targets pt ON pt.uuid=p.primary_target_uuid LEFT JOIN recordings r ON p.uuid=COALESCE(r.storage_policy_uuid,substr(r.placement_reason,instr(r.placement_reason,':')+1)) WHERE p.enabled=1 AND p.minimum_retention_days>0 GROUP BY p.uuid;\0"
+                        minimum_sql = b"SELECT p.uuid,p.minimum_retention_days,COALESCE(SUM(CASE WHEN r.start_time>=strftime('%s','now')-2592000 THEN r.size_bytes ELSE 0 END),0),MIN(CASE WHEN r.start_time>=strftime('%s','now')-2592000 THEN r.start_time END),MAX(CASE WHEN r.start_time>=strftime('%s','now')-2592000 THEN r.start_time END),CASE WHEN p.primary_pool_uuid IS NOT NULL THEN COALESCE((SELECT SUM(group_usable) FROM (SELECT MAX(MAX(CAST(t.capacity_bytes*t.high_watermark_pct/100 AS INTEGER)-t.reserve_bytes,0)) group_usable FROM storage_pool_members pm JOIN storage_targets t ON t.uuid=pm.target_uuid WHERE pm.pool_uuid=p.primary_pool_uuid AND t.enabled=1 GROUP BY CASE WHEN t.filesystem_device<>0 THEN printf('%llu',t.filesystem_device) ELSE t.uuid END)),0) ELSE MAX(CAST(pt.capacity_bytes*pt.high_watermark_pct/100 AS INTEGER)-pt.reserve_bytes,0) END FROM storage_policies p LEFT JOIN storage_targets pt ON pt.uuid=p.primary_target_uuid LEFT JOIN recordings r ON p.uuid=COALESCE(r.storage_policy_uuid,substr(r.placement_reason,instr(r.placement_reason,':')+1)) AND r.start_time>=strftime('%s','now')-2592000 WHERE p.enabled=1 AND p.minimum_retention_days>0 GROUP BY p.uuid;\0"
                             .as_ptr() as *const ::core::ffi::c_char;
                         statement = ::core::ptr::null_mut::<sqlite3_stmt>();
                         result = sqlite3_prepare_v2(

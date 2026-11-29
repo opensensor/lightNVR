@@ -342,7 +342,7 @@ done:
     if (result != SQLITE_DONE && result != SQLITE_ROW) return -1;
     int accepted = 0;
     for (int i = 0; i < count; i++) {
-        if (storage_recording_delete(ids[i], "archive budget", NULL) >= 0) accepted++;
+        if (storage_recording_delete_archive_budget(ids[i]) >= 0) accepted++;
     }
     return accepted;
 }
@@ -541,7 +541,8 @@ static int lifecycle_reconcile(void) {
         char scope[96];
         char details[STORAGE_MIGRATION_ERROR_MAX];
         snprintf(scope, sizeof(scope), "job:%s", job ? job : "unknown");
-        snprintf(details, sizeof(details), "%s", error ? error : "Migration failed");
+        snprintf(details, sizeof(details), "%s",
+                 (error && error[0] != '\0') ? error : "Migration failed");
         if (collect_violation(&violations, policy, recording_id, scope,
                              "migration_failed", details) == 0) active++;
         else { result = SQLITE_NOMEM; break; }
@@ -621,6 +622,7 @@ static int lifecycle_reconcile(void) {
         "FROM storage_policies p LEFT JOIN storage_targets pt ON "
         "pt.uuid=p.primary_target_uuid LEFT JOIN recordings r ON "
         "p.uuid=COALESCE(r.storage_policy_uuid,substr(r.placement_reason,instr(r.placement_reason,':')+1)) "
+        "AND r.start_time>=strftime('%s','now')-2592000 "
         "WHERE p.enabled=1 AND p.minimum_retention_days>0 GROUP BY p.uuid;";
     statement = NULL;
     result = sqlite3_prepare_v2(db, minimum_sql, -1, &statement, NULL);
