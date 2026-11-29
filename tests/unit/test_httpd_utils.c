@@ -71,6 +71,27 @@ static const char *find_response_header(const http_response_t *res, const char *
     return NULL;
 }
 
+static void extract_session_token_from_response(const http_response_t *res, char *token_out, size_t token_out_size) {
+    TEST_ASSERT_NOT_NULL(token_out);
+    TEST_ASSERT_TRUE(token_out_size > 0);
+
+    const char *set_cookie = find_response_header(res, "Set-Cookie");
+    TEST_ASSERT_NOT_NULL(set_cookie);
+
+    const char *token_start = strstr(set_cookie, "session=");
+    TEST_ASSERT_NOT_NULL(token_start);
+    token_start += strlen("session=");
+
+    const char *token_end = strchr(token_start, ';');
+    TEST_ASSERT_NOT_NULL(token_end);
+
+    size_t token_len = (size_t)(token_end - token_start);
+    TEST_ASSERT_TRUE(token_len < token_out_size);
+
+    memcpy(token_out, token_start, token_len);
+    token_out[token_len] = '\0';
+}
+
 static void clear_auth_data(void) {
     sqlite3 *db = get_db_handle();
     TEST_ASSERT_NOT_NULL(db);
@@ -986,17 +1007,8 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
     TEST_ASSERT_NULL(cJSON_GetObjectItem(json, "totp_required"));
     cJSON_Delete(json);
 
-    const char *set_cookie = find_response_header(&res, "Set-Cookie");
-    TEST_ASSERT_NOT_NULL(set_cookie);
-    const char *token_start = strstr(set_cookie, "session=");
-    TEST_ASSERT_NOT_NULL(token_start);
-    token_start += strlen("session=");
-    const char *token_end = strchr(token_start, ';');
-    TEST_ASSERT_NOT_NULL(token_end);
     char token[128] = {0};
-    size_t token_len = (size_t)(token_end - token_start);
-    TEST_ASSERT_TRUE(token_len < sizeof(token));
-    memcpy(token, token_start, token_len);
+    extract_session_token_from_response(&res, token, sizeof(token));
     http_response_free(&res);
 
     http_request_init(&req);
