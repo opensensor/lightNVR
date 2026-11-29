@@ -634,7 +634,7 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
         // End time filter only
         snprintf(sql, sizeof(sql),
                 "SELECT timestamp, COALESCE(event_end_time, CASE WHEN source = 'external_motion' "
-                "THEN CAST(strftime('%%s','now') AS INTEGER) ELSE timestamp END), label, confidence, x, y, width, height "
+                "THEN CAST(strftime('%%s','now') AS INTEGER) ELSE timestamp END), label, confidence, x, y, width, height, track_id, zone_id "
                 "FROM detections "
                 "WHERE stream_name = ? AND timestamp <= ? "
                 "ORDER BY timestamp DESC "
@@ -686,7 +686,7 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
         // No filters, just get the latest detections
         snprintf(sql, sizeof(sql),
                 "SELECT timestamp, COALESCE(event_end_time, CASE WHEN source = 'external_motion' "
-                "THEN CAST(strftime('%%s','now') AS INTEGER) ELSE timestamp END), label, confidence, x, y, width, height "
+                "THEN CAST(strftime('%%s','now') AS INTEGER) ELSE timestamp END), label, confidence, x, y, width, height, track_id, zone_id "
                 "FROM detections "
                 "WHERE stream_name = ? "
                 "ORDER BY timestamp DESC "
@@ -716,6 +716,8 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
             detection->y = (float)sqlite3_column_double(stmt, 5);
             detection->width = (float)sqlite3_column_double(stmt, 6);
             detection->height = (float)sqlite3_column_double(stmt, 7);
+            detection->track_id = (sqlite3_column_type(stmt, 8) == SQLITE_NULL) ? -1 : sqlite3_column_int(stmt, 8);
+            detection->zone_id = (sqlite3_column_type(stmt, 9) == SQLITE_NULL) ? 0 : sqlite3_column_int(stmt, 9);
         }
         count++;
     }
