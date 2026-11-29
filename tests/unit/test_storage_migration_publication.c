@@ -30,6 +30,7 @@ static int replacement_kind, publication_error, destination_stat_error;
 static bool fail_part_unlinkat, part_unlinkat_failed;
 static int quarantine_error, committing_replacement;
 static bool restore_collision, commit_failure_replacement, cancel_after_publication;
+static bool replace_source_after_commit, remove_source_after_commit;
 static int existing_bind_injection;
 static char private_artifact[MAX_PATH_LENGTH], active_job[LIGHTNVR_UUID_STRING_SIZE];
 static char relocated_parent[256];
@@ -167,7 +168,17 @@ db_storage_migration_result_t __wrap_db_storage_migration_commit_location(
         put_file(destination_path, "failed commit substitution sentinel");
         return DB_STORAGE_MIGRATION_ERROR;
     }
-    return __real_db_storage_migration_commit_location(job, path, checksum);
+    db_storage_migration_result_t result =
+        __real_db_storage_migration_commit_location(job, path, checksum);
+    if (result == DB_STORAGE_MIGRATION_OK && replace_source_after_commit) {
+        replace_source_after_commit = false;
+        put_file(source_path, "new recording at old path");
+    }
+    if (result == DB_STORAGE_MIGRATION_OK && remove_source_after_commit) {
+        remove_source_after_commit = false;
+        TEST_ASSERT_EQUAL_INT(0, unlink(source_path));
+    }
+    return result;
 }
 static void assert_bytes(const char *path, const char *expected) {
     FILE *file = fopen(path, "r"); TEST_ASSERT_NOT_NULL(file);
@@ -206,7 +217,8 @@ void setUp(void) {
         NULL, NULL, NULL));
     remove_owned_tree(source_root); remove_owned_tree(destination_root); remove_owned_tree(relocated_parent);
     TEST_ASSERT_EQUAL_INT(0, mkdir(source_root, 0700)); TEST_ASSERT_EQUAL_INT(0, mkdir(destination_root, 0700));
-    restore_collision = commit_failure_replacement = cancel_after_publication = false;
+    restore_collision = commit_failure_replacement = cancel_after_publication =
+        replace_source_after_commit = remove_source_after_commit = false;
     existing_bind_injection = 0; private_artifact[0] = 0;
     unlink(sentinel); unlink(verified_part); put_file(sentinel, "sentinel unchanged");
     configure_targets();
@@ -253,6 +265,30 @@ static void test_normal_move_commits_verified_destination_and_removes_source(voi
     TEST_ASSERT_EQUAL_STRING(destination_uuid, recording.storage_target_uuid);
     TEST_ASSERT_EQUAL_STRING(destination_path, recording.file_path);
 }
+static void test_source_replaced_after_commit_is_retained(void) {
+    storage_migration_job_t job;
+    create_job(&job, "move");
+    replace_source_after_commit = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+                          db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    assert_bytes(source_path, "new recording at old path");
+    assert_bytes(destination_path, payload);
+}
+
+static void test_source_already_removed_after_commit_completes_cleanup(void) {
+    storage_migration_job_t job;
+    create_job(&job, "move");
+    remove_source_after_commit = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+                          db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(source_path, F_OK));
+    assert_bytes(destination_path, payload);
+}
+
 static void test_normal_copy_keeps_source_and_verified_replica(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "copy");
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
@@ -561,6 +597,8 @@ int main(void) {
     if (init_database_ex(db_path, DB_INIT_NO_BACKUP) != 0) { free(g_config.streams); remove_owned_tree(root); return 2; }
     UNITY_BEGIN();
     RUN_TEST(test_normal_move_commits_verified_destination_and_removes_source);
+    RUN_TEST(test_source_replaced_after_commit_is_retained);
+    RUN_TEST(test_source_already_removed_after_commit_completes_cleanup);
     RUN_TEST(test_normal_copy_keeps_source_and_verified_replica);
     RUN_TEST(test_regular_destination_appearing_after_check_is_not_overwritten);
     RUN_TEST(test_symlink_destination_appearing_after_check_is_retained);

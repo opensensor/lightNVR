@@ -718,8 +718,32 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
         removed = storage_s3_probe(&source, false) == 0 ?
             storage_s3_delete(&source, job->source_object_key, error) : -1;
     } else {
-        removed = db_storage_target_mount_guard_active(&source) ? unlink(source_path) : -1;
-        if (removed != 0 && db_storage_target_mount_guard_active(&source) && errno == ENOENT) removed = 0;
+        char resolved_source_path[MAX_PATH_LENGTH];
+        uint64_t source_bytes = 0;
+        char source_hash[65] = {0};
+        bool source_matches_migrated = false;
+        bool source_missing = false;
+
+        if (db_storage_target_mount_guard_active(&source) &&
+            db_storage_target_resolve_path(source.uuid, job->source_object_key, resolved_source_path) == 0 &&
+            strcmp(resolved_source_path, source_path) == 0) {
+            struct stat source_status;
+            if (lstat(source_path, &source_status) != 0 && errno == ENOENT) {
+                source_missing = true;
+            } else if (sha256_file(source_path, &source_bytes, source_hash, error) == 0 &&
+                       source_bytes == job->bytes_total &&
+                       !strcmp(source_hash, job->checksum)) {
+                source_matches_migrated = true;
+            }
+        }
+
+        if (!source_matches_migrated && !source_missing) {
+            db_storage_migration_defer_cleanup(job, "Source retained: source identity/content changed before cleanup");
+            return -1;
+        }
+
+        removed = source_missing ? 0 : unlink(source_path);
+        if (removed != 0 && errno == ENOENT) removed = 0;
         if (removed == 0) fsync_parent(source_path);
     }
     if (removed != 0) {
@@ -759,7 +783,18 @@ static void cleanup_abandoned(void) {
         if (!strcmp(target.target_type, "s3")) {
             result = storage_s3_probe(&target, false);
             if (!result) result = storage_s3_abort_upload(&target, job.destination_object_key, upload, error);
-            if (!result && !retained) result = storage_s3_delete(&target, job.destination_object_key, error);
+            if (!result && retained <= 0) {
+                uint64_t remote_size = 0;
+                int found = storage_s3_stat(&target, job.destination_object_key,
+                                            &remote_size, error);
+                if (retained < 0 || found != STORAGE_S3_MISSING) {
+                    safe_strcpy(error, "Final destination retained: migration ownership is not recorded",
+                                sizeof(error), 0);
+                    log_warn("Unowned migration destination retained for inspection: %s",
+                             job.destination_object_key);
+                    result = -1;
+                }
+            }
         } else if (db_storage_target_mount_guard_active(&target) &&
                    !db_storage_target_resolve_path(target.uuid, job.destination_object_key, path)) {
             struct stat status;
@@ -879,13 +914,35 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
     /* The downloader owns and cleans its O_EXCL staging file on failure. A
      * name collision is never ours to unlink. */
     if (result) return result;
-    if (!result && transfer_cancelled(job)) result = -3;
-    if (!result) {
-        // Publishing a restore must never replace a file that appeared meanwhile.
-        if (link(temporary, path)) result = errno == EEXIST ? -2 : -1;
-        else if (fsync_parent(path)) result = -1;
+
+    int temp_fd = open(temporary, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (temp_fd < 0) return -1;
+    struct stat temp_fd_stat;
+    if (fstat(temp_fd, &temp_fd_stat) != 0) {
+        close(temp_fd);
+        return -1;
     }
-    unlink(temporary);
+
+    if (transfer_cancelled(job)) result = -3;
+    if (!result) {
+        /* The no-replace rename publishes and removes the staging name in one
+         * operation. If another writer substituted that name, retain the
+         * published file for inspection and refuse the catalog commit. */
+        if (move_migration_noreplace(AT_FDCWD, temporary, AT_FDCWD, path) != 0) {
+            result = errno == EEXIST ? -2 : -1;
+        } else {
+            struct stat published;
+            if (lstat(path, &published) != 0 ||
+                !same_verified_file(&temp_fd_stat, &published)) {
+                result = -2;
+            } else if (fsync_parent(path) != 0) {
+                result = -1;
+            }
+        }
+    }
+    /* Failed and cancelled attempts keep their unique staging name. The
+     * cleanup worker never unlinks an artifact without persisted ownership. */
+    close(temp_fd);
     return result;
 }
 
