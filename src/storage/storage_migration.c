@@ -879,13 +879,36 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
     /* The downloader owns and cleans its O_EXCL staging file on failure. A
      * name collision is never ours to unlink. */
     if (result) return result;
+
+    int temp_fd = open(temporary, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    if (temp_fd < 0) return -1;
+    struct stat temp_fd_stat;
+    if (fstat(temp_fd, &temp_fd_stat) != 0) {
+        close(temp_fd);
+        return -1;
+    }
+
     if (!result && transfer_cancelled(job)) result = -3;
     if (!result) {
-        // Publishing a restore must never replace a file that appeared meanwhile.
-        if (link(temporary, path)) result = errno == EEXIST ? -2 : -1;
-        else if (fsync_parent(path)) result = -1;
+        struct stat temp_path_stat;
+        if (lstat(temporary, &temp_path_stat) != 0 ||
+            temp_path_stat.st_dev != temp_fd_stat.st_dev ||
+            temp_path_stat.st_ino != temp_fd_stat.st_ino) {
+            result = -1;
+        } else {
+            // Publishing a restore must never replace a file that appeared meanwhile.
+            if (link(temporary, path)) result = errno == EEXIST ? -2 : -1;
+            else if (fsync_parent(path)) result = -1;
+        }
     }
-    unlink(temporary);
+
+    struct stat temp_cleanup_stat;
+    if (lstat(temporary, &temp_cleanup_stat) == 0 &&
+        temp_cleanup_stat.st_dev == temp_fd_stat.st_dev &&
+        temp_cleanup_stat.st_ino == temp_fd_stat.st_ino) {
+        unlink(temporary);
+    }
+    close(temp_fd);
     return result;
 }
 
