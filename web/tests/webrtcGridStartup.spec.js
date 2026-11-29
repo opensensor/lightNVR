@@ -229,3 +229,17 @@ test('the startup deadline leaves an established peer connected', async () => {
   expect(peers[0].signalingState).toBe('stable');
   expect(cell.state.some(state => state.value === 'live.connectionTimeoutCheckNetwork')).toBe(false);
 });
+
+test('an ICE disconnect past the grace period retries WebRTC before reporting a transport failure', async () => {
+  const cell = mount('recovering');
+  await jest.advanceTimersByTimeAsync(0);
+  respond(requests[0]);
+  await jest.advanceTimersByTimeAsync(0);
+  peers[0].iceConnectionState = 'connected';
+  peers[0].oniceconnectionstatechange();
+  peers[0].iceConnectionState = 'disconnected';
+  peers[0].oniceconnectionstatechange();
+  await jest.advanceTimersByTimeAsync(5000);
+  expect(cell.state[4].value).toBe(1); // retryCount triggers a fresh peer
+  expect(cell.state[1].value).toBeNull(); // no error reaches transport fallback
+});

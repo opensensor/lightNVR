@@ -70,6 +70,7 @@ const MAX_VIDEO_DATA_CHECKS = 12; // 12 checks × 5,000 ms = 60s total
 const VIDEO_DATA_CHECK_INTERVAL_MS = 5000; // fail a fullscreen main-stream upgrade fast
 const MIN_NO_DATA_CHECKS_BEFORE_RETRY = 2;
 const MAX_NO_DATA_RECONNECT_ATTEMPTS = 3;
+const MAX_ICE_RECONNECT_ATTEMPTS = 3;
 const MAX_OFFER_RETRIES = 4;
 const BASE_RETRY_DELAY_MS = 1500; // base delay for exponential backoff: 1.5s, 3s, 6s, 12s, 24s, ...
 
@@ -670,6 +671,7 @@ export function WebRTCVideoCell({
           // Video is genuinely playing — reset the no-data retry counter so
           // future interruptions get a fresh set of auto-reconnect attempts.
           noDataReconnectAttemptsRef.current = 0;
+          reconnectAttemptsRef.current = 0;
           // Clear timeouts since video is playing
           if (videoDataTimeout) {
             clearTimeout(videoDataTimeout);
@@ -737,6 +739,23 @@ export function WebRTCVideoCell({
       }
     };
 
+    const retryLocalIceConnection = () => {
+      // A connection can reach ICE "connected" before it delivers a frame.
+      // Only onplaying resets this budget, so repeated empty connections
+      // eventually surface an error instead of looping indefinitely.
+      if (cellAbortSignal.aborted || connectionRefreshRequestedRef.current) return true;
+      if (reconnectAttemptsRef.current >= MAX_ICE_RECONNECT_ATTEMPTS) return false;
+      connectionRefreshRequestedRef.current = true;
+      reconnectAttemptsRef.current++;
+      console.log(`Retrying local WebRTC player for stream ${stream.name} ` +
+        `(attempt ${reconnectAttemptsRef.current}/${MAX_ICE_RECONNECT_ATTEMPTS})`);
+      lastFrame.capture();
+      setIsPlaying(false);
+      setIsLoading(true);
+      setRetryCount(prev => prev + 1);
+      return true;
+    };
+
     const handleIceConnectionStateChange = () => {
       console.log(`ICE connection state for stream ${stream.name}: ${pc.iceConnectionState}`);
 
@@ -748,7 +767,6 @@ export function WebRTCVideoCell({
           disconnectRecoveryTimeoutRef.current = null;
         }
         startConnectionMonitoring();
-        reconnectAttemptsRef.current = 0;
         if (error) {
           console.log(`WebRTC connection restored for stream ${stream.name}`);
           setError(null);
@@ -765,13 +783,7 @@ export function WebRTCVideoCell({
         // Retry only this player. Restarting the shared go2rtc source from an
         // automatic client retry disrupts every viewer and can create a
         // refresh feedback loop on multi-view dashboards (#457).
-        if (!connectionRefreshRequestedRef.current && reconnectAttemptsRef.current < 3) {
-          connectionRefreshRequestedRef.current = true;
-          reconnectAttemptsRef.current++;
-          console.log(`Retrying local WebRTC player for stream ${stream.name} (attempt ${reconnectAttemptsRef.current}/3)`);
-          lastFrame.capture(); // failure teardown: keep the last frame (#974)
-          setRetryCount(prev => prev + 1);
-        } else {
+        if (!retryLocalIceConnection()) {
           setError(t('live.webrtcIceConnectionFailed'));
           setIsLoading(false);
         }
@@ -795,14 +807,15 @@ export function WebRTCVideoCell({
         disconnectRecoveryTimeoutRef.current = setTimeout(() => {
           // Clear the ref since this timeout is now firing
           disconnectRecoveryTimeoutRef.current = null;
-          if (peerConnectionRef.current &&
-              (peerConnectionRef.current.iceConnectionState === 'disconnected' ||
-               peerConnectionRef.current.iceConnectionState === 'failed')) {
+          if (peerConnectionRef.current === pc &&
+              (pc.iceConnectionState === 'disconnected' || pc.iceConnectionState === 'failed')) {
             console.error(`WebRTC ICE connection could not recover for stream ${stream.name}`);
-            setError(t('live.webrtcConnectionLostPleaseRetry'));
-            setIsLoading(false);
-          } else if (peerConnectionRef.current) {
-            console.log(`WebRTC ICE connection recovered for stream ${stream.name}, current state: ${peerConnectionRef.current.iceConnectionState}`);
+            if (!retryLocalIceConnection()) {
+              setError(t('live.webrtcConnectionLostPleaseRetry'));
+              setIsLoading(false);
+            }
+          } else if (peerConnectionRef.current === pc) {
+            console.log(`WebRTC ICE connection recovered for stream ${stream.name}, current state: ${pc.iceConnectionState}`);
           }
         }, webrtcIceRecoveryTimeoutMs); // Grace window to see if connection recovers (configurable)
       } else if (pc.iceConnectionState === 'closed') {
