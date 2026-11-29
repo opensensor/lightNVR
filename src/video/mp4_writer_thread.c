@@ -154,7 +154,8 @@ static void update_recording_video_params(mp4_writer_thread_t *thread_ctx,
                     det_codec = desc->name;
                 }
 
-                if (det_width > 0 && det_height > 0) {
+                bool has_valid_dimensions = (det_width > 0 && det_height > 0);
+                if (has_valid_dimensions) {
                     log_info("[%s] Recording thread detected video params: %dx%d @ %d fps, codec=%s",
                              stream_name, det_width, det_height, det_fps,
                              det_codec ? det_codec : "unknown");
@@ -164,7 +165,9 @@ static void update_recording_video_params(mp4_writer_thread_t *thread_ctx,
                 }
                 // Short segments may finish before the measurement window.
                 // Revisit provisional rates after the next segment.
-                thread_ctx->video_params_detected = !fps_is_provisional;
+                // Mark as detected only when FPS is final and dimensions are valid.
+                thread_ctx->video_params_detected =
+                    (!fps_is_provisional && has_valid_dimensions);
                 break;
             }
         }
@@ -229,7 +232,8 @@ static void *mp4_writer_rtsp_thread(void *arg) {
     // Check if we're still running (might have been stopped during initialization)
     if (!thread_ctx->running || thread_ctx->shutdown_requested) {
         log_info("RTSP reading thread for %s exiting early due to shutdown", stream_name);
-        return NULL;
+        thread_ctx->running = false;
+        goto thread_cleanup;
     }
 
     // BUGFIX: Segment info is already initialized in the thread context initialization above
@@ -502,6 +506,7 @@ static void *mp4_writer_rtsp_thread(void *arg) {
             trigger_storage_cleanup(true);
             for (int w = 0; w < 30 && thread_ctx->running && !thread_ctx->shutdown_requested; w++) {
                 if (!storage_should_pause_recording()) break;
+                thread_ctx->writer->last_packet_time = time(NULL);
                 av_usleep(1000000);  // 1s between pressure re-checks
             }
             continue;  // Re-evaluate connection/rotation state before recording.
@@ -920,25 +925,21 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
 
     int join_ret = pthread_timedjoin_np(thread_handle, NULL, &ts);
     if (join_ret == ETIMEDOUT) {
-        // SAFETY FIX: Do NOT use pthread_cancel() here.
-        // Cancelling a thread that is in the middle of FFmpeg operations
-        // (av_read_frame, avformat_open_input, etc.) corrupts the heap
-        // because FFmpeg's internal allocations are left in an inconsistent
-        // state.  Instead, detach the thread and let it exit on its own.
-        // The interrupt callback will eventually cause the blocking FFmpeg
-        // call to return, and the thread will clean up after itself.
-        // We accept the small resource leak — the OS will reclaim
-        // everything when the process exits during shutdown.
-        log_warn("Recording thread for %s did not exit within 10 seconds, "
-                 "detaching thread to avoid heap corruption (thread will "
-                 "clean up on its own)", sname);
-        pthread_detach(thread_handle);
-
-        // Do NOT free tctx — the detached thread may still be using it.
-    } else if (join_ret != 0) {
-        log_warn("pthread_timedjoin_np for %s returned error %d", sname, join_ret);
-        // Thread is in an unknown state — detach to be safe
-        pthread_detach(thread_handle);
+        // Do NOT use pthread_cancel() here: cancelling during FFmpeg calls can
+        // corrupt internal allocator state. Also do NOT detach and return as
+        // "stopped": the worker may still access tctx->writer.
+        // The caller may close and free the writer immediately after this
+        // function returns, so wait for the worker to finish before returning.
+        log_warn("Recording thread for %s did not exit within 10 seconds; "
+                 "waiting for cleanup to finish", sname);
+        join_ret = pthread_join(thread_handle, NULL);
+    }
+    if (join_ret != 0) {
+        log_error("Unable to join recording thread for %s (error %d)",
+                  sname, join_ret);
+        /* Continuing to close the writer would leave the worker with a
+         * dangling pointer. Treat an unexpected join failure as fatal. */
+        abort();
     } else {
         // Thread exited cleanly — safe to free resources
         tctx->running = 0;
