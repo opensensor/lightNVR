@@ -187,13 +187,27 @@ void test_store_rejects_invalid_detection_counts(void) {
 /* time range filter */
 void test_get_detections_time_range(void) {
     time_t now = time(NULL);
-    detection_result_t r = make_result("car", 0.8f);
-    store_detections_in_db("cam2", &r, now - 100, 0);
+    time_t start = now - 200;
+    time_t end = now;
+
+    detection_result_t before = make_result("before", 0.8f);
+    detection_result_t at_start = make_result("at_start", 0.8f);
+    detection_result_t inside = make_result("inside", 0.8f);
+    detection_result_t at_end = make_result("at_end", 0.8f);
+    detection_result_t after = make_result("after", 0.8f);
+
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam2", &before, start - 1, 0));
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam2", &at_start, start, 0));
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam2", &inside, now - 100, 0));
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam2", &at_end, end, 0));
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam2", &after, end + 1, 0));
 
     detection_result_t out;
-    int n = get_detections_from_db_time_range("cam2", &out, 0,
-                                               now - 200, now);
-    TEST_ASSERT_GREATER_THAN(0, n);
+    int n = get_detections_from_db_time_range("cam2", &out, 0, start, end);
+    TEST_ASSERT_EQUAL_INT(3, n);
+    TEST_ASSERT_EQUAL_STRING("at_end", out.detections[0].label);
+    TEST_ASSERT_EQUAL_STRING("inside", out.detections[1].label);
+    TEST_ASSERT_EQUAL_STRING("at_start", out.detections[2].label);
 }
 
 void test_time_range_preserves_track_and_zone(void) {
@@ -731,31 +745,32 @@ void test_completed_recording_backfills_contained_detection_links(void) {
     TEST_ASSERT_EQUAL_INT(0, update_recording_metadata(
         recording.id, now, 4096, true));
 
-    sqlite3_stmt *stmt = NULL;
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
         "SELECT label, COALESCE(recording_id, 0) FROM detections "
         "WHERE label IN ('person', 'vehicle', 'animal', 'before') ORDER BY label;",
-        -1, &stmt, NULL));
+        -1, &g_fixture_stmt, NULL));
 
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("animal", sqlite3_column_text(stmt, 0));
-    TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(stmt, 1));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("animal", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
 
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("before", sqlite3_column_text(stmt, 0));
-    TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(stmt, 1));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("before", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
 
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("person", sqlite3_column_text(stmt, 0));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("person", sqlite3_column_text(g_fixture_stmt, 0));
     TEST_ASSERT_EQUAL_UINT64(recording.id,
-                             (uint64_t)sqlite3_column_int64(stmt, 1));
+                             (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
 
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("vehicle", sqlite3_column_text(stmt, 0));
-    TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(stmt, 1));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("vehicle", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_UINT64(0, (uint64_t)sqlite3_column_int64(g_fixture_stmt, 1));
 
-    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(stmt));
-    sqlite3_finalize(stmt);
+    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
+    sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
 }
 
 /* max detections boundary */
