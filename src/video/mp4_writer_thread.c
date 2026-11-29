@@ -191,10 +191,6 @@ static void *mp4_writer_rtsp_thread(void *arg) {
     // Set running flag at start of thread
     thread_ctx->running = 1;
 
-    // Create a local copy of needed values to prevent use-after-free
-    char rtsp_url[MAX_PATH_LENGTH];
-    safe_strcpy(rtsp_url, thread_ctx->rtsp_url, sizeof(rtsp_url), 0);
-
     int segment_duration;
 
     int ret;
