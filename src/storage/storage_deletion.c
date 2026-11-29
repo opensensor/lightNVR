@@ -175,8 +175,9 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
     static const char *const scoped = DELETION_DUE_SELECT
         "o.deletion_uuid=?1 AND o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now')" DELETION_DUE_FILTER;
     static const char *const sweep = DELETION_DUE_SELECT
-        "o.id IN (SELECT id FROM storage_deletion_objects WHERE state<>'completed' "
-        "AND next_attempt_at<=strftime('%s','now') ORDER BY next_attempt_at,id LIMIT ?1)" DELETION_DUE_FILTER;
+        "o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now')"
+        DELETION_DUE_FILTER
+        " AND 1=1 ORDER BY o.next_attempt_at,o.id LIMIT ?1;";
     static time_t last_sweep;
     sqlite3 *db = get_db_handle();
     pthread_mutex_t *mutex = get_db_mutex();
