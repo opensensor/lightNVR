@@ -233,23 +233,51 @@ void test_time_range_preserves_track_and_zone(void) {
 
 void test_readonly_detections_preserve_track_and_zone(void) {
     time_t now = time(NULL);
-    detection_result_t row = make_result("tracked", 0.9f);
-    row.detections[0].track_id = 17;
-    safe_strcpy(row.detections[0].zone_id, "front", MAX_ZONE_ID_LENGTH, 0);
-    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam_readonly_meta", &row, now, 0));
 
-    const struct { uint64_t max_age; time_t start; time_t end; } cases[] = {
-        {0, 0, 0}, {120, 0, 0}, {0, now - 1, 0},
-        {0, 0, now + 1}, {0, now - 1, now + 1}
+    detection_result_t included = make_result("tracked", 0.9f);
+    included.detections[0].track_id = 17;
+    safe_strcpy(included.detections[0].zone_id, "front", MAX_ZONE_ID_LENGTH, 0);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam_readonly_meta", &included, now, 0));
+
+    detection_result_t too_old = make_result("too_old", 0.9f);
+    too_old.detections[0].track_id = 99;
+    safe_strcpy(too_old.detections[0].zone_id, "old", MAX_ZONE_ID_LENGTH, 0);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam_readonly_meta", &too_old, now - 1000, 0));
+
+    detection_result_t before_start = make_result("before_start", 0.9f);
+    before_start.detections[0].track_id = 98;
+    safe_strcpy(before_start.detections[0].zone_id, "before", MAX_ZONE_ID_LENGTH, 0);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam_readonly_meta", &before_start, now - 10, 0));
+
+    detection_result_t after_end = make_result("after_end", 0.9f);
+    after_end.detections[0].track_id = 97;
+    safe_strcpy(after_end.detections[0].zone_id, "after", MAX_ZONE_ID_LENGTH, 0);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam_readonly_meta", &after_end, now + 10, 0));
+
+    const struct {
+        uint64_t max_age;
+        time_t start, end;
+        int count;
+        const char *labels[3];
+    } cases[] = {
+        {120, 0, 0, 3, {"after_end", "tracked", "before_start"}},
+        {0, now - 1, 0, 2, {"after_end", "tracked"}},
+        {0, 0, now + 1, 3, {"tracked", "before_start", "too_old"}},
+        {0, now - 1, now + 1, 1, {"tracked"}},
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         detection_result_t out;
         time_t timestamps[MAX_DETECTIONS];
-        TEST_ASSERT_EQUAL_INT(1, get_detection_results_readonly(
+        TEST_ASSERT_EQUAL_INT(cases[i].count, get_detection_results_readonly(
             "cam_readonly_meta", &out, timestamps, NULL,
             cases[i].max_age, cases[i].start, cases[i].end));
-        TEST_ASSERT_EQUAL_INT(17, out.detections[0].track_id);
-        TEST_ASSERT_EQUAL_STRING("front", out.detections[0].zone_id);
+        for (int j = 0; j < cases[i].count; j++) {
+            TEST_ASSERT_EQUAL_STRING(cases[i].labels[j], out.detections[j].label);
+            if (strcmp(cases[i].labels[j], "tracked") == 0) {
+                TEST_ASSERT_EQUAL_INT(17, out.detections[j].track_id);
+                TEST_ASSERT_EQUAL_STRING("front", out.detections[j].zone_id);
+            }
+        }
     }
 }
 
@@ -956,20 +984,21 @@ void test_close_external_motion_uses_captured_identity(void) {
     const char *labels[] = {"clamped", "closed", "legacy_empty", "legacy_null",
                             "other_legacy", "point", "renamed", "replacement"};
     const int ends[] = {300, 150, 200, 200, 0, 0, 200, 0};
-    sqlite3_stmt *stmt = NULL;
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
-        "SELECT label, event_end_time FROM detections ORDER BY label;", -1, &stmt, NULL));
+        "SELECT label, event_end_time FROM detections ORDER BY label;", -1, &g_fixture_stmt, NULL));
     for (size_t i = 0; i < sizeof(ends) / sizeof(ends[0]); i++) {
-        TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-        TEST_ASSERT_EQUAL_STRING(labels[i], sqlite3_column_text(stmt, 0));
+        TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+        TEST_ASSERT_EQUAL_STRING(labels[i], sqlite3_column_text(g_fixture_stmt, 0));
         if (ends[i] == 0) {
-            TEST_ASSERT_EQUAL_INT(SQLITE_NULL, sqlite3_column_type(stmt, 1));
+            TEST_ASSERT_EQUAL_INT(SQLITE_NULL, sqlite3_column_type(g_fixture_stmt, 1));
         } else {
-            TEST_ASSERT_EQUAL_INT64(ends[i], sqlite3_column_int64(stmt, 1));
+            TEST_ASSERT_EQUAL_INT64(ends[i], sqlite3_column_int64(g_fixture_stmt, 1));
         }
     }
-    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(stmt));
-    sqlite3_finalize(stmt);
+    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
+    sqlite3_finalize(g_fixture_stmt);
+    g_fixture_stmt = NULL;
 }
 
 void test_store_detection_treats_quoted_stream_name_as_data(void) {
