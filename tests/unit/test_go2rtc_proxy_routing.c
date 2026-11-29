@@ -237,14 +237,21 @@ void test_raw_static_file_traversal_is_rejected_outside_go2rtc(void) {
 }
 
 void test_raw_go2rtc_requests_enforce_methods_before_static_fallback(void) {
-    const char *paths[] = {
-        "/go2rtc/api/streams", "/go2rtc/api/reload",
-        "/go2rtc/api/stream.m3u8", "/go2rtc/api/frame.jpeg",
-        "/go2rtc/api/hls/segment.ts", "/go2rtc/api/webrtc"
+    struct route_case {
+        const char *path;
+        const char *allowed;
+    };
+    const struct route_case cases[] = {
+        {"/go2rtc/api/streams", "GET"},
+        {"/go2rtc/api/reload", "POST"},
+        {"/go2rtc/api/stream.m3u8", "GET"},
+        {"/go2rtc/api/frame.jpeg", "GET"},
+        {"/go2rtc/api/hls/segment.ts", "GET"},
+        {"/go2rtc/api/webrtc", "POST"}
     };
     const char *methods[] = {"GET", "POST", "PUT", "DELETE", "PATCH", "HEAD", "OPTIONS"};
-    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); i++) {
-        const char *allowed = i == 1 || i == 5 ? "POST" : "GET";
+    for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
+        const char *allowed = cases[i].allowed;
         for (size_t j = 0; j < sizeof(methods) / sizeof(methods[0]); j++) {
             if (strcmp(methods[j], allowed) == 0) continue;
             char response[4096], allow_header[32];
@@ -252,7 +259,7 @@ void test_raw_go2rtc_requests_enforce_methods_before_static_fallback(void) {
             snprintf(allow_header, sizeof(allow_header), "Allow: %s%s\r\n",
                      allowed, preflight ? ", OPTIONS" : "");
             TEST_ASSERT_EQUAL_INT_MESSAGE(preflight ? 204 : 405,
-                                          raw_request(methods[j], paths[i], response), paths[i]);
+                                          raw_request(methods[j], cases[i].path, response), cases[i].path);
             TEST_ASSERT_NOT_NULL(strstr(response, allow_header));
         }
     }
@@ -275,6 +282,7 @@ void test_raw_go2rtc_allowed_methods_reach_authorization(void) {
     }
     assert_no_upstream_contact();
 }
+
 
 int main(void) {
     UNITY_BEGIN();
