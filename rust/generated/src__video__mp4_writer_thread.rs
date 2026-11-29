@@ -2305,6 +2305,7 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
         r#true != 0,
     );
     let mut segment_attempted: bool = r#false != 0;
+    let mut last_segment_end: time_t = 0 as time_t;
     '_thread_cleanup: while (*thread_ctx).running != 0 && (*thread_ctx).shutdown_requested == 0 {
         if is_shutdown_initiated() {
             _log_message_ctx(
@@ -2667,7 +2668,11 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                             }
                             update_recording_metadata(
                                 (*(*thread_ctx).writer).current_recording_id,
-                                current_time,
+                                if last_segment_end != 0 {
+                                    last_segment_end
+                                } else {
+                                    current_time
+                                },
                                 size_bytes,
                                 r#true != 0,
                             );
@@ -2730,7 +2735,11 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                     &raw mut current_path as *mut ::core::ffi::c_char,
                                     size_bytes_0 as ::core::ffi::c_ulonglong,
                                 );
-                                let mut end_time: time_t = current_time;
+                                let mut end_time: time_t = if last_segment_end != 0 {
+                                    last_segment_end
+                                } else {
+                                    current_time
+                                };
                                 update_recording_metadata(
                                     (*(*thread_ctx).writer).current_recording_id,
                                     end_time,
@@ -2764,7 +2773,11 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                 );
                                 update_recording_metadata(
                                     (*(*thread_ctx).writer).current_recording_id,
-                                    current_time,
+                                    if last_segment_end != 0 {
+                                        last_segment_end
+                                    } else {
+                                        current_time
+                                    },
                                     0 as uint64_t,
                                     r#true != 0,
                                 );
@@ -2940,6 +2953,7 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                     &raw mut (*thread_ctx).shutdown_requested,
                 );
                 let mut segment_end: time_t = time(::core::ptr::null_mut::<time_t>());
+                last_segment_end = segment_end;
                 segment_attempted = r#true != 0;
                 _log_message_ctx(
                     log_level_t::LOG_LEVEL_INFO,
