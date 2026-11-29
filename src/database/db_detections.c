@@ -765,8 +765,8 @@ int get_detection_results_for_camera_readonly(const char *camera_uuid,
      * captured detections; legacy NULL/empty identities retain name fallback. */
     char sql[2048];
     int offset = snprintf(sql, sizeof(sql),
-        "SELECT timestamp, event_end, label, confidence, x, y, width, height FROM ("
-        "SELECT timestamp, timestamp AS event_end, label, confidence, x, y, width, height "
+        "SELECT timestamp, event_end, label, confidence, x, y, width, height, track_id, zone_id FROM ("
+        "SELECT timestamp, timestamp AS event_end, label, confidence, x, y, width, height, track_id, zone_id "
         "FROM detections WHERE (camera_uuid=?1 OR "
         "((camera_uuid IS NULL OR camera_uuid='') AND stream_name=?2)) "
         "AND source!='external_motion' ");
@@ -780,7 +780,7 @@ int get_detection_results_for_camera_readonly(const char *camera_uuid,
     }
     offset += snprintf(sql + offset, sizeof(sql) - (size_t)offset,
         "UNION ALL "
-        "SELECT timestamp, COALESCE(event_end_time, ?5) AS event_end, label, confidence, x, y, width, height "
+        "SELECT timestamp, COALESCE(event_end_time, ?5) AS event_end, label, confidence, x, y, width, height, track_id, zone_id "
         "FROM detections WHERE (camera_uuid=?1 OR "
         "((camera_uuid IS NULL OR camera_uuid='') AND stream_name=?2)) "
         "AND source='external_motion' ");
