@@ -1049,6 +1049,44 @@ void test_check_admin_privileges_no_auth_returns_zero(void) {
     http_response_free(&res);
 }
 
+void test_check_admin_privileges_admin_user_returns_one(void) {
+    g_config.web_auth_enabled = true;
+
+    /* Reuse known fixture credentials admin:password */
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("admin", "password", true));
+
+    http_request_t req;
+    http_request_init(&req);
+    add_header(&req, "Authorization", "Basic YWRtaW46cGFzc3dvcmQ=");
+
+    http_response_t res;
+    http_response_init(&res);
+
+    int rc = httpd_check_admin_privileges(&req, &res);
+    TEST_ASSERT_EQUAL_INT(1, rc);
+
+    http_response_free(&res);
+}
+
+void test_check_admin_privileges_non_admin_user_returns_zero_and_403(void) {
+    g_config.web_auth_enabled = true;
+
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("viewer", "password", false));
+
+    http_request_t req;
+    http_request_init(&req);
+    add_header(&req, "Authorization", "Basic dmlld2VyOnBhc3N3b3Jk");
+
+    http_response_t res;
+    http_response_init(&res);
+
+    int rc = httpd_check_admin_privileges(&req, &res);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_EQUAL_INT(403, res.status_code);
+
+    http_response_free(&res);
+}
+
 void test_sanitize_attachment_filename_removes_path_and_header_bytes(void) {
     char filename[64];
     httpd_sanitize_attachment_filename(
