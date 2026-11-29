@@ -27,16 +27,21 @@ static char temporary_path[MAX_PATH_LENGTH], sentinel[256], verified_part[256];
 static char source_uuid[LIGHTNVR_UUID_STRING_SIZE], destination_uuid[LIGHTNVR_UUID_STRING_SIZE];
 static bool armed, injected;
 static int replacement_kind, publication_error, destination_stat_error;
-static bool fail_part_unlinkat;
+static bool fail_part_unlinkat, part_unlinkat_failed;
 static int quarantine_error, committing_replacement;
 static bool restore_collision, commit_failure_replacement, cancel_after_publication;
 static int existing_bind_injection;
 static char private_artifact[MAX_PATH_LENGTH], active_job[LIGHTNVR_UUID_STRING_SIZE];
 static char relocated_parent[256];
-int __real_unlink(const char *);
-int __wrap_unlink(const char *path) {
-    if (fail_part_unlink && !strcmp(path, temporary_path)) { errno = EACCES; return -1; }
-    return __real_unlink(path);
+int __real_unlinkat(int, const char *, int);
+int __wrap_unlinkat(int parent, const char *name, int flags) {
+    if (fail_part_unlinkat && (flags & AT_REMOVEDIR) &&
+        strstr(name, ".migration-")) {
+        part_unlinkat_failed = true;
+        errno = EACCES;
+        return -1;
+    }
+    return __real_unlinkat(parent, name, flags);
 }
 static const char payload[] = "verified source recording";
 static void put_file(const char *path, const char *bytes) {
@@ -195,7 +200,7 @@ static void configure_targets(void) {
     strcpy(destination_uuid, destination.uuid);
 }
 void setUp(void) {
-    armed = injected = fail_part_unlink = false; replacement_kind = publication_error = destination_stat_error = 0; quarantine_error = committing_replacement = 0; temporary_path[0] = '\0';
+    armed = injected = fail_part_unlinkat = part_unlinkat_failed = false; replacement_kind = publication_error = destination_stat_error = 0; quarantine_error = committing_replacement = 0; temporary_path[0] = '\0';
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
         "DELETE FROM storage_migration_jobs;DELETE FROM detections;DELETE FROM recordings;DELETE FROM storage_targets;",
         NULL, NULL, NULL));
@@ -206,7 +211,7 @@ void setUp(void) {
     unlink(sentinel); unlink(verified_part); put_file(sentinel, "sentinel unchanged");
     configure_targets();
 }
-void tearDown(void) { armed = fail_part_unlink = false; }
+void tearDown(void) { armed = fail_part_unlinkat = false; }
 static uint64_t create_job(storage_migration_job_t *job, const char *operation) {
     put_file(source_path, payload);
     recording_metadata_t recording = {0};
@@ -372,6 +377,7 @@ static void test_collision_cleanup_failure_never_overwrites_competing_destinatio
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     replacement_kind = 1; armed = fail_part_unlinkat = true;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one()); TEST_ASSERT_TRUE(injected);
+    TEST_ASSERT_TRUE(part_unlinkat_failed);
     assert_bytes(destination_path, "concurrent destination data"); assert_source_location(id);
     assert_bytes(temporary_path, payload);
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
