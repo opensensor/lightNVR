@@ -713,21 +713,21 @@ void test_update_detections_recording_id_preserves_captured_camera(void) {
     TEST_ASSERT_EQUAL_INT(1, update_detections_recording_id(
         "cam_uuid_reuse", rec_id, now - 5));
 
-    sqlite3_stmt *stmt = NULL;
+    g_fixture_stmt = NULL;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
         "SELECT label, camera_uuid, recording_id FROM detections "
         "WHERE stream_name = 'cam_uuid_reuse' ORDER BY label;",
-        -1, &stmt, NULL));
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("car", sqlite3_column_text(stmt, 0));
-    TEST_ASSERT_EQUAL_STRING("new-camera", sqlite3_column_text(stmt, 1));
-    TEST_ASSERT_EQUAL_UINT64(rec_id, (uint64_t)sqlite3_column_int64(stmt, 2));
-    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_STRING("person", sqlite3_column_text(stmt, 0));
-    TEST_ASSERT_EQUAL_STRING("old-camera", sqlite3_column_text(stmt, 1));
-    TEST_ASSERT_EQUAL_INT(SQLITE_NULL, sqlite3_column_type(stmt, 2));
-    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(stmt));
-    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(stmt));
+        -1, &g_fixture_stmt, NULL));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("car", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_STRING("new-camera", sqlite3_column_text(g_fixture_stmt, 1));
+    TEST_ASSERT_EQUAL_UINT64(rec_id, (uint64_t)sqlite3_column_int64(g_fixture_stmt, 2));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_STRING("person", sqlite3_column_text(g_fixture_stmt, 0));
+    TEST_ASSERT_EQUAL_STRING("old-camera", sqlite3_column_text(g_fixture_stmt, 1));
+    TEST_ASSERT_EQUAL_INT(SQLITE_NULL, sqlite3_column_type(g_fixture_stmt, 2));
+    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(g_fixture_stmt));
 }
 
 /* Regression for #547: a detection can arrive after the continuous writer
