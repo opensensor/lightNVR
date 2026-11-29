@@ -1880,6 +1880,26 @@ static void test_legacy_age_cleanup_honors_archive_retention_override(void) {
     TEST_ASSERT_EQUAL_INT(0, scalar("SELECT count(*) FROM recordings;"));
 }
 
+static void test_policy_retention_overrides_global_age_cutoff(void) {
+    uint64_t first = recording(false);
+    create_history_policy();
+    TEST_ASSERT_EQUAL_INT(1, delete_old_recording_metadata(30 * 86400));
+    char query[256];
+    snprintf(query, sizeof(query),
+        "SELECT count(*) FROM recordings WHERE id=%llu;", (unsigned long long)first);
+    TEST_ASSERT_EQUAL_INT(0, scalar(query));
+
+    uint64_t second = recording(false);
+    sql("UPDATE storage_policies SET maximum_retention_days=0;"
+        "UPDATE recordings SET storage_policy_uuid='11111111-1111-4111-8111-111111111111',"
+        "storage_policy_version=NULL;");
+    TEST_ASSERT_EQUAL_INT(0, delete_old_recording_metadata(86400));
+    snprintf(query, sizeof(query),
+        "SELECT count(*) FROM recordings WHERE id=%llu AND deletion_pending=0;",
+        (unsigned long long)second);
+    TEST_ASSERT_EQUAL_INT(1, scalar(query));
+}
+
 static void test_batch_export_waits_for_verified_archive_source(void) {
     uint64_t id = recording(false);
     storage_target_t target = archive_target("batch-export", true);
@@ -2588,6 +2608,7 @@ int main(void) {
     RUN_TEST(test_s3_single_put_rejects_oversized_source_without_job);
     RUN_TEST(test_batch_export_waits_for_verified_archive_source);
     RUN_TEST(test_legacy_age_cleanup_honors_archive_retention_override);
+    RUN_TEST(test_policy_retention_overrides_global_age_cutoff);
     RUN_TEST(test_expired_multipart_upload_restarts_from_source);
     RUN_TEST(test_unpublished_corrupt_destination_is_retained);
     RUN_TEST(test_archive_replica_failover_and_local_status);

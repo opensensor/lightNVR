@@ -28,7 +28,7 @@ int storage_recording_expire_policy(uint64_t recording_id);
     "r.is_complete=1 AND COALESCE(r.retention_override_days,-1)<>0 AND " \
     "(COALESCE(p.minimum_retention_days,0)=0 OR r.start_time<strftime('%s','now')-p.minimum_retention_days*86400) AND " \
     "((r.retention_override_days>0 AND r.start_time<strftime('%s','now')-r.retention_override_days*86400) OR " \
-    "(COALESCE(r.retention_override_days,-1)<0 AND (p.recording_id IS NULL AND r.end_time<?1 OR " \
+    "(COALESCE(r.retention_override_days,-1)<0 AND ((p.recording_id IS NULL AND r.end_time<?1) OR " \
     "(p.maximum_retention_days>0 AND r.start_time<strftime('%s','now')-p.maximum_retention_days*86400))))"
 int storage_recording_expire_age(uint64_t recording_id, int64_t cutoff);
 /* Process one durable deletion item. Network I/O occurs only in the worker. */
