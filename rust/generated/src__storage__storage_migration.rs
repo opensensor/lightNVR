@@ -101,6 +101,13 @@ unsafe extern "C" {
         __from: *const ::core::ffi::c_char,
         __to: *const ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
+    unsafe fn linkat(
+        __fromfd: ::core::ffi::c_int,
+        __from: *const ::core::ffi::c_char,
+        __tofd: ::core::ffi::c_int,
+        __to: *const ::core::ffi::c_char,
+        __flags: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     unsafe fn unlink(__name: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
     unsafe fn unlinkat(
         __fd: ::core::ffi::c_int,
@@ -704,21 +711,37 @@ unsafe extern "C" fn throttle_copy(
         return 0 as ::core::ffi::c_int;
     }
     let mut wait_ns: int64_t = Into::<int64_t>::into(expected_ns - ::f128::f128::new(elapsed_ns));
-    let mut delay: timespec = timespec {
-        tv_sec: (wait_ns as ::core::ffi::c_longlong / 1000000000 as ::core::ffi::c_longlong)
-            as __time_t,
-        tv_nsec: (wait_ns as ::core::ffi::c_longlong % 1000000000 as ::core::ffi::c_longlong)
-            as __syscall_slong_t,
-    };
-    while nanosleep(&raw mut delay, &raw mut delay) != 0 as ::core::ffi::c_int
-        && *__errno_location() == EINTR
-    {
+    let max_sleep_slice_ns: int64_t = 100000000 as int64_t;
+    while wait_ns > 0 as int64_t {
         if ::core::sync::atomic::AtomicBool::from_ptr(&raw mut stop_requested).load(::core::sync::atomic::Ordering::SeqCst) {
             return -1 as ::core::ffi::c_int;
         }
         if migration_cancel_requested(job) {
             return 1 as ::core::ffi::c_int;
         }
+        let mut slice_ns: int64_t = if wait_ns > max_sleep_slice_ns {
+            max_sleep_slice_ns
+        } else {
+            wait_ns
+        };
+        let mut delay: timespec = timespec {
+            tv_sec: (slice_ns as ::core::ffi::c_longlong / 1000000000 as ::core::ffi::c_longlong)
+                as __time_t,
+            tv_nsec: (slice_ns as ::core::ffi::c_longlong % 1000000000 as ::core::ffi::c_longlong)
+                as __syscall_slong_t,
+        };
+        while nanosleep(&raw mut delay, &raw mut delay) != 0 as ::core::ffi::c_int {
+            if *__errno_location() != EINTR {
+                return -1 as ::core::ffi::c_int;
+            }
+            if ::core::sync::atomic::AtomicBool::from_ptr(&raw mut stop_requested).load(::core::sync::atomic::Ordering::SeqCst) {
+                return -1 as ::core::ffi::c_int;
+            }
+            if migration_cancel_requested(job) {
+                return 1 as ::core::ffi::c_int;
+            }
+        }
+        wait_ns -= slice_ns;
     }
     return if migration_cancel_requested(job) as ::core::ffi::c_int != 0 {
         1 as ::core::ffi::c_int
@@ -1209,20 +1232,283 @@ unsafe extern "C" fn publication_still_verified(
             as ::core::ffi::c_int
             != 0;
 }
+unsafe extern "C" fn bind_existing_destination(
+    mut destination_path: *const ::core::ffi::c_char,
+    mut expected_size: uint64_t,
+    mut expected_checksum: *const ::core::ffi::c_char,
+    mut publication: *mut migration_publication_t,
+    mut error: *mut ::core::ffi::c_char,
+) -> ::core::ffi::c_int {
+    let mut parent_path: [::core::ffi::c_char; 512] = [0; 512];
+    safe_strcpy(
+        &raw mut parent_path as *mut ::core::ffi::c_char,
+        destination_path,
+        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+        0 as size_t,
+    );
+    let mut parent_name: *mut ::core::ffi::c_char =
+        dirname(&raw mut parent_path as *mut ::core::ffi::c_char);
+    let mut leaf: *const ::core::ffi::c_char = strrchr(destination_path, '/' as ::core::ffi::c_int);
+    leaf = if !leaf.is_null() {
+        leaf.offset(1 as ::core::ffi::c_int as isize)
+    } else {
+        destination_path
+    };
+    let mut parent: ::core::ffi::c_int =
+        open(parent_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if parent < 0 as ::core::ffi::c_int {
+        set_error(
+            error,
+            b"Cannot open existing destination parent\0".as_ptr() as *const ::core::ffi::c_char,
+            parent_name,
+        );
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut fd: ::core::ffi::c_int = openat(parent, leaf, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    let mut before: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    let mut after: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    let mut named: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    let mut parent_identity: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    let mut parent_named: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    let mut size: uint64_t = 0 as uint64_t;
+    let mut checksum: [::core::ffi::c_char; 65] = [0; 65];
+    let mut result: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
+    if fd < 0 as ::core::ffi::c_int
+        || fstat(fd, &raw mut before) != 0 as ::core::ffi::c_int
+        || fstat(parent, &raw mut parent_identity) != 0 as ::core::ffi::c_int
+    {
+        set_error(
+            error,
+            b"Cannot bind existing destination\0".as_ptr() as *const ::core::ffi::c_char,
+            destination_path,
+        );
+    } else if !(before.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t) {
+        *__errno_location() = EINVAL;
+        set_error(
+            error,
+            b"Existing destination is not a regular file\0".as_ptr() as *const ::core::ffi::c_char,
+            destination_path,
+        );
+        result = -2 as ::core::ffi::c_int;
+    } else if sha256_descriptor(
+        fd,
+        destination_path,
+        &raw mut size,
+        &raw mut checksum as *mut ::core::ffi::c_char,
+        error,
+    ) == 0 as ::core::ffi::c_int
+    {
+        if size != expected_size
+            || strcmp(
+                &raw mut checksum as *mut ::core::ffi::c_char,
+                expected_checksum,
+            ) != 0 as ::core::ffi::c_int
+        {
+            safe_strcpy(
+                error,
+                b"Existing destination changed after verification\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                STORAGE_MIGRATION_ERROR_MAX as size_t,
+                0 as size_t,
+            );
+            result = -2 as ::core::ffi::c_int;
+        } else if fstat(fd, &raw mut after) != 0 as ::core::ffi::c_int
+            || fstatat(parent, leaf, &raw mut named, AT_SYMLINK_NOFOLLOW) != 0 as ::core::ffi::c_int
+            || lstat(parent_name, &raw mut parent_named) != 0 as ::core::ffi::c_int
+            || !same_verified_file(&raw mut before, &raw mut after)
+            || !same_verified_file(&raw mut after, &raw mut named)
+            || !same_inode(&raw mut parent_identity, &raw mut parent_named)
+        {
+            safe_strcpy(
+                error,
+                b"Existing destination identity changed after verification\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                STORAGE_MIGRATION_ERROR_MAX as size_t,
+                0 as size_t,
+            );
+            result = -2 as ::core::ffi::c_int;
+        } else {
+            (*publication).fd = fd;
+            (*publication).parent = parent;
+            (*publication).identity = after;
+            (*publication).parent_identity = parent_identity;
+            safe_strcpy(
+                &raw mut (*publication).parent_path as *mut ::core::ffi::c_char,
+                parent_name,
+                ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+                0 as size_t,
+            );
+            safe_strcpy(
+                &raw mut (*publication).leaf as *mut ::core::ffi::c_char,
+                leaf,
+                ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+                0 as size_t,
+            );
+            return 0 as ::core::ffi::c_int;
+        }
+    }
+    if fd >= 0 as ::core::ffi::c_int {
+        close(fd);
+    }
+    close(parent);
+    return result;
+}
 unsafe extern "C" fn move_migration_noreplace(
     mut from: ::core::ffi::c_int,
     mut old_name: *const ::core::ffi::c_char,
     mut to: ::core::ffi::c_int,
     mut new_name: *const ::core::ffi::c_char,
 ) -> ::core::ffi::c_int {
-    return syscall(
+    if syscall(
         SYS_renameat2 as ::core::ffi::c_long,
         from,
         old_name,
         to,
         new_name,
         1 as ::core::ffi::c_uint,
-    ) as ::core::ffi::c_int;
+    ) as ::core::ffi::c_int
+        == 0 as ::core::ffi::c_int
+    {
+        return 0 as ::core::ffi::c_int;
+    }
+    if !(*__errno_location() == ENOSYS
+        || *__errno_location() == EINVAL
+        || *__errno_location() == EOPNOTSUPP)
+    {
+        return -1 as ::core::ffi::c_int;
+    }
+    if linkat(from, old_name, to, new_name, 0 as ::core::ffi::c_int) != 0 as ::core::ffi::c_int {
+        return -1 as ::core::ffi::c_int;
+    }
+    if unlinkat(from, old_name, 0 as ::core::ffi::c_int) != 0 as ::core::ffi::c_int {
+        return -1 as ::core::ffi::c_int;
+    }
+    return 0 as ::core::ffi::c_int;
 }
 unsafe extern "C" fn publish_verified_temporary(
     mut descriptor: ::core::ffi::c_int,
@@ -2074,11 +2360,16 @@ unsafe extern "C" fn copy_and_verify(
         error,
     );
     if existing != 0 as ::core::ffi::c_int {
-        return if existing > 0 as ::core::ffi::c_int {
-            0 as ::core::ffi::c_int
-        } else {
-            existing
-        };
+        if existing < 0 as ::core::ffi::c_int {
+            return existing;
+        }
+        return bind_existing_destination(
+            destination_path,
+            (*job).bytes_total,
+            checksum,
+            publication,
+            error,
+        );
     }
     let mut temporary_path: [::core::ffi::c_char; 512] = [0; 512];
     let mut length: ::core::ffi::c_int = snprintf(
@@ -6968,6 +7259,8 @@ pub unsafe extern "C" fn storage_migration_worker_shutdown() {
 }
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const ENAMETOOLONG: ::core::ffi::c_int = 36 as ::core::ffi::c_int;
+pub const ENOSYS: ::core::ffi::c_int = 38 as ::core::ffi::c_int;
+pub const EOPNOTSUPP: ::core::ffi::c_int = 95 as ::core::ffi::c_int;
 pub const EPERM: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const ENOENT: ::core::ffi::c_int = 2 as ::core::ffi::c_int;
 pub const EINTR: ::core::ffi::c_int = 4 as ::core::ffi::c_int;
