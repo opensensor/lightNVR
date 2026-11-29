@@ -333,37 +333,15 @@ void test_get_detections_time_range_reports_step_error(void) {
     TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1));
 
-    sqlite3_stmt *stmt = NULL;
-    const char *sql =
-        "SELECT id, stream_name, camera_uuid, recording_id, label, confidence, "
-        "x, y, width, height, detection_time, track_id, source, detection_end "
-        "FROM detections "
-        "WHERE stream_name = ? AND detection_time BETWEEN ? AND ? "
-        "ORDER BY detection_time ASC;";
-    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(db, sql, -1, &stmt, NULL));
-    TEST_ASSERT_NOT_NULL(stmt);
-    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_bind_text(stmt, 1, "cam_step_error", -1, SQLITE_TRANSIENT));
-    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_bind_int64(stmt, 2, (sqlite3_int64)(now - 1)));
-    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_bind_int64(stmt, 3, (sqlite3_int64)(now + 1)));
-
     query_progress_t progress = {.calls = 0, .abort_after = 5};
     sqlite3_progress_handler(db, 1, abort_runaway_query, &progress);
-    int step_rc = sqlite3_step(stmt);
-    sqlite3_progress_handler(db, 0, NULL, NULL);
-
-    TEST_ASSERT_EQUAL_INT(SQLITE_INTERRUPT, step_rc);
-    TEST_ASSERT_GREATER_THAN(1, progress.calls);
-    TEST_ASSERT_TRUE(progress.calls >= progress.abort_after);
-    sqlite3_finalize(stmt);
-
-    query_progress_t progress_api = {.calls = 0, .abort_after = 5};
-    sqlite3_progress_handler(db, 1, abort_runaway_query, &progress_api);
     int result = get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1);
     sqlite3_progress_handler(db, 0, NULL, NULL);
 
+    TEST_ASSERT_GREATER_THAN(1, progress.calls);
     TEST_ASSERT_EQUAL_INT(-1, result);
-    TEST_ASSERT_TRUE(progress_api.calls >= progress_api.abort_after);
+    TEST_ASSERT_TRUE(progress.calls >= progress.abort_after);
     TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1));
 }
@@ -1119,6 +1097,16 @@ void test_recent_detection_queries_do_not_scan_full_stream_history(void) {
     int detection_count = get_detections_from_db(
         "cam_large", &out, 30);
 
+    sqlite3_progress_handler(db, 0, NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(1, detection_count);
+    TEST_ASSERT_EQUAL_STRING("person", out.detections[0].label);
+    TEST_ASSERT_LESS_OR_EQUAL_INT(progress.abort_after, progress.calls);
+
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db(
+        "cam_large_null", &recent, now - 5, 0));
+    progress.calls = 0;
+    sqlite3_progress_handler(db, 100, abort_runaway_query, &progress);
+    detection_count = get_detections_from_db("cam_large_null", &out, 30);
     sqlite3_progress_handler(db, 0, NULL, NULL);
     TEST_ASSERT_EQUAL_INT(1, detection_count);
     TEST_ASSERT_EQUAL_STRING("person", out.detections[0].label);
