@@ -736,14 +736,33 @@ int get_detection_time_ranges(const char *stream_name,
                               const detection_result_t *result,
                               time_t *timestamps, time_t *end_timestamps,
                               uint64_t max_age, time_t start_time, time_t end_time) {
-    if (!result) return -1;
-    pthread_mutex_t *mutex = get_db_mutex();
-    pthread_mutex_lock(mutex);
-    int count = read_detection_rows(get_db_handle(), stream_name, result->count,
-                                    NULL, timestamps, end_timestamps,
-                                    max_age, start_time, end_time);
-    pthread_mutex_unlock(mutex);
-    return (count < 0 || count != (int)result->count) ? -1 : 0;
+    if (!stream_name || !*stream_name || !result || !timestamps) return -1;
+
+    detection_result_t fetched;
+    memset(&fetched, 0, sizeof(fetched));
+
+    if (get_detection_results_for_camera_readonly(stream_name, stream_name, &fetched,
+                                                  timestamps, end_timestamps,
+                                                  max_age, start_time, end_time) != 0) {
+        return -1;
+    }
+
+    if (fetched.count != result->count) return -1;
+
+    for (size_t i = 0; i < result->count; i++) {
+        const detection_t *a = &result->detections[i];
+        const detection_t *b = &fetched.detections[i];
+        if (strcmp(a->label, b->label) != 0 ||
+            strcmp(a->zone_id, b->zone_id) != 0 ||
+            a->track_id != b->track_id ||
+            a->confidence != b->confidence ||
+            a->x != b->x || a->y != b->y ||
+            a->width != b->width || a->height != b->height) {
+            return -1;
+        }
+    }
+
+    return 0;
 }
 
 int get_detection_results_for_camera_readonly(const char *camera_uuid,
