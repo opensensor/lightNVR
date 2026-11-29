@@ -1109,9 +1109,9 @@
     },
     {
       "c": "src/video/mp4_writer_thread.c",
-      "c_sha256": "b14d08e8712591b1658fd071759aaf8f869e09e50f80193bb16686fefd68fa18",
+      "c_sha256": "4c199bd97172437460645ccbb78d89bada5c5005000429ad8b9e889598986eda",
       "rust": "generated/src__video__mp4_writer_thread.rs",
-      "rust_sha256": "0bb0874f117b009774e088f4156faf992e826537c4b7845b2806846099564cf1",
+      "rust_sha256": "aba50fe54aa7b13cb8faa979d911cdc4730e451882308e9536dbe39aebcc6736",
       "adapted": false
     },
     {
