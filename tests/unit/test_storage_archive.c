@@ -444,6 +444,22 @@ static void test_archive_budget_respects_policy_minimum_retention(void) {
     TEST_ASSERT_EQUAL_INT(0, scalar("SELECT count(*) FROM recordings WHERE deletion_pending=1;"));
 }
 
+static void test_archive_budget_does_not_delete_primary_for_replica_usage(void) {
+    storage_target_t target = archive_target("budget-replica", true);
+    target.archive_budget_bytes = 200;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&target));
+    uint64_t id = recording(false);
+    char query[512];
+    snprintf(query, sizeof(query),
+        "UPDATE recordings SET storage_target_uuid='%s',file_path='',"
+        "object_key='recordings/primary.mp4',size_bytes=100 WHERE id=%llu;"
+        "UPDATE storage_targets SET replica_bytes=500 WHERE uuid='%s';",
+        target.uuid, (unsigned long long)id, target.uuid);
+    sql(query);
+    TEST_ASSERT_EQUAL_INT(0, db_storage_lifecycle_enforce_archive_budgets(4));
+    TEST_ASSERT_EQUAL_INT(0, scalar("SELECT count(*) FROM recordings WHERE deletion_pending=1;"));
+}
+
 static int stop_runaway_lifecycle_query(void *context) {
     int *callbacks = context;
     // Count SQLite instructions instead of wall time so slow CI machines use
@@ -564,6 +580,24 @@ static void test_historical_policy_survives_current_policy_deletion(void) {
     TEST_ASSERT_EQUAL_INT(1, scalar("SELECT count(*) FROM storage_recording_policies;"));
     TEST_ASSERT_EQUAL_INT(1, db_storage_lifecycle_expire(16));
     TEST_ASSERT_EQUAL_INT(0, scalar("SELECT count(*) FROM recordings;"));
+}
+
+static void test_failed_migration_uses_recording_policy_uuid_for_violation(void) {
+    uint64_t id = recording(false);
+    create_history_policy();
+    storage_target_t target = archive_target("failed-policy-job", true);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&target));
+    char query[1024];
+    snprintf(query, sizeof(query),
+        "INSERT INTO storage_migration_jobs(uuid,recording_id,source_target_uuid,"
+        "source_object_key,destination_target_uuid,destination_object_key,state,"
+        "bytes_total,last_error) VALUES('22222222-2222-4222-8222-222222222222',"
+        "%llu,'%s','clip.mp4','%s','archive/clip.mp4','failed',100,'fixture failure');",
+        (unsigned long long)id, source_uuid, target.uuid);
+    sql(query);
+    TEST_ASSERT_GREATER_THAN_INT(0, db_storage_lifecycle_reconcile());
+    TEST_ASSERT_EQUAL_INT(1, scalar("SELECT count(*) FROM storage_policy_violations "
+        "WHERE violation_type='migration_failed' AND resolved_at IS NULL;"));
 }
 
 static pthread_mutex_t scan_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -2396,10 +2430,12 @@ int main(void) {
     RUN_TEST(test_protected_recording_archives_after_ordinary_expiry);
     RUN_TEST(test_archive_budget_queues_only_needed_oldest_recordings);
     RUN_TEST(test_archive_budget_respects_policy_minimum_retention);
+    RUN_TEST(test_archive_budget_does_not_delete_primary_for_replica_usage);
     RUN_TEST(test_lifecycle_scheduler_with_large_migration_backlog);
     RUN_TEST(test_empty_policy_view_does_not_scan_recording_history);
     RUN_TEST(test_policy_view_preserves_revision_and_legacy_fallback);
     RUN_TEST(test_historical_policy_survives_current_policy_deletion);
+    RUN_TEST(test_failed_migration_uses_recording_policy_uuid_for_violation);
     RUN_TEST(test_api_responsive_during_lifecycle_scan);
     RUN_TEST(test_reconcile_read_failure_preserves_violations);
     RUN_TEST(test_reconcile_batches_violation_writes_and_resolutions);

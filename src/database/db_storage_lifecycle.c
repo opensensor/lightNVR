@@ -261,9 +261,9 @@ static int lifecycle_enforce_archive_budgets(int maximum) {
     int count = 0;
     sqlite3_stmt *targets = NULL;
     int result = sqlite3_prepare_v2(db,
-        "SELECT uuid,archive_budget_bytes,recording_bytes+replica_bytes "
+        "SELECT uuid,archive_budget_bytes,recording_bytes "
         "FROM storage_targets WHERE target_type='s3' AND enabled=1 "
-        "AND archive_budget_bytes>0 AND recording_bytes+replica_bytes>archive_budget_bytes;",
+        "AND archive_budget_bytes>0 AND recording_bytes>archive_budget_bytes;",
         -1, &targets, NULL);
     if (result != SQLITE_OK) goto done;
 
@@ -504,8 +504,9 @@ static int lifecycle_reconcile(void) {
     const char *failed_sql =
         "SELECT p.uuid,r.id,j.uuid,COALESCE(j.last_error,'') FROM "
         "storage_migration_jobs j JOIN recordings r ON r.id=j.recording_id "
-        "JOIN storage_recording_policies p ON p.recording_id=r.id AND p.uuid=substr(r.placement_reason,"
-        "instr(r.placement_reason,':')+1) WHERE j.state='failed' AND NOT EXISTS("
+        "JOIN storage_recording_policies p ON p.recording_id=r.id AND "
+        "p.uuid=COALESCE(r.storage_policy_uuid,substr(r.placement_reason,"
+        "instr(r.placement_reason,':')+1)) WHERE j.state='failed' AND NOT EXISTS("
         "SELECT 1 FROM storage_migration_jobs newer WHERE "
         "newer.recording_id=j.recording_id AND newer.state='completed' AND "
         "newer.created_at>=j.created_at);";
