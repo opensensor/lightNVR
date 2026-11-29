@@ -2354,6 +2354,20 @@ static const char migration_0096_down[] =
     "DELETE FROM authz_actions WHERE action_key = 'observations.annotate';\n"
     "DROP TABLE IF EXISTS observation_classifications;";
 
+static const char migration_0097_up[] =
+    "CREATE INDEX IF NOT EXISTS idx_detections_retention_end\n"
+    "ON detections(event_end_time)\n"
+    "WHERE event_end_time IS NOT NULL;\n"
+    "\n"
+    "CREATE INDEX IF NOT EXISTS idx_detections_retention_point\n"
+    "ON detections(timestamp)\n"
+    "WHERE event_end_time IS NULL\n"
+    "  AND (source IS NULL OR source != 'external_motion');";
+
+static const char migration_0097_down[] =
+    "DROP INDEX IF EXISTS idx_detections_retention_point;\n"
+    "DROP INDEX IF EXISTS idx_detections_retention_end;";
+
 static const migration_t embedded_migrations_data[] = {
     {
         .version = "0001",
@@ -3027,8 +3041,15 @@ static const migration_t embedded_migrations_data[] = {
         .sql_down = migration_0096_down,
         .is_embedded = true
     },
+    {
+        .version = "0097",
+        .description = "index_detection_retention",
+        .sql_up = migration_0097_up,
+        .sql_down = migration_0097_down,
+        .is_embedded = true
+    },
 };
 
-#define EMBEDDED_MIGRATIONS_COUNT 96
+#define EMBEDDED_MIGRATIONS_COUNT 97
 
 #endif /* DB_EMBEDDED_MIGRATIONS_H */

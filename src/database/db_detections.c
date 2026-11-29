@@ -396,7 +396,7 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
                 "SELECT label, confidence, x, y, width, height, track_id, zone_id FROM ("
                 "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
-                "AND source != 'external_motion' AND timestamp >= ? "
+                "AND (source IS NULL OR source != 'external_motion') AND timestamp >= ? "
                 "UNION ALL "
                 "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
@@ -453,7 +453,7 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
                 "SELECT label, confidence, x, y, width, height, track_id, zone_id FROM ("
                 "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
-                "AND source != 'external_motion' AND timestamp >= ? "
+                "AND (source IS NULL OR source != 'external_motion') AND timestamp >= ? "
                 "UNION ALL "
                 "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
@@ -609,7 +609,7 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
                 "SELECT timestamp, COALESCE(event_end_time, timestamp) AS interval_end, "
                 "label, confidence, x, y, width, height, track_id, zone_id "
                 "FROM detections WHERE stream_name = ? "
-                "AND source != 'external_motion' AND timestamp >= ? "
+                "AND (source IS NULL OR source != 'external_motion') AND timestamp >= ? "
                 "UNION ALL "
                 "SELECT timestamp, COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)) AS interval_end, "
                 "label, confidence, x, y, width, height, track_id, zone_id "
@@ -661,7 +661,7 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
                 "SELECT timestamp, COALESCE(event_end_time, timestamp) AS interval_end, "
                 "label, confidence, x, y, width, height, track_id, zone_id "
                 "FROM detections WHERE stream_name = ? "
-                "AND source != 'external_motion' AND timestamp >= ? "
+                "AND (source IS NULL OR source != 'external_motion') AND timestamp >= ? "
                 "UNION ALL "
                 "SELECT timestamp, COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)) AS interval_end, "
                 "label, confidence, x, y, width, height, track_id, zone_id "
@@ -732,39 +732,6 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
     return count;
 }
 
-int get_detection_time_ranges(const char *stream_name,
-                              const detection_result_t *result,
-                              time_t *timestamps, time_t *end_timestamps,
-                              uint64_t max_age, time_t start_time, time_t end_time) {
-    if (!stream_name || !*stream_name || !result || !timestamps) return -1;
-
-    detection_result_t fetched;
-    memset(&fetched, 0, sizeof(fetched));
-
-    if (get_detection_results_for_camera_readonly(stream_name, stream_name, &fetched,
-                                                  timestamps, end_timestamps,
-                                                  max_age, start_time, end_time) != 0) {
-        return -1;
-    }
-
-    if (fetched.count != result->count) return -1;
-
-    for (size_t i = 0; i < result->count; i++) {
-        const detection_t *a = &result->detections[i];
-        const detection_t *b = &fetched.detections[i];
-        if (strcmp(a->label, b->label) != 0 ||
-            strcmp(a->zone_id, b->zone_id) != 0 ||
-            a->track_id != b->track_id ||
-            a->confidence != b->confidence ||
-            a->x != b->x || a->y != b->y ||
-            a->width != b->width || a->height != b->height) {
-            return -1;
-        }
-    }
-
-    return 0;
-}
-
 int get_detection_results_for_camera_readonly(const char *camera_uuid,
     const char *legacy_stream_name, detection_result_t *result,
     time_t *timestamps, time_t *end_timestamps, uint64_t max_age,
@@ -788,7 +755,7 @@ int get_detection_results_for_camera_readonly(const char *camera_uuid,
         "SELECT timestamp, timestamp AS event_end, label, confidence, x, y, width, height, track_id, zone_id "
         "FROM detections WHERE (camera_uuid=?1 OR "
         "((camera_uuid IS NULL OR camera_uuid='') AND stream_name=?2)) "
-        "AND source!='external_motion' ");
+        "AND (source IS NULL OR source!='external_motion') ");
     if (lower > 0) {
         offset += snprintf(sql + offset, sizeof(sql) - (size_t)offset,
             "AND timestamp>=?3 ");
@@ -872,16 +839,6 @@ int get_detection_results_readonly(const char *stream_name,
     return count;
 }
 
-int get_detection_timestamps(const char *stream_name,
-                             const detection_result_t *result,
-                             time_t *timestamps,
-                             uint64_t max_age,
-                             time_t start_time,
-                             time_t end_time) {
-    return get_detection_time_ranges(stream_name, result, timestamps, NULL,
-                                     max_age, start_time, end_time);
-}
-
 /**
  * Get detection results from the database
  * 
@@ -931,7 +888,7 @@ int has_detections_in_time_range(const char *stream_name, time_t start_time, tim
     const char *sql =
         "SELECT ("
         "EXISTS(SELECT 1 FROM detections WHERE stream_name = ? "
-        "AND source != 'external_motion' AND timestamp >= ? AND timestamp <= ? LIMIT 1) "
+        "AND (source IS NULL OR source != 'external_motion') AND timestamp >= ? AND timestamp <= ? LIMIT 1) "
         "OR EXISTS(SELECT 1 FROM detections WHERE stream_name = ? "
         "AND source = 'external_motion' AND timestamp <= ? "
         "AND COALESCE(event_end_time, CAST(strftime('%s','now') AS INTEGER)) >= ? LIMIT 1)"
@@ -975,70 +932,58 @@ int has_detections_in_time_range(const char *stream_name, time_t start_time, tim
  * @return Number of detections deleted, or -1 on error
  */
 int delete_old_detections(uint64_t max_age) {
-    int rc;
-    sqlite3_stmt *stmt;
     int deleted_count = 0;
     const int batch_size = 1000;
-    
-    sqlite3 *db = get_db_handle();
     pthread_mutex_t *db_mutex = get_db_mutex();
-    
-    if (!db) {
-        log_error("Database not initialized");
-        return -1;
-    }
-    
-    pthread_mutex_lock(db_mutex);
-    
-    const char *sql =
-        "DELETE FROM detections WHERE rowid IN ("
-        "  SELECT rowid FROM detections WHERE "
-        "    (event_end_time IS NOT NULL AND event_end_time < ?) OR "
-        "    (event_end_time IS NULL AND source != 'external_motion' AND timestamp < ?) OR "
-        "    (source = 'external_motion' AND event_end_time IS NULL AND timestamp < ?) "
-        "  LIMIT ?"
-        ");";
-    
-    rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
-    if (rc != SQLITE_OK) {
-        log_error("Failed to prepare statement: %s", sqlite3_errmsg(db));
-        pthread_mutex_unlock(db_mutex);
-        return -1;
-    }
-    
-    // Calculate cutoff time
     time_t cutoff_time = time(NULL) - (time_t)max_age;
-    
-    while (1) {
-        sqlite3_reset(stmt);
-        sqlite3_clear_bindings(stmt);
 
-        // Bind parameters
-        sqlite3_bind_int64(stmt, 1, (sqlite3_int64)cutoff_time);
-        sqlite3_bind_int64(stmt, 2, (sqlite3_int64)cutoff_time);
-        sqlite3_bind_int64(stmt, 3, (sqlite3_int64)cutoff_time);
-        sqlite3_bind_int(stmt, 4, batch_size);
-        
-        // Execute statement
-        rc = sqlite3_step(stmt);
-        if (rc != SQLITE_DONE) {
-            log_error("Failed to delete old detections: %s", sqlite3_errmsg(db));
+    // Closed intervals expire by their end. Open external-motion intervals
+    // have no end and remain live; ordinary points without an end expire by
+    // timestamp. Each phase uses its own ordered partial index.
+    const char *queries[] = {
+        "DELETE FROM detections WHERE id IN ("
+        "SELECT id FROM detections "
+        "WHERE event_end_time IS NOT NULL AND event_end_time < ? "
+        "ORDER BY event_end_time LIMIT ?);",
+        "DELETE FROM detections WHERE id IN ("
+        "SELECT id FROM detections "
+        "WHERE event_end_time IS NULL "
+        "AND (source IS NULL OR source != 'external_motion') AND timestamp < ? "
+        "ORDER BY timestamp LIMIT ?);"
+    };
+
+    for (size_t phase = 0; phase < sizeof(queries) / sizeof(queries[0]); phase++) {
+        int batch_deleted;
+        do {
+            pthread_mutex_lock(db_mutex);
+            sqlite3 *db = get_db_handle();
+            if (!db) {
+                pthread_mutex_unlock(db_mutex);
+                log_error("Database not initialized");
+                return -1;
+            }
+            sqlite3_stmt *stmt = NULL;
+            int rc = sqlite3_prepare_v2(db, queries[phase], -1, &stmt, NULL);
+            if (rc != SQLITE_OK) {
+                log_error("Failed to prepare detection retention statement: %s", sqlite3_errmsg(db));
+                pthread_mutex_unlock(db_mutex);
+                return -1;
+            }
+            sqlite3_bind_int64(stmt, 1, (sqlite3_int64)cutoff_time);
+            sqlite3_bind_int(stmt, 2, batch_size);
+            rc = sqlite3_step(stmt);
+            if (rc != SQLITE_DONE) {
+                log_error("Failed to delete old detections: %s", sqlite3_errmsg(db));
+                sqlite3_finalize(stmt);
+                pthread_mutex_unlock(db_mutex);
+                return -1;
+            }
+            batch_deleted = sqlite3_changes(db);
             sqlite3_finalize(stmt);
             pthread_mutex_unlock(db_mutex);
-            return -1;
-        }
-
-        int batch_deleted = sqlite3_changes(db);
-        deleted_count += batch_deleted;
-
-        if (batch_deleted < batch_size) {
-            break;
-        }
+            deleted_count += batch_deleted;
+        } while (batch_deleted == batch_size);
     }
-
-    // finalize the prepared statement
-    sqlite3_finalize(stmt);
-    pthread_mutex_unlock(db_mutex);
 
     log_info("Deleted %d old detections from database", deleted_count);
     return deleted_count;
@@ -1152,7 +1097,7 @@ int get_detection_labels_summary(const char *stream_name, time_t start_time, tim
     const char *sql =
         "SELECT label, SUM(cnt) AS cnt FROM ("
         "SELECT label, COUNT(*) AS cnt FROM detections "
-        "WHERE stream_name = ? AND source != 'external_motion' "
+        "WHERE stream_name = ? AND (source IS NULL OR source != 'external_motion') "
         "AND timestamp >= ? AND timestamp <= ? GROUP BY label "
         "UNION ALL "
         "SELECT label, COUNT(*) AS cnt FROM detections "
@@ -1253,7 +1198,7 @@ static int detection_summaries_for_scope(
             safe_strcat(sql, "AND d.stream_name = q.stream_name ", sizeof(sql));
         }
         safe_strcat(sql,
-            "WHERE d.source != 'external_motion' "
+            "WHERE (d.source IS NULL OR d.source != 'external_motion') "
             "GROUP BY q.recording_id, d.label "
             "UNION ALL "
             "SELECT q.recording_id, d.label, COUNT(*) AS cnt "
@@ -1263,7 +1208,7 @@ static int detection_summaries_for_scope(
         safe_strcat(sql, " "
             "AND d.timestamp >= q.start_time AND d.timestamp <= q.end_time "
             "WHERE (d.recording_id IS NULL OR d.recording_id != q.recording_id) "
-            "AND d.source != 'external_motion' "
+            "AND (d.source IS NULL OR d.source != 'external_motion') "
             "GROUP BY q.recording_id, d.label ", sizeof(sql));
         /* Keep the two disjoint identity branches separate for intervals.
          * An OR join here lets SQLite build a source-only automatic index by
