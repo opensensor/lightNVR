@@ -393,12 +393,12 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
                 stream_name, (long long)start_time);
         
         snprintf(sql, sizeof(sql),
-                "SELECT label, confidence, x, y, width, height FROM ("
-                "SELECT label, confidence, x, y, width, height, timestamp "
+                "SELECT label, confidence, x, y, width, height, track_id, zone_id FROM ("
+                "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
                 "AND source != 'external_motion' AND timestamp >= ? "
                 "UNION ALL "
-                "SELECT label, confidence, x, y, width, height, timestamp "
+                "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
                 "AND source = 'external_motion' "
                 "AND COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)) >= ?"
@@ -423,7 +423,7 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
                 stream_name, (long long)end_time);
         
         snprintf(sql, sizeof(sql), 
-                "SELECT label, confidence, x, y, width, height "
+                "SELECT label, confidence, x, y, width, height, track_id, zone_id "
                 "FROM detections "
                 "WHERE stream_name = ? AND timestamp <= ? "
                 "ORDER BY timestamp DESC "
@@ -450,12 +450,12 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
 
         // Get all detections within the time window (not just the latest timestamp)
         snprintf(sql, sizeof(sql),
-                "SELECT label, confidence, x, y, width, height FROM ("
-                "SELECT label, confidence, x, y, width, height, timestamp "
+                "SELECT label, confidence, x, y, width, height, track_id, zone_id FROM ("
+                "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
                 "AND source != 'external_motion' AND timestamp >= ? "
                 "UNION ALL "
-                "SELECT label, confidence, x, y, width, height, timestamp "
+                "SELECT label, confidence, x, y, width, height, track_id, zone_id, timestamp "
                 "FROM detections WHERE stream_name = ? "
                 "AND source = 'external_motion' "
                 "AND COALESCE(event_end_time, CAST(strftime('%%s','now') AS INTEGER)) >= ?"
@@ -479,7 +479,7 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
         log_debug("Getting latest detections for stream %s (no time filters)", stream_name);
         
         snprintf(sql, sizeof(sql), 
-                "SELECT label, confidence, x, y, width, height "
+                "SELECT label, confidence, x, y, width, height, track_id, zone_id "
                 "FROM detections "
                 "WHERE stream_name = ? "
                 "ORDER BY timestamp DESC "
@@ -521,6 +521,13 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
         result->detections[count].y = y;
         result->detections[count].width = width;
         result->detections[count].height = height;
+        result->detections[count].track_id = sqlite3_column_type(stmt, 6) == SQLITE_NULL
+            ? -1 : sqlite3_column_int(stmt, 6);
+        const char *zone_id = (const char *)sqlite3_column_text(stmt, 7);
+        if (zone_id) {
+            safe_strcpy(result->detections[count].zone_id, zone_id,
+                        sizeof(result->detections[count].zone_id), 0);
+        }
         
         count++;
     }
@@ -1527,7 +1534,6 @@ int get_unique_detection_labels_for_cameras_on_connection(
             if (!camera_uuids[camera] || !camera_uuids[camera][0]) continue;
             char *cursor = NULL;
             for (;;) {
-                if (count >= max_labels) break;
                 sqlite3_reset(stmt);
                 sqlite3_clear_bindings(stmt);
                 sqlite3_bind_text(stmt, 1, camera_uuids[camera], -1, SQLITE_STATIC);
@@ -1541,6 +1547,10 @@ int get_unique_detection_labels_for_cameras_on_connection(
                 if (!next) { free(cursor); sqlite3_finalize(stmt); return -1; }
                 free(cursor);
                 cursor = next;
+                /* Later labels in this camera are larger. They cannot enter
+                 * a full result once this candidate reaches its last label. */
+                if (count == max_labels &&
+                    strcmp(label, labels[count - 1]) >= 0) break;
                 count = merge_unique_label(labels, count, max_labels, label);
             }
             free(cursor);

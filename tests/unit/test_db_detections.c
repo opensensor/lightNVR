@@ -187,6 +187,35 @@ void test_get_detections_time_range(void) {
     TEST_ASSERT_GREATER_THAN(0, n);
 }
 
+void test_time_range_preserves_track_and_zone(void) {
+    detection_result_t row = make_result("person", 0.9f);
+    row.detections[0].track_id = 42;
+    safe_strcpy(row.detections[0].zone_id, "entry", MAX_ZONE_ID_LENGTH, 0);
+    time_t now = time(NULL);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam_metadata", &row, now, 0));
+    detection_result_t out;
+    TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
+        "cam_metadata", &out, 0, now - 1, now + 1));
+    TEST_ASSERT_EQUAL_INT(42, out.detections[0].track_id);
+    TEST_ASSERT_EQUAL_STRING("entry", out.detections[0].zone_id);
+}
+
+void test_camera_labels_keep_smallest_across_cameras(void) {
+    insert_raw_detection("cam_labels", "zebra", 100);
+    insert_raw_detection("cam_labels", "yak", 101);
+    insert_raw_detection("cam_labels", "ant", 102);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE detections SET camera_uuid = CASE label "
+        "WHEN 'ant' THEN 'camera-b' ELSE 'camera-a' END "
+        "WHERE stream_name = 'cam_labels';", NULL, NULL, NULL));
+    const char *cameras[] = {"camera-a", "camera-b"};
+    char labels[2][MAX_LABEL_LENGTH];
+    TEST_ASSERT_EQUAL_INT(2, get_unique_detection_labels_for_cameras_on_connection(
+        get_db_handle(), cameras, 2, labels, 2));
+    TEST_ASSERT_EQUAL_STRING("ant", labels[0]);
+    TEST_ASSERT_EQUAL_STRING("yak", labels[1]);
+}
+
 /* An interrupted SQLite step must be reported as a query failure. */
 void test_get_detections_time_range_reports_step_error(void) {
     sqlite3 *db = get_db_handle();
@@ -808,6 +837,8 @@ int main(void) {
     RUN_TEST(test_store_preserves_explicit_camera_uuid);
     RUN_TEST(test_store_rejects_invalid_detection_counts);
     RUN_TEST(test_get_detections_time_range);
+    RUN_TEST(test_time_range_preserves_track_and_zone);
+    RUN_TEST(test_camera_labels_keep_smallest_across_cameras);
     RUN_TEST(test_get_detections_time_range_reports_step_error);
     RUN_TEST(test_null_detection_end_respects_source_in_unbounded_queries);
     RUN_TEST(test_has_detections_in_time_range_found);
