@@ -736,14 +736,17 @@ int get_detection_time_ranges(const char *stream_name,
                               const detection_result_t *result,
                               time_t *timestamps, time_t *end_timestamps,
                               uint64_t max_age, time_t start_time, time_t end_time) {
-    if (!result) return -1;
-    pthread_mutex_t *mutex = get_db_mutex();
-    pthread_mutex_lock(mutex);
-    int count = read_detection_rows(get_db_handle(), stream_name, result->count,
-                                    NULL, timestamps, end_timestamps,
-                                    max_age, start_time, end_time);
-    pthread_mutex_unlock(mutex);
-    return (count < 0 || count != (int)result->count) ? -1 : 0;
+    (void)stream_name;
+    (void)result;
+    (void)timestamps;
+    (void)end_timestamps;
+    (void)max_age;
+    (void)start_time;
+    (void)end_time;
+
+    log_error("get_detection_time_ranges is unsafe: it cannot guarantee timestamp/result matching. "
+              "Use single-query result-and-timestamp APIs.");
+    return -1;
 }
 
 int get_detection_results_for_camera_readonly(const char *camera_uuid,
