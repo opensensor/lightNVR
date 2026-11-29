@@ -13,6 +13,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <time.h>
+#include <inttypes.h>
 #include <sqlite3.h>
 #include <stdbool.h>
 #include <math.h>
@@ -93,11 +94,46 @@ static int store_detections_with_source(const char *camera_uuid,
         pthread_mutex_unlock(db_mutex);
         return -1;
     }
+
+    // Preserve explicit capture identity: if both camera_uuid and recording_id are provided,
+    // ensure the recording belongs to the same camera (treat empty UUIDs as NULL).
+    if (recording_id != 0 && camera_uuid && camera_uuid[0] != '\0') {
+        sqlite3_stmt *validate_stmt = NULL;
+        const char *validate_sql = "SELECT NULLIF(camera_uuid, '') FROM recordings WHERE id = ?;";
+        rc = sqlite3_prepare_v2(db, validate_sql, -1, &validate_stmt, NULL);
+        if (rc != SQLITE_OK) {
+            log_error("Failed to prepare recording/camera validation statement: %s", sqlite3_errmsg(db));
+            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+            pthread_mutex_unlock(db_mutex);
+            return -1;
+        }
+
+        sqlite3_bind_int64(validate_stmt, 1, (sqlite3_int64)recording_id);
+        rc = sqlite3_step(validate_stmt);
+        if (rc == SQLITE_ROW) {
+            const unsigned char *rec_camera_uuid = sqlite3_column_text(validate_stmt, 0);
+            if (rec_camera_uuid && strcmp((const char *)rec_camera_uuid, camera_uuid) != 0) {
+                log_error("Recording ID %" PRIu64 " belongs to camera '%s', but detection is for camera '%s'",
+                          recording_id, (const char *)rec_camera_uuid, camera_uuid);
+                sqlite3_finalize(validate_stmt);
+                sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+                pthread_mutex_unlock(db_mutex);
+                return -1;
+            }
+        } else if (rc != SQLITE_DONE) {
+            log_error("Failed to validate recording/camera UUID: %s", sqlite3_errmsg(db));
+            sqlite3_finalize(validate_stmt);
+            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+            pthread_mutex_unlock(db_mutex);
+            return -1;
+        }
+
+        sqlite3_finalize(validate_stmt);
+    }
     
     const char *sql = "INSERT INTO detections (stream_name, timestamp, label, confidence, x, y, width, height, track_id, zone_id, recording_id, source, event_end_time, camera_uuid) "
                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                      "COALESCE((SELECT camera_uuid FROM recordings WHERE id = NULLIF(?, 0)), "
-                      "NULLIF(?, ''), "
+                      "COALESCE(NULLIF(?, ''), "
                       "(SELECT camera_uuid FROM streams WHERE name = ?)));";
 
     rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
