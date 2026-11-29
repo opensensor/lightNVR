@@ -125,6 +125,11 @@ static bool select_replica_target(const lifecycle_candidate_t *candidate,
         }
     }
     if (selected < 0) return false;
+    if (strcmp(pool.strategy, "round_robin") == 0 && pool.member_count > 0) {
+        pthread_mutex_lock(mutex);
+        pool.allocation_cursor = (selected + 1) % pool.member_count;
+        pthread_mutex_unlock(mutex);
+    }
     safe_strcpy(uuid, pool.members[selected].target_uuid,
                 LIGHTNVR_UUID_STRING_SIZE, 0);
     return true;
