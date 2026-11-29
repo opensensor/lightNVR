@@ -28,6 +28,7 @@
 #include <pthread.h>
 #include <sys/stat.h>
 #include <errno.h>
+#include <stdatomic.h>
 
 #include <libavformat/avformat.h>
 #include <libavcodec/avcodec.h>
@@ -119,7 +120,9 @@ static void on_segment_activity_cb(void *user_ctx) {
     mp4_writer_thread_t *thread_ctx = (mp4_writer_thread_t *)user_ctx;
     if (!thread_ctx || !thread_ctx->writer) return;
 
-    thread_ctx->writer->last_packet_time = time(NULL);
+    atomic_store_explicit(&thread_ctx->writer->last_packet_time,
+                          time(NULL),
+                          memory_order_relaxed);
 }
 
 
