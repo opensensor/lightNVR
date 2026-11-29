@@ -1008,34 +1008,41 @@ int delete_old_detections_for_stream(const char *stream_name, uint64_t max_age, 
 
     pthread_mutex_lock(db_mutex);
 
-    // Selecting the ids first keeps the delete on idx_detections_stream_timestamp
-    // and lets LIMIT bound the batch without depending on SQLite being built
-    // with SQLITE_ENABLE_UPDATE_DELETE_LIMIT.
-    //
-    // An open external-motion interval must never expire mid-event. Closed
-    // intervals expire by their end, while point detections expire by their
-    // end when set and otherwise by their timestamp.
-    const char *sql =
+    // Selecting ids first keeps deletes index-friendly and lets LIMIT bound
+    // each batch without requiring SQLITE_ENABLE_UPDATE_DELETE_LIMIT.
+    // Split expiration classes so SQLite can use class-specific indexes.
+    const char *sql_closed_intervals =
         "DELETE FROM detections WHERE id IN ("
         "  SELECT id FROM detections"
         "  WHERE stream_name = ?"
-        "    AND ((event_end_time IS NOT NULL AND event_end_time < ?)"
-        "      OR (event_end_time IS NULL AND"
-        "          (source IS NULL OR source != 'external_motion') AND timestamp < ?))"
+        "    AND event_end_time IS NOT NULL"
+        "    AND event_end_time < ?"
         "  LIMIT ?"
         ");";
 
-    rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
+    const char *sql_points_non_external_motion =
+        "DELETE FROM detections WHERE id IN ("
+        "  SELECT id FROM detections"
+        "  WHERE stream_name = ?"
+        "    AND event_end_time IS NULL"
+        "    AND (source IS NULL OR source != 'external_motion')"
+        "    AND timestamp < ?"
+        "  LIMIT ?"
+        ");";
+
+    time_t cutoff_time = time(NULL) - (time_t)max_age;
+    int remaining = batch_limit;
+
+    rc = sqlite3_prepare_v2(db, sql_closed_intervals, -1, &stmt, NULL);
     if (rc != SQLITE_OK) {
-        log_error("Failed to prepare detection prune statement: %s", sqlite3_errmsg(db));
+        log_error("Failed to prepare closed-interval prune statement: %s", sqlite3_errmsg(db));
         pthread_mutex_unlock(db_mutex);
         return -1;
     }
 
-    time_t cutoff_time = time(NULL) - (time_t)max_age;
-
     sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
     sqlite3_bind_int64(stmt, 2, (sqlite3_int64)cutoff_time);
+    sqlite3_bind_int(stmt, 3, remaining);
     sqlite3_bind_int64(stmt, 3, (sqlite3_int64)cutoff_time);
     sqlite3_bind_int(stmt, 4, batch_limit);
 
