@@ -333,15 +333,14 @@ void test_get_detections_time_range_reports_step_error(void) {
     TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1));
 
-    query_progress_t progress = {.calls = 0, .abort_after = 5};
-    sqlite3_progress_handler(db, 1, abort_runaway_query, &progress);
+    /* Inject SQLITE_INTERRUPT specifically at sqlite3_step so this test
+     * exercises step-error handling rather than prepare-time interruption. */
+    sqlite_test_inject_interrupt_on_step(1);
     int result = get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1);
-    sqlite3_progress_handler(db, 0, NULL, NULL);
-
-    TEST_ASSERT_GREATER_THAN(1, progress.calls);
+    TEST_ASSERT_TRUE(sqlite_test_interrupt_on_step_was_hit());
     TEST_ASSERT_EQUAL_INT(-1, result);
-    TEST_ASSERT_TRUE(progress.calls >= progress.abort_after);
+    sqlite_test_inject_interrupt_on_step(0);
     TEST_ASSERT_EQUAL_INT(1, get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1));
 }
