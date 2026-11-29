@@ -1236,6 +1236,9 @@ static int detection_summaries_for_scope(
         int param_index = 1;
         for (int i = 0; i < batch_count; i++) {
             const recording_metadata_t *recording = &recordings[batch_start + i];
+            time_t effective_end_time = recording->end_time > 0
+                ? recording->end_time
+                : time(NULL);
             sqlite3_bind_int64(stmt, param_index++,
                                (sqlite3_int64)recording->id);
             sqlite3_bind_text(stmt, param_index++, recording->stream_name, -1,
@@ -1243,7 +1246,7 @@ static int detection_summaries_for_scope(
             sqlite3_bind_int64(stmt, param_index++,
                                (sqlite3_int64)recording->start_time);
             sqlite3_bind_int64(stmt, param_index++,
-                               (sqlite3_int64)recording->end_time);
+                               (sqlite3_int64)effective_end_time);
             sqlite3_bind_text(stmt, param_index++, recording->camera_uuid, -1, SQLITE_STATIC);
         }
 
