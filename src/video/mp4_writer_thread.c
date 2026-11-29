@@ -920,25 +920,17 @@ void mp4_writer_stop_recording_thread(mp4_writer_t *writer) {
 
     int join_ret = pthread_timedjoin_np(thread_handle, NULL, &ts);
     if (join_ret == ETIMEDOUT) {
-        // SAFETY FIX: Do NOT use pthread_cancel() here.
-        // Cancelling a thread that is in the middle of FFmpeg operations
-        // (av_read_frame, avformat_open_input, etc.) corrupts the heap
-        // because FFmpeg's internal allocations are left in an inconsistent
-        // state.  Instead, detach the thread and let it exit on its own.
-        // The interrupt callback will eventually cause the blocking FFmpeg
-        // call to return, and the thread will clean up after itself.
-        // We accept the small resource leak — the OS will reclaim
-        // everything when the process exits during shutdown.
-        log_warn("Recording thread for %s did not exit within 10 seconds, "
-                 "detaching thread to avoid heap corruption (thread will "
-                 "clean up on its own)", sname);
-        pthread_detach(thread_handle);
-
-        // Do NOT free tctx — the detached thread may still be using it.
+        // Do NOT use pthread_cancel() here: cancelling during FFmpeg calls can
+        // corrupt internal allocator state. Also do NOT detach and return as
+        // "stopped": the worker may still access tctx->writer.
+        // Keep ownership with the caller and report that stop is incomplete.
+        log_warn("Recording thread for %s did not exit within 10 seconds; "
+                 "stop is not complete and must be retried", sname);
+        return -1;
     } else if (join_ret != 0) {
-        log_warn("pthread_timedjoin_np for %s returned error %d", sname, join_ret);
-        // Thread is in an unknown state — detach to be safe
-        pthread_detach(thread_handle);
+        log_warn("pthread_timedjoin_np for %s returned error %d; "
+                 "stop is not complete", sname, join_ret);
+        return -1;
     } else {
         // Thread exited cleanly — safe to free resources
         tctx->running = 0;
