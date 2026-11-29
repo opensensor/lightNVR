@@ -270,6 +270,44 @@ static int lifecycle_expire(int maximum) {
     return accepted;
 }
 
+static bool lifecycle_is_currently_budget_deletable(uint64_t recording_id) {
+    sqlite3 *db = db_open_readonly_connection();
+    if (!db) return false;
+
+    sqlite3_stmt *stmt = NULL;
+    int result = sqlite3_prepare_v2(
+        db,
+        "SELECT CASE WHEN EXISTS ("
+        "    SELECT 1 "
+        "    FROM recording_retention_overrides rro "
+        "    WHERE rro.recording_id = ?1 "
+        "      AND (rro.expires_at IS NULL OR rro.expires_at > strftime('%s','now'))"
+        ") THEN 0 "
+        "WHEN EXISTS ("
+        "    SELECT 1 "
+        "    FROM recordings r "
+        "    JOIN storage_targets st ON st.uuid = r.storage_target_uuid "
+        "    JOIN storage_policies sp ON sp.uuid = st.policy_uuid "
+        "    WHERE r.id = ?1 "
+        "      AND (r.created_at + (sp.minimum_retention_days * 86400)) > strftime('%s','now')"
+        ") THEN 0 "
+        "ELSE 1 END;",
+        -1, &stmt, NULL);
+
+    bool deletable = false;
+    if (result == SQLITE_OK) {
+        sqlite3_bind_int64(stmt, 1, (sqlite3_int64)recording_id);
+        result = sqlite3_step(stmt);
+        if (result == SQLITE_ROW) {
+            deletable = sqlite3_column_int(stmt, 0) != 0;
+        }
+    }
+
+    if (stmt) sqlite3_finalize(stmt);
+    db_close_readonly_connection(db);
+    return deletable;
+}
+
 static int lifecycle_enforce_archive_budgets(int maximum) {
     if (maximum < 1) return 0;
     if (maximum > LIFECYCLE_CANDIDATE_MAX) maximum = LIFECYCLE_CANDIDATE_MAX;
@@ -342,6 +380,7 @@ done:
     if (result != SQLITE_DONE && result != SQLITE_ROW) return -1;
     int accepted = 0;
     for (int i = 0; i < count; i++) {
+        if (!lifecycle_is_currently_budget_deletable(ids[i])) continue;
         if (storage_recording_delete(ids[i], "archive budget", NULL) >= 0) accepted++;
     }
     return accepted;
