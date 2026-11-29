@@ -541,7 +541,8 @@ static int lifecycle_reconcile(void) {
         char scope[96];
         char details[STORAGE_MIGRATION_ERROR_MAX];
         snprintf(scope, sizeof(scope), "job:%s", job ? job : "unknown");
-        snprintf(details, sizeof(details), "%s", error ? error : "Migration failed");
+        snprintf(details, sizeof(details), "%s",
+                 (error && error[0] != '\0') ? error : "Migration failed");
         if (collect_violation(&violations, policy, recording_id, scope,
                              "migration_failed", details) == 0) active++;
         else { result = SQLITE_NOMEM; break; }
