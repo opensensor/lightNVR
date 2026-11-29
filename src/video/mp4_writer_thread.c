@@ -424,6 +424,8 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                         thread_ctx->writer->current_recording_id = 0;
                     }
                     // Failed segments now retry through this branch too; don't spin.
+                    // Placement backoff is deliberate activity, not a stalled stream.
+                    thread_ctx->writer->last_packet_time = time(NULL);
                     av_usleep(1000000);
                     continue;
                 }
