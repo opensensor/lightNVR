@@ -419,19 +419,26 @@ void test_global_prune_batches_and_preserves_open_motion(void) {
         sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
     }
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, rc);
+    int insert_rc = SQLITE_OK;
     for (int i = 0; i < 1001; i++) {
-        sqlite3_bind_int64(g_fixture_stmt, 1, (sqlite3_int64)(now - 500));
-        TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(g_fixture_stmt));
-        sqlite3_reset(g_fixture_stmt);
-        sqlite3_clear_bindings(g_fixture_stmt);
+        insert_rc = sqlite3_bind_int64(g_fixture_stmt, 1, (sqlite3_int64)(now - 500));
+        if (insert_rc != SQLITE_OK) break;
+        insert_rc = sqlite3_step(g_fixture_stmt);
+        if (insert_rc != SQLITE_DONE) break;
+        insert_rc = sqlite3_reset(g_fixture_stmt);
+        if (insert_rc != SQLITE_OK) break;
+        insert_rc = sqlite3_clear_bindings(g_fixture_stmt);
+        if (insert_rc != SQLITE_OK) break;
     }
     rc = sqlite3_finalize(g_fixture_stmt);
     g_fixture_stmt = NULL;
-    if (rc != SQLITE_OK) {
+    if (insert_rc != SQLITE_OK || rc != SQLITE_OK) {
         sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
     }
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, insert_rc);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, rc);
     rc = sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL);
+    if (rc != SQLITE_OK) sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, rc);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db,
         "INSERT INTO detections (stream_name, timestamp, label, confidence, source, event_end_time) "
