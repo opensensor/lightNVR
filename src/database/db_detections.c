@@ -1524,12 +1524,21 @@ int update_detections_recording_id(const char *stream_name, uint64_t recording_i
 
     pthread_mutex_lock(db_mutex);
 
-    // Update detections where recording_id is NULL or 0 for the given stream and time range
+    // Update detections where recording_id is NULL or 0 for the given stream/time range.
+    // Only backfill camera_uuid for legacy NULL/empty values (or when already matching),
+    // and preserve non-empty captured UUIDs to avoid cross-camera reassignment.
     const char *sql =
         "UPDATE detections "
         "SET recording_id = ?, "
-        "camera_uuid = COALESCE((SELECT camera_uuid FROM recordings WHERE id = ?), camera_uuid) "
-        "WHERE stream_name = ? AND timestamp >= ? AND (recording_id IS NULL OR recording_id = 0);";
+        "camera_uuid = CASE "
+        "  WHEN camera_uuid IS NULL OR camera_uuid = '' THEN "
+        "    COALESCE((SELECT camera_uuid FROM recordings WHERE id = ?), camera_uuid) "
+        "  WHEN camera_uuid = (SELECT camera_uuid FROM recordings WHERE id = ?) THEN camera_uuid "
+        "  ELSE camera_uuid "
+        "END "
+        "WHERE stream_name = ? AND timestamp >= ? AND (recording_id IS NULL OR recording_id = 0) "
+        "AND (camera_uuid IS NULL OR camera_uuid = '' OR "
+        "     camera_uuid = (SELECT camera_uuid FROM recordings WHERE id = ?));";
 
     rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK) {
@@ -1541,8 +1550,10 @@ int update_detections_recording_id(const char *stream_name, uint64_t recording_i
     // Bind parameters
     sqlite3_bind_int64(stmt, 1, (sqlite3_int64)recording_id);
     sqlite3_bind_int64(stmt, 2, (sqlite3_int64)recording_id);
-    sqlite3_bind_text(stmt, 3, stream_name, -1, SQLITE_STATIC);
-    sqlite3_bind_int64(stmt, 4, (sqlite3_int64)since_time);
+    sqlite3_bind_int64(stmt, 3, (sqlite3_int64)recording_id);
+    sqlite3_bind_text(stmt, 4, stream_name, -1, SQLITE_STATIC);
+    sqlite3_bind_int64(stmt, 5, (sqlite3_int64)since_time);
+    sqlite3_bind_int64(stmt, 6, (sqlite3_int64)recording_id);
 
     rc = sqlite3_step(stmt);
     if (rc != SQLITE_DONE) {
