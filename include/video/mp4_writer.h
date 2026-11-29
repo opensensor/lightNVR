@@ -58,7 +58,7 @@ struct mp4_writer {
     storage_placement_t placement; // Target identity chosen for this segment
 
     // Segment-related fields
-    int segment_duration;     // Duration of each segment in seconds
+    atomic_int segment_duration; // Duration of each segment in seconds
     time_t last_rotation_time;// Time of the last rotation
     int waiting_for_keyframe; // Flag indicating if we're waiting for a keyframe to rotate
     int is_rotating;          // Flag indicating if rotation is in progress
