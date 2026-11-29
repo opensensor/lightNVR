@@ -377,6 +377,73 @@ static void test_protected_recording_archives_after_ordinary_expiry(void) {
     TEST_ASSERT_EQUAL_INT(1, scalar("SELECT count(*) FROM recordings;"));
 }
 
+static void test_archive_budget_queues_only_needed_oldest_recordings(void) {
+    storage_target_t target = archive_target("budget-cleanup", true);
+    target.archive_budget_bytes = 220;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&target));
+
+    uint64_t ids[4];
+    for (int i = 0; i < 4; i++) {
+        ids[i] = recording(i == 2);
+        char query[1024];
+        snprintf(query, sizeof(query),
+            "UPDATE recordings SET storage_target_uuid='%s',file_path='',"
+            "object_key='recordings/budget-%d.mp4',size_bytes=100,"
+            "start_time=strftime('%%s','now')-%d*86400 WHERE id=%llu;",
+            target.uuid, i, 20 - i, (unsigned long long)ids[i]);
+        sql(query);
+    }
+    TEST_ASSERT_EQUAL_INT(400, scalar("SELECT recording_bytes FROM storage_targets WHERE target_type='s3';"));
+    TEST_ASSERT_EQUAL_INT(2, db_storage_lifecycle_enforce_archive_budgets(4));
+    TEST_ASSERT_EQUAL_INT(0, db_storage_lifecycle_enforce_archive_budgets(4));
+
+    char query[256];
+    snprintf(query, sizeof(query), "SELECT deletion_pending FROM recordings WHERE id=%llu;",
+             (unsigned long long)ids[0]);
+    TEST_ASSERT_EQUAL_INT(1, scalar(query));
+    snprintf(query, sizeof(query), "SELECT deletion_pending FROM recordings WHERE id=%llu;",
+             (unsigned long long)ids[1]);
+    TEST_ASSERT_EQUAL_INT(1, scalar(query));
+    snprintf(query, sizeof(query), "SELECT deletion_pending FROM recordings WHERE id=%llu;",
+             (unsigned long long)ids[2]);
+    TEST_ASSERT_EQUAL_INT(0, scalar(query));
+    snprintf(query, sizeof(query), "SELECT deletion_pending FROM recordings WHERE id=%llu;",
+             (unsigned long long)ids[3]);
+    TEST_ASSERT_EQUAL_INT(0, scalar(query));
+}
+
+static void test_archive_budget_respects_policy_minimum_retention(void) {
+    storage_target_t target = archive_target("budget-minimum", true);
+    target.archive_budget_bytes = 1;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&target));
+
+    storage_policy_t policy = {0};
+    safe_strcpy(policy.name, "budget minimum", sizeof(policy.name), 0);
+    safe_strcpy(policy.selector_json, "{\"version\":1,\"expression\":{\"op\":\"all\"}}",
+                sizeof(policy.selector_json), 0);
+    safe_strcpy(policy.primary_target_uuid, source_uuid,
+                sizeof(policy.primary_target_uuid), 0);
+    safe_strcpy(policy.migration_target_uuid, target.uuid,
+                sizeof(policy.migration_target_uuid), 0);
+    safe_strcpy(policy.fallback_mode, "pause", sizeof(policy.fallback_mode), 0);
+    policy.enabled = true;
+    policy.required_copy_count = 1;
+    policy.minimum_retention_days = 30;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_POLICY_OK, db_storage_policy_create(&policy));
+
+    uint64_t id = recording(false);
+    char query[1024];
+    snprintf(query, sizeof(query),
+        "UPDATE recordings SET storage_target_uuid='%s',file_path='',"
+        "object_key='recordings/minimum.mp4',size_bytes=100,"
+        "storage_policy_uuid='%s',storage_policy_version=%lld WHERE id=%llu;",
+        target.uuid, policy.uuid, (long long)policy.revision,
+        (unsigned long long)id);
+    sql(query);
+    TEST_ASSERT_EQUAL_INT(0, db_storage_lifecycle_enforce_archive_budgets(4));
+    TEST_ASSERT_EQUAL_INT(0, scalar("SELECT count(*) FROM recordings WHERE deletion_pending=1;"));
+}
+
 static int stop_runaway_lifecycle_query(void *context) {
     int *callbacks = context;
     // Count SQLite instructions instead of wall time so slow CI machines use
@@ -2327,6 +2394,8 @@ int main(void) {
     RUN_TEST(test_verified_archive_and_retrieval);
     RUN_TEST(test_verification_failure_preserves_source);
     RUN_TEST(test_protected_recording_archives_after_ordinary_expiry);
+    RUN_TEST(test_archive_budget_queues_only_needed_oldest_recordings);
+    RUN_TEST(test_archive_budget_respects_policy_minimum_retention);
     RUN_TEST(test_lifecycle_scheduler_with_large_migration_backlog);
     RUN_TEST(test_empty_policy_view_does_not_scan_recording_history);
     RUN_TEST(test_policy_view_preserves_revision_and_legacy_fallback);

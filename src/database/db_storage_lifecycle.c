@@ -251,6 +251,83 @@ static int lifecycle_expire(int maximum) {
     return accepted;
 }
 
+static int lifecycle_enforce_archive_budgets(int maximum) {
+    if (maximum < 1) return 0;
+    if (maximum > LIFECYCLE_CANDIDATE_MAX) maximum = LIFECYCLE_CANDIDATE_MAX;
+
+    sqlite3 *db = NULL;
+    if (db_open_readonly_connection(&db) != 0) return -1;
+    uint64_t ids[LIFECYCLE_CANDIDATE_MAX];
+    int count = 0;
+    sqlite3_stmt *targets = NULL;
+    int result = sqlite3_prepare_v2(db,
+        "SELECT uuid,archive_budget_bytes,recording_bytes+replica_bytes "
+        "FROM storage_targets WHERE target_type='s3' AND enabled=1 "
+        "AND archive_budget_bytes>0 AND recording_bytes+replica_bytes>archive_budget_bytes;",
+        -1, &targets, NULL);
+    if (result != SQLITE_OK) goto done;
+
+    while (count < maximum && (result = sqlite3_step(targets)) == SQLITE_ROW) {
+        const char *target_uuid = (const char *)sqlite3_column_text(targets, 0);
+        sqlite3_int64 budget = sqlite3_column_int64(targets, 1);
+        sqlite3_int64 occupied = sqlite3_column_int64(targets, 2);
+        sqlite3_stmt *pending = NULL;
+        int rc = sqlite3_prepare_v2(db,
+            "SELECT COALESCE(SUM(size_bytes),0) FROM recordings "
+            "WHERE storage_target_uuid=? AND deletion_pending=1;",
+            -1, &pending, NULL);
+        if (rc == SQLITE_OK) {
+            sqlite3_bind_text(pending, 1, target_uuid, -1, SQLITE_TRANSIENT);
+            rc = sqlite3_step(pending);
+        }
+        sqlite3_int64 pending_bytes = rc == SQLITE_ROW ? sqlite3_column_int64(pending, 0) : 0;
+        if (pending) sqlite3_finalize(pending);
+        if (rc != SQLITE_ROW) { result = rc; break; }
+        sqlite3_int64 needed = occupied - pending_bytes - budget;
+        if (needed <= 0) continue;
+
+        sqlite3_stmt *candidates = NULL;
+        rc = sqlite3_prepare_v2(db,
+            "SELECT r.id,r.size_bytes FROM recordings r "
+            "LEFT JOIN storage_policy_versions v ON v.uuid=r.storage_policy_uuid "
+            "AND v.revision=r.storage_policy_version "
+            "LEFT JOIN storage_policies p ON p.uuid=COALESCE(r.storage_policy_uuid,"
+            "substr(r.placement_reason,instr(r.placement_reason,':')+1)) AND v.uuid IS NULL "
+            "WHERE r.storage_target_uuid=? AND r.is_complete=1 AND r.deletion_pending=0 "
+            "AND r.protected=0 AND (COALESCE(r.retention_override_days,-1)<0 "
+            "OR (r.retention_override_days>0 AND "
+            "r.start_time<strftime('%s','now')-r.retention_override_days*86400)) "
+            "AND r.start_time<strftime('%s','now')-COALESCE(v.minimum_retention_days,"
+            "p.minimum_retention_days,0)*86400 "
+            "AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=r.id) "
+            "AND NOT EXISTS(SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=r.id "
+            "AND j.state IN('copying','verifying','committing')) "
+            "ORDER BY r.start_time LIMIT ?;",
+            -1, &candidates, NULL);
+        if (rc == SQLITE_OK) {
+            sqlite3_bind_text(candidates, 1, target_uuid, -1, SQLITE_TRANSIENT);
+            sqlite3_bind_int(candidates, 2, maximum - count);
+            while (count < maximum && needed > 0 &&
+                   (rc = sqlite3_step(candidates)) == SQLITE_ROW) {
+                ids[count++] = (uint64_t)sqlite3_column_int64(candidates, 0);
+                needed -= sqlite3_column_int64(candidates, 1);
+            }
+        }
+        if (candidates) sqlite3_finalize(candidates);
+        if (rc != SQLITE_DONE && rc != SQLITE_ROW) { result = rc; break; }
+    }
+
+done:
+    if (targets) sqlite3_finalize(targets);
+    db_close_readonly_connection(db);
+    if (result != SQLITE_DONE && result != SQLITE_ROW) return -1;
+    int accepted = 0;
+    for (int i = 0; i < count; i++) {
+        if (storage_recording_delete(ids[i], "archive budget", NULL) >= 0) accepted++;
+    }
+    return accepted;
+}
+
 static int upsert_violation(sqlite3 *db, const char *policy_uuid,
                             uint64_t recording_id, const char *scope_key,
                             const char *type, const char *details) {
@@ -608,6 +685,14 @@ int db_storage_lifecycle_expire(int maximum) {
     log_debug("Storage lifecycle expire: starting");
     int result = lifecycle_expire(maximum);
     log_lifecycle_duration("expire", start, result);
+    return result;
+}
+
+int db_storage_lifecycle_enforce_archive_budgets(int maximum) {
+    struct timespec start;
+    clock_gettime(CLOCK_MONOTONIC, &start);
+    int result = lifecycle_enforce_archive_budgets(maximum);
+    log_lifecycle_duration("archive budget", start, result);
     return result;
 }
 

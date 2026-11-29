@@ -124,6 +124,9 @@ unsafe extern "C" {
     unsafe fn db_storage_lifecycle_schedule(max_jobs: ::core::ffi::c_int) -> ::core::ffi::c_int;
     unsafe fn db_storage_lifecycle_expire(max_recordings: ::core::ffi::c_int)
     -> ::core::ffi::c_int;
+    unsafe fn db_storage_lifecycle_enforce_archive_budgets(
+        max_recordings: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     unsafe fn db_storage_lifecycle_reconcile() -> ::core::ffi::c_int;
     unsafe fn sqlite3_prepare_v2(
         db: *mut sqlite3,
@@ -6802,6 +6805,7 @@ unsafe extern "C" fn migration_worker_main(
         ::core::ptr::null::<::core::ffi::c_char>(),
     );
     let mut last_lifecycle_check: time_t = 0 as time_t;
+    let mut last_archive_budget_check: time_t = 0 as time_t;
     loop {
         pthread_mutex_lock(&raw mut worker.mutex);
         let mut running: bool = worker.running;
@@ -6810,8 +6814,12 @@ unsafe extern "C" fn migration_worker_main(
             break;
         }
         let mut result: ::core::ffi::c_int = storage_migration_process_one();
-        storage_deletion_process_one();
+        let mut deletion_result: ::core::ffi::c_int = storage_deletion_process_one();
         let mut now: time_t = time(::core::ptr::null_mut::<time_t>());
+        if now - last_archive_budget_check >= 10 as time_t {
+            last_archive_budget_check = now;
+            db_storage_lifecycle_enforce_archive_budgets(128 as ::core::ffi::c_int);
+        }
         if now - last_lifecycle_check >= 60 as time_t {
             last_lifecycle_check = now;
             let mut total: ::core::ffi::c_int = db_storage_target_count();
@@ -6868,7 +6876,7 @@ unsafe extern "C" fn migration_worker_main(
                 );
             }
         }
-        if result > 0 as ::core::ffi::c_int {
+        if result > 0 as ::core::ffi::c_int || deletion_result > 0 as ::core::ffi::c_int {
             continue;
         }
         pthread_mutex_lock(&raw mut worker.mutex);
