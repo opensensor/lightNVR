@@ -1,6 +1,6 @@
 /**
  * @file test_httpd_utils.c
- * @brief Layer 2 Unity tests for web/httpd_utils.c
+ * @brief Layer 2 Unity tests for web/httpd_utils.c and related auth/proxy helpers
  *
  * Tests:
  *   httpd_parse_json_body()             - JSON body parsing
@@ -8,10 +8,13 @@
  *   httpd_get_session_token()           - Cookie session= extraction
  *   httpd_get_cookie_value()            - Generic cookie extraction
  *   httpd_is_demo_mode()               - g_config.demo_mode wrapper
- *   httpd_get_authenticated_user()     - auth-disabled path (no DB needed)
- *   httpd_check_admin_privileges()     - auth-disabled path (no DB needed)
+ *   httpd_get_authenticated_user()     - auth-disabled and DB-backed Basic/session/API-key authentication paths
+ *   httpd_check_admin_privileges()     - admin checks across enabled/disabled auth configurations
+ *   auth/session flows                 - password-change and MFA-related behavior
+ *   go2rtc proxy handlers              - request/authorization behavior covered by unit tests in this file
  *
  * All tests use synthetic http_request_t structs; no network or browser needed.
+ * Database access is required for this suite (setUp() performs auth-table cleanup before each test).
  * "admin:password" in Base64 is "YWRtaW46cGFzc3dvcmQ=".
  */
 
