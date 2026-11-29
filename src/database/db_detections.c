@@ -959,6 +959,7 @@ int delete_old_detections(uint64_t max_age) {
     int rc;
     sqlite3_stmt *stmt;
     int deleted_count = 0;
+    const int batch_size = 1000;
     
     sqlite3 *db = get_db_handle();
     pthread_mutex_t *db_mutex = get_db_mutex();
@@ -971,10 +972,13 @@ int delete_old_detections(uint64_t max_age) {
     pthread_mutex_lock(db_mutex);
     
     const char *sql =
-        "DELETE FROM detections WHERE "
-        "CASE WHEN source = 'external_motion' AND event_end_time IS NULL "
-        "THEN CAST(strftime('%s','now') AS INTEGER) "
-        "ELSE COALESCE(event_end_time, timestamp) END < ?;";
+        "DELETE FROM detections WHERE rowid IN ("
+        "  SELECT rowid FROM detections WHERE "
+        "    (event_end_time IS NOT NULL AND event_end_time < ?) OR "
+        "    (event_end_time IS NULL AND source != 'external_motion' AND timestamp < ?) OR "
+        "    (source = 'external_motion' AND event_end_time IS NULL AND timestamp < ?) "
+        "  LIMIT ?"
+        ");";
     
     rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK) {
@@ -986,19 +990,32 @@ int delete_old_detections(uint64_t max_age) {
     // Calculate cutoff time
     time_t cutoff_time = time(NULL) - (time_t)max_age;
     
-    // Bind parameters
-    sqlite3_bind_int64(stmt, 1, (sqlite3_int64)cutoff_time);
-    
-    // Execute statement
-    rc = sqlite3_step(stmt);
-    if (rc != SQLITE_DONE) {
-        log_error("Failed to delete old detections: %s", sqlite3_errmsg(db));
-        sqlite3_finalize(stmt);
-        pthread_mutex_unlock(db_mutex);
-        return -1;
+    while (1) {
+        sqlite3_reset(stmt);
+        sqlite3_clear_bindings(stmt);
+
+        // Bind parameters
+        sqlite3_bind_int64(stmt, 1, (sqlite3_int64)cutoff_time);
+        sqlite3_bind_int64(stmt, 2, (sqlite3_int64)cutoff_time);
+        sqlite3_bind_int64(stmt, 3, (sqlite3_int64)cutoff_time);
+        sqlite3_bind_int(stmt, 4, batch_size);
+        
+        // Execute statement
+        rc = sqlite3_step(stmt);
+        if (rc != SQLITE_DONE) {
+            log_error("Failed to delete old detections: %s", sqlite3_errmsg(db));
+            sqlite3_finalize(stmt);
+            pthread_mutex_unlock(db_mutex);
+            return -1;
+        }
+
+        int batch_deleted = sqlite3_changes(db);
+        deleted_count += batch_deleted;
+
+        if (batch_deleted < batch_size) {
+            break;
+        }
     }
-    
-    deleted_count = sqlite3_changes(db);
 
     // finalize the prepared statement
     sqlite3_finalize(stmt);
