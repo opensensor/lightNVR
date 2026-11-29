@@ -744,6 +744,16 @@ void test_forced_password_handler_verifies_current_password_clears_flag_and_sess
     http_response_init(&res);
     handle_users_change_password(&req, &res);
     TEST_ASSERT_EQUAL_INT(401, res.status_code);
+
+    user_t user_after_wrong_password;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_get_user_by_id(uid, &user_after_wrong_password));
+    TEST_ASSERT_TRUE(user_after_wrong_password.must_change_password);
+    TEST_ASSERT_EQUAL_INT(0, db_auth_authenticate(
+        "changeadmin", "password123", NULL));
+    TEST_ASSERT_NOT_EQUAL(0, db_auth_authenticate(
+        "changeadmin", "replacement1", NULL));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_validate_session(token, NULL));
+
     http_response_free(&res);
 
     const char *body =
@@ -797,9 +807,34 @@ void test_login_enforces_mfa_before_required_password_change_and_verify_recovers
     TEST_ASSERT_NULL(find_response_header(&res, "Set-Cookie"));
     http_response_free(&res);
 
+    // Supplying an invalid TOTP must be rejected as well; this guards against
+    // implementations that only check for field presence.
+    char totp_code[7], invalid_totp_code[7], invalid_totp_body[160];
+    current_test_totp_code(totp_code);
+    memcpy(invalid_totp_code, totp_code, sizeof(invalid_totp_code));
+    invalid_totp_code[0] = (char)('0' + (totp_code[0] - '0' + 1) % 10);
+    snprintf(invalid_totp_body, sizeof(invalid_totp_body),
+             "{\"username\":\"loginadmin\",\"password\":\"password123\",\"totp_code\":\"%s\"}",
+             invalid_totp_code);
+
+    http_request_init(&req);
+    req.method = HTTP_METHOD_POST;
+    safe_strcpy(req.path, "/api/auth/login", sizeof(req.path), 0);
+    safe_strcpy(req.client_ip, "127.0.0.1", sizeof(req.client_ip), 0);
+    safe_strcpy(req.user_agent, "GateTest", sizeof(req.user_agent), 0);
+    req.body = (void *)invalid_totp_body;
+    req.body_len = strlen(invalid_totp_body);
+    add_header(&req, "Content-Type", "application/json");
+
+    http_response_init(&res);
+    handle_auth_login(&req, &res);
+    TEST_ASSERT_EQUAL_INT(401, res.status_code);
+    TEST_ASSERT_NULL(find_response_header(&res, "Set-Cookie"));
+    http_response_free(&res);
+
     // While TOTP is enabled, a valid second factor must still allow reaching
     // the restricted session when password change is pending.
-    char totp_code[7], body_with_totp[160];
+    char body_with_totp[160];
     current_test_totp_code(totp_code);
     snprintf(body_with_totp, sizeof(body_with_totp),
              "{\"username\":\"loginadmin\",\"password\":\"password123\",\"totp_code\":\"%s\"}",
