@@ -770,7 +770,7 @@ int storage_migration_remove_verified_source(const storage_migration_job_t *job,
         set_error(error, "Source parent identity changed", parent_name);
         goto done;
     }
-    source = openat(parent, leaf, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    source = openat(parent, leaf, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
     if (source < 0) {
         if (errno == ENOENT) {
             int staged = staged_source_exists(parent, job->uuid);
