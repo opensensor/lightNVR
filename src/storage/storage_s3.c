@@ -53,6 +53,7 @@ typedef struct {
     const storage_transfer_control_t *control;
     long status;
     char etag[192];
+    char if_match[192];
     char range[64];
     char content_range[128];
     unsigned char *data;
@@ -333,6 +334,11 @@ static int request(const storage_target_t *target, const char *key, const char *
     snprintf(signature, sizeof(signature), "aws:amz:%s:s3", target->region);
     struct curl_slist *headers = NULL;
     headers = curl_slist_append(headers, "Expect:");
+    if (*io->if_match) {
+        char condition[sizeof(io->if_match) + sizeof("If-Match: ")];
+        snprintf(condition, sizeof(condition), "If-Match: %s", io->if_match);
+        headers = curl_slist_append(headers, condition);
+    }
     if (checksum && *checksum) {
         snprintf(hash_header, sizeof(hash_header), "x-amz-content-sha256: %s", checksum);
         headers = curl_slist_append(headers, hash_header);
@@ -477,6 +483,19 @@ int storage_s3_stat(const storage_target_t *target, const char *key, uint64_t *s
                     char error[STORAGE_TARGET_ERROR_MAX]) {
     s3_io_t io = {.limit = S3_REPLY_LIMIT};
     return request(target, key, NULL, "HEAD", NULL, 0, NULL, &io, size, error);
+}
+
+int storage_s3_stat_etag(const storage_target_t *target, const char *key,
+                         uint64_t *size, char etag[192],
+                         char error[STORAGE_TARGET_ERROR_MAX]) {
+    s3_io_t io = {.limit = S3_REPLY_LIMIT};
+    int result = request(target, key, NULL, "HEAD", NULL, 0, NULL, &io, size, error);
+    if (result == STORAGE_S3_OK && !io.etag[0]) {
+        error_set(error, "Archive source has no ETag validator");
+        return STORAGE_S3_ERROR;
+    }
+    if (result == STORAGE_S3_OK) safe_strcpy(etag, io.etag, 192, 0);
+    return result;
 }
 
 #define S3_PART_BYTES (8ULL * 1024ULL * 1024ULL)
@@ -799,6 +818,19 @@ int storage_s3_delete(const storage_target_t *target, const char *key,
     return STORAGE_S3_ERROR;
 }
 
+int storage_s3_delete_if_match(const storage_target_t *target, const char *key,
+                               const char *etag, char error[STORAGE_TARGET_ERROR_MAX]) {
+    if (!etag || !*etag || strlen(etag) >= 192 || strchr(etag, '\r') || strchr(etag, '\n')) {
+        error_set(error, "Missing or unsafe archive source validator");
+        return STORAGE_S3_ERROR;
+    }
+    s3_io_t io = {.limit = S3_REPLY_LIMIT};
+    safe_strcpy(io.if_match, etag, sizeof(io.if_match), 0);
+    /* A missing key is already clean. A failed condition retains its replacement. */
+    int result = request(target, key, NULL, "DELETE", NULL, 0, NULL, &io, NULL, error);
+    return result == STORAGE_S3_MISSING ? STORAGE_S3_OK : result;
+}
+
 /* Configuration checks fail closed, including unknown fields and namespaces.
  * Reject DTDs before parsing; object storage never needs entity expansion. */
 static bool empty_configuration(char *body, size_t length, const char *expected) {
@@ -945,6 +977,9 @@ int storage_s3_probe(storage_target_t *t, bool write_test) {
 int storage_s3_stat(const storage_target_t *t,const char *k,uint64_t *n,char e[256]) {
     (void)t;(void)k;(void)n;return unsupported(e);
 }
+int storage_s3_stat_etag(const storage_target_t *t,const char *k,uint64_t *n,char h[192],char e[256]) {
+    (void)t;(void)k;(void)n;(void)h;return unsupported(e);
+}
 int storage_s3_upload(const storage_target_t *t,const char *k,const char *p,const char *h,const storage_transfer_control_t *c,char e[256]) {
     (void)t;(void)k;(void)p;(void)h;(void)c;return unsupported(e);
 }
@@ -956,6 +991,9 @@ int storage_s3_verify(const storage_target_t *t,const char *k,uint64_t n,const c
 }
 int storage_s3_delete(const storage_target_t *t,const char *k,char e[256]) {
     (void)t;(void)k;return unsupported(e);
+}
+int storage_s3_delete_if_match(const storage_target_t *t,const char *k,const char *h,char e[256]) {
+    (void)t;(void)k;(void)h;return unsupported(e);
 }
 int storage_s3_abort_upload(const storage_target_t *t,const char *k,const char *id,char e[256]) {
     (void)t;(void)k;(void)id;return unsupported(e);

@@ -30,7 +30,11 @@
     "j.revision,j.created_at,j.updated_at," \
     "COALESCE(j.started_at,0),COALESCE(j.completed_at,0)," \
     "j.source_identity_known,j.source_dev,j.source_ino," \
-    "j.source_ctime_sec,j.source_ctime_nsec "
+    "j.source_ctime_sec,j.source_ctime_nsec,j.source_etag," \
+    "j.staging_path,j.staging_dev,j.staging_ino "
+
+static db_storage_migration_result_t get_locked(
+    sqlite3 *db, const char *uuid, storage_migration_job_t *job);
 
 static void copy_column(char *destination, size_t size,
                         sqlite3_stmt *statement, int column) {
@@ -75,6 +79,76 @@ static void populate(sqlite3_stmt *statement, storage_migration_job_t *job) {
     job->source_ino = (uint64_t)sqlite3_column_int64(statement, 27);
     job->source_ctime_sec = sqlite3_column_int64(statement, 28);
     job->source_ctime_nsec = sqlite3_column_int64(statement, 29);
+    copy_column(job->source_etag, sizeof(job->source_etag), statement, 30);
+    copy_column(job->staging_path, sizeof(job->staging_path), statement, 31);
+    job->staging_dev = (uint64_t)sqlite3_column_int64(statement, 32);
+    job->staging_ino = (uint64_t)sqlite3_column_int64(statement, 33);
+}
+
+static db_storage_migration_result_t staging_update(
+    const char *uuid, const char *path, uint64_t dev, uint64_t ino, bool clear) {
+    if (!uuid || !path || !lightnvr_uuid_is_valid(uuid) || !*path ||
+        strnlen(path, MAX_PATH_LENGTH) >= MAX_PATH_LENGTH)
+        return DB_STORAGE_MIGRATION_INVALID;
+    sqlite3 *db = get_db_handle();
+    pthread_mutex_t *mutex = get_db_mutex();
+    if (!db || !mutex) return DB_STORAGE_MIGRATION_ERROR;
+    pthread_mutex_lock(mutex);
+    const char *sql = clear
+        ? "UPDATE storage_migration_jobs SET staging_path='',staging_dev=0,staging_ino=0 "
+          "WHERE uuid=?1 AND staging_path=?2 AND staging_dev=?3 AND staging_ino=?4;"
+        : "UPDATE storage_migration_jobs SET staging_path=?2,staging_dev=?3,staging_ino=?4 "
+          "WHERE uuid=?1 AND staging_path='';";
+    sqlite3_stmt *statement = NULL;
+    int rc = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);
+    if (rc == SQLITE_OK) {
+        sqlite3_bind_text(statement, 1, uuid, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(statement, 2, path, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int64(statement, 3, (sqlite3_int64)dev);
+        sqlite3_bind_int64(statement, 4, (sqlite3_int64)ino);
+        rc = sqlite3_step(statement);
+    }
+    int changed = sqlite3_changes(db);
+    if (statement) sqlite3_finalize(statement);
+    pthread_mutex_unlock(mutex);
+    return rc == SQLITE_DONE && changed == 1 ? DB_STORAGE_MIGRATION_OK : DB_STORAGE_MIGRATION_CONFLICT;
+}
+
+db_storage_migration_result_t db_storage_migration_bind_staging(
+    const char *uuid, const char *path, uint64_t dev, uint64_t ino) {
+    return staging_update(uuid, path, dev, ino, false);
+}
+
+db_storage_migration_result_t db_storage_migration_clear_staging(
+    const char *uuid, const char *path, uint64_t dev, uint64_t ino) {
+    return staging_update(uuid, path, dev, ino, true);
+}
+
+db_storage_migration_result_t db_storage_migration_bind_source_etag(
+    const char *uuid, const char *etag, storage_migration_job_t *job) {
+    if (!uuid || !etag || !job || !lightnvr_uuid_is_valid(uuid) ||
+        !*etag || strnlen(etag, sizeof(job->source_etag)) >= sizeof(job->source_etag) ||
+        strchr(etag, '\r') || strchr(etag, '\n')) return DB_STORAGE_MIGRATION_INVALID;
+    sqlite3 *db = get_db_handle();
+    pthread_mutex_t *mutex = get_db_mutex();
+    if (!db || !mutex) return DB_STORAGE_MIGRATION_ERROR;
+    pthread_mutex_lock(mutex);
+    sqlite3_stmt *statement = NULL;
+    int rc = sqlite3_prepare_v2(db,
+        "UPDATE storage_migration_jobs SET source_etag=?2 WHERE uuid=?1 "
+        "AND (source_etag='' OR source_etag=?2) AND state IN('copying','verifying','committing');",
+        -1, &statement, NULL);
+    if (rc == SQLITE_OK) {
+        sqlite3_bind_text(statement, 1, uuid, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(statement, 2, etag, -1, SQLITE_TRANSIENT);
+        rc = sqlite3_step(statement);
+    }
+    int changed = sqlite3_changes(db);
+    if (statement) sqlite3_finalize(statement);
+    db_storage_migration_result_t outcome = rc == SQLITE_DONE && changed == 1
+        ? get_locked(db, uuid, job) : DB_STORAGE_MIGRATION_SOURCE_CHANGED;
+    pthread_mutex_unlock(mutex);
+    return outcome;
 }
 
 static db_storage_migration_result_t get_locked(

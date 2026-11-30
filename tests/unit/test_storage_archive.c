@@ -1377,6 +1377,57 @@ static void test_archive_restore_without_retrieval_cache(void) {
     unlink(metadata.file_path);
 }
 
+static void test_replaced_s3_source_survives_migration_and_recording_cleanup(void) {
+    uint64_t id = recording(false);
+    storage_target_t target = archive_target("source-replaced", true);
+    storage_migration_job_t archived = move_recording(id, &target);
+    TEST_ASSERT_EQUAL_STRING("completed", archived.state);
+    storage_migration_job_t restore;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(id, source_uuid, 0, &restore));
+    char query[256];
+    snprintf(query, sizeof(query),
+        "INSERT INTO storage_read_leases(recording_id,expires_at) VALUES(%llu,strftime('%%s','now')+3600);",
+        (unsigned long long)id);
+    sql(query);
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(restore.uuid, &restore));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", restore.state);
+    TEST_ASSERT_TRUE(restore.source_etag[0]);
+
+    const char *replacement = "replacement archive object";
+    FILE *file = fopen(source_path, "wb");
+    TEST_ASSERT_NOT_NULL(file);
+    TEST_ASSERT_EQUAL_size_t(strlen(replacement), fwrite(replacement, 1,
+                                                        strlen(replacement), file));
+    TEST_ASSERT_EQUAL_INT(0, fclose(file));
+    unsigned char digest[32];
+    char checksum[65], error[256] = {0};
+    TEST_ASSERT_EQUAL_INT(0, mbedtls_sha256((const unsigned char *)replacement,
+                                             strlen(replacement), digest, 0));
+    for (int i = 0; i < 32; i++) snprintf(checksum + i * 2, 3, "%02x", digest[i]);
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_upload(&target, restore.source_object_key, source_path,
+                          checksum, NULL, error));
+    sql("DELETE FROM storage_read_leases;UPDATE storage_migration_jobs SET next_attempt_at=0;");
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(restore.uuid, &restore));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", restore.state);
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_verify(&target, restore.source_object_key, strlen(replacement),
+                          checksum, NULL, error));
+
+    TEST_ASSERT_EQUAL_INT(1, storage_recording_delete(id, "unit", NULL));
+    TEST_ASSERT_EQUAL_INT(1, scalar("SELECT count(*) FROM storage_deletion_objects "
+                                    "WHERE deletion_kind='verified_source' AND source_etag<>'';"));
+    for (int i = 0; i < 4; i++) storage_deletion_process_one();
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_verify(&target, restore.source_object_key, strlen(replacement),
+                          checksum, NULL, error));
+}
+
 static void test_archive_admin_summary_retry_and_permissions(void) {
     uint64_t id = recording(false);
     storage_target_t target = archive_target("delete-retry", true);
@@ -1952,7 +2003,14 @@ static void test_s3_nested_keys_preserve_slashes_and_escape_literal_percent(void
     uint64_t bytes;
     TEST_ASSERT_EQUAL_INT(STORAGE_S3_MISSING, storage_s3_stat(&target,
         "folder with spaces/literal/-plus+question?.mp4", &bytes, error));
-    TEST_ASSERT_EQUAL_INT(0, storage_s3_delete(&target, key, error));
+    char etag[192] = {0};
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_stat_etag(&target, key, &bytes, etag, error));
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_CONFLICT,
+        storage_s3_delete_if_match(&target, key, "\"wrong-etag\"", error));
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK, storage_s3_stat(&target, key, &bytes, error));
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_delete_if_match(&target, key, etag, error));
 }
 
 static void test_s3_single_put_rejects_oversized_source_without_job(void) {
@@ -2784,6 +2842,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_archive_range_proxy_and_disconnect);
     RUN_TEST(test_retention_after_archive_and_indefinite_override);
     RUN_TEST(test_archive_restore_without_retrieval_cache);
+    RUN_TEST(test_replaced_s3_source_survives_migration_and_recording_cleanup);
     RUN_TEST(test_policy_expiry_rechecks_override);
     RUN_TEST(test_retrieval_wait_does_not_exhaust_migration_attempts);
     RUN_TEST(test_cache_preserves_shared_target_reserve);

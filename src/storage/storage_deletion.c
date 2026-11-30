@@ -49,6 +49,7 @@ typedef struct {
     char kind[24];
     char migration_job_uuid[LIGHTNVR_UUID_STRING_SIZE];
     char source_checksum[STORAGE_MIGRATION_CHECKSUM_MAX];
+    char source_etag[192];
     bool source_identity_known;
     uint64_t source_dev, source_ino;
     int64_t source_ctime_sec, source_ctime_nsec;
@@ -84,6 +85,10 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
                 if (strcmp(item->kind, "abort_upload") == 0)
                     success = item->key[0] && item->upload_id[0] &&
                         storage_s3_abort_upload(&target, item->key, item->upload_id, error) == 0;
+                else if (strcmp(item->kind, "verified_source") == 0)
+                    success = item->source_etag[0] &&
+                        storage_s3_delete_if_match(&target, item->key,
+                                                   item->source_etag, error) == 0;
                 else
                     success = storage_s3_abort_upload(&target, item->key, item->upload_id, error) == 0 &&
                         storage_s3_delete(&target, item->key, error) == 0;
@@ -232,7 +237,7 @@ static int finalize_deletions_locked(sqlite3 *db, const char *uuid) {
 #define DELETION_DUE_SELECT \
     "SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id," \
     "o.deletion_kind,o.migration_job_uuid,o.source_checksum,o.source_identity_known," \
-    "o.source_dev,o.source_ino,o.source_ctime_sec,o.source_ctime_nsec " \
+    "o.source_dev,o.source_ino,o.source_ctime_sec,o.source_ctime_nsec,o.source_etag " \
     "FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE "
 #define DELETION_DUE_FILTER \
     " AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') " \
@@ -287,6 +292,8 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
             item->source_ino = (uint64_t)sqlite3_column_int64(statement, 12);
             item->source_ctime_sec = sqlite3_column_int64(statement, 13);
             item->source_ctime_nsec = sqlite3_column_int64(statement, 14);
+            safe_strcpy(item->source_etag, (const char *)sqlite3_column_text(statement, 15),
+                        sizeof(item->source_etag), 0);
             item->claimed = 0;
         }
         if (count == 32) rc = sqlite3_step(statement);
@@ -631,11 +638,11 @@ static int recording_delete(uint64_t id, const char *reason, uint64_t *removed,
         "SELECT ?2,target_uuid,object_key,size_bytes FROM storage_recording_copies WHERE recording_id=?1;",
         "INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,size_bytes,"
         "deletion_kind,migration_job_uuid,source_checksum,source_identity_known,source_dev,"
-        "source_ino,source_ctime_sec,source_ctime_nsec) "
+        "source_ino,source_ctime_sec,source_ctime_nsec,source_etag) "
         "SELECT ?2,j.source_target_uuid,j.source_object_key,j.bytes_total,"
-        "CASE WHEN t.target_type='filesystem' THEN 'verified_source' ELSE 'ordinary' END,"
+        "'verified_source',"
         "j.uuid,j.checksum,j.source_identity_known,j.source_dev,j.source_ino,"
-        "j.source_ctime_sec,j.source_ctime_nsec FROM storage_migration_jobs j "
+        "j.source_ctime_sec,j.source_ctime_nsec,j.source_etag FROM storage_migration_jobs j "
         "JOIN storage_targets t ON t.uuid=j.source_target_uuid "
         "WHERE j.recording_id=?1 AND j.state='cleanup_pending';",
         "INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,upload_id,deletion_kind) "
