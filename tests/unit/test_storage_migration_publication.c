@@ -514,13 +514,18 @@ static void test_preexisting_temporary_survives_failed_job_and_later_cleanup(voi
 }
 static void test_retry_preserves_previous_attempt_and_uses_fresh_artifact(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
+    struct stat legacy_before, legacy_after;
     publication_error = EIO;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     assert_source_location(id); assert_bytes(temporary_path, payload);
+    TEST_ASSERT_EQUAL_INT(0, lstat(temporary_path, &legacy_before));
     publication_error = 0;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
         "UPDATE storage_migration_jobs SET next_attempt_at=0;", NULL, NULL, NULL));
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(0, lstat(temporary_path, &legacy_after));
+    TEST_ASSERT_EQUAL_INT(legacy_before.st_dev, legacy_after.st_dev);
+    TEST_ASSERT_EQUAL_INT(legacy_before.st_ino, legacy_after.st_ino);
     assert_bytes(temporary_path, payload); assert_bytes(destination_path, payload);
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
