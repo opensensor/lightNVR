@@ -23,6 +23,7 @@
 
 #include "database/db_core.h"
 #include "database/db_storage_targets.h"
+#include "storage/storage_migration.h"
 #include "storage/storage_s3.h"
 #include "utils/strings.h"
 #include "utils/uuid.h"
@@ -45,6 +46,12 @@ typedef struct {
     char upload_id[1024];
     char path[MAX_PATH_LENGTH];
     uint64_t size;
+    char kind[24];
+    char migration_job_uuid[LIGHTNVR_UUID_STRING_SIZE];
+    char source_checksum[STORAGE_MIGRATION_CHECKSUM_MAX];
+    bool source_identity_known;
+    uint64_t source_dev, source_ino;
+    int64_t source_ctime_sec, source_ctime_nsec;
     int claimed;
     int64_t lease_until;
 } deletion_item_t;
@@ -73,10 +80,17 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
             /* Do not interpret a missing bucket or configuration drift as an
              * authoritative missing object. Reads/deletes remain allowed for
              * disabled targets so disablement cannot strand their inventory. */
-            if (storage_s3_probe(&target, false) == 0)
-                success = storage_s3_abort_upload(&target, item->key, item->upload_id, error) == 0 &&
-                    storage_s3_delete(&target, item->key, error) == 0;
+            if (storage_s3_probe(&target, false) == 0) {
+                if (strcmp(item->kind, "abort_upload") == 0)
+                    success = item->key[0] && item->upload_id[0] &&
+                        storage_s3_abort_upload(&target, item->key, item->upload_id, error) == 0;
+                else
+                    success = storage_s3_abort_upload(&target, item->key, item->upload_id, error) == 0 &&
+                        storage_s3_delete(&target, item->key, error) == 0;
+            }
             else safe_strcpy(error, target.last_error, sizeof(error), 0);
+        } else if (strcmp(item->kind, "abort_upload") == 0) {
+            safe_strcpy(error, "Multipart abort target is not S3", sizeof(error), 0);
         } else if (!db_storage_target_mount_guard_active(&target)) {
             safe_strcpy(error, "Deletion target mount is absent", sizeof(error), 0);
         } else if (db_storage_target_resolve_path(item->target, item->key, path) != 0) {
@@ -84,17 +98,30 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
         }
     } else safe_strcpy(path, item->path, sizeof(path), 0);
     if (path[0]) {
-        struct stat info;
-        if (lstat(path, &info) == 0 && !S_ISREG(info.st_mode)) {
-            safe_strcpy(error, "Deletion object is not a regular file", sizeof(error), 0);
-        } else if (unlink(path) == 0) success = file_removed = true;
-        else if (errno == ENOENT) success = true;
-        else {
-            int unlink_errno = errno;
-            char unlink_error[STORAGE_TARGET_ERROR_MAX];
-            snprintf(unlink_error, sizeof(unlink_error), "Cannot remove recording file (errno=%d: %s)",
-                unlink_errno, strerror(unlink_errno));
-            safe_strcpy(error, unlink_error, sizeof(error), 0);
+        if (strcmp(item->kind, "verified_source") == 0) {
+            storage_migration_job_t source = {0};
+            safe_strcpy(source.uuid, item->migration_job_uuid, sizeof(source.uuid), 0);
+            safe_strcpy(source.checksum, item->source_checksum, sizeof(source.checksum), 0);
+            source.bytes_total = item->size;
+            source.source_identity_known = item->source_identity_known;
+            source.source_dev = item->source_dev;
+            source.source_ino = item->source_ino;
+            source.source_ctime_sec = item->source_ctime_sec;
+            source.source_ctime_nsec = item->source_ctime_nsec;
+            success = storage_migration_remove_verified_source(&source, path, error) == 0;
+        } else {
+            struct stat info;
+            if (lstat(path, &info) == 0 && !S_ISREG(info.st_mode)) {
+                safe_strcpy(error, "Deletion object is not a regular file", sizeof(error), 0);
+            } else if (unlink(path) == 0) success = file_removed = true;
+            else if (errno == ENOENT) success = true;
+            else {
+                int unlink_errno = errno;
+                char unlink_error[STORAGE_TARGET_ERROR_MAX];
+                snprintf(unlink_error, sizeof(unlink_error), "Cannot remove recording file (errno=%d: %s)",
+                    unlink_errno, strerror(unlink_errno));
+                safe_strcpy(error, unlink_error, sizeof(error), 0);
+            }
         }
     }
     sqlite3 *db = get_db_handle();
@@ -167,7 +194,9 @@ static int finalize_deletions_locked(sqlite3 *db, const char *uuid) {
 }
 
 #define DELETION_DUE_SELECT \
-    "SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id " \
+    "SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id," \
+    "o.deletion_kind,o.migration_job_uuid,o.source_checksum,o.source_identity_known," \
+    "o.source_dev,o.source_ino,o.source_ctime_sec,o.source_ctime_nsec " \
     "FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE "
 #define DELETION_DUE_FILTER \
     " AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') " \
@@ -212,6 +241,16 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
             safe_strcpy(item->path, (const char *)sqlite3_column_text(statement, 4), sizeof(item->path), 0);
             item->size = (uint64_t)sqlite3_column_int64(statement, 5);
             safe_strcpy(item->upload_id, (const char *)sqlite3_column_text(statement, 6), sizeof(item->upload_id), 0);
+            safe_strcpy(item->kind, (const char *)sqlite3_column_text(statement, 7), sizeof(item->kind), 0);
+            safe_strcpy(item->migration_job_uuid, (const char *)sqlite3_column_text(statement, 8),
+                        sizeof(item->migration_job_uuid), 0);
+            safe_strcpy(item->source_checksum, (const char *)sqlite3_column_text(statement, 9),
+                        sizeof(item->source_checksum), 0);
+            item->source_identity_known = sqlite3_column_int(statement, 10) != 0;
+            item->source_dev = (uint64_t)sqlite3_column_int64(statement, 11);
+            item->source_ino = (uint64_t)sqlite3_column_int64(statement, 12);
+            item->source_ctime_sec = sqlite3_column_int64(statement, 13);
+            item->source_ctime_nsec = sqlite3_column_int64(statement, 14);
             item->claimed = 0;
         }
         if (count == 32) rc = sqlite3_step(statement);
@@ -554,12 +593,20 @@ static int recording_delete(uint64_t id, const char *reason, uint64_t *removed,
         "WHERE id=?1 AND (file_path<>'' OR storage_target_uuid IS NOT NULL);",
         "INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,size_bytes) "
         "SELECT ?2,target_uuid,object_key,size_bytes FROM storage_recording_copies WHERE recording_id=?1;",
-        "INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,size_bytes) "
-        "SELECT ?2,source_target_uuid,source_object_key,bytes_total FROM storage_migration_jobs "
-        "WHERE recording_id=?1 AND state='cleanup_pending';",
-        "INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,size_bytes,upload_id) "
-        "SELECT ?2,destination_target_uuid,destination_object_key,bytes_total,upload_id FROM storage_migration_jobs "
-        "WHERE recording_id=?1 AND state NOT IN('completed','cleanup_pending');",
+        "INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,size_bytes,"
+        "deletion_kind,migration_job_uuid,source_checksum,source_identity_known,source_dev,"
+        "source_ino,source_ctime_sec,source_ctime_nsec) "
+        "SELECT ?2,j.source_target_uuid,j.source_object_key,j.bytes_total,"
+        "CASE WHEN t.target_type='filesystem' THEN 'verified_source' ELSE 'ordinary' END,"
+        "j.uuid,j.checksum,j.source_identity_known,j.source_dev,j.source_ino,"
+        "j.source_ctime_sec,j.source_ctime_nsec FROM storage_migration_jobs j "
+        "JOIN storage_targets t ON t.uuid=j.source_target_uuid "
+        "WHERE j.recording_id=?1 AND j.state='cleanup_pending';",
+        "INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,upload_id,deletion_kind) "
+        "SELECT ?2,j.destination_target_uuid,j.destination_object_key,j.upload_id,'abort_upload' "
+        "FROM storage_migration_jobs j JOIN storage_targets t ON t.uuid=j.destination_target_uuid "
+        "WHERE j.recording_id=?1 AND j.state NOT IN('completed','cleanup_pending') "
+        "AND t.target_type='s3' AND j.upload_id<>'';",
         "INSERT INTO storage_deletion_objects(deletion_uuid,file_path,size_bytes) "
         "SELECT ?2,file_path,size_bytes FROM storage_retrieval_jobs WHERE recording_id=?1;",
         "UPDATE storage_migration_jobs SET cancel_requested=1,state='cancelled' WHERE recording_id=?1 "

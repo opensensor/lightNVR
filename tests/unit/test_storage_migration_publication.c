@@ -22,6 +22,7 @@
 #include "database/db_storage_migrations.h"
 #include "database/db_storage_targets.h"
 #include "storage/storage_migration.h"
+#include "storage/storage_deletion.h"
 #include "utils/strings.h"
 
 static char root[128], source_root[256], destination_root[256], db_path[256];
@@ -292,6 +293,7 @@ static void configure_targets(void) {
 void setUp(void) {
     armed = injected = fail_part_unlinkat = part_unlinkat_failed = false; replacement_kind = publication_error = destination_stat_error = 0; quarantine_error = committing_replacement = 0; temporary_path[0] = '\0';
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "DELETE FROM storage_deletion_objects;DELETE FROM storage_deletions;"
         "DELETE FROM storage_migration_jobs;DELETE FROM detections;DELETE FROM recordings;DELETE FROM storage_targets;",
         NULL, NULL, NULL));
     remove_owned_tree(source_root); remove_owned_tree(destination_root); remove_owned_tree(relocated_parent);
@@ -371,6 +373,36 @@ static void test_source_path_replaced_after_commit_is_retained(void) {
     TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
     assert_bytes(source_path, "new recording at old path");
     assert_bytes(destination_path, payload);
+}
+
+static void test_recording_deletion_retains_replacement_source(void) {
+    storage_migration_job_t job;
+    uint64_t id = create_job(&job, "move");
+    replace_source_after_commit = 2;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    TEST_ASSERT_EQUAL_INT(1, storage_recording_delete(id, "unit", NULL));
+    assert_bytes(source_path, "new recording at old path");
+    sqlite3_stmt *ledger = NULL;
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
+        "SELECT count(*) FROM storage_deletion_objects WHERE deletion_kind='verified_source' "
+        "AND state='retry_wait';", -1, &ledger, NULL));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(ledger));
+    TEST_ASSERT_EQUAL_INT(1, sqlite3_column_int(ledger, 0));
+    sqlite3_finalize(ledger);
+}
+
+static void test_recording_deletion_retains_unowned_destination(void) {
+    storage_migration_job_t job;
+    uint64_t id = create_job(&job, "move");
+    put_file(destination_path, "unrelated destination file");
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("failed", job.state);
+    TEST_ASSERT_EQUAL_INT(0, storage_recording_delete(id, "unit", NULL));
+    assert_bytes(destination_path, "unrelated destination file");
+    TEST_ASSERT_EQUAL_INT(-1, access(source_path, F_OK));
 }
 
 static void test_same_bytes_source_replacement_is_retained(void) {
@@ -823,6 +855,8 @@ int main(void) {
     RUN_TEST(test_normal_move_commits_verified_destination_and_removes_source);
     RUN_TEST(test_source_replaced_after_commit_is_retained);
     RUN_TEST(test_source_path_replaced_after_commit_is_retained);
+    RUN_TEST(test_recording_deletion_retains_replacement_source);
+    RUN_TEST(test_recording_deletion_retains_unowned_destination);
     RUN_TEST(test_same_bytes_source_replacement_is_retained);
     RUN_TEST(test_source_path_reused_during_cleanup_is_preserved);
     RUN_TEST(test_source_already_removed_after_commit_completes_cleanup);
