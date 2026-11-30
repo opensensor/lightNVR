@@ -582,7 +582,10 @@ static void test_restore_collision_retains_private_entry_and_cleanup_debt(void) 
     assert_bytes(temporary_path, "restore collision sentinel");
     assert_bytes(private_artifact, "unverified replacement data");
     TEST_ASSERT_EQUAL_INT(0, unlink(temporary_path)); /* Remove only test-created sentinel. */
-    TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    job.next_attempt_at = 0;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_update(&job));
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     assert_bytes(private_artifact, "unverified replacement data");
     assert_cleanup_pending(&job, "failed");
 }
@@ -599,7 +602,10 @@ static void test_cancelled_publication_does_not_unlink_substituted_destination(v
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     assert_source_location(id); assert_bytes(verified_part, payload);
     assert_bytes(destination_path, "cancelled substitution sentinel");
-    TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    job.next_attempt_at = 0;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_update(&job));
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     assert_cleanup_pending(&job, "cancelled");
 }
 static void test_modified_verified_inode_is_rejected(void) {
