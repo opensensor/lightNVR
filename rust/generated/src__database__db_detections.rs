@@ -1541,9 +1541,16 @@ pub unsafe extern "C" fn get_detection_results_for_camera_readonly(
     }
     sqlite3_busy_timeout(connection, 1000 as ::core::ffi::c_int);
     let mut now: time_t = time(::core::ptr::null_mut::<time_t>());
-    let mut lower: time_t = start_time;
-    if start_time <= 0 as time_t && end_time <= 0 as time_t && max_age > 0 as uint64_t {
-        lower = now - max_age as time_t;
+    let mut lower: time_t = if start_time > 0 as time_t {
+        start_time
+    } else {
+        0 as time_t
+    };
+    if max_age > 0 as uint64_t {
+        let mut age_lower: time_t = now - max_age as time_t;
+        if lower <= 0 as time_t || lower < age_lower {
+            lower = age_lower;
+        }
     }
     let mut sql: [::core::ffi::c_char; 2048] = [0; 2048];
     let mut offset: ::core::ffi::c_int = snprintf(
