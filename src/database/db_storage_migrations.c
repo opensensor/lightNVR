@@ -410,9 +410,8 @@ int db_storage_migration_claim_due(storage_migration_job_t *job) {
     const char *select_sql = "SELECT " MIGRATION_SELECT_FIELDS
         "FROM storage_migration_jobs j WHERE "
         "(j.state='cleanup_pending' AND j.next_attempt_at<=strftime('%s','now')) OR "
-        "(j.cancel_requested=0 AND ("
-        "j.state IN('copying','verifying','committing') OR "
-        "(j.attempt_count<j.max_attempts AND ("
+        "((j.state IN('copying','verifying','committing') OR "
+        "(j.cancel_requested=0 AND j.attempt_count<j.max_attempts AND ("
         "j.state='queued' OR "
         "(j.state='retry_wait' AND j.next_attempt_at<=strftime('%s','now'))))) AND ("
         "j.window_start_minute=j.window_end_minute OR "
@@ -798,12 +797,12 @@ db_storage_migration_result_t db_storage_migration_commit_copy(
     if (committed) {
         committed = sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL) == SQLITE_OK;
     }
+    int primary = sqlite3_errcode(db);
     if (!committed) sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
-    int extended = sqlite3_extended_errcode(db);
     pthread_mutex_unlock(mutex);
     if (committed) return DB_STORAGE_MIGRATION_OK;
     if (source_matches != 1) return DB_STORAGE_MIGRATION_SOURCE_CHANGED;
-    return extended == SQLITE_CONSTRAINT
+    return primary == SQLITE_CONSTRAINT
         ? DB_STORAGE_MIGRATION_CONFLICT : DB_STORAGE_MIGRATION_ERROR;
 }
 

@@ -189,6 +189,29 @@ void test_interrupted_copy_at_attempt_limit_is_reclaimed(void) {
     TEST_ASSERT_EQUAL_INT(job.max_attempts + 1, job.attempt_count);
 }
 
+void test_cancelled_interrupted_copy_is_reclaimed(void) {
+    uint64_t recording_id = add_complete_recording("cancel interrupted copy");
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    char sql[256];
+    snprintf(sql, sizeof(sql),
+        "UPDATE storage_migration_jobs SET state='copying',cancel_requested=1,"
+        "attempt_count=max_attempts WHERE uuid='%s';", job.uuid);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK,
+        sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    storage_migration_job_t claimed;
+    TEST_ASSERT_EQUAL_INT(1, db_storage_migration_claim_due(&claimed));
+    TEST_ASSERT_EQUAL_STRING("copying", claimed.state);
+    /* The abandoned-artifact pass handles cancellation before another
+     * transfer can be claimed. */
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cancelled", job.state);
+    TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
+}
+
 void test_destination_collision_fails_without_changing_source(void) {
     uint64_t recording_id = add_complete_recording("source payload");
     write_payload(destination_path, "different destination payload");
@@ -379,6 +402,7 @@ int main(void) {
     RUN_TEST(test_verified_move_commits_location_then_removes_source);
     RUN_TEST(test_restart_interrupted_copy_is_reclaimed_and_completed);
     RUN_TEST(test_interrupted_copy_at_attempt_limit_is_reclaimed);
+    RUN_TEST(test_cancelled_interrupted_copy_is_reclaimed);
     RUN_TEST(test_destination_collision_fails_without_changing_source);
     RUN_TEST(test_verified_copy_retains_source_and_registers_replica);
     RUN_TEST(test_cancelled_job_can_be_manually_retried);
