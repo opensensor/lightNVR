@@ -171,8 +171,39 @@ db_storage_migration_result_t __wrap_db_storage_migration_commit_location(
     db_storage_migration_result_t result =
         __real_db_storage_migration_commit_location(job, path, checksum);
     if (result == DB_STORAGE_MIGRATION_OK && replace_source_after_commit) {
-        replace_source_after_commit = false;
-        put_file(source_path, "new recording at old path");
+        int mode = replace_source_after_commit;
+        replace_source_after_commit = 0;
+        if (mode == 1) {
+            /* Legacy mutation scenario: truncate/write same pathname */
+            put_file(source_path, "new recording at old path");
+        } else {
+            /* Pathname replacement scenario: create a different inode at source_path */
+            char displaced[MAX_PATH_LENGTH];
+            int n = snprintf(displaced, sizeof(displaced), "%s.replaced", source_path);
+            TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof(displaced));
+
+            char original_bytes[512] = {0};
+            size_t original_len = 0;
+            if (mode == 3) {
+                FILE *in = fopen(source_path, "r");
+                TEST_ASSERT_NOT_NULL(in);
+                original_len = fread(original_bytes, 1, sizeof(original_bytes) - 1, in);
+                TEST_ASSERT_EQUAL_INT(0, fclose(in));
+            }
+
+            TEST_ASSERT_EQUAL_INT(0, rename(source_path, displaced));
+
+            if (mode == 3) {
+                FILE *out = fopen(source_path, "w");
+                TEST_ASSERT_NOT_NULL(out);
+                if (original_len > 0) {
+                    TEST_ASSERT_EQUAL_UINT(original_len, fwrite(original_bytes, 1, original_len, out));
+                }
+                TEST_ASSERT_EQUAL_INT(0, fclose(out));
+            } else {
+                put_file(source_path, "new recording at old path");
+            }
+        }
     }
     if (result == DB_STORAGE_MIGRATION_OK && remove_source_after_commit) {
         remove_source_after_commit = false;
