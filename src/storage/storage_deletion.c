@@ -108,11 +108,8 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
             source.source_ino = item->source_ino;
             source.source_ctime_sec = item->source_ctime_sec;
             source.source_ctime_nsec = item->source_ctime_nsec;
-            success = storage_migration_remove_verified_source(&source, path, error) == 0;
-            if (success) {
-                struct stat verify_info;
-                if (lstat(path, &verify_info) != 0 && errno == ENOENT) file_removed = true;
-            }
+            success = storage_migration_remove_verified_source(&source, path, error,
+                                                               &file_removed) == 0;
         } else {
             struct stat info;
             if (lstat(path, &info) == 0 && !S_ISREG(info.st_mode)) {

@@ -748,7 +748,9 @@ static int staged_source_exists(int parent, const char *job_uuid) {
  * removed; a replacement at the original path is never unlinked. */
 int storage_migration_remove_verified_source(const storage_migration_job_t *job,
                                              const char *source_path,
-                                             char error[STORAGE_MIGRATION_ERROR_MAX]) {
+                                             char error[STORAGE_MIGRATION_ERROR_MAX],
+                                             bool *file_removed) {
+    if (file_removed) *file_removed = false;
     char parent_path[MAX_PATH_LENGTH], private_name[MAX_PATH_LENGTH];
     safe_strcpy(parent_path, source_path, sizeof(parent_path), 0);
     char *parent_name = dirname(parent_path);
@@ -844,6 +846,7 @@ int storage_migration_remove_verified_source(const storage_migration_job_t *job,
         set_error(error, "Cannot remove verified source", source_path);
         goto restore;
     }
+    if (file_removed) *file_removed = true;
     retained = false;
     result = fsync(private_fd) == 0 && fsync(parent) == 0 ? 0 : -1;
     goto done;
@@ -944,7 +947,7 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
             db_storage_migration_defer_cleanup(job, "Source retained: source mount or path changed");
             return -1;
         }
-        removed = storage_migration_remove_verified_source(job, source_path, error);
+        removed = storage_migration_remove_verified_source(job, source_path, error, NULL);
     }
     release_publication(&destination_publication);
     if (removed != 0) {
