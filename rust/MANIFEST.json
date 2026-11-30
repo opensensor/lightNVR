@@ -486,9 +486,9 @@
     },
     {
       "c": "src/database/db_storage_migrations.c",
-      "c_sha256": "ec00740952888dc7f4646232ce104573b6ab20dd48d82284c353cc7f89dda23f",
+      "c_sha256": "347ffd60caa4dd0d258ed410b45ab15d79952661ce5ada36899fb4e74da083e5",
       "rust": "generated/src__database__db_storage_migrations.rs",
-      "rust_sha256": "d6e5100d50c73211317bd373e38fd25be067532079fa9f935431da64c5cbdd73",
+      "rust_sha256": "778669682c6d846571586339fc64dcd399a1d79ee5a6bb01894872f58089068c",
       "adapted": false
     },
     {
@@ -605,9 +605,9 @@
     },
     {
       "c": "src/storage/storage_migration.c",
-      "c_sha256": "dbdd27424469c9a7fb0b03da91ef881641509f5af460e6ab352be2197dd28f53",
+      "c_sha256": "c0e14b2ac66f3891621cf08f0326e9f5053e3af706659827771c0f0f34f1222c",
       "rust": "generated/src__storage__storage_migration.rs",
-      "rust_sha256": "af9ce077b8db1f18c12738adf14d291bf8e37650cfb71542079be4dc3b0a8189",
+      "rust_sha256": "4ccfb3fc4e5a38547e06b9989c5995f0ac3f40c9c1a7348c629ef6e2ff872725",
       "adapted": true
     },
     {

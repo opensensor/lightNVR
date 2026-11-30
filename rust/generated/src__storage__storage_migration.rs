@@ -185,6 +185,11 @@ unsafe extern "C" {
         ctime_nsec: int64_t,
         job: *mut storage_migration_job_t,
     ) -> db_storage_migration_result_t;
+    unsafe fn db_storage_migration_refresh_source_ctime(
+        job: *const storage_migration_job_t,
+        ctime_sec: int64_t,
+        ctime_nsec: int64_t,
+    ) -> db_storage_migration_result_t;
     unsafe fn db_storage_migration_update_progress(
         uuid: *const ::core::ffi::c_char,
         state: *const ::core::ffi::c_char,
@@ -3330,7 +3335,82 @@ unsafe extern "C" fn remove_verified_source(
                                             leaf,
                                         ) == 0 as ::core::ffi::c_int
                                         {
+                                            let mut restored_after: stat = stat {
+                                                st_dev: 0,
+                                                st_ino: 0,
+                                                st_nlink: 0,
+                                                st_mode: 0,
+                                                st_uid: 0,
+                                                st_gid: 0,
+                                                __pad0: 0,
+                                                st_rdev: 0,
+                                                st_size: 0,
+                                                st_blksize: 0,
+                                                st_blocks: 0,
+                                                st_atim: timespec {
+                                                    tv_sec: 0,
+                                                    tv_nsec: 0,
+                                                },
+                                                st_mtim: timespec {
+                                                    tv_sec: 0,
+                                                    tv_nsec: 0,
+                                                },
+                                                st_ctim: timespec {
+                                                    tv_sec: 0,
+                                                    tv_nsec: 0,
+                                                },
+                                                __glibc_reserved: [0; 3],
+                                            };
                                             retained = r#false != 0;
+                                            if fstat(source, &raw mut after)
+                                                == 0 as ::core::ffi::c_int
+                                                && fstatat(
+                                                    parent,
+                                                    leaf,
+                                                    &raw mut restored_after,
+                                                    AT_SYMLINK_NOFOLLOW,
+                                                ) == 0 as ::core::ffi::c_int
+                                                && same_verified_file(
+                                                    &raw mut before,
+                                                    &raw mut after,
+                                                )
+                                                    as ::core::ffi::c_int
+                                                    != 0
+                                                && same_verified_file(
+                                                    &raw mut after,
+                                                    &raw mut restored_after,
+                                                )
+                                                    as ::core::ffi::c_int
+                                                    != 0
+                                            {
+                                                if fsync(parent) != 0 as ::core::ffi::c_int
+                                                    || db_storage_migration_refresh_source_ctime(
+                                                            job,
+                                                            restored_after.st_ctim.tv_sec as int64_t,
+                                                            restored_after.st_ctim.tv_nsec as int64_t,
+                                                        )
+                                                        .0
+                                                        != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+                                                {
+                                                    _log_message_ctx(
+                                                        log_level_t::LOG_LEVEL_WARN,
+                                                        LOG_COMPONENT,
+                                                        _log_stream_name,
+                                                        b"Restored source identity could not be persisted: %s\0"
+                                                            .as_ptr() as *const ::core::ffi::c_char,
+                                                        source_path,
+                                                    );
+                                                }
+                                            } else {
+                                                _log_message_ctx(
+                                                    log_level_t::LOG_LEVEL_WARN,
+                                                    LOG_COMPONENT,
+                                                    _log_stream_name,
+                                                    b"Restored source identity verification failed: %s\0"
+                                                        .as_ptr() as *const ::core::ffi::c_char,
+                                                    source_path,
+                                                );
+                                            }
                                         }
                                     }
                                 }
