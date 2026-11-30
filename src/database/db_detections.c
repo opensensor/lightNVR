@@ -352,6 +352,12 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
     
     pthread_mutex_lock(db_mutex);
     
+    // Apply max_age alongside explicit bounds when both are supplied.
+    if (max_age > 0 && (start_time > 0 || end_time > 0)) {
+        time_t cutoff_time = time(NULL) - (time_t)max_age;
+        if (start_time <= 0 || start_time < cutoff_time) start_time = cutoff_time;
+    }
+
     // Build query based on filters
     char sql[2048];
     

@@ -1290,6 +1290,7 @@ int main(void) {
     RUN_TEST(test_store_preserves_explicit_camera_uuid);
     RUN_TEST(test_store_rejects_invalid_detection_counts);
     RUN_TEST(test_get_detections_time_range);
+    RUN_TEST(test_get_detections_time_range_with_max_age);
     RUN_TEST(test_time_range_preserves_track_and_zone);
     RUN_TEST(test_readonly_detections_preserve_track_and_zone);
     RUN_TEST(test_camera_readonly_detections_preserve_track_and_zone);
