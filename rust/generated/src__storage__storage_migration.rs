@@ -1,12 +1,13 @@
 use ::f128;
 use ::libc;
 unsafe extern "C" {
+    pub type __dirstream;
     pub type sqlite3_stmt;
     pub type sqlite3;
-    pub type __dirstream;
     unsafe fn __errno_location() -> *mut ::core::ffi::c_int;
     unsafe fn closedir(__dirp: *mut DIR) -> ::core::ffi::c_int;
     unsafe fn opendir(__name: *const ::core::ffi::c_char) -> *mut DIR;
+    unsafe fn fdopendir(__fd: ::core::ffi::c_int) -> *mut DIR;
     unsafe fn readdir(__dirp: *mut DIR) -> *mut dirent;
     unsafe fn open(
         __file: *const ::core::ffi::c_char,
@@ -100,6 +101,7 @@ unsafe extern "C" {
         __buf: *const ::core::ffi::c_void,
         __n: size_t,
     ) -> ssize_t;
+    unsafe fn dup(__fd: ::core::ffi::c_int) -> ::core::ffi::c_int;
     unsafe fn geteuid() -> __uid_t;
     unsafe fn unlinkat(
         __fd: ::core::ffi::c_int,
@@ -501,6 +503,16 @@ pub struct mbedtls_sha256_context {
     pub private_is224: ::core::ffi::c_int,
 }
 pub type uint32_t = u32;
+pub type DIR = __dirstream;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct dirent {
+    pub d_ino: __ino_t,
+    pub d_off: __off_t,
+    pub d_reclen: ::core::ffi::c_ushort,
+    pub d_type: ::core::ffi::c_uchar,
+    pub d_name: [::core::ffi::c_char; 256],
+}
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct storage_target_t {
@@ -567,16 +579,6 @@ pub type atomic_bool = bool;
 pub type sqlite3_destructor_type = Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>;
 pub type sqlite3_int64 = sqlite_int64;
 pub type sqlite_int64 = ::core::ffi::c_longlong;
-pub type DIR = __dirstream;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct dirent {
-    pub d_ino: __ino_t,
-    pub d_off: __off_t,
-    pub d_reclen: ::core::ffi::c_ushort,
-    pub d_type: ::core::ffi::c_uchar,
-    pub d_name: [::core::ffi::c_char; 256],
-}
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct C2Rust_Unnamed_0(pub ::core::ffi::c_uint);
@@ -2740,6 +2742,59 @@ unsafe extern "C" fn copy_and_verify(
         );
         result = -1 as ::core::ffi::c_int;
     }
+    if result == 0 as ::core::ffi::c_int {
+        let mut source_status_final: stat = stat {
+            st_dev: 0,
+            st_ino: 0,
+            st_nlink: 0,
+            st_mode: 0,
+            st_uid: 0,
+            st_gid: 0,
+            __pad0: 0,
+            st_rdev: 0,
+            st_size: 0,
+            st_blksize: 0,
+            st_blocks: 0,
+            st_atim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_mtim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_ctim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            __glibc_reserved: [0; 3],
+        };
+        if fstat(source, &raw mut source_status_final) != 0 as ::core::ffi::c_int {
+            set_error(
+                error,
+                b"Cannot stat source after copy\0".as_ptr() as *const ::core::ffi::c_char,
+                source_path,
+            );
+            result = -1 as ::core::ffi::c_int;
+        } else if source_status_final.st_dev != source_status.st_dev
+            || source_status_final.st_ino != source_status.st_ino
+            || source_status_final.st_size != source_status.st_size
+            || source_status_final.st_mtim.tv_sec != source_status.st_mtim.tv_sec
+            || source_status_final.st_mtim.tv_nsec != source_status.st_mtim.tv_nsec
+            || source_status_final.st_ctim.tv_sec != source_status.st_ctim.tv_sec
+            || source_status_final.st_ctim.tv_nsec != source_status.st_ctim.tv_nsec
+            || copied != source_status.st_size as uint64_t
+            || copied != source_status_final.st_size as uint64_t
+        {
+            safe_strcpy(
+                error,
+                b"Source changed during copy\0".as_ptr() as *const ::core::ffi::c_char,
+                STORAGE_MIGRATION_ERROR_MAX as size_t,
+                0 as size_t,
+            );
+            result = -1 as ::core::ffi::c_int;
+        }
+    }
     free(buffer as *mut ::core::ffi::c_void);
     close(source);
     let mut source_checksum: [::core::ffi::c_char; 65] = [0; 65];
@@ -2952,6 +3007,108 @@ unsafe extern "C" fn destination_retained(
     pthread_mutex_unlock(mutex);
     return retained;
 }
+unsafe extern "C" fn staged_source_exists(
+    mut parent: ::core::ffi::c_int,
+    mut job_uuid: *const ::core::ffi::c_char,
+) -> ::core::ffi::c_int {
+    let mut prefix: [::core::ffi::c_char; 61] = [0; 61];
+    let mut length: ::core::ffi::c_int = snprintf(
+        &raw mut prefix as *mut ::core::ffi::c_char,
+        ::core::mem::size_of::<[::core::ffi::c_char; 61]>(),
+        b".migration-delete-%s-\0".as_ptr() as *const ::core::ffi::c_char,
+        job_uuid,
+    );
+    if length < 0 as ::core::ffi::c_int
+        || length as size_t >= ::core::mem::size_of::<[::core::ffi::c_char; 61]>()
+    {
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut scan_fd: ::core::ffi::c_int = dup(parent);
+    if scan_fd < 0 as ::core::ffi::c_int {
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut directory: *mut DIR = fdopendir(scan_fd);
+    if directory.is_null() {
+        close(scan_fd);
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut result: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    loop {
+        *__errno_location() = 0 as ::core::ffi::c_int;
+        let mut entry: *mut dirent = readdir(directory);
+        if entry.is_null() {
+            if *__errno_location() != 0 {
+                result = -1 as ::core::ffi::c_int;
+            }
+            break;
+        } else {
+            if strncmp(
+                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                &raw mut prefix as *mut ::core::ffi::c_char,
+                length as size_t,
+            ) != 0 as ::core::ffi::c_int
+            {
+                continue;
+            }
+            let mut private_fd: ::core::ffi::c_int = openat(
+                parent,
+                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC,
+            );
+            if private_fd < 0 as ::core::ffi::c_int {
+                result = -1 as ::core::ffi::c_int;
+                break;
+            } else {
+                let mut artifact: stat = stat {
+                    st_dev: 0,
+                    st_ino: 0,
+                    st_nlink: 0,
+                    st_mode: 0,
+                    st_uid: 0,
+                    st_gid: 0,
+                    __pad0: 0,
+                    st_rdev: 0,
+                    st_size: 0,
+                    st_blksize: 0,
+                    st_blocks: 0,
+                    st_atim: timespec {
+                        tv_sec: 0,
+                        tv_nsec: 0,
+                    },
+                    st_mtim: timespec {
+                        tv_sec: 0,
+                        tv_nsec: 0,
+                    },
+                    st_ctim: timespec {
+                        tv_sec: 0,
+                        tv_nsec: 0,
+                    },
+                    __glibc_reserved: [0; 3],
+                };
+                let mut found: ::core::ffi::c_int = fstatat(
+                    private_fd,
+                    b"verified\0".as_ptr() as *const ::core::ffi::c_char,
+                    &raw mut artifact,
+                    AT_SYMLINK_NOFOLLOW,
+                );
+                let mut saved_errno: ::core::ffi::c_int = *__errno_location();
+                close(private_fd);
+                if found == 0 as ::core::ffi::c_int {
+                    result = 1 as ::core::ffi::c_int;
+                    break;
+                } else {
+                    if saved_errno == ENOENT {
+                        continue;
+                    }
+                    result = -1 as ::core::ffi::c_int;
+                    break;
+                }
+            }
+        }
+    }
+    closedir(directory);
+    return result;
+}
 unsafe extern "C" fn remove_verified_source(
     mut job: *const storage_migration_job_t,
     mut source_path: *const ::core::ffi::c_char,
@@ -3163,7 +3320,26 @@ unsafe extern "C" fn remove_verified_source(
             source = openat(parent, leaf, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
             if source < 0 as ::core::ffi::c_int {
                 if *__errno_location() == ENOENT {
-                    result = 0 as ::core::ffi::c_int;
+                    let mut staged: ::core::ffi::c_int = staged_source_exists(
+                        parent,
+                        &raw const (*job).uuid as *const ::core::ffi::c_char,
+                    );
+                    if staged == 0 as ::core::ffi::c_int {
+                        result = 0 as ::core::ffi::c_int;
+                    } else {
+                        safe_strcpy(
+                            error,
+                            if staged > 0 as ::core::ffi::c_int {
+                                b"Source retained in private cleanup directory; manual verification required\0"
+                                    .as_ptr() as *const ::core::ffi::c_char
+                            } else {
+                                b"Cannot inspect private source cleanup directories\0".as_ptr()
+                                    as *const ::core::ffi::c_char
+                            },
+                            STORAGE_MIGRATION_ERROR_MAX as size_t,
+                            0 as size_t,
+                        );
+                    }
                 } else {
                     set_error(
                         error,
