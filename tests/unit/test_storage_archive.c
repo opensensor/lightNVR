@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include <sys/socket.h>
@@ -945,7 +946,7 @@ static void test_multipart_resume_after_restart(void) {
         char upload_id_after[256] = {0};
         if (!database_text(query, upload_id_after, sizeof(upload_id_after))) _exit(1);
         if (strcmp(upload_id_before, upload_id_after) != 0) _exit(1);
-        sql("UPDATE storage_migration_jobs SET next_attempt_at=0;");
+        if (sql_noassert("UPDATE storage_migration_jobs SET next_attempt_at=0;") != SQLITE_OK) _exit(1);
         if (storage_migration_process_one() != 1) _exit(1);
         storage_migration_job_t resumed_job;
         if (db_storage_migration_get(job.uuid, &resumed_job) != DB_STORAGE_MIGRATION_OK) _exit(1);
@@ -953,7 +954,9 @@ static void test_multipart_resume_after_restart(void) {
         snprintf(query, sizeof(query),
                  "SELECT count(*) FROM storage_migration_jobs WHERE uuid='%s' AND upload_id='';",
                  job.uuid);
-        if (scalar(query) != 1) _exit(1);
+        char completed_count[16] = {0};
+        if (!database_text(query, completed_count, sizeof(completed_count)) ||
+            strcmp(completed_count, "1") != 0) _exit(1);
         if (access(source_path, F_OK) == 0) _exit(1);
 
         /* Verify archived object content integrity after multipart resume. */
@@ -985,7 +988,9 @@ static void test_multipart_resume_after_restart(void) {
         _exit(0);
     }
     int status = 0;
-    TEST_ASSERT_EQUAL_INT(pid, waitpid(pid, &status, 0));
+    pid_t waited = waitpid(pid, &status, 0);
+    TEST_ASSERT_EQUAL_INT(0, init_database_ex(db_path, DB_INIT_NO_BACKUP | DB_INIT_NO_CHECK));
+    TEST_ASSERT_EQUAL_INT(pid, waited);
     TEST_ASSERT_TRUE(WIFEXITED(status));
     TEST_ASSERT_EQUAL_INT(0, WEXITSTATUS(status));
 }
