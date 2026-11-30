@@ -1513,14 +1513,17 @@ static void test_corrupt_retrieval_never_publishes_cache(void) {
     TEST_ASSERT_NOT_NULL(file);
     TEST_ASSERT_EQUAL_UINT(strlen(tampered), fwrite(tampered, 1, strlen(tampered), file));
     fclose(file);
-    char path[MAX_PATH_LENGTH], error[256];
+    char path[MAX_PATH_LENGTH], expected_path[MAX_PATH_LENGTH], partial_path[MAX_PATH_LENGTH], error[256];
     TEST_ASSERT_EQUAL_INT(0, storage_s3_upload(&target, job.destination_object_key, source_path, hash, NULL, error));
     unlink(source_path);
     TEST_ASSERT_EQUAL_INT(STORAGE_SOURCE_PREPARING, storage_source_resolve(id, path, error));
+    safe_strcpy(expected_path, path, sizeof(expected_path), 0);
+    TEST_ASSERT_TRUE(snprintf(partial_path, sizeof(partial_path), "%s.part", expected_path) > 0);
     TEST_ASSERT_EQUAL_INT(1, storage_source_process_one());
     TEST_ASSERT_EQUAL_INT(STORAGE_SOURCE_ERROR, storage_source_resolve(id, path, error));
     TEST_ASSERT_NOT_EQUAL(0, strlen(error));
-    TEST_ASSERT_NOT_EQUAL_INT(0, access(path, F_OK));
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(expected_path, F_OK));
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(partial_path, F_OK));
     TEST_ASSERT_EQUAL_INT(1, scalar("SELECT count(*) FROM storage_retrieval_jobs WHERE state='failed';"));
     TEST_ASSERT_EQUAL_INT(1, scalar("SELECT count(*) FROM recordings WHERE protected=1 AND deletion_pending=0;"));
 }
