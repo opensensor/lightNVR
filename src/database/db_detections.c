@@ -649,9 +649,9 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
         
         // Bind parameters
         sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
-        sqlite3_bind_int64(stmt, 2, (sqlite3_int64)start_time);
+        sqlite3_bind_int64(stmt, 2, (sqlite3_int64)effective_start_time);
         sqlite3_bind_text(stmt, 3, stream_name, -1, SQLITE_STATIC);
-        sqlite3_bind_int64(stmt, 4, (sqlite3_int64)start_time);
+        sqlite3_bind_int64(stmt, 4, (sqlite3_int64)effective_start_time);
         sqlite3_bind_int(stmt, 5, MAX_DETECTIONS);
     } else if (end_time > 0) {
         // End time filter only
