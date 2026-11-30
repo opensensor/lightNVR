@@ -582,8 +582,20 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
     sqlite3_stmt *stmt = NULL;
     // Build query based on filters
     char sql[2048];
+
+    time_t effective_start_time = start_time;
+    if (max_age > 0) {
+        time_t now = time(NULL);
+        time_t age_lower_bound = now - (time_t)max_age;
+        if (effective_start_time > 0) {
+            if (age_lower_bound > effective_start_time)
+                effective_start_time = age_lower_bound;
+        } else {
+            effective_start_time = age_lower_bound;
+        }
+    }
     
-    if (start_time > 0 && end_time > 0) {
+    if (effective_start_time > 0 && end_time > 0) {
         // Time range filter
         snprintf(sql, sizeof(sql),
                 "SELECT timestamp, interval_end, label, confidence, x, y, width, height, track_id, zone_id FROM ("
@@ -607,13 +619,13 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
 
         // Bind parameters
         sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
-        sqlite3_bind_int64(stmt, 2, (sqlite3_int64)start_time);
+        sqlite3_bind_int64(stmt, 2, (sqlite3_int64)effective_start_time);
         sqlite3_bind_int64(stmt, 3, (sqlite3_int64)end_time);
         sqlite3_bind_text(stmt, 4, stream_name, -1, SQLITE_STATIC);
         sqlite3_bind_int64(stmt, 5, (sqlite3_int64)end_time);
-        sqlite3_bind_int64(stmt, 6, (sqlite3_int64)start_time);
+        sqlite3_bind_int64(stmt, 6, (sqlite3_int64)effective_start_time);
         sqlite3_bind_int(stmt, 7, MAX_DETECTIONS);
-    } else if (start_time > 0) {
+    } else if (effective_start_time > 0) {
         // Start time filter only
         snprintf(sql, sizeof(sql),
                 "SELECT timestamp, interval_end, label, confidence, x, y, width, height, track_id, zone_id FROM ("
@@ -637,9 +649,9 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
         
         // Bind parameters
         sqlite3_bind_text(stmt, 1, stream_name, -1, SQLITE_STATIC);
-        sqlite3_bind_int64(stmt, 2, (sqlite3_int64)start_time);
+        sqlite3_bind_int64(stmt, 2, (sqlite3_int64)effective_start_time);
         sqlite3_bind_text(stmt, 3, stream_name, -1, SQLITE_STATIC);
-        sqlite3_bind_int64(stmt, 4, (sqlite3_int64)start_time);
+        sqlite3_bind_int64(stmt, 4, (sqlite3_int64)effective_start_time);
         sqlite3_bind_int(stmt, 5, MAX_DETECTIONS);
     } else if (end_time > 0) {
         // End time filter only

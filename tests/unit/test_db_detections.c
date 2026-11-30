@@ -322,6 +322,7 @@ void test_readonly_detections_preserve_track_and_zone(void) {
         {0, now - 1, 0, 2, {"after_end", "tracked"}},
         {0, 0, now + 1, 3, {"tracked", "before_start", "too_old"}},
         {0, now - 1, now + 1, 1, {"tracked"}},
+        {5, now - 20, now + 1, 1, {"tracked"}},
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++) {
         detection_result_t out;
