@@ -885,14 +885,81 @@ done:
     return result;
 }
 
+static int verify_destination_file_bound(storage_migration_job_t *job,
+                                         storage_target_t *destination,
+                                         char *error,
+                                         size_t error_size) {
+    char path[MAX_PATH_LENGTH], parent_path[MAX_PATH_LENGTH], hash[65];
+    uint8_t buffer[MIGRATION_COPY_BUFFER];
+    struct stat opened, named;
+    uint64_t bytes = 0;
+    mbedtls_sha256_context sha;
+    int fd = -1, parent_fd = -1, result = -1;
+
+    if (!db_storage_target_mount_guard_active(destination) ||
+        db_storage_target_resolve_path(destination->uuid, job->destination_object_key, path) != 0)
+        goto done;
+
+    fd = open(path, O_RDONLY | O_CLOEXEC);
+    if (fd < 0) {
+        snprintf(error, error_size, "Unable to open destination for verification: %s", strerror(errno));
+        goto done;
+    }
+    if (fstat(fd, &opened) != 0) {
+        snprintf(error, error_size, "Unable to stat opened destination: %s", strerror(errno));
+        goto done;
+    }
+
+    mbedtls_sha256_init(&sha);
+    mbedtls_sha256_starts(&sha, 0);
+    for (;;) {
+        ssize_t n = read(fd, buffer, sizeof(buffer));
+        if (n < 0) {
+            if (errno == EINTR) continue;
+            snprintf(error, error_size, "Unable to read destination during verification: %s", strerror(errno));
+            mbedtls_sha256_free(&sha);
+            goto done;
+        }
+        if (n == 0) break;
+        mbedtls_sha256_update(&sha, buffer, (size_t)n);
+        bytes += (uint64_t)n;
+    }
+    unsigned char digest[32];
+    mbedtls_sha256_finish(&sha, digest);
+    mbedtls_sha256_free(&sha);
+    for (size_t i = 0; i < sizeof(digest); ++i)
+        snprintf(hash + i * 2, 3, "%02x", digest[i]);
+
+    if (bytes != job->bytes_total || strcmp(hash, job->checksum) != 0)
+        goto done;
+
+    if (!path_split_parent_child(path, parent_path, sizeof(parent_path), NULL, 0)) {
+        snprintf(error, error_size, "Unable to split destination path");
+        goto done;
+    }
+    const char *name = path_basename_const(path);
+    parent_fd = open(parent_path, O_RDONLY | O_DIRECTORY | O_CLOEXEC);
+    if (parent_fd < 0 ||
+        fstatat(parent_fd, name, &named, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !same_inode(&opened, &named)) {
+        snprintf(error, error_size, "Destination path identity changed during cleanup verification");
+        goto done;
+    }
+
+    result = 0;
+done:
+    if (parent_fd >= 0) close(parent_fd);
+    if (fd >= 0) close(fd);
+    return result;
+}
+
 static int finish_cleanup(storage_migration_job_t *job, const char *source_path) {
     if (storage_source_has_lease(job->recording_id)) {
         db_storage_migration_defer_cleanup(job, "Source cleanup waits for active recording readers");
         return -1;
     }
     storage_target_t destination, source;
-    char error[STORAGE_MIGRATION_ERROR_MAX] = {0}, path[MAX_PATH_LENGTH], hash[65];
-    uint64_t bytes = 0;
+    char error[STORAGE_MIGRATION_ERROR_MAX] = {0};
     int verified = -1;
     if (destination_retained(job) == 1 &&
         storage_target_probe_and_publish(job->destination_target_uuid, false, &destination) == DB_STORAGE_TARGET_OK) {
@@ -901,10 +968,9 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
                                                   .bandwidth_bps = job->bandwidth_limit_bps};
             verified = storage_s3_verify(&destination, job->destination_object_key, job->bytes_total,
                                           job->checksum, &control, error);
-        } else if (db_storage_target_mount_guard_active(&destination) &&
-            db_storage_target_resolve_path(destination.uuid, job->destination_object_key, path) == 0 &&
-            sha256_file(path, &bytes, hash, error) == 0 && bytes == job->bytes_total && !strcmp(hash, job->checksum))
+        } else if (verify_destination_file_bound(job, &destination, error, sizeof(error)) == 0) {
             verified = 0;
+        }
     }
     if (verified != 0 || db_storage_target_get(job->source_target_uuid, &source) != DB_STORAGE_TARGET_OK) {
         db_storage_migration_defer_cleanup(job, "Source retained: committed destination cannot be verified");
