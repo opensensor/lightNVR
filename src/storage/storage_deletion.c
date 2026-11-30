@@ -108,8 +108,36 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
             source.source_ino = item->source_ino;
             source.source_ctime_sec = item->source_ctime_sec;
             source.source_ctime_nsec = item->source_ctime_nsec;
-            success = storage_migration_remove_verified_source(&source, path, error,
-                                                               &file_removed) == 0;
+            int remove_result = storage_migration_remove_verified_source(&source, path, error,
+                                                                         &file_removed);
+            success = remove_result == 0;
+            if (success) {
+                sqlite3 *db = get_db_handle();
+                sqlite3_stmt *statement = NULL;
+                int update_result = sqlite3_prepare_v2(
+                    db,
+                    "UPDATE storage_deletion_objects "
+                    "SET source_identity_known=?, source_dev=?, source_ino=?, "
+                    "    source_ctime_sec=?, source_ctime_nsec=? "
+                    "WHERE id=? AND deletion_uuid=?",
+                    -1, &statement, NULL);
+                if (update_result == SQLITE_OK) {
+                    sqlite3_bind_int(statement, 1, source.source_identity_known ? 1 : 0);
+                    sqlite3_bind_int64(statement, 2, (sqlite3_int64)source.source_dev);
+                    sqlite3_bind_int64(statement, 3, (sqlite3_int64)source.source_ino);
+                    sqlite3_bind_int64(statement, 4, (sqlite3_int64)source.source_ctime_sec);
+                    sqlite3_bind_int64(statement, 5, (sqlite3_int64)source.source_ctime_nsec);
+                    sqlite3_bind_int64(statement, 6, (sqlite3_int64)item->id);
+                    sqlite3_bind_text(statement, 7, item->deletion, -1, SQLITE_TRANSIENT);
+                    update_result = sqlite3_step(statement);
+                }
+                if (statement) sqlite3_finalize(statement);
+                if (update_result != SQLITE_DONE) {
+                    safe_strcpy(error, "Failed to persist refreshed source identity in deletion ledger",
+                                sizeof(error), 0);
+                    success = false;
+                }
+            }
         } else {
             struct stat info;
             if (lstat(path, &info) == 0 && !S_ISREG(info.st_mode)) {
