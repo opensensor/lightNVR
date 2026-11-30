@@ -406,12 +406,16 @@ int db_storage_migration_list(storage_migration_job_t *jobs, int max_count) {
     return count;
 }
 
-int db_storage_migration_claim_due(storage_migration_job_t *job) {
+static int claim_job(storage_migration_job_t *job, bool interrupted) {
     if (!job) return -1;
     sqlite3 *db = get_db_handle();
     pthread_mutex_t *mutex = get_db_mutex();
     if (!db || !mutex) return -1;
-    const char *select_sql = "SELECT " MIGRATION_SELECT_FIELDS
+    const char *select_sql = interrupted ?
+        "SELECT " MIGRATION_SELECT_FIELDS
+        "FROM storage_migration_jobs j WHERE j.state IN('copying','verifying','committing') "
+        "AND j.cancel_requested=0 ORDER BY j.created_at,j.uuid LIMIT 1;" :
+        "SELECT " MIGRATION_SELECT_FIELDS
         "FROM storage_migration_jobs j WHERE "
         "(j.state='cleanup_pending' AND j.next_attempt_at<=strftime('%s','now')) OR "
         "((j.cancel_requested=0 AND j.attempt_count<j.max_attempts AND ("
@@ -467,6 +471,14 @@ int db_storage_migration_claim_due(storage_migration_job_t *job) {
     }
     pthread_mutex_unlock(mutex);
     return 1;
+}
+
+int db_storage_migration_claim_due(storage_migration_job_t *job) {
+    return claim_job(job, false);
+}
+
+int db_storage_migration_claim_interrupted(storage_migration_job_t *job) {
+    return claim_job(job, true);
 }
 
 static bool valid_worker_state(const char *state) {
