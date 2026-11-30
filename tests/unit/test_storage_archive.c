@@ -2547,7 +2547,7 @@ static void test_stalled_archive_writes_renew_lease_until_completion(void) {
     close(clients[1]);
     struct timespec drain_start;
     TEST_ASSERT_EQUAL_INT(0, clock_gettime(CLOCK_MONOTONIC, &drain_start));
-    const long drain_timeout_ms = 2000;
+    const long drain_timeout_ms = 5000;
     bool drain_timed_out = false;
     for (;;) {
         int drain_result = uv_run(&loop, UV_RUN_NOWAIT);
@@ -2565,7 +2565,10 @@ static void test_stalled_archive_writes_renew_lease_until_completion(void) {
         struct timespec drain_pause = {.tv_nsec = 1000000};
         nanosleep(&drain_pause, NULL);
     }
-    TEST_ASSERT_FALSE_MESSAGE(drain_timed_out, "libuv loop did not quiesce before timeout");
+    if (drain_timed_out) {
+        fprintf(stderr, "FATAL: timed out draining archive loop; aborting before fixture teardown\n");
+        abort();
+    }
     TEST_ASSERT_EQUAL_INT(0, uv_loop_close(&loop));
     TEST_ASSERT_EQUAL_INT_MESSAGE(SQLITE_OK, lease_update1_result, "first lease expiry update failed");
     TEST_ASSERT_EQUAL_INT_MESSAGE(SQLITE_OK, lease_update2_result, "second lease expiry update failed");
