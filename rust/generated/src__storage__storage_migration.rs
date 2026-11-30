@@ -3342,7 +3342,7 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                 parent_name,
             );
         } else {
-            source = openat(parent, leaf, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+            source = openat(parent, leaf, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
             if source < 0 as ::core::ffi::c_int {
                 if *__errno_location() == ENOENT {
                     let mut staged: ::core::ffi::c_int = staged_source_exists(
