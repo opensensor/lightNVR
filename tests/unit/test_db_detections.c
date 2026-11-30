@@ -47,14 +47,19 @@ int __wrap_sqlite3_step(sqlite3_stmt *statement) {
     return __real_sqlite3_step(statement);
 }
 
-static void sqlite_test_inject_interrupt_on_step_after_matches(int match_count_before_interrupt) {
-    inject_step_interrupt = match_count_before_interrupt >= 0;
-    inject_step_interrupt_countdown = match_count_before_interrupt;
+/* matching_step_to_interrupt semantics:
+ *   < 0 : disable interrupt injection
+ *   = 0 : interrupt on the first matching sqlite3_step call
+ *   > 0 : interrupt on that matching-step index (decrement-before-check behavior)
+ */
+static void sqlite_test_inject_interrupt_on_matching_step(int matching_step_to_interrupt) {
+    inject_step_interrupt = matching_step_to_interrupt >= 0;
+    inject_step_interrupt_countdown = matching_step_to_interrupt;
     step_interrupt_hit = false;
 }
 
 static void sqlite_test_inject_interrupt_on_step(int enabled) {
-    sqlite_test_inject_interrupt_on_step_after_matches(enabled != 0 ? 1 : -1);
+    sqlite_test_inject_interrupt_on_matching_step(enabled != 0 ? 1 : -1);
 }
 
 static bool sqlite_test_interrupt_on_step_was_hit(void) {
