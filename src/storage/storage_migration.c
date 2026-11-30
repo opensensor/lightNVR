@@ -270,8 +270,7 @@ static bool same_inode(const struct stat *a, const struct stat *b) {
 
 static bool same_verified_file(const struct stat *a, const struct stat *b) {
     return same_inode(a, b) && S_ISREG(b->st_mode) && a->st_size == b->st_size &&
-        a->st_mtim.tv_sec == b->st_mtim.tv_sec && a->st_mtim.tv_nsec == b->st_mtim.tv_nsec &&
-        a->st_ctim.tv_sec == b->st_ctim.tv_sec && a->st_ctim.tv_nsec == b->st_ctim.tv_nsec;
+        a->st_mtim.tv_sec == b->st_mtim.tv_sec && a->st_mtim.tv_nsec == b->st_mtim.tv_nsec;
 }
 
 static void release_publication(migration_publication_t *publication) {
@@ -714,6 +713,36 @@ static int destination_retained(const storage_migration_job_t *job) {
     return retained;
 }
 
+/* A crash after staging the source can leave its verified inode outside the
+ * original pathname. Distinguish that case from a source removed elsewhere. */
+static int staged_source_exists(int parent, const char *job_uuid) {
+    char prefix[LIGHTNVR_UUID_STRING_SIZE + 24];
+    int length = snprintf(prefix, sizeof(prefix), ".migration-delete-%s-", job_uuid);
+    if (length < 0 || (size_t)length >= sizeof(prefix)) return -1;
+    int scan_fd = dup(parent);
+    if (scan_fd < 0) return -1;
+    DIR *directory = fdopendir(scan_fd);
+    if (!directory) { close(scan_fd); return -1; }
+    int result = 0;
+    for (;;) {
+        errno = 0;
+        struct dirent *entry = readdir(directory);
+        if (!entry) { if (errno) result = -1; break; }
+        if (strncmp(entry->d_name, prefix, (size_t)length) != 0) continue;
+        int private_fd = openat(parent, entry->d_name,
+                                O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (private_fd < 0) { result = -1; break; }
+        struct stat artifact;
+        int found = fstatat(private_fd, "verified", &artifact, AT_SYMLINK_NOFOLLOW);
+        int saved_errno = errno;
+        close(private_fd);
+        if (found == 0) { result = 1; break; }
+        if (saved_errno != ENOENT) { result = -1; break; }
+    }
+    closedir(directory);
+    return result;
+}
+
 /* Keep the verified inode open while moving its directory entry out of the
  * recording namespace. Only the entry inside our private directory can be
  * removed; a replacement at the original path is never unlinked. */
@@ -742,10 +771,12 @@ static int remove_verified_source(const storage_migration_job_t *job,
     source = openat(parent, leaf, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
     if (source < 0) {
         if (errno == ENOENT) {
-            safe_strcpy(error,
-                        "Source missing at cleanup path; previous attempt may have staged it. "
-                        "Manual cleanup verification required",
-                        STORAGE_MIGRATION_ERROR_MAX, 0);
+            int staged = staged_source_exists(parent, job->uuid);
+            if (staged == 0) { result = 0; goto done; }
+            safe_strcpy(error, staged > 0 ?
+                "Source retained in private cleanup directory; manual verification required" :
+                "Cannot inspect private source cleanup directories",
+                STORAGE_MIGRATION_ERROR_MAX, 0);
             goto done;
         }
         set_error(error, "Cannot open source", source_path);
