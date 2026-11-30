@@ -229,7 +229,8 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
             "UPDATE storage_deletion_objects SET next_attempt_at=?2,"
             "updated_at=strftime('%s','now') "
             "WHERE id=?1 AND state<>'completed' AND "
-            "next_attempt_at<=strftime('%s','now');";
+            "next_attempt_at<=strftime('%s','now')"
+            DELETION_DUE_FILTER ";";
         pthread_mutex_lock(mutex);
         if (sqlite3_prepare_v2(db, claim_sql, -1, &claim_stmt, NULL) == SQLITE_OK) {
             sqlite3_bind_int64(claim_stmt, 1, items[i].id);
