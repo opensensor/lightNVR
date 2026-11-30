@@ -309,7 +309,7 @@ static int bind_existing_destination(const char *destination_path,
         set_error(error, "Cannot open existing destination parent", parent_name);
         return -1;
     }
-    int fd = openat(parent, leaf, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int fd = openat(parent, leaf, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     struct stat before, after, named, parent_identity, parent_named;
     uint64_t size = 0;
     char checksum[STORAGE_MIGRATION_CHECKSUM_MAX];
