@@ -97,7 +97,7 @@ unsafe extern "C" {
         job: *const storage_migration_job_t,
         source_path: *const ::core::ffi::c_char,
         error: *mut ::core::ffi::c_char,
-        file_removed: *mut bool,
+        cleanup: *mut storage_migration_source_cleanup_t,
     ) -> ::core::ffi::c_int;
     unsafe fn storage_s3_probe(
         target: *mut storage_target_t,
@@ -261,6 +261,14 @@ pub struct storage_migration_job_t {
     pub source_ino: uint64_t,
     pub source_ctime_sec: int64_t,
     pub source_ctime_nsec: int64_t,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct storage_migration_source_cleanup_t {
+    pub file_removed: bool,
+    pub source_restored: bool,
+    pub restored_ctime_sec: int64_t,
+    pub restored_ctime_nsec: int64_t,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -1601,12 +1609,97 @@ unsafe extern "C" fn process_item(
             source.source_ino = (*item).source_ino;
             source.source_ctime_sec = (*item).source_ctime_sec;
             source.source_ctime_nsec = (*item).source_ctime_nsec;
-            success = storage_migration_remove_verified_source(
+            let mut cleanup: storage_migration_source_cleanup_t =
+                storage_migration_source_cleanup_t {
+                    file_removed: false,
+                    source_restored: false,
+                    restored_ctime_sec: 0,
+                    restored_ctime_nsec: 0,
+                };
+            let mut remove_result: ::core::ffi::c_int = storage_migration_remove_verified_source(
                 &raw mut source,
                 &raw mut path as *mut ::core::ffi::c_char,
                 &raw mut error as *mut ::core::ffi::c_char,
-                &raw mut file_removed,
-            ) == 0 as ::core::ffi::c_int;
+                &raw mut cleanup,
+            );
+            file_removed = cleanup.file_removed;
+            success = remove_result == 0 as ::core::ffi::c_int;
+            if cleanup.source_restored {
+                let mut db: *mut sqlite3 = get_db_handle();
+                let mut mutex: *mut pthread_mutex_t = get_db_mutex();
+                let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+                pthread_mutex_lock(mutex);
+                let mut update_result: ::core::ffi::c_int = sqlite3_prepare_v2(
+                    db,
+                    b"UPDATE storage_deletion_objects SET source_ctime_sec=?1, source_ctime_nsec=?2 WHERE id=?3 AND deletion_uuid=?4 AND state<>'completed' AND next_attempt_at=?5 AND source_ctime_sec=?6 AND source_ctime_nsec=?7\0"
+                        .as_ptr() as *const ::core::ffi::c_char,
+                    -1 as ::core::ffi::c_int,
+                    &raw mut statement,
+                    ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+                );
+                if update_result == SQLITE_OK {
+                    sqlite3_bind_int64(
+                        statement,
+                        1 as ::core::ffi::c_int,
+                        cleanup.restored_ctime_sec as sqlite3_int64,
+                    );
+                    sqlite3_bind_int64(
+                        statement,
+                        2 as ::core::ffi::c_int,
+                        cleanup.restored_ctime_nsec as sqlite3_int64,
+                    );
+                    sqlite3_bind_int64(
+                        statement,
+                        3 as ::core::ffi::c_int,
+                        (*item).id as sqlite3_int64,
+                    );
+                    sqlite3_bind_text(
+                        statement,
+                        4 as ::core::ffi::c_int,
+                        &raw const (*item).deletion as *const ::core::ffi::c_char,
+                        -1 as ::core::ffi::c_int,
+                        ::core::mem::transmute::<
+                            ::libc::intptr_t,
+                            Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
+                        >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
+                    );
+                    sqlite3_bind_int64(
+                        statement,
+                        5 as ::core::ffi::c_int,
+                        (*item).lease_until as sqlite3_int64,
+                    );
+                    sqlite3_bind_int64(
+                        statement,
+                        6 as ::core::ffi::c_int,
+                        source.source_ctime_sec as sqlite3_int64,
+                    );
+                    sqlite3_bind_int64(
+                        statement,
+                        7 as ::core::ffi::c_int,
+                        source.source_ctime_nsec as sqlite3_int64,
+                    );
+                    update_result = sqlite3_step(statement);
+                }
+                let mut changed: ::core::ffi::c_int = if update_result == SQLITE_DONE {
+                    sqlite3_changes(db)
+                } else {
+                    0 as ::core::ffi::c_int
+                };
+                if !statement.is_null() {
+                    sqlite3_finalize(statement);
+                }
+                pthread_mutex_unlock(mutex);
+                if changed != 1 as ::core::ffi::c_int {
+                    safe_strcpy(
+                        &raw mut error as *mut ::core::ffi::c_char,
+                        b"Failed to persist refreshed source identity in deletion ledger\0".as_ptr()
+                            as *const ::core::ffi::c_char,
+                        ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                        0 as size_t,
+                    );
+                    success = r#false != 0;
+                }
+            }
         } else {
             let mut info: stat = stat {
                 st_dev: 0,
@@ -1670,23 +1763,23 @@ unsafe extern "C" fn process_item(
             }
         }
     }
-    let mut db: *mut sqlite3 = get_db_handle();
-    let mut mutex: *mut pthread_mutex_t = get_db_mutex();
-    pthread_mutex_lock(mutex);
-    let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+    let mut db_0: *mut sqlite3 = get_db_handle();
+    let mut mutex_0: *mut pthread_mutex_t = get_db_mutex();
+    pthread_mutex_lock(mutex_0);
+    let mut statement_0: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     let mut sql: *const ::core::ffi::c_char = b"UPDATE storage_deletion_objects SET state=?,last_error=?,attempt_count=attempt_count+1,next_attempt_at=CASE WHEN ? THEN 0 ELSE strftime('%s','now')+MIN(3600,30*(1<<MIN(attempt_count,7))) END,target_uuid=CASE WHEN ? THEN NULL ELSE target_uuid END,updated_at=strftime('%s','now') WHERE id=? AND state<>'completed' AND next_attempt_at=?;\0"
         .as_ptr() as *const ::core::ffi::c_char;
     let mut updated: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     if sqlite3_prepare_v2(
-        db,
+        db_0,
         sql,
         -1 as ::core::ffi::c_int,
-        &raw mut statement,
+        &raw mut statement_0,
         ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
     ) == SQLITE_OK
     {
         sqlite3_bind_text(
-            statement,
+            statement_0,
             1 as ::core::ffi::c_int,
             if success as ::core::ffi::c_int != 0 {
                 b"completed\0".as_ptr() as *const ::core::ffi::c_char
@@ -1697,7 +1790,7 @@ unsafe extern "C" fn process_item(
             SQLITE_STATIC,
         );
         sqlite3_bind_text(
-            statement,
+            statement_0,
             2 as ::core::ffi::c_int,
             if success as ::core::ffi::c_int != 0 {
                 b"\0".as_ptr() as *const ::core::ffi::c_char
@@ -1713,34 +1806,35 @@ unsafe extern "C" fn process_item(
             >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
         );
         sqlite3_bind_int(
-            statement,
+            statement_0,
             3 as ::core::ffi::c_int,
             success as ::core::ffi::c_int,
         );
         sqlite3_bind_int(
-            statement,
+            statement_0,
             4 as ::core::ffi::c_int,
             success as ::core::ffi::c_int,
         );
         sqlite3_bind_int64(
-            statement,
+            statement_0,
             5 as ::core::ffi::c_int,
             (*item).id as sqlite3_int64,
         );
         sqlite3_bind_int64(
-            statement,
+            statement_0,
             6 as ::core::ffi::c_int,
             (*item).lease_until as sqlite3_int64,
         );
-        if sqlite3_step(statement) == SQLITE_DONE && sqlite3_changes(db) == 1 as ::core::ffi::c_int
+        if sqlite3_step(statement_0) == SQLITE_DONE
+            && sqlite3_changes(db_0) == 1 as ::core::ffi::c_int
         {
             updated = 1 as ::core::ffi::c_int;
         }
     }
-    if !statement.is_null() {
-        sqlite3_finalize(statement);
+    if !statement_0.is_null() {
+        sqlite3_finalize(statement_0);
     }
-    pthread_mutex_unlock(mutex);
+    pthread_mutex_unlock(mutex_0);
     if updated != 0 && file_removed as ::core::ffi::c_int != 0 && !removed.is_null() {
         *removed = (*removed).wrapping_add((*item).size);
     }
