@@ -688,6 +688,29 @@ static int destination_retained(const storage_migration_job_t *job) {
     return retained;
 }
 
+static int guarded_unlink_verified_source(const char *source_path) {
+    struct stat before;
+    if (lstat(source_path, &before) != 0) {
+        return (errno == ENOENT) ? 0 : -1;
+    }
+
+    if (unlink(source_path) != 0) {
+        return (errno == ENOENT) ? 0 : -1;
+    }
+
+    struct stat after;
+    if (lstat(source_path, &after) == 0) {
+        if (after.st_dev == before.st_dev && after.st_ino == before.st_ino) {
+            errno = EBUSY;
+            return -1;
+        }
+    } else if (errno != ENOENT) {
+        return -1;
+    }
+
+    return 0;
+}
+
 static int finish_cleanup(storage_migration_job_t *job, const char *source_path) {
     if (storage_source_has_lease(job->recording_id)) {
         db_storage_migration_defer_cleanup(job, "Source cleanup waits for active recording readers");
@@ -742,8 +765,7 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
             return -1;
         }
 
-        removed = source_missing ? 0 : unlink(source_path);
-        if (removed != 0 && errno == ENOENT) removed = 0;
+        removed = source_missing ? 0 : guarded_unlink_verified_source(source_path);
         if (removed == 0) fsync_parent(source_path);
     }
     if (removed != 0) {
