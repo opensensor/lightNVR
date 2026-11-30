@@ -1043,7 +1043,8 @@ int storage_migration_process_one(void) {
                                        job.bytes_total, checksum, &control, error);
         }
     } else if (object_source) {
-        copied = restore_to_filesystem(&job, &source_target, &destination_target, destination_path, checksum, error);
+        copied = restore_to_filesystem(&job, &source_target, &destination_target,
+                                       destination_path, &publication, checksum, error);
     } else {
         copied = copy_and_verify(&job, source_path, destination_path, &publication, checksum, error);
     }
