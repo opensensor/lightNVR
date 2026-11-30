@@ -2,6 +2,7 @@
 
 #include <sqlite3.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <unistd.h>
@@ -16,7 +17,8 @@
 #include "unity.h"
 #include "utils/strings.h"
 
-#define TEST_DB_PATH "/tmp/lightnvr_unit_storage_migration.db"
+static char test_db_root[] = "/tmp/lightnvr_unit_storage_migration-XXXXXX";
+static char test_db_path[MAX_PATH_LENGTH];
 
 static char source_root[] = "/tmp/lightnvr-migration-source-XXXXXX";
 static char destination_root[] = "/tmp/lightnvr-migration-destination-XXXXXX";
@@ -263,8 +265,10 @@ void test_retry_rechecks_object_destination_budget(void) {
 }
 
 void test_destination_collision_fails_without_changing_source(void) {
-    uint64_t recording_id = add_complete_recording("source payload");
-    write_payload(destination_path, "different destination payload");
+    const char *source_payload = "source payload";
+    const char *destination_payload = "different destination payload";
+    uint64_t recording_id = add_complete_recording(source_payload);
+    write_payload(destination_path, destination_payload);
     storage_migration_job_t job;
     TEST_ASSERT_EQUAL_INT(
         DB_STORAGE_MIGRATION_OK,
@@ -280,6 +284,9 @@ void test_destination_collision_fails_without_changing_source(void) {
     TEST_ASSERT_EQUAL_INT(
         0, get_recording_metadata_by_id(recording_id, &recording));
     TEST_ASSERT_EQUAL_STRING(source_uuid, recording.storage_target_uuid);
+
+    assert_file_equals_payload(source_path, source_payload);
+    assert_file_equals_payload(destination_path, destination_payload);
 }
 
 void test_verified_copy_retains_source_and_registers_replica(void) {
@@ -437,14 +444,15 @@ void test_retrieval_skips_recordings_pending_deletion(void) {
 }
 
 int main(void) {
+    if (!mkdtemp(test_db_root)) return 2;
     TEST_ASSERT_NOT_NULL(mkdtemp(source_root));
     TEST_ASSERT_NOT_NULL(mkdtemp(destination_root));
     snprintf(source_path, sizeof(source_path), "%s/camera/clip.mp4",
              source_root);
     snprintf(destination_path, sizeof(destination_path), "%s/camera/clip.mp4",
              destination_root);
-    unlink(TEST_DB_PATH);
-    if (init_database(TEST_DB_PATH) != 0) {
+    snprintf(test_db_path, sizeof(test_db_path), "%s/migration.db", test_db_root);
+    if (init_database_ex(test_db_path, DB_INIT_NO_BACKUP) != 0) {
         fprintf(stderr, "FATAL: failed to initialize migration test database\n");
         return 1;
     }
@@ -463,7 +471,8 @@ int main(void) {
     RUN_TEST(test_retrieval_skips_recordings_pending_deletion);
     int result = UNITY_END();
     shutdown_database();
-    unlink(TEST_DB_PATH);
+    unlink(test_db_path);
+    rmdir(test_db_root);
     unlink(source_path);
     unlink(destination_path);
     char source_camera[MAX_PATH_LENGTH];
