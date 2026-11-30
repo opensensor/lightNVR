@@ -749,8 +749,8 @@ static int staged_source_exists(int parent, const char *job_uuid) {
 int storage_migration_remove_verified_source(const storage_migration_job_t *job,
                                              const char *source_path,
                                              char error[STORAGE_MIGRATION_ERROR_MAX],
-                                             bool *file_removed) {
-    if (file_removed) *file_removed = false;
+                                             storage_migration_source_cleanup_t *cleanup) {
+    if (cleanup) memset(cleanup, 0, sizeof(*cleanup));
     char parent_path[MAX_PATH_LENGTH], private_name[MAX_PATH_LENGTH];
     safe_strcpy(parent_path, source_path, sizeof(parent_path), 0);
     char *parent_name = dirname(parent_path);
@@ -846,7 +846,7 @@ int storage_migration_remove_verified_source(const storage_migration_job_t *job,
         set_error(error, "Cannot remove verified source", source_path);
         goto restore;
     }
-    if (file_removed) *file_removed = true;
+    if (cleanup) cleanup->file_removed = true;
     retained = false;
     result = fsync(private_fd) == 0 && fsync(parent) == 0 ? 0 : -1;
     goto done;
@@ -861,11 +861,19 @@ restore:
             same_verified_file(&after, &restored_after)) {
             /* Rename may change ctime. Persist the new value only after the
              * restored directory entry is durable and still names our inode. */
-            if (fsync(parent) != 0 ||
-                db_storage_migration_refresh_source_ctime(job,
-                    restored_after.st_ctim.tv_sec,
-                    restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK)
+            if (fsync(parent) != 0) {
                 log_warn("Restored source identity could not be persisted: %s", source_path);
+            } else {
+                if (cleanup) {
+                    cleanup->source_restored = true;
+                    cleanup->restored_ctime_sec = restored_after.st_ctim.tv_sec;
+                    cleanup->restored_ctime_nsec = restored_after.st_ctim.tv_nsec;
+                }
+                if (db_storage_migration_refresh_source_ctime(job,
+                    restored_after.st_ctim.tv_sec,
+                    restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK && !cleanup)
+                log_warn("Restored source identity could not be persisted: %s", source_path);
+            }
         } else {
             log_warn("Restored source identity verification failed: %s", source_path);
         }

@@ -20,8 +20,16 @@ int storage_migration_process_one(void);
 
 /* Remove a filesystem move source only when its persisted inode and checksum
  * still match. Used by both migration cleanup and the deletion ledger. */
+typedef struct {
+    bool file_removed;
+    bool source_restored;
+    int64_t restored_ctime_sec;
+    int64_t restored_ctime_nsec;
+} storage_migration_source_cleanup_t;
+
 int storage_migration_remove_verified_source(
     const storage_migration_job_t *job, const char *source_path,
-    char error[STORAGE_MIGRATION_ERROR_MAX], bool *file_removed);
+    char error[STORAGE_MIGRATION_ERROR_MAX],
+    storage_migration_source_cleanup_t *cleanup);
 
 #endif /* LIGHTNVR_STORAGE_MIGRATION_H */
