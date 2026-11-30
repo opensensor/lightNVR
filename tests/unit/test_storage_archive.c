@@ -2189,6 +2189,15 @@ static void test_archive_replica_failover_and_local_status(void) {
     TEST_ASSERT_EQUAL_INT(1, scalar(query));
     TEST_ASSERT_EQUAL_INT(1, storage_source_process_one());
     TEST_ASSERT_EQUAL_INT(STORAGE_SOURCE_READY, storage_source_resolve(id, path, error));
+    {
+        char recovered[256] = {0};
+        FILE *retrieved = fopen(path, "rb");
+        size_t expected_len = strlen(payload);
+        TEST_ASSERT_NOT_NULL(retrieved);
+        TEST_ASSERT_EQUAL_UINT64(expected_len, fread(recovered, 1, expected_len, retrieved));
+        fclose(retrieved);
+        TEST_ASSERT_EQUAL_STRING_LEN(payload, recovered, expected_len);
+    }
     sql("UPDATE storage_targets SET health_status='unavailable' WHERE target_type='s3';");
     // A completed verified cache can serve playback even with both providers down.
     TEST_ASSERT_EQUAL_INT(STORAGE_SOURCE_MISSING, storage_source_remote(id, &remote));
