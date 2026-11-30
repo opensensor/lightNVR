@@ -28,7 +28,9 @@
     "j.last_error,j.cancel_requested,j.bandwidth_limit_bps," \
     "j.window_start_minute,j.window_end_minute," \
     "j.revision,j.created_at,j.updated_at," \
-    "COALESCE(j.started_at,0),COALESCE(j.completed_at,0) "
+    "COALESCE(j.started_at,0),COALESCE(j.completed_at,0)," \
+    "j.source_identity_known,j.source_dev,j.source_ino," \
+    "j.source_ctime_sec,j.source_ctime_nsec "
 
 static void copy_column(char *destination, size_t size,
                         sqlite3_stmt *statement, int column) {
@@ -68,6 +70,11 @@ static void populate(sqlite3_stmt *statement, storage_migration_job_t *job) {
     job->updated_at = sqlite3_column_int64(statement, 22);
     job->started_at = sqlite3_column_int64(statement, 23);
     job->completed_at = sqlite3_column_int64(statement, 24);
+    job->source_identity_known = sqlite3_column_int(statement, 25) != 0;
+    job->source_dev = (uint64_t)sqlite3_column_int64(statement, 26);
+    job->source_ino = (uint64_t)sqlite3_column_int64(statement, 27);
+    job->source_ctime_sec = sqlite3_column_int64(statement, 28);
+    job->source_ctime_nsec = sqlite3_column_int64(statement, 29);
 }
 
 static db_storage_migration_result_t get_locked(
@@ -89,6 +96,42 @@ static db_storage_migration_result_t get_locked(
     }
     if (statement) sqlite3_finalize(statement);
     return outcome;
+}
+
+db_storage_migration_result_t db_storage_migration_bind_source_identity(
+    const char *uuid, uint64_t dev, uint64_t ino,
+    int64_t ctime_sec, int64_t ctime_nsec, storage_migration_job_t *job) {
+    if (!uuid || !job || !lightnvr_uuid_is_valid(uuid) ||
+        ctime_nsec < 0 || ctime_nsec >= 1000000000)
+        return DB_STORAGE_MIGRATION_INVALID;
+    sqlite3 *db = get_db_handle();
+    pthread_mutex_t *mutex = get_db_mutex();
+    if (!db || !mutex) return DB_STORAGE_MIGRATION_ERROR;
+    pthread_mutex_lock(mutex);
+    sqlite3_stmt *statement = NULL;
+    int rc = sqlite3_prepare_v2(db,
+        "UPDATE storage_migration_jobs SET source_identity_known=1,source_dev=?1,"
+        "source_ino=?2,source_ctime_sec=?3,source_ctime_nsec=?4 "
+        "WHERE uuid=?5 AND source_identity_known=0 "
+        "AND state NOT IN('completed','failed','cancelled');",
+        -1, &statement, NULL);
+    if (rc == SQLITE_OK) {
+        sqlite3_bind_int64(statement, 1, (sqlite3_int64)dev);
+        sqlite3_bind_int64(statement, 2, (sqlite3_int64)ino);
+        sqlite3_bind_int64(statement, 3, ctime_sec);
+        sqlite3_bind_int64(statement, 4, ctime_nsec);
+        sqlite3_bind_text(statement, 5, uuid, -1, SQLITE_TRANSIENT);
+        rc = sqlite3_step(statement);
+    }
+    if (statement) sqlite3_finalize(statement);
+    db_storage_migration_result_t result = rc == SQLITE_DONE
+        ? get_locked(db, uuid, job) : DB_STORAGE_MIGRATION_ERROR;
+    pthread_mutex_unlock(mutex);
+    if (result != DB_STORAGE_MIGRATION_OK) return result;
+    return job->source_identity_known && job->source_dev == dev &&
+        job->source_ino == ino && job->source_ctime_sec == ctime_sec &&
+        job->source_ctime_nsec == ctime_nsec
+        ? DB_STORAGE_MIGRATION_OK : DB_STORAGE_MIGRATION_CONFLICT;
 }
 
 db_storage_migration_result_t db_storage_migration_create(

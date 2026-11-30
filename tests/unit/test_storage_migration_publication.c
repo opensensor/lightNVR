@@ -5,11 +5,14 @@
 #include <fcntl.h>
 #include <stdarg.h>
 #include <stdbool.h>
+#include <stdatomic.h>
+#include <pthread.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <time.h>
 #include <unistd.h>
 #include "unity.h"
 #include "core/config.h"
@@ -30,11 +33,43 @@ static int replacement_kind, publication_error, destination_stat_error;
 static bool fail_part_unlinkat, part_unlinkat_failed;
 static int quarantine_error, committing_replacement;
 static bool restore_collision, commit_failure_replacement, cancel_after_publication;
+static bool replace_source_after_staging;
 static int replace_source_after_commit;
 static bool remove_source_after_commit;
 static int existing_bind_injection;
 static char private_artifact[MAX_PATH_LENGTH], active_job[LIGHTNVR_UUID_STRING_SIZE];
 static char relocated_parent[256];
+static pthread_mutex_t join_gate_mutex = PTHREAD_MUTEX_INITIALIZER;
+static pthread_cond_t join_gate_condition = PTHREAD_COND_INITIALIZER;
+static bool hold_worker_join, worker_join_entered;
+static atomic_bool concurrent_start_returned;
+static atomic_int concurrent_start_result;
+
+int __real_pthread_join(pthread_t thread, void **value);
+int __wrap_pthread_join(pthread_t thread, void **value) {
+    pthread_mutex_lock(&join_gate_mutex);
+    if (hold_worker_join) {
+        worker_join_entered = true;
+        pthread_cond_broadcast(&join_gate_condition);
+        while (hold_worker_join)
+            pthread_cond_wait(&join_gate_condition, &join_gate_mutex);
+    }
+    pthread_mutex_unlock(&join_gate_mutex);
+    return __real_pthread_join(thread, value);
+}
+
+static void *stop_worker_on_thread(void *unused) {
+    (void)unused;
+    storage_migration_worker_shutdown();
+    return NULL;
+}
+
+static void *start_worker_on_thread(void *unused) {
+    (void)unused;
+    atomic_store(&concurrent_start_result, storage_migration_worker_start());
+    atomic_store(&concurrent_start_returned, true);
+    return NULL;
+}
 int __real_unlinkat(int, const char *, int);
 int __wrap_unlinkat(int parent, const char *name, int flags) {
     if (fail_part_unlinkat && (flags & AT_REMOVEDIR) &&
@@ -88,6 +123,14 @@ static void inject_before_publication(void) {
     if (replacement_kind == 1) put_file(destination_path, "concurrent destination data");
     else if (replacement_kind == 2) TEST_ASSERT_EQUAL_INT(0, symlink(sentinel, destination_path));
     else if (replacement_kind == 4) put_file(temporary_path, "modified verified inode");
+    else if (replacement_kind == 5) {
+        struct stat original;
+        TEST_ASSERT_EQUAL_INT(0, stat(temporary_path, &original));
+        TEST_ASSERT_EQUAL_UINT(strlen(payload), strlen("Verified source recording"));
+        put_file(temporary_path, "Verified source recording");
+        struct timespec times[2] = {original.st_atim, original.st_mtim};
+        TEST_ASSERT_EQUAL_INT(0, utimensat(AT_FDCWD, temporary_path, times, 0));
+    }
     else {
         TEST_ASSERT_EQUAL_INT(0, rename(temporary_path, verified_part));
         put_file(temporary_path, "unverified replacement data");
@@ -130,6 +173,11 @@ long __wrap_syscall(long number, ...) {
     if (restore_collision && !strcmp(oldname, "verified") && strstr(newname, ".part"))
         put_file(temporary_path, "restore collision sentinel");
     long result = __real_syscall(number, oldfd, oldname, newfd, newname, flags);
+    if (result == 0 && replace_source_after_staging &&
+        !strcmp(oldname, "clip.mp4") && !strcmp(newname, "verified")) {
+        replace_source_after_staging = false;
+        put_file(source_path, "new recording at old path");
+    }
     if (result == 0 && cancel_after_publication && !strcmp(newname, "clip.mp4")) {
         cancel_after_publication = false;
         TEST_ASSERT_EQUAL_INT(0, rename(destination_path, verified_part));
@@ -184,7 +232,7 @@ db_storage_migration_result_t __wrap_db_storage_migration_commit_location(
             TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof(displaced));
 
             TEST_ASSERT_EQUAL_INT(0, rename(source_path, displaced));
-            put_file(source_path, "new recording at old path");
+            put_file(source_path, mode == 3 ? payload : "new recording at old path");
         }
     }
     if (result == DB_STORAGE_MIGRATION_OK && remove_source_after_commit) {
@@ -230,8 +278,12 @@ void setUp(void) {
         NULL, NULL, NULL));
     remove_owned_tree(source_root); remove_owned_tree(destination_root); remove_owned_tree(relocated_parent);
     TEST_ASSERT_EQUAL_INT(0, mkdir(source_root, 0700)); TEST_ASSERT_EQUAL_INT(0, mkdir(destination_root, 0700));
-    restore_collision = commit_failure_replacement = cancel_after_publication =
-        replace_source_after_commit = remove_source_after_commit = false;
+    restore_collision = false;
+    commit_failure_replacement = false;
+    cancel_after_publication = false;
+    replace_source_after_commit = false;
+    remove_source_after_commit = false;
+    replace_source_after_staging = false;
     existing_bind_injection = 0; private_artifact[0] = 0;
     unlink(sentinel); unlink(verified_part); put_file(sentinel, "sentinel unchanged");
     configure_targets();
@@ -297,6 +349,36 @@ static void test_source_path_replaced_after_commit_is_retained(void) {
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    assert_bytes(source_path, "new recording at old path");
+    assert_bytes(destination_path, payload);
+}
+
+static void test_same_bytes_source_replacement_is_retained(void) {
+    storage_migration_job_t job;
+    create_job(&job, "move");
+    replace_source_after_commit = 3;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    TEST_ASSERT_TRUE(job.source_identity_known);
+    assert_bytes(source_path, payload);
+    assert_bytes(destination_path, payload);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET next_attempt_at=0;", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    assert_bytes(source_path, payload);
+}
+
+static void test_source_path_reused_during_cleanup_is_preserved(void) {
+    storage_migration_job_t job;
+    create_job(&job, "move");
+    replace_source_after_staging = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(replace_source_after_staging);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
     assert_bytes(source_path, "new recording at old path");
     assert_bytes(destination_path, payload);
 }
@@ -609,6 +691,13 @@ static void test_modified_verified_inode_is_rejected(void) {
     assert_source_location(id); assert_bytes(temporary_path, "modified verified inode");
     TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
 }
+static void test_same_length_modified_verified_inode_is_rejected(void) {
+    storage_migration_job_t job; uint64_t id = create_job(&job, "move");
+    replacement_kind = 5; armed = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one()); TEST_ASSERT_TRUE(injected);
+    assert_source_location(id); assert_bytes(temporary_path, "Verified source recording");
+    TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
+}
 static void test_parent_replacement_with_same_file_inode_is_rejected(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     committing_replacement = 2;
@@ -616,6 +705,47 @@ static void test_parent_replacement_with_same_file_inode_is_rejected(void) {
     assert_source_location(id); assert_bytes(destination_path, payload);
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("failed", job.state);
+}
+
+static void test_worker_start_waits_for_shutdown_join(void) {
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_worker_start());
+    pthread_mutex_lock(&join_gate_mutex);
+    hold_worker_join = true;
+    worker_join_entered = false;
+    pthread_mutex_unlock(&join_gate_mutex);
+    atomic_store(&concurrent_start_returned, false);
+    atomic_store(&concurrent_start_result, -1);
+    pthread_t stopper, starter;
+    TEST_ASSERT_EQUAL_INT(0, pthread_create(&stopper, NULL, stop_worker_on_thread, NULL));
+    pthread_mutex_lock(&join_gate_mutex);
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_sec += 5;
+    while (!worker_join_entered &&
+           pthread_cond_timedwait(&join_gate_condition, &join_gate_mutex, &deadline) == 0) {}
+    bool joined_gate = worker_join_entered;
+    pthread_mutex_unlock(&join_gate_mutex);
+    if (!joined_gate) {
+        pthread_mutex_lock(&join_gate_mutex);
+        hold_worker_join = false;
+        pthread_cond_broadcast(&join_gate_condition);
+        pthread_mutex_unlock(&join_gate_mutex);
+        pthread_join(stopper, NULL);
+        TEST_FAIL_MESSAGE("Migration shutdown did not reach pthread_join");
+    }
+    TEST_ASSERT_EQUAL_INT(0, pthread_create(&starter, NULL, start_worker_on_thread, NULL));
+    struct timespec pause = {.tv_nsec = 50000000};
+    nanosleep(&pause, NULL);
+    bool returned_before_join = atomic_load(&concurrent_start_returned);
+    pthread_mutex_lock(&join_gate_mutex);
+    hold_worker_join = false;
+    pthread_cond_broadcast(&join_gate_condition);
+    pthread_mutex_unlock(&join_gate_mutex);
+    TEST_ASSERT_EQUAL_INT(0, pthread_join(stopper, NULL));
+    TEST_ASSERT_EQUAL_INT(0, pthread_join(starter, NULL));
+    TEST_ASSERT_FALSE(returned_before_join);
+    TEST_ASSERT_EQUAL_INT(0, atomic_load(&concurrent_start_result));
+    storage_migration_worker_shutdown();
 }
 int main(void) {
     strcpy(root, "/tmp/lightnvr-storage-migration-publication-XXXXXX"); if (!mkdtemp(root)) return 2;
@@ -633,6 +763,8 @@ int main(void) {
     RUN_TEST(test_normal_move_commits_verified_destination_and_removes_source);
     RUN_TEST(test_source_replaced_after_commit_is_retained);
     RUN_TEST(test_source_path_replaced_after_commit_is_retained);
+    RUN_TEST(test_same_bytes_source_replacement_is_retained);
+    RUN_TEST(test_source_path_reused_during_cleanup_is_preserved);
     RUN_TEST(test_source_already_removed_after_commit_completes_cleanup);
     RUN_TEST(test_normal_copy_keeps_source_and_verified_replica);
     RUN_TEST(test_regular_destination_appearing_after_check_is_not_overwritten);
@@ -665,7 +797,9 @@ int main(void) {
     RUN_TEST(test_failed_commit_does_not_unlink_substituted_destination);
     RUN_TEST(test_cancelled_publication_does_not_unlink_substituted_destination);
     RUN_TEST(test_modified_verified_inode_is_rejected);
+    RUN_TEST(test_same_length_modified_verified_inode_is_rejected);
     RUN_TEST(test_parent_replacement_with_same_file_inode_is_rejected);
+    RUN_TEST(test_worker_start_waits_for_shutdown_join);
     int result = UNITY_END(); shutdown_database(); free(g_config.streams); g_config.streams = NULL;
     remove_owned_tree(root); return result;
 }

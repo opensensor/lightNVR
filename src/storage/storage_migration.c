@@ -51,6 +51,7 @@ typedef struct {
     pthread_cond_t condition;
     pthread_t thread;
     bool running;
+    bool stopping;
     bool exited;
 } migration_worker_control_t;
 
@@ -58,6 +59,7 @@ static migration_worker_control_t worker = {
     .mutex = PTHREAD_MUTEX_INITIALIZER,
     .condition = PTHREAD_COND_INITIALIZER,
     .running = false,
+    .stopping = false,
     .exited = true,
 };
 static atomic_bool stop_requested = false;
@@ -214,18 +216,6 @@ static int write_all(int descriptor, const unsigned char *buffer,
         offset += (size_t)written;
     }
     return 0;
-}
-
-static int fsync_parent(const char *path) {
-    char buffer[MAX_PATH_LENGTH];
-    safe_strcpy(buffer, path, sizeof(buffer), 0);
-    char *parent = dirname(buffer);
-    int descriptor = open(parent, O_RDONLY | O_DIRECTORY | O_CLOEXEC |
-                          O_NOFOLLOW);
-    if (descriptor < 0) return -1;
-    int result = fsync(descriptor);
-    close(descriptor);
-    return result;
 }
 
 static int verified_existing_destination(
@@ -390,6 +380,7 @@ static int move_migration_noreplace(int from, const char *old_name,
  * the private entry when restoration is impossible. */
 static int publish_verified_temporary(int descriptor, const struct stat *verified,
     const char *temporary, const char *destination, const char *job_uuid,
+    uint64_t expected_size, const char *expected_checksum,
     migration_publication_t *publication,
     char error[STORAGE_MIGRATION_ERROR_MAX]) {
     char parent_path[MAX_PATH_LENGTH], private_name[MAX_PATH_LENGTH] = {0};
@@ -426,6 +417,20 @@ static int publish_verified_temporary(int descriptor, const struct stat *verifie
     if (fstatat(private_fd, "verified", &current, AT_SYMLINK_NOFOLLOW) != 0 ||
         !same_verified_file(verified, &current)) {
         safe_strcpy(error, "Temporary identity changed after verification; retained", STORAGE_MIGRATION_ERROR_MAX, 0);
+        result = -2;
+        goto restore;
+    }
+    uint64_t published_size = 0;
+    char published_checksum[STORAGE_MIGRATION_CHECKSUM_MAX];
+    struct stat rehashed;
+    if (sha256_descriptor(descriptor, temporary, &published_size,
+                          published_checksum, error) != 0 ||
+        published_size != expected_size ||
+        strcmp(published_checksum, expected_checksum) != 0 ||
+        fstat(descriptor, &rehashed) != 0 ||
+        !same_verified_file(verified, &rehashed)) {
+        safe_strcpy(error, "Verified temporary content changed before publication",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
         result = -2;
         goto restore;
     }
@@ -661,7 +666,8 @@ static int copy_and_verify(
         return -3;
     }
     result = publish_verified_temporary(destination, &verified, temporary_path,
-                                        destination_path, job->uuid, publication, error);
+                                        destination_path, job->uuid, copied,
+                                        source_checksum, publication, error);
     if (result != 0) { close(destination); return result; }
     safe_strcpy(checksum, source_checksum,
                 STORAGE_MIGRATION_CHECKSUM_MAX, 0);
@@ -686,6 +692,124 @@ static int destination_retained(const storage_migration_job_t *job) {
     if (stmt) sqlite3_finalize(stmt);
     pthread_mutex_unlock(mutex);
     return retained;
+}
+
+/* Keep the verified inode open while moving its directory entry out of the
+ * recording namespace. Only the entry inside our private directory can be
+ * removed; a replacement at the original path is never unlinked. */
+static int remove_verified_source(const storage_migration_job_t *job,
+                                  const char *source_path,
+                                  char error[STORAGE_MIGRATION_ERROR_MAX]) {
+    char parent_path[MAX_PATH_LENGTH], private_name[MAX_PATH_LENGTH];
+    safe_strcpy(parent_path, source_path, sizeof(parent_path), 0);
+    char *parent_name = dirname(parent_path);
+    const char *leaf = strrchr(source_path, '/');
+    leaf = leaf ? leaf + 1 : source_path;
+    int parent = open(parent_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (parent < 0) { set_error(error, "Cannot open source parent", parent_name); return -1; }
+    int source = -1, private_fd = -1, result = -1;
+    bool private_created = false, private_identity_known = false, retained = false;
+    struct stat before, after, named, parent_identity, parent_named, private_identity;
+    uint64_t bytes = 0;
+    char hash[STORAGE_MIGRATION_CHECKSUM_MAX];
+
+    if (fstat(parent, &parent_identity) != 0 ||
+        lstat(parent_name, &parent_named) != 0 ||
+        !same_inode(&parent_identity, &parent_named)) {
+        set_error(error, "Source parent identity changed", parent_name);
+        goto done;
+    }
+    source = openat(parent, leaf, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+    if (source < 0) {
+        if (errno == ENOENT) { result = 0; goto done; }
+        set_error(error, "Cannot open source", source_path);
+        goto done;
+    }
+    if (!job->source_identity_known) {
+        safe_strcpy(error, "Source identity was not recorded; manual cleanup required",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        goto done;
+    }
+    if (fstat(source, &before) != 0 || !S_ISREG(before.st_mode) ||
+        (uint64_t)before.st_dev != job->source_dev ||
+        (uint64_t)before.st_ino != job->source_ino ||
+        before.st_ctim.tv_sec != job->source_ctime_sec ||
+        before.st_ctim.tv_nsec != job->source_ctime_nsec ||
+        fstatat(parent, leaf, &named, AT_SYMLINK_NOFOLLOW) != 0 ||
+        !same_verified_file(&before, &named)) {
+        safe_strcpy(error, "Source identity/content changed before cleanup",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        goto done;
+    }
+
+    char uuid[LIGHTNVR_UUID_STRING_SIZE];
+    if (lightnvr_uuid_generate_v4(uuid) != 0) goto done;
+    int length = snprintf(private_name, sizeof(private_name), ".migration-delete-%s-%s",
+                          job->uuid, uuid);
+    if (length < 0 || (size_t)length >= sizeof(private_name) ||
+        mkdirat(parent, private_name, 0700) != 0) {
+        set_error(error, "Cannot create source cleanup directory", source_path);
+        goto done;
+    }
+    private_created = true;
+    if (fstatat(parent, private_name, &private_identity, AT_SYMLINK_NOFOLLOW) != 0)
+        goto done;
+    private_identity_known = true;
+    if (!S_ISDIR(private_identity.st_mode) ||
+        private_identity.st_uid != geteuid() ||
+        (private_identity.st_mode & 0777) != 0700) goto done;
+    private_fd = openat(parent, private_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (private_fd < 0 || fstat(private_fd, &named) != 0 ||
+        !same_inode(&private_identity, &named)) goto done;
+
+    if (move_migration_noreplace(parent, leaf, private_fd, "verified") != 0) {
+        set_error(error, "Cannot stage verified source", source_path);
+        goto done;
+    }
+    retained = true;
+    if (fstatat(private_fd, "verified", &named, AT_SYMLINK_NOFOLLOW) != 0 ||
+        fstat(source, &after) != 0 ||
+        !same_verified_file(&before, &named) ||
+        !same_verified_file(&before, &after)) {
+        safe_strcpy(error, "Moved source identity changed; retained",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        goto restore;
+    }
+    if (sha256_descriptor(source, source_path, &bytes, hash, error) != 0 ||
+        bytes != job->bytes_total || strcmp(hash, job->checksum) != 0 ||
+        fstat(source, &after) != 0 ||
+        !same_verified_file(&before, &after)) {
+        safe_strcpy(error, "Moved source content changed; retained",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        goto restore;
+    }
+    if (unlinkat(private_fd, "verified", 0) != 0) {
+        set_error(error, "Cannot remove verified source", source_path);
+        goto restore;
+    }
+    retained = false;
+    result = fsync(private_fd) == 0 && fsync(parent) == 0 ? 0 : -1;
+    goto done;
+
+restore:
+    if (move_migration_noreplace(private_fd, "verified", parent, leaf) == 0)
+        retained = false;
+done:
+    if (private_created && !retained) {
+        struct stat current;
+        if (!private_identity_known ||
+            fstatat(parent, private_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
+            !same_inode(&private_identity, &current) ||
+            unlinkat(parent, private_name, AT_REMOVEDIR) != 0)
+            log_warn("Source cleanup directory retained: %s/%s", parent_name, private_name);
+    }
+    if (retained)
+        log_warn("Source cleanup artifact retained in private directory: %s/%s",
+                 parent_name, private_name);
+    if (private_fd >= 0) close(private_fd);
+    if (source >= 0) close(source);
+    close(parent);
+    return result;
 }
 
 static int finish_cleanup(storage_migration_job_t *job, const char *source_path) {
@@ -719,35 +843,17 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
             storage_s3_delete(&source, job->source_object_key, error) : -1;
     } else {
         char resolved_source_path[MAX_PATH_LENGTH];
-        uint64_t source_bytes = 0;
-        char source_hash[65] = {0};
-        bool source_matches_migrated = false;
-        bool source_missing = false;
-
-        if (db_storage_target_mount_guard_active(&source) &&
-            db_storage_target_resolve_path(source.uuid, job->source_object_key, resolved_source_path) == 0 &&
-            strcmp(resolved_source_path, source_path) == 0) {
-            struct stat source_status;
-            if (lstat(source_path, &source_status) != 0 && errno == ENOENT) {
-                source_missing = true;
-            } else if (sha256_file(source_path, &source_bytes, source_hash, error) == 0 &&
-                       source_bytes == job->bytes_total &&
-                       !strcmp(source_hash, job->checksum)) {
-                source_matches_migrated = true;
-            }
-        }
-
-        if (!source_matches_migrated && !source_missing) {
-            db_storage_migration_defer_cleanup(job, "Source retained: source identity/content changed before cleanup");
+        if (!db_storage_target_mount_guard_active(&source) ||
+            db_storage_target_resolve_path(source.uuid, job->source_object_key, resolved_source_path) != 0 ||
+            strcmp(resolved_source_path, source_path) != 0) {
+            db_storage_migration_defer_cleanup(job, "Source retained: source mount or path changed");
             return -1;
         }
-
-        removed = source_missing ? 0 : unlink(source_path);
-        if (removed != 0 && errno == ENOENT) removed = 0;
-        if (removed == 0) fsync_parent(source_path);
+        removed = remove_verified_source(job, source_path, error);
     }
     if (removed != 0) {
-        db_storage_migration_defer_cleanup(job, "Verified destination committed; source cleanup failed");
+        db_storage_migration_defer_cleanup(job, error[0] ? error :
+            "Verified destination committed; source cleanup failed");
         return -1;
     }
     return db_storage_migration_complete_cleanup(job->uuid) == DB_STORAGE_MIGRATION_OK ? 0 : -1;
@@ -871,6 +977,7 @@ static void cleanup_abandoned(void) {
 
 static int restore_to_filesystem(storage_migration_job_t *job, const storage_target_t *source,
                                  const storage_target_t *destination, const char *path,
+                                 migration_publication_t *publication,
                                  char checksum[65], char error[256]) {
     sqlite3 *db = get_db_handle();
     pthread_mutex_t *mutex = get_db_mutex();
@@ -889,14 +996,8 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
     pthread_mutex_unlock(mutex);
     if (strlen(checksum) != 64) { safe_strcpy(error, "Archive source identity changed or has no checksum", 256, 0); return -2; }
     struct stat info;
-    if (lstat(path, &info) == 0) {
-        uint64_t bytes;
-        char hash[65];
-        if (sha256_file(path, &bytes, hash, error) || bytes != job->bytes_total || strcmp(hash, checksum)) {
-            safe_strcpy(error, "Restore destination contains different data", 256, 0); return -2;
-        }
-        return 0;
-    }
+    if (lstat(path, &info) == 0)
+        return bind_existing_destination(path, job->bytes_total, checksum, publication, error);
     if (errno != ENOENT) return -1;
     if (destination->available_bytes <= destination->reserve_bytes ||
         job->bytes_total > destination->available_bytes - destination->reserve_bytes) {
@@ -936,25 +1037,13 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
             result = -2;
         }
     }
-    if (!result) {
-        /* The no-replace rename publishes and removes the staging name in one
-         * operation. If another writer substituted that name, retain the
-         * published file for inspection and refuse the catalog commit. */
-        if (move_migration_noreplace(AT_FDCWD, temporary, AT_FDCWD, path) != 0) {
-            result = errno == EEXIST ? -2 : -1;
-        } else {
-            struct stat published;
-            if (lstat(path, &published) != 0 ||
-                !same_verified_file(&temp_fd_stat, &published)) {
-                result = -2;
-            } else if (fsync_parent(path) != 0) {
-                result = -1;
-            }
-        }
-    }
+    if (!result)
+        result = publish_verified_temporary(temp_fd, &temp_fd_stat, temporary,
+                                            path, job->uuid, job->bytes_total,
+                                            checksum, publication, error);
     /* Failed and cancelled attempts keep their unique staging name. The
      * cleanup worker never unlinks an artifact without persisted ownership. */
-    close(temp_fd);
+    if (result != 0) close(temp_fd);
     return result;
 }
 
@@ -999,6 +1088,22 @@ int storage_migration_process_one(void) {
     if (strcmp(job.state, "cleanup_pending") == 0) {
         finish_cleanup(&job, source_path);
         return 1;
+    }
+    if (!object_source && !strcmp(job.operation, "move")) {
+        struct stat original_source_identity;
+        if (lstat(source_path, &original_source_identity) != 0 ||
+            !S_ISREG(original_source_identity.st_mode)) {
+            db_storage_migration_record_failure(&job, "Source is not a regular file", true);
+            return 1;
+        }
+        if (db_storage_migration_bind_source_identity(job.uuid,
+                (uint64_t)original_source_identity.st_dev,
+                (uint64_t)original_source_identity.st_ino,
+                original_source_identity.st_ctim.tv_sec,
+                original_source_identity.st_ctim.tv_nsec, &job) != DB_STORAGE_MIGRATION_OK) {
+            db_storage_migration_record_failure(&job, "Source identity changed before migration", false);
+            return 1;
+        }
     }
 
     if (storage_target_probe_and_publish(job.destination_target_uuid, false,
@@ -1056,7 +1161,7 @@ int storage_migration_process_one(void) {
         }
     } else if (object_source) {
         copied = restore_to_filesystem(&job, &source_target, &destination_target,
-                                       destination_path, checksum, error);
+                                       destination_path, &publication, checksum, error);
     } else {
         copied = copy_and_verify(&job, source_path, destination_path, &publication, checksum, error);
     }
@@ -1212,6 +1317,8 @@ static void *migration_worker_main(void *unused) {
 
 int storage_migration_worker_start(void) {
     pthread_mutex_lock(&worker.mutex);
+    while (worker.stopping)
+        pthread_cond_wait(&worker.condition, &worker.mutex);
     if (worker.running) {
         pthread_mutex_unlock(&worker.mutex);
         return 0;
@@ -1238,14 +1345,23 @@ void storage_migration_worker_wake(void) {
 
 void storage_migration_worker_shutdown(void) {
     pthread_mutex_lock(&worker.mutex);
+    while (worker.stopping)
+        pthread_cond_wait(&worker.condition, &worker.mutex);
     if (!worker.running) {
         pthread_mutex_unlock(&worker.mutex);
         return;
     }
+    worker.stopping = true;
+    pthread_t thread_to_join = worker.thread;
     atomic_store(&stop_requested, true);
     worker.running = false;
     pthread_cond_broadcast(&worker.condition);
     pthread_mutex_unlock(&worker.mutex);
-    pthread_join(worker.thread, NULL);
+    pthread_join(thread_to_join, NULL);
+    pthread_mutex_lock(&worker.mutex);
+    worker.stopping = false;
+    worker.exited = true;
+    pthread_cond_broadcast(&worker.condition);
+    pthread_mutex_unlock(&worker.mutex);
     log_info("Durable storage migration worker stopped");
 }

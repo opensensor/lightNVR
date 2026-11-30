@@ -382,9 +382,12 @@ static int collect_derivatives(uint64_t id, derivative_paths_t *out) {
         int n = snprintf(path, sizeof(path), "%s/thumbnails/%llu_%d.jpg", g_config.storage_path, (unsigned long long)id, i);
         if (n < 0 || n >= (int)sizeof(path)) return -1;
         if (access(path, F_OK) == 0) derivative_add(out, path);
+        else if (errno != ENOENT) return -1;
     }
-    if (!build_recording_transcode_cache_path(g_config.storage_path, id, path, sizeof(path)) &&
-        access(path, F_OK) == 0) derivative_add(out, path);
+    if (!build_recording_transcode_cache_path(g_config.storage_path, id, path, sizeof(path))) {
+        if (access(path, F_OK) == 0) derivative_add(out, path);
+        else if (errno != ENOENT) return -1;
+    }
     int n = snprintf(directory, sizeof(directory), "%s/thumbnails/investigation/%llu", g_config.storage_path, (unsigned long long)id);
     if (n < 0 || n >= (int)sizeof(directory)) return -1;
     DIR *dir = opendir(directory);
@@ -400,6 +403,7 @@ static int collect_derivatives(uint64_t id, derivative_paths_t *out) {
         }
         size_t digits = strspn(entry->d_name, "0123456789");
         if (!digits || strcmp(entry->d_name + digits, ".jpg")) continue;
+        if (out->count >= DERIVATIVE_PATHS_MAX) break;
         n = snprintf(path, sizeof(path), "%s/%s", directory, entry->d_name);
         if (n < 0 || n >= (int)sizeof(path)) { result = -1; break; }
         derivative_add(out, path);
