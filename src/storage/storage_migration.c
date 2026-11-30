@@ -957,8 +957,11 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
     }
     int removed;
     if (!strcmp(source.target_type, "s3")) {
-        removed = storage_s3_probe(&source, false) == 0 ?
-            storage_s3_delete(&source, job->source_object_key, error) : -1;
+        if (storage_s3_probe(&source, false) == 0) {
+            snprintf(error, sizeof(error),
+                     "Source retained: S3 cleanup requires identity-bound delete (version/etag)");
+        }
+        removed = -1;
     } else {
         char resolved_source_path[MAX_PATH_LENGTH];
         if (!db_storage_target_mount_guard_active(&source) ||
