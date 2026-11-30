@@ -1834,6 +1834,10 @@ static void test_lifecycle_attestation_rejects_stale_mismatched_and_unsafe_files
     storage_target_t target = archive_target("scoped-lifecycle", true);
     const char *empty = "<LifecycleConfiguration/>";
     char path[1024];
+    write_lifecycle_attestation(&target, time(NULL), empty, path);
+    int baseline = storage_s3_probe(&target, false);
+    unlink(path);
+    TEST_ASSERT_EQUAL_INT(0, baseline);
     const double ages[] = {3601, -60, 86400};
     for (size_t i = 0; i < sizeof(ages)/sizeof(ages[0]); i++) {
         write_lifecycle_attestation(&target, (double)time(NULL) - ages[i], empty, path);
