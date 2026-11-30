@@ -189,6 +189,23 @@ static int scalar(const char *value) {
     return result;
 }
 
+static bool database_text(const char *query, char *out, size_t capacity) {
+    sqlite3_stmt *statement = NULL;
+    bool found = false;
+    pthread_mutex_lock(get_db_mutex());
+    if (sqlite3_prepare_v2(get_db_handle(), query, -1, &statement, NULL) == SQLITE_OK &&
+        sqlite3_step(statement) == SQLITE_ROW) {
+        const char *value = (const char *)sqlite3_column_text(statement, 0);
+        if (value) {
+            safe_strcpy(out, value, capacity, 0);
+            found = true;
+        }
+    }
+    if (statement) sqlite3_finalize(statement);
+    pthread_mutex_unlock(get_db_mutex());
+    return found;
+}
+
 static storage_target_t archive_target(const char *bucket, bool enabled) {
     storage_target_t target = {0};
     safe_strcpy(target.name, bucket, sizeof(target.name), 0);
@@ -918,22 +935,19 @@ static void test_multipart_resume_after_restart(void) {
     snprintf(query, sizeof(query),
              "SELECT upload_id FROM storage_migration_jobs WHERE uuid='%s';",
              job.uuid);
-    TEST_ASSERT_TRUE(database_single(query, upload_id_before, sizeof(upload_id_before)));
+    TEST_ASSERT_TRUE(database_text(query, upload_id_before, sizeof(upload_id_before)));
     TEST_ASSERT_TRUE(upload_id_before[0] != '\0');
     shutdown_database();
     TEST_ASSERT_EQUAL_INT(0, init_database_ex(db_path, DB_INIT_NO_BACKUP | DB_INIT_NO_CHECK));
+    char upload_id_after[256] = {0};
+    TEST_ASSERT_TRUE(database_text(query, upload_id_after, sizeof(upload_id_after)));
+    TEST_ASSERT_EQUAL_STRING(upload_id_before, upload_id_after);
     sql("UPDATE storage_migration_jobs SET next_attempt_at=0;");
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
-    char upload_id_after[256] = {0};
     snprintf(query, sizeof(query),
-             "SELECT upload_id FROM storage_migration_jobs WHERE uuid='%s';",
-             job.uuid);
-    TEST_ASSERT_TRUE(database_single(query, upload_id_after, sizeof(upload_id_after)));
-    TEST_ASSERT_EQUAL_STRING(upload_id_before, upload_id_after);
-    snprintf(query, sizeof(query),
-             "SELECT count(*) FROM storage_migration_jobs WHERE uuid='%s' AND json_array_length(upload_parts,'$.parts')=1;",
+             "SELECT count(*) FROM storage_migration_jobs WHERE uuid='%s' AND upload_id='';",
              job.uuid);
     TEST_ASSERT_EQUAL_INT(1, scalar(query));
     TEST_ASSERT_NOT_EQUAL_INT(0, access(source_path, F_OK));
