@@ -925,6 +925,18 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
 
     if (transfer_cancelled(job)) result = -3;
     if (!result) {
+        struct stat temp_fd_stat_after;
+        uint64_t verified_bytes = 0;
+        char verified_hash[65];
+        if (sha256_descriptor(temp_fd, temporary, &verified_bytes, verified_hash, error) != 0 ||
+            verified_bytes != job->bytes_total ||
+            strcmp(verified_hash, checksum) != 0 ||
+            fstat(temp_fd, &temp_fd_stat_after) != 0 ||
+            !same_verified_file(&temp_fd_stat, &temp_fd_stat_after)) {
+            result = -2;
+        }
+    }
+    if (!result) {
         /* The no-replace rename publishes and removes the staging name in one
          * operation. If another writer substituted that name, retain the
          * published file for inspection and refuse the catalog commit. */
@@ -1108,13 +1120,12 @@ int storage_migration_process_one(void) {
         : db_storage_migration_commit_location(&job, destination_path, checksum);
     if (committed != DB_STORAGE_MIGRATION_OK) {
         if (!retained_destination && object_destination) {
-            if (storage_s3_delete(&destination_target, job.destination_object_key, error) != 0) {
-                db_storage_migration_record_failure(&job, "Uncommitted archive copy awaits cleanup", true);
-                release_publication(&publication);
-                return 1;
-            }
-        } else if (!retained_destination && publication.fd < 0) unlink(destination_path);
-        else if (!retained_destination)
+            log_warn("Uncommitted archive destination retained for inspection: %s",
+                     job.destination_object_key);
+        } else if (!retained_destination && publication.fd < 0) {
+            log_warn("Uncommitted filesystem destination retained for inspection: %s",
+                     destination_path);
+        } else if (!retained_destination)
             log_warn("Uncommitted filesystem destination retained for inspection: %s", destination_path);
         if (migration_cancel_requested(&job)) {
             db_storage_migration_mark_cancelled(job.uuid, &job);
