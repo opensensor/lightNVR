@@ -1518,7 +1518,8 @@ static void test_corrupt_retrieval_never_publishes_cache(void) {
     unlink(source_path);
     TEST_ASSERT_EQUAL_INT(STORAGE_SOURCE_PREPARING, storage_source_resolve(id, path, error));
     safe_strcpy(expected_path, path, sizeof(expected_path), 0);
-    TEST_ASSERT_TRUE(snprintf(partial_path, sizeof(partial_path), "%s.part", expected_path) > 0);
+    int partial_length = snprintf(partial_path, sizeof(partial_path), "%s.part", expected_path);
+    TEST_ASSERT_TRUE(partial_length > 0 && (size_t)partial_length < sizeof(partial_path));
     TEST_ASSERT_EQUAL_INT(1, storage_source_process_one());
     TEST_ASSERT_EQUAL_INT(STORAGE_SOURCE_ERROR, storage_source_resolve(id, path, error));
     TEST_ASSERT_NOT_EQUAL(0, strlen(error));
