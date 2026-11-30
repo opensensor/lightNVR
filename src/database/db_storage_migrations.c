@@ -416,7 +416,6 @@ int db_storage_migration_claim_due(storage_migration_job_t *job) {
         "(j.state='retry_wait' AND j.next_attempt_at<=strftime('%s','now'))))) AND ("
         "j.window_start_minute=j.window_end_minute OR "
         "(j.window_start_minute<j.window_end_minute AND "
-        "(j.window_start_minute<j.window_end_minute AND "
         " (CAST(strftime('%H','now','localtime') AS INTEGER)*60+"
         "  CAST(strftime('%M','now','localtime') AS INTEGER))>=j.window_start_minute AND "
         " (CAST(strftime('%H','now','localtime') AS INTEGER)*60+"
@@ -798,7 +797,6 @@ db_storage_migration_result_t db_storage_migration_commit_copy(
     if (committed) {
         committed = sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL) == SQLITE_OK;
     }
-    int extended = sqlite3_extended_errcode(db);
     int primary = sqlite3_errcode(db);
     if (!committed) sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
     pthread_mutex_unlock(mutex);
@@ -916,10 +914,7 @@ db_storage_migration_result_t db_storage_migration_retry(
         "last_error='',started_at=NULL,completed_at=NULL,"
         "updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? "
         "AND state IN('failed','cancelled') AND EXISTS(SELECT 1 FROM recordings r "
-        "WHERE r.id=storage_migration_jobs.recording_id AND r.deletion_pending=0) "
-        "AND (storage_migration_jobs.artifacts_cleaned=0 OR EXISTS( "
-        "SELECT 1 WHERE 1=0 "
-        "));";
+        "WHERE r.id=storage_migration_jobs.recording_id AND r.deletion_pending=0);";
     pthread_mutex_lock(mutex);
     sqlite3_stmt *statement = NULL;
     int result = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);
