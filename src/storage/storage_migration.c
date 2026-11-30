@@ -723,17 +723,30 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
         char source_hash[65] = {0};
         bool source_matches_migrated = false;
         bool source_missing = false;
+        char quarantined_source_path[MAX_PATH_LENGTH];
 
         if (db_storage_target_mount_guard_active(&source) &&
             db_storage_target_resolve_path(source.uuid, job->source_object_key, resolved_source_path) == 0 &&
             strcmp(resolved_source_path, source_path) == 0) {
-            struct stat source_status;
-            if (lstat(source_path, &source_status) != 0 && errno == ENOENT) {
-                source_missing = true;
-            } else if (sha256_file(source_path, &source_bytes, source_hash, error) == 0 &&
-                       source_bytes == job->bytes_total &&
-                       !strcmp(source_hash, job->checksum)) {
-                source_matches_migrated = true;
+            struct stat source_status_before;
+            if (lstat(source_path, &source_status_before) != 0) {
+                if (errno == ENOENT) source_missing = true;
+            } else {
+                snprintf(quarantined_source_path, sizeof(quarantined_source_path), "%s.migq.%s",
+                         source_path, job->uuid);
+                if (rename(source_path, quarantined_source_path) == 0) {
+                    struct stat source_status_after;
+                    if (lstat(quarantined_source_path, &source_status_after) == 0 &&
+                        source_status_after.st_dev == source_status_before.st_dev &&
+                        source_status_after.st_ino == source_status_before.st_ino &&
+                        sha256_file(quarantined_source_path, &source_bytes, source_hash, error) == 0 &&
+                        source_bytes == job->bytes_total &&
+                        !strcmp(source_hash, job->checksum)) {
+                        source_matches_migrated = true;
+                    }
+                } else if (errno == ENOENT) {
+                    source_missing = true;
+                }
             }
         }
 
@@ -742,7 +755,7 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
             return -1;
         }
 
-        removed = source_missing ? 0 : unlink(source_path);
+        removed = source_missing ? 0 : unlink(quarantined_source_path);
         if (removed != 0 && errno == ENOENT) removed = 0;
         if (removed == 0) fsync_parent(source_path);
     }
