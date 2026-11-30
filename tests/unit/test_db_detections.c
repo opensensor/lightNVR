@@ -1030,6 +1030,24 @@ void test_store_max_detections(void) {
     memset(&out, 0, sizeof(out));
     int count = get_detections_from_db_time_range("cam7", &out, 0, ts - 1, ts + 1);
     TEST_ASSERT_EQUAL_INT(MAX_DETECTIONS, count);
+    TEST_ASSERT_EQUAL_INT(MAX_DETECTIONS, out.count);
+
+    /* Overflow coverage: insert one more (newer) row in a separate valid call. */
+    detection_result_t extra;
+    memset(&extra, 0, sizeof(extra));
+    extra.count = 1;
+    snprintf(extra.detections[0].label, MAX_LABEL_LENGTH, "overflow_newest");
+    extra.detections[0].confidence = 0.9f;
+    extra.detections[0].track_id = -1;
+    rc = store_detections_in_db("cam7", &extra, ts + 1, 0);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+
+    memset(&out, 0, sizeof(out));
+    count = get_detections_from_db_time_range("cam7", &out, 0, ts - 1, ts + 2);
+    TEST_ASSERT_EQUAL_INT(MAX_DETECTIONS, count);
+    TEST_ASSERT_EQUAL_INT(MAX_DETECTIONS, out.count);
+    TEST_ASSERT_EQUAL_STRING("overflow_newest", out.detections[0].label);
+    TEST_ASSERT_EQUAL_STRING("obj1", out.detections[MAX_DETECTIONS - 1].label);
 }
 
 void test_external_motion_interval_spans_later_recording_segment(void) {
