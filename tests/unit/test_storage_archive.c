@@ -2,7 +2,6 @@
 #include <sqlite3.h>
 #include <stdatomic.h>
 #include <errno.h>
-#include <errno.h>
 #include <fcntl.h>
 #include <ftw.h>
 #include <stdio.h>
