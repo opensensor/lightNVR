@@ -367,10 +367,19 @@ static int collect_derivatives(uint64_t id, derivative_paths_t *out) {
     for (int i = 0; i < 3; i++) {
         int n = snprintf(path, sizeof(path), "%s/thumbnails/%llu_%d.jpg", g_config.storage_path, (unsigned long long)id, i);
         if (n < 0 || n >= (int)sizeof(path)) return -1;
-        if (access(path, F_OK) == 0) derivative_add(out, path);
+        if (access(path, F_OK) == 0) {
+            derivative_add(out, path);
+        } else if (errno != ENOENT) {
+            return -1;
+        }
     }
-    if (!build_recording_transcode_cache_path(g_config.storage_path, id, path, sizeof(path)) &&
-        access(path, F_OK) == 0) derivative_add(out, path);
+    if (!build_recording_transcode_cache_path(g_config.storage_path, id, path, sizeof(path))) {
+        if (access(path, F_OK) == 0) {
+            derivative_add(out, path);
+        } else if (errno != ENOENT) {
+            return -1;
+        }
+    }
     int n = snprintf(directory, sizeof(directory), "%s/thumbnails/investigation/%llu", g_config.storage_path, (unsigned long long)id);
     if (n < 0 || n >= (int)sizeof(directory)) return -1;
     DIR *dir = opendir(directory);
