@@ -226,15 +226,19 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
     for (int i = 0; i < count; i++) {
         sqlite3_stmt *claim_stmt = NULL;
         static const char *const claim_sql =
-            "UPDATE storage_deletion_objects SET next_attempt_at=?2,"
+            "UPDATE storage_deletion_objects SET next_attempt_at=?3,"
             "updated_at=strftime('%s','now') "
             "WHERE id=?1 AND state<>'completed' AND "
-            "next_attempt_at<=strftime('%s','now');";
+            "next_attempt_at<=strftime('%s','now')"
+            " AND EXISTS (SELECT 1 FROM storage_deletion_objects o "
+            "LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.id=?1"
+            DELETION_DUE_FILTER ");";
         pthread_mutex_lock(mutex);
         if (sqlite3_prepare_v2(db, claim_sql, -1, &claim_stmt, NULL) == SQLITE_OK) {
             sqlite3_bind_int64(claim_stmt, 1, items[i].id);
+            sqlite3_bind_int(claim_stmt, 2, local_only);
             items[i].lease_until = (int64_t)time(NULL) + 900;
-            sqlite3_bind_int64(claim_stmt, 2, items[i].lease_until);
+            sqlite3_bind_int64(claim_stmt, 3, items[i].lease_until);
             if (sqlite3_step(claim_stmt) == SQLITE_DONE && sqlite3_changes(db) == 1) {
                 items[i].claimed = 1;
                 claimed_count++;
