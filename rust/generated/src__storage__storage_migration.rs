@@ -7111,23 +7111,14 @@ pub unsafe extern "C" fn storage_migration_process_one() -> ::core::ffi::c_int {
             return 1 as ::core::ffi::c_int;
         }
         if object_destination {
-            if storage_s3_delete(
-                &raw mut destination_target,
+            _log_message_ctx(
+                log_level_t::LOG_LEVEL_WARN,
+                LOG_COMPONENT,
+                _log_stream_name,
+                b"Cancelled object destination retained to avoid deleting unowned object: %s\0"
+                    .as_ptr() as *const ::core::ffi::c_char,
                 &raw mut job.destination_object_key as *mut ::core::ffi::c_char,
-                &raw mut error as *mut ::core::ffi::c_char,
-            ) != 0 as ::core::ffi::c_int
-            {
-                db_storage_migration_record_failure(
-                    &raw mut job,
-                    b"Cancelled upload awaits destination cleanup\0".as_ptr()
-                        as *const ::core::ffi::c_char,
-                    r#true != 0,
-                );
-                release_publication(&raw mut publication);
-                return 1 as ::core::ffi::c_int;
-            }
-        } else if publication.fd < 0 as ::core::ffi::c_int {
-            unlink(&raw mut destination_path as *mut ::core::ffi::c_char);
+            );
         } else {
             _log_message_ctx(
                 log_level_t::LOG_LEVEL_WARN,
