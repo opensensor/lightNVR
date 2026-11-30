@@ -334,9 +334,10 @@ set_tests_properties(test_storage_reconcile_incomplete PROPERTIES TIMEOUT 60)
 add_layer2_test(test_storage_target_pressure_cleanup CI_UNIT)
 add_layer2_test(test_storage_migration CI_UNIT)
 add_layer2_test(test_storage_migration_publication CI_UNIT CI_SANITIZER)
-target_link_options(test_storage_migration_publication PRIVATE -Wl,--wrap=lstat -Wl,--wrap=syscall -Wl,--wrap=unlinkat -Wl,--wrap=openat -Wl,--wrap=fstatat -Wl,--wrap=db_storage_migration_update_progress -Wl,--wrap=db_storage_migration_commit_location)
+target_link_options(test_storage_migration_publication PRIVATE -Wl,--wrap=lstat -Wl,--wrap=syscall -Wl,--wrap=unlinkat -Wl,--wrap=openat -Wl,--wrap=fstatat -Wl,--wrap=pthread_join -Wl,--wrap=db_storage_migration_update_progress -Wl,--wrap=db_storage_migration_commit_location)
 set_tests_properties(test_storage_migration_publication PROPERTIES TIMEOUT 30)
 add_layer2_test(test_storage_deletion_ledger)   # Layer 2: deletion ledger scoping, pruning, indexes
+target_link_options(test_storage_deletion_ledger PRIVATE -Wl,--wrap=access)
 if(ENABLE_S3_ARCHIVE)
     add_layer2_test(test_storage_archive CI_UNIT)
     target_link_options(test_storage_archive PRIVATE "-Wl,--wrap=uv_timer_start"

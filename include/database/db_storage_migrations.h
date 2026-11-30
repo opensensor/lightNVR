@@ -45,6 +45,11 @@ typedef struct {
     int64_t updated_at;
     int64_t started_at;
     int64_t completed_at;
+    bool source_identity_known;
+    uint64_t source_dev;
+    uint64_t source_ino;
+    int64_t source_ctime_sec;
+    int64_t source_ctime_nsec;
 } storage_migration_job_t;
 
 typedef enum {
@@ -71,6 +76,10 @@ int db_storage_migration_list(storage_migration_job_t *jobs, int max_count);
 
 /* Claim one due or restart-interrupted job. Returns 1, 0, or -1. */
 int db_storage_migration_claim_due(storage_migration_job_t *job);
+/* Capture a move source once; retries must keep the original inode identity. */
+db_storage_migration_result_t db_storage_migration_bind_source_identity(
+    const char *uuid, uint64_t dev, uint64_t ino,
+    int64_t ctime_sec, int64_t ctime_nsec, storage_migration_job_t *job);
 db_storage_migration_result_t db_storage_migration_update_progress(
     const char *uuid, const char *state, uint64_t bytes_copied,
     uint64_t bytes_total);
