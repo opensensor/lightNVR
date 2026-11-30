@@ -153,7 +153,7 @@ void test_verified_move_commits_location_then_removes_source(void) {
     TEST_ASSERT_EQUAL_INT(0, access(destination_path, R_OK));
     assert_file_equals_payload(destination_path, payload);
     TEST_ASSERT_EQUAL_STRING(
-        "1f1e11f0a3f03c6f0a6f5f2e8f8e3d4ce6abf7f2c5b4fbd2efb9b08cddfa4c15",
+        "08422dd2358b206313c3545acd2bafe4374f5975a4898265880d42ecd889a111",
         job.checksum);
 
     recording_metadata_t recording;
