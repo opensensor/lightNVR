@@ -258,6 +258,24 @@ void test_get_detections_time_range(void) {
     TEST_ASSERT_EQUAL_STRING("at_start", out.detections[2].label);
 }
 
+void test_get_detections_time_range_with_max_age(void) {
+    time_t now = time(NULL);
+    time_t start = now - 120;
+    time_t end = now;
+    int max_age = 30;
+
+    detection_result_t old_in_range = make_result("old_in_range", 0.8f);
+    detection_result_t recent_in_range = make_result("recent_in_range", 0.8f);
+
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam2_max_age", &old_in_range, now - 90, 0));
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db("cam2_max_age", &recent_in_range, now - 10, 0));
+
+    detection_result_t out;
+    int n = get_detections_from_db_time_range("cam2_max_age", &out, max_age, start, end);
+    TEST_ASSERT_EQUAL_INT(1, n);
+    TEST_ASSERT_EQUAL_STRING("recent_in_range", out.detections[0].label);
+}
+
 void test_time_range_preserves_track_and_zone(void) {
     detection_result_t row = make_result("person", 0.9f);
     row.detections[0].track_id = 42;
@@ -1272,6 +1290,7 @@ int main(void) {
     RUN_TEST(test_store_preserves_explicit_camera_uuid);
     RUN_TEST(test_store_rejects_invalid_detection_counts);
     RUN_TEST(test_get_detections_time_range);
+    RUN_TEST(test_get_detections_time_range_with_max_age);
     RUN_TEST(test_time_range_preserves_track_and_zone);
     RUN_TEST(test_readonly_detections_preserve_track_and_zone);
     RUN_TEST(test_camera_readonly_detections_preserve_track_and_zone);
