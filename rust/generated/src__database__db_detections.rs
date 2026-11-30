@@ -874,6 +874,12 @@ pub unsafe extern "C" fn get_detections_from_db_time_range(
         ::core::mem::size_of::<detection_result_t>(),
     );
     pthread_mutex_lock(db_mutex);
+    if max_age > 0 as uint64_t && (start_time > 0 as time_t || end_time > 0 as time_t) {
+        let mut cutoff_time: time_t = time(::core::ptr::null_mut::<time_t>()) - max_age as time_t;
+        if start_time <= 0 as time_t || start_time < cutoff_time {
+            start_time = cutoff_time;
+        }
+    }
     let mut sql: [::core::ffi::c_char; 2048] = [0; 2048];
     if start_time > 0 as time_t && end_time > 0 as time_t {
         _log_message_ctx(
@@ -1023,7 +1029,7 @@ pub unsafe extern "C" fn get_detections_from_db_time_range(
         sqlite3_bind_int64(stmt, 2 as ::core::ffi::c_int, end_time as sqlite3_int64);
         sqlite3_bind_int(stmt, 3 as ::core::ffi::c_int, MAX_DETECTIONS);
     } else if max_age > 0 as uint64_t {
-        let mut cutoff_time: time_t = time(::core::ptr::null_mut::<time_t>()) - max_age as time_t;
+        let mut cutoff_time_0: time_t = time(::core::ptr::null_mut::<time_t>()) - max_age as time_t;
         _log_message_ctx(
             log_level_t::LOG_LEVEL_DEBUG,
             LOG_COMPONENT,
@@ -1031,7 +1037,7 @@ pub unsafe extern "C" fn get_detections_from_db_time_range(
             b"Getting detections for stream %s since %lld (max age %llu seconds)\0".as_ptr()
                 as *const ::core::ffi::c_char,
             stream_name,
-            cutoff_time as ::core::ffi::c_longlong,
+            cutoff_time_0 as ::core::ffi::c_longlong,
             max_age as ::core::ffi::c_ulonglong,
         );
         snprintf(
@@ -1065,7 +1071,11 @@ pub unsafe extern "C" fn get_detections_from_db_time_range(
             -1 as ::core::ffi::c_int,
             SQLITE_STATIC,
         );
-        sqlite3_bind_int64(stmt, 2 as ::core::ffi::c_int, cutoff_time as sqlite3_int64);
+        sqlite3_bind_int64(
+            stmt,
+            2 as ::core::ffi::c_int,
+            cutoff_time_0 as sqlite3_int64,
+        );
         sqlite3_bind_text(
             stmt,
             3 as ::core::ffi::c_int,
@@ -1073,7 +1083,11 @@ pub unsafe extern "C" fn get_detections_from_db_time_range(
             -1 as ::core::ffi::c_int,
             SQLITE_STATIC,
         );
-        sqlite3_bind_int64(stmt, 4 as ::core::ffi::c_int, cutoff_time as sqlite3_int64);
+        sqlite3_bind_int64(
+            stmt,
+            4 as ::core::ffi::c_int,
+            cutoff_time_0 as sqlite3_int64,
+        );
         sqlite3_bind_int(stmt, 5 as ::core::ffi::c_int, MAX_DETECTIONS);
     } else {
         _log_message_ctx(

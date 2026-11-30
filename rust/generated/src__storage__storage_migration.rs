@@ -5363,6 +5363,51 @@ unsafe extern "C" fn restore_to_filesystem(
         result = -3 as ::core::ffi::c_int;
     }
     if result == 0 {
+        let mut temp_fd_stat_after: stat = stat {
+            st_dev: 0,
+            st_ino: 0,
+            st_nlink: 0,
+            st_mode: 0,
+            st_uid: 0,
+            st_gid: 0,
+            __pad0: 0,
+            st_rdev: 0,
+            st_size: 0,
+            st_blksize: 0,
+            st_blocks: 0,
+            st_atim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_mtim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_ctim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            __glibc_reserved: [0; 3],
+        };
+        let mut verified_bytes: uint64_t = 0 as uint64_t;
+        let mut verified_hash: [::core::ffi::c_char; 65] = [0; 65];
+        if sha256_descriptor(
+            temp_fd,
+            &raw mut temporary as *mut ::core::ffi::c_char,
+            &raw mut verified_bytes,
+            &raw mut verified_hash as *mut ::core::ffi::c_char,
+            error,
+        ) != 0 as ::core::ffi::c_int
+            || verified_bytes != (*job).bytes_total
+            || strcmp(&raw mut verified_hash as *mut ::core::ffi::c_char, checksum)
+                != 0 as ::core::ffi::c_int
+            || fstat(temp_fd, &raw mut temp_fd_stat_after) != 0 as ::core::ffi::c_int
+            || !same_verified_file(&raw mut temp_fd_stat, &raw mut temp_fd_stat_after)
+        {
+            result = -2 as ::core::ffi::c_int;
+        }
+    }
+    if result == 0 {
         if move_migration_noreplace(
             AT_FDCWD,
             &raw mut temporary as *mut ::core::ffi::c_char,
@@ -7212,23 +7257,23 @@ pub unsafe extern "C" fn storage_migration_process_one() -> ::core::ffi::c_int {
     );
     if committed.0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0 {
         if !retained_destination && object_destination as ::core::ffi::c_int != 0 {
-            if storage_s3_delete(
-                &raw mut destination_target,
+            _log_message_ctx(
+                log_level_t::LOG_LEVEL_WARN,
+                LOG_COMPONENT,
+                _log_stream_name,
+                b"Uncommitted archive destination retained for inspection: %s\0".as_ptr()
+                    as *const ::core::ffi::c_char,
                 &raw mut job.destination_object_key as *mut ::core::ffi::c_char,
-                &raw mut error as *mut ::core::ffi::c_char,
-            ) != 0 as ::core::ffi::c_int
-            {
-                db_storage_migration_record_failure(
-                    &raw mut job,
-                    b"Uncommitted archive copy awaits cleanup\0".as_ptr()
-                        as *const ::core::ffi::c_char,
-                    r#true != 0,
-                );
-                release_publication(&raw mut publication);
-                return 1 as ::core::ffi::c_int;
-            }
+            );
         } else if !retained_destination && publication.fd < 0 as ::core::ffi::c_int {
-            unlink(&raw mut destination_path as *mut ::core::ffi::c_char);
+            _log_message_ctx(
+                log_level_t::LOG_LEVEL_WARN,
+                LOG_COMPONENT,
+                _log_stream_name,
+                b"Uncommitted filesystem destination retained for inspection: %s\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                &raw mut destination_path as *mut ::core::ffi::c_char,
+            );
         } else if !retained_destination {
             _log_message_ctx(
                 log_level_t::LOG_LEVEL_WARN,

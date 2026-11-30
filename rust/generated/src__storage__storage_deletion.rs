@@ -192,6 +192,7 @@ pub struct deletion_item_t {
     pub path: [::core::ffi::c_char; 512],
     pub size: uint64_t,
     pub claimed: ::core::ffi::c_int,
+    pub lease_until: int64_t,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -1486,8 +1487,9 @@ unsafe extern "C" fn process_item(
     let mut mutex: *mut pthread_mutex_t = get_db_mutex();
     pthread_mutex_lock(mutex);
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-    let mut sql: *const ::core::ffi::c_char = b"UPDATE storage_deletion_objects SET state=?,last_error=?,attempt_count=attempt_count+1,next_attempt_at=CASE WHEN ? THEN 0 ELSE strftime('%s','now')+MIN(3600,30*(1<<MIN(attempt_count,7))) END,target_uuid=CASE WHEN ? THEN NULL ELSE target_uuid END,updated_at=strftime('%s','now') WHERE id=?;\0"
+    let mut sql: *const ::core::ffi::c_char = b"UPDATE storage_deletion_objects SET state=?,last_error=?,attempt_count=attempt_count+1,next_attempt_at=CASE WHEN ? THEN 0 ELSE strftime('%s','now')+MIN(3600,30*(1<<MIN(attempt_count,7))) END,target_uuid=CASE WHEN ? THEN NULL ELSE target_uuid END,updated_at=strftime('%s','now') WHERE id=? AND state<>'completed' AND next_attempt_at=?;\0"
         .as_ptr() as *const ::core::ffi::c_char;
+    let mut updated: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     if sqlite3_prepare_v2(
         db,
         sql,
@@ -1538,13 +1540,21 @@ unsafe extern "C" fn process_item(
             5 as ::core::ffi::c_int,
             (*item).id as sqlite3_int64,
         );
-        sqlite3_step(statement);
+        sqlite3_bind_int64(
+            statement,
+            6 as ::core::ffi::c_int,
+            (*item).lease_until as sqlite3_int64,
+        );
+        if sqlite3_step(statement) == SQLITE_DONE && sqlite3_changes(db) == 1 as ::core::ffi::c_int
+        {
+            updated = 1 as ::core::ffi::c_int;
+        }
     }
     if !statement.is_null() {
         sqlite3_finalize(statement);
     }
     pthread_mutex_unlock(mutex);
-    if file_removed as ::core::ffi::c_int != 0 && !removed.is_null() {
+    if updated != 0 && file_removed as ::core::ffi::c_int != 0 && !removed.is_null() {
         *removed = (*removed).wrapping_add((*item).size);
     }
     return 1 as ::core::ffi::c_int;
@@ -1671,11 +1681,12 @@ unsafe extern "C" fn process_due(
         path: [0; 512],
         size: 0,
         claimed: 0,
+        lease_until: 0,
     }; 32];
     let mut count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     pthread_mutex_lock(mutex);
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-    if sqlite3_prepare_v2(
+    let mut rc: ::core::ffi::c_int = sqlite3_prepare_v2(
         db,
         if !deletion_uuid.is_null() {
             scoped
@@ -1685,8 +1696,8 @@ unsafe extern "C" fn process_due(
         -1 as ::core::ffi::c_int,
         &raw mut statement,
         ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
-    ) == SQLITE_OK
-    {
+    );
+    if rc == SQLITE_OK {
         if !deletion_uuid.is_null() {
             sqlite3_bind_text(
                 statement,
@@ -1713,7 +1724,11 @@ unsafe extern "C" fn process_due(
                 1 as ::core::ffi::c_int
             },
         );
-        while count < 32 as ::core::ffi::c_int && sqlite3_step(statement) == SQLITE_ROW {
+        while count < 32 as ::core::ffi::c_int {
+            rc = sqlite3_step(statement);
+            if rc != SQLITE_ROW {
+                break;
+            }
             let c2rust_fresh0 = count;
             count += 1;
             let mut item: *mut deletion_item_t =
@@ -1762,15 +1777,22 @@ unsafe extern "C" fn process_due(
             );
             (*item).claimed = 0 as ::core::ffi::c_int;
         }
+        if count == 32 as ::core::ffi::c_int {
+            rc = sqlite3_step(statement);
+        }
     }
     if !statement.is_null() {
         sqlite3_finalize(statement);
+    }
+    if rc != SQLITE_DONE {
+        pthread_mutex_unlock(mutex);
+        return -1 as ::core::ffi::c_int;
     }
     let mut claimed_count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     while i < count {
         let mut claim_stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-        static mut claim_sql: *const ::core::ffi::c_char = b"UPDATE storage_deletion_objects SET next_attempt_at=strftime('%s','now')+900,updated_at=strftime('%s','now') WHERE id=?1 AND state<>'completed' AND next_attempt_at<=strftime('%s','now');\0"
+        static mut claim_sql: *const ::core::ffi::c_char = b"UPDATE storage_deletion_objects SET next_attempt_at=?2,updated_at=strftime('%s','now') WHERE id=?1 AND state<>'completed' AND next_attempt_at<=strftime('%s','now');\0"
             .as_ptr() as *const ::core::ffi::c_char;
         if sqlite3_prepare_v2(
             db,
@@ -1784,6 +1806,13 @@ unsafe extern "C" fn process_due(
                 claim_stmt,
                 1 as ::core::ffi::c_int,
                 items[i as usize].id as sqlite3_int64,
+            );
+            items[i as usize].lease_until =
+                time(::core::ptr::null_mut::<time_t>()) as int64_t + 900 as int64_t;
+            sqlite3_bind_int64(
+                claim_stmt,
+                2 as ::core::ffi::c_int,
+                items[i as usize].lease_until as sqlite3_int64,
             );
             if sqlite3_step(claim_stmt) == SQLITE_DONE
                 && sqlite3_changes(db) == 1 as ::core::ffi::c_int
@@ -2118,36 +2147,41 @@ unsafe extern "C" fn collect_derivatives(
     let mut result: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     let mut entry: *mut dirent = ::core::ptr::null_mut::<dirent>();
     loop {
+        *__errno_location() = 0 as ::core::ffi::c_int;
         entry = readdir(dir);
         if entry.is_null() {
-            break;
-        }
-        let mut digits: size_t = strspn(
-            &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-            b"0123456789\0".as_ptr() as *const ::core::ffi::c_char,
-        ) as size_t;
-        if digits == 0
-            || strcmp(
-                (&raw mut (*entry).d_name as *mut ::core::ffi::c_char).offset(digits as isize),
-                b".jpg\0".as_ptr() as *const ::core::ffi::c_char,
-            ) != 0
-        {
-            continue;
-        }
-        n_0 = snprintf(
-            &raw mut path as *mut ::core::ffi::c_char,
-            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-            b"%s/%s\0".as_ptr() as *const ::core::ffi::c_char,
-            &raw mut directory as *mut ::core::ffi::c_char,
-            &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-        );
-        if n_0 < 0 as ::core::ffi::c_int
-            || n_0 >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>() as ::core::ffi::c_int
-        {
-            result = -1 as ::core::ffi::c_int;
+            if *__errno_location() != 0 {
+                result = -1 as ::core::ffi::c_int;
+            }
             break;
         } else {
-            derivative_add(out, &raw mut path as *mut ::core::ffi::c_char);
+            let mut digits: size_t = strspn(
+                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                b"0123456789\0".as_ptr() as *const ::core::ffi::c_char,
+            ) as size_t;
+            if digits == 0
+                || strcmp(
+                    (&raw mut (*entry).d_name as *mut ::core::ffi::c_char).offset(digits as isize),
+                    b".jpg\0".as_ptr() as *const ::core::ffi::c_char,
+                ) != 0
+            {
+                continue;
+            }
+            n_0 = snprintf(
+                &raw mut path as *mut ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+                b"%s/%s\0".as_ptr() as *const ::core::ffi::c_char,
+                &raw mut directory as *mut ::core::ffi::c_char,
+                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+            );
+            if n_0 < 0 as ::core::ffi::c_int
+                || n_0 >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>() as ::core::ffi::c_int
+            {
+                result = -1 as ::core::ffi::c_int;
+                break;
+            } else {
+                derivative_add(out, &raw mut path as *mut ::core::ffi::c_char);
+            }
         }
     }
     closedir(dir);
