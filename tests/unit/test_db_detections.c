@@ -360,6 +360,14 @@ void test_camera_readonly_detections_preserve_track_and_zone(void) {
         0, now - 1, now + 1));
     TEST_ASSERT_EQUAL_INT(23, out.detections[0].track_id);
     TEST_ASSERT_EQUAL_STRING("side", out.detections[0].zone_id);
+
+    detection_result_t old = make_result("old-camera", 0.8f);
+    TEST_ASSERT_EQUAL_INT(0, store_detections_in_db_for_camera(
+        "camera-readonly", "cam_readonly_scope", &old, now - 10, 0));
+    TEST_ASSERT_EQUAL_INT(1, get_detection_results_for_camera_readonly(
+        "camera-readonly", "cam_readonly_scope", &out, timestamps, NULL,
+        5, now - 20, now + 1));
+    TEST_ASSERT_EQUAL_STRING("tracked-camera", out.detections[0].label);
 }
 
 void test_camera_labels_keep_smallest_across_cameras(void) {
