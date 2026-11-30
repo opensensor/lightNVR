@@ -8,6 +8,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include <sys/socket.h>
@@ -938,43 +939,60 @@ static void test_multipart_resume_after_restart(void) {
     TEST_ASSERT_TRUE(database_text(query, upload_id_before, sizeof(upload_id_before)));
     TEST_ASSERT_TRUE(upload_id_before[0] != '\0');
     shutdown_database();
-    TEST_ASSERT_EQUAL_INT(0, init_database_ex(db_path, DB_INIT_NO_BACKUP | DB_INIT_NO_CHECK));
-    char upload_id_after[256] = {0};
-    TEST_ASSERT_TRUE(database_text(query, upload_id_after, sizeof(upload_id_after)));
-    TEST_ASSERT_EQUAL_STRING(upload_id_before, upload_id_after);
-    sql("UPDATE storage_migration_jobs SET next_attempt_at=0;");
-    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
-    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
-    TEST_ASSERT_EQUAL_STRING("completed", job.state);
-    snprintf(query, sizeof(query),
-             "SELECT count(*) FROM storage_migration_jobs WHERE uuid='%s' AND upload_id='';",
-             job.uuid);
-    TEST_ASSERT_EQUAL_INT(1, scalar(query));
-    TEST_ASSERT_NOT_EQUAL_INT(0, access(source_path, F_OK));
+    pid_t pid = fork();
+    TEST_ASSERT_TRUE(pid >= 0);
+    if (pid == 0) {
+        if (init_database_ex(db_path, DB_INIT_NO_BACKUP | DB_INIT_NO_CHECK) != 0) _exit(1);
+        char upload_id_after[256] = {0};
+        if (!database_text(query, upload_id_after, sizeof(upload_id_after))) _exit(1);
+        if (strcmp(upload_id_before, upload_id_after) != 0) _exit(1);
+        if (sql_noassert("UPDATE storage_migration_jobs SET next_attempt_at=0;") != SQLITE_OK) _exit(1);
+        if (storage_migration_process_one() != 1) _exit(1);
+        storage_migration_job_t resumed_job;
+        if (db_storage_migration_get(job.uuid, &resumed_job) != DB_STORAGE_MIGRATION_OK) _exit(1);
+        if (strcmp(resumed_job.state, "completed") != 0) _exit(1);
+        snprintf(query, sizeof(query),
+                 "SELECT count(*) FROM storage_migration_jobs WHERE uuid='%s' AND upload_id='';",
+                 job.uuid);
+        char completed_count[16] = {0};
+        if (!database_text(query, completed_count, sizeof(completed_count)) ||
+            strcmp(completed_count, "1") != 0) _exit(1);
+        if (access(source_path, F_OK) == 0) _exit(1);
 
-    /* Verify archived object content integrity after multipart resume. */
-    char verified_path[512], error[STORAGE_TARGET_ERROR_MAX] = {0};
-    snprintf(verified_path, sizeof(verified_path), "%s/multipart-verified.bin", root);
-    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
-        storage_s3_download(&target, job.destination_object_key, verified_path,
-                            expected_size, job.checksum, NULL, error));
-    FILE *archived = fopen(verified_path, "rb");
-    TEST_ASSERT_NOT_NULL(archived);
-    uint64_t archived_hash = 14695981039346656037ULL;
-    uint64_t archived_size = 0;
-    size_t bytes_read;
-    while ((bytes_read = fread(block, 1, sizeof(block), archived)) > 0) {
-        archived_size += bytes_read;
-        for (size_t i = 0; i < bytes_read; i++) {
-            archived_hash ^= block[i];
-            archived_hash *= 1099511628211ULL;
+        /* Verify archived object content integrity after multipart resume. */
+        char verified_path[512], error[STORAGE_TARGET_ERROR_MAX] = {0};
+        snprintf(verified_path, sizeof(verified_path), "%s/multipart-verified.bin", root);
+        if (storage_s3_download(&target, resumed_job.destination_object_key, verified_path,
+                                expected_size, resumed_job.checksum, NULL, error) != STORAGE_S3_OK) _exit(1);
+        FILE *archived = fopen(verified_path, "rb");
+        if (!archived) _exit(1);
+        uint64_t archived_hash = 14695981039346656037ULL;
+        uint64_t archived_size = 0;
+        size_t bytes_read;
+        while ((bytes_read = fread(block, 1, sizeof(block), archived)) > 0) {
+            archived_size += bytes_read;
+            for (size_t i = 0; i < bytes_read; i++) {
+                archived_hash ^= block[i];
+                archived_hash *= 1099511628211ULL;
+            }
         }
+        if (ferror(archived) != 0) {
+            fclose(archived);
+            _exit(1);
+        }
+        fclose(archived);
+        unlink(verified_path);
+        if (archived_size != expected_size) _exit(1);
+        if (archived_hash != expected_hash) _exit(1);
+        shutdown_database();
+        _exit(0);
     }
-    TEST_ASSERT_EQUAL_INT(0, ferror(archived));
-    fclose(archived);
-    unlink(verified_path);
-    TEST_ASSERT_EQUAL_UINT64(expected_size, archived_size);
-    TEST_ASSERT_EQUAL_UINT64(expected_hash, archived_hash);
+    int status = 0;
+    pid_t waited = waitpid(pid, &status, 0);
+    TEST_ASSERT_EQUAL_INT(0, init_database_ex(db_path, DB_INIT_NO_BACKUP | DB_INIT_NO_CHECK));
+    TEST_ASSERT_EQUAL_INT(pid, waited);
+    TEST_ASSERT_TRUE(WIFEXITED(status));
+    TEST_ASSERT_EQUAL_INT(0, WEXITSTATUS(status));
 }
 
 static void test_existing_archive_promotion_and_pressure(void) {
