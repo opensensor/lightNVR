@@ -2,6 +2,7 @@
 #include <sqlite3.h>
 #include <stdatomic.h>
 #include <errno.h>
+#include <errno.h>
 #include <fcntl.h>
 #include <ftw.h>
 #include <stdio.h>
@@ -1008,7 +1009,10 @@ static void test_multipart_resume_after_restart(void) {
         _exit(127);
     }
     int status = 0;
-    pid_t waited = waitpid(pid, &status, 0);
+    pid_t waited;
+    do {
+        waited = waitpid(pid, &status, 0);
+    } while (waited == -1 && errno == EINTR);
     TEST_ASSERT_EQUAL_INT(0, init_database_ex(db_path, DB_INIT_NO_BACKUP | DB_INIT_NO_CHECK));
     TEST_ASSERT_EQUAL_INT(pid, waited);
     TEST_ASSERT_TRUE(WIFEXITED(status));
