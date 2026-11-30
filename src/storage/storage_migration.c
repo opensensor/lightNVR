@@ -270,7 +270,8 @@ static bool same_inode(const struct stat *a, const struct stat *b) {
 
 static bool same_verified_file(const struct stat *a, const struct stat *b) {
     return same_inode(a, b) && S_ISREG(b->st_mode) && a->st_size == b->st_size &&
-        a->st_mtim.tv_sec == b->st_mtim.tv_sec && a->st_mtim.tv_nsec == b->st_mtim.tv_nsec;
+        a->st_mtim.tv_sec == b->st_mtim.tv_sec && a->st_mtim.tv_nsec == b->st_mtim.tv_nsec &&
+        a->st_ctim.tv_sec == b->st_ctim.tv_sec && a->st_ctim.tv_nsec == b->st_ctim.tv_nsec;
 }
 
 static void release_publication(migration_publication_t *publication) {
