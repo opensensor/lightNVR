@@ -721,7 +721,13 @@ static int remove_verified_source(const storage_migration_job_t *job,
     }
     source = openat(parent, leaf, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
     if (source < 0) {
-        if (errno == ENOENT) { result = 0; goto done; }
+        if (errno == ENOENT) {
+            safe_strcpy(error,
+                        "Source missing at cleanup path; previous attempt may have staged it. "
+                        "Manual cleanup verification required",
+                        STORAGE_MIGRATION_ERROR_MAX, 0);
+            goto done;
+        }
         set_error(error, "Cannot open source", source_path);
         goto done;
     }
