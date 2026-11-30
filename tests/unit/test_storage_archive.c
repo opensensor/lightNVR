@@ -2301,8 +2301,8 @@ static void test_missing_source_mount_defers_archive_and_filesystem_moves(void) 
 }
 
 static void test_storage_workers_do_not_rollback_an_unowned_transaction(void) {
-    create_history_policy();
     uint64_t id = recording(false);
+    create_history_policy();
     sql("UPDATE storage_targets SET health_status='unknown';");
     sql("BEGIN IMMEDIATE;");
     char query[256];
