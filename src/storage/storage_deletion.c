@@ -368,7 +368,13 @@ static int collect_derivatives(uint64_t id, derivative_paths_t *out) {
     if (!dir) return errno == ENOENT ? 0 : -1;
     int result = 0;
     struct dirent *entry;
-    while ((entry = readdir(dir))) {
+    for (;;) {
+        errno = 0;
+        entry = readdir(dir);
+        if (!entry) {
+            if (errno) result = -1;
+            break;
+        }
         size_t digits = strspn(entry->d_name, "0123456789");
         if (!digits || strcmp(entry->d_name + digits, ".jpg")) continue;
         n = snprintf(path, sizeof(path), "%s/%s", directory, entry->d_name);
