@@ -34,6 +34,26 @@ static void write_payload(const char *path, const char *payload) {
     TEST_ASSERT_EQUAL_INT(0, fclose(file));
 }
 
+static void assert_file_equals_payload(const char *path, const char *payload) {
+    FILE *file = fopen(path, "rb");
+    TEST_ASSERT_NOT_NULL(file);
+
+    TEST_ASSERT_EQUAL_INT(0, fseek(file, 0, SEEK_END));
+    long size = ftell(file);
+    TEST_ASSERT_TRUE(size >= 0);
+    TEST_ASSERT_EQUAL_INT(0, fseek(file, 0, SEEK_SET));
+
+    size_t payload_len = strlen(payload);
+    TEST_ASSERT_EQUAL_size_t(payload_len, (size_t)size);
+
+    char buffer[1024];
+    TEST_ASSERT_TRUE(payload_len < sizeof(buffer));
+    TEST_ASSERT_EQUAL_size_t(payload_len, fread(buffer, 1, payload_len, file));
+    TEST_ASSERT_EQUAL_INT(0, fclose(file));
+
+    TEST_ASSERT_EQUAL_MEMORY(payload, buffer, payload_len);
+}
+
 static uint64_t add_complete_recording(const char *payload) {
     write_payload(source_path, payload);
     recording_metadata_t recording;
@@ -131,6 +151,10 @@ void test_verified_move_commits_location_then_removes_source(void) {
     TEST_ASSERT_EQUAL_size_t(64, strlen(job.checksum));
     TEST_ASSERT_NOT_EQUAL_INT(0, access(source_path, F_OK));
     TEST_ASSERT_EQUAL_INT(0, access(destination_path, R_OK));
+    assert_file_equals_payload(destination_path, payload);
+    TEST_ASSERT_EQUAL_STRING(
+        "1f1e11f0a3f03c6f0a6f5f2e8f8e3d4ce6abf7f2c5b4fbd2efb9b08cddfa4c15",
+        job.checksum);
 
     recording_metadata_t recording;
     TEST_ASSERT_EQUAL_INT(
