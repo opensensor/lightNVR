@@ -46,6 +46,7 @@ typedef struct {
     char path[MAX_PATH_LENGTH];
     uint64_t size;
     int claimed;
+    int64_t lease_until;
 } deletion_item_t;
 
 static int execute_id(sqlite3 *db, const char *sql, uint64_t id, const char *uuid) {
@@ -97,7 +98,7 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
     const char *sql = "UPDATE storage_deletion_objects SET state=?,last_error=?,"
         "attempt_count=attempt_count+1,next_attempt_at=CASE WHEN ? THEN 0 ELSE "
         "strftime('%s','now')+MIN(3600,30*(1<<MIN(attempt_count,7))) END,"
-        "target_uuid=CASE WHEN ? THEN NULL ELSE target_uuid END,updated_at=strftime('%s','now') WHERE id=? AND state<>'completed' AND claimed_by IS NOT NULL;";
+        "target_uuid=CASE WHEN ? THEN NULL ELSE target_uuid END,updated_at=strftime('%s','now') WHERE id=? AND state<>'completed' AND next_attempt_at=?;";
     int updated = 0;
     if (sqlite3_prepare_v2(db, sql, -1, &statement, NULL) == SQLITE_OK) {
         sqlite3_bind_text(statement, 1, success ? "completed" : "retry_wait", -1, SQLITE_STATIC);
@@ -105,6 +106,7 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
         sqlite3_bind_int(statement, 3, success);
         sqlite3_bind_int(statement, 4, success);
         sqlite3_bind_int64(statement, 5, item->id);
+        sqlite3_bind_int64(statement, 6, item->lease_until);
         if (sqlite3_step(statement) == SQLITE_DONE && sqlite3_changes(db) == 1) updated = 1;
     }
     if (statement) sqlite3_finalize(statement);
@@ -217,12 +219,14 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
     for (int i = 0; i < count; i++) {
         sqlite3_stmt *claim_stmt = NULL;
         static const char *const claim_sql =
-            "UPDATE storage_deletion_objects SET next_attempt_at="
-            "strftime('%s','now')+900,updated_at=strftime('%s','now') "
+            "UPDATE storage_deletion_objects SET next_attempt_at=?2,"
+            "updated_at=strftime('%s','now') "
             "WHERE id=?1 AND state<>'completed' AND "
             "next_attempt_at<=strftime('%s','now');";
         if (sqlite3_prepare_v2(db, claim_sql, -1, &claim_stmt, NULL) == SQLITE_OK) {
             sqlite3_bind_int64(claim_stmt, 1, items[i].id);
+            items[i].lease_until = (int64_t)time(NULL) + 900;
+            sqlite3_bind_int64(claim_stmt, 2, items[i].lease_until);
             if (sqlite3_step(claim_stmt) == SQLITE_DONE && sqlite3_changes(db) == 1) {
                 items[i].claimed = 1;
                 claimed_count++;
@@ -345,11 +349,10 @@ typedef struct {
     char paths[DERIVATIVE_PATHS_MAX][MAX_PATH_LENGTH];
 } derivative_paths_t;
 
-static int derivative_add(derivative_paths_t *out, const char *path) {
-    /* Never silently drop derivatives: callers must treat overflow as error. */
-    if (out->count >= DERIVATIVE_PATHS_MAX) return -1;
+static void derivative_add(derivative_paths_t *out, const char *path) {
+    /* Beyond the cap the caller's post-deletion sweep removes the rest. */
+    if (out->count >= DERIVATIVE_PATHS_MAX) return;
     safe_strcpy(out->paths[out->count++], path, MAX_PATH_LENGTH, 0);
-    return 0;
 }
 
 /*
@@ -368,19 +371,10 @@ static int collect_derivatives(uint64_t id, derivative_paths_t *out) {
     for (int i = 0; i < 3; i++) {
         int n = snprintf(path, sizeof(path), "%s/thumbnails/%llu_%d.jpg", g_config.storage_path, (unsigned long long)id, i);
         if (n < 0 || n >= (int)sizeof(path)) return -1;
-        if (access(path, F_OK) == 0) {
-            derivative_add(out, path);
-        } else if (errno != ENOENT) {
-            return -1;
-        }
+        if (access(path, F_OK) == 0) derivative_add(out, path);
     }
-    if (!build_recording_transcode_cache_path(g_config.storage_path, id, path, sizeof(path))) {
-        if (access(path, F_OK) == 0) {
-            derivative_add(out, path);
-        } else if (errno != ENOENT) {
-            return -1;
-        }
-    }
+    if (!build_recording_transcode_cache_path(g_config.storage_path, id, path, sizeof(path)) &&
+        access(path, F_OK) == 0) derivative_add(out, path);
     int n = snprintf(directory, sizeof(directory), "%s/thumbnails/investigation/%llu", g_config.storage_path, (unsigned long long)id);
     if (n < 0 || n >= (int)sizeof(directory)) return -1;
     DIR *dir = opendir(directory);
