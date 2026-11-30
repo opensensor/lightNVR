@@ -1834,6 +1834,10 @@ static void test_lifecycle_attestation_rejects_stale_mismatched_and_unsafe_files
     storage_target_t target = archive_target("scoped-lifecycle", true);
     const char *empty = "<LifecycleConfiguration/>";
     char path[1024];
+    write_lifecycle_attestation(&target, time(NULL), empty, path);
+    int baseline = storage_s3_probe(&target, false);
+    unlink(path);
+    TEST_ASSERT_EQUAL_INT(0, baseline);
     const double ages[] = {3601, -60, 86400};
     for (size_t i = 0; i < sizeof(ages)/sizeof(ages[0]); i++) {
         write_lifecycle_attestation(&target, (double)time(NULL) - ages[i], empty, path);
@@ -2549,7 +2553,20 @@ static void test_stalled_archive_writes_renew_lease_until_completion(void) {
                 clients[i] = -1;
             }
         }
-        uv_run(&loop, UV_RUN_DEFAULT);
+        bool drained = false;
+        for (int i = 0; i < 5000; i++) {
+            uv_run(&loop, UV_RUN_NOWAIT);
+            handles.first_open = handles.second_open = false;
+            uv_walk(&loop, find_stalled_archive_handles, &handles);
+            if (!handles.first_open && !handles.second_open && clients[0] < 0 && clients[1] < 0) {
+                drained = true;
+                break;
+            }
+            struct timespec pause = {.tv_nsec = 1000000}; nanosleep(&pause, NULL);
+        }
+        if (!drained) {
+            TEST_FAIL_MESSAGE("timed out draining loop in failure cleanup");
+        }
         TEST_ASSERT_EQUAL_INT(0, uv_loop_close(&loop));
         TEST_FAIL_MESSAGE(captured_timer_count != 2
             ? "expected two captured lease timers"
