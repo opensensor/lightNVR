@@ -925,6 +925,19 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
 
     if (transfer_cancelled(job)) result = -3;
     if (!result) {
+        struct stat temp_fd_stat_after;
+        uint64_t verified_bytes = 0;
+        char verified_hash[65];
+        if (lseek(temp_fd, 0, SEEK_SET) < 0 ||
+            sha256_fd(temp_fd, &verified_bytes, verified_hash, error) != 0 ||
+            verified_bytes != job->bytes_total ||
+            strcmp(verified_hash, checksum) != 0 ||
+            fstat(temp_fd, &temp_fd_stat_after) != 0 ||
+            !same_verified_file(&temp_fd_stat, &temp_fd_stat_after)) {
+            result = -2;
+        }
+    }
+    if (!result) {
         /* The no-replace rename publishes and removes the staging name in one
          * operation. If another writer substituted that name, retain the
          * published file for inspection and refuse the catalog commit. */
