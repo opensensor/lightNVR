@@ -204,16 +204,19 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
         }
     }
     if (statement) sqlite3_finalize(statement);
+    int claimed_count = 0;
     for (int i = 0; i < count; i++) {
         sqlite3_stmt *claim_stmt = NULL;
         static const char *const claim_sql =
-            "UPDATE deletion_objects "
-            "SET state='in_progress' "
-            "WHERE id=?1 AND state<>'completed';";
+            "UPDATE storage_deletion_objects SET next_attempt_at="
+            "strftime('%s','now')+900,updated_at=strftime('%s','now') "
+            "WHERE id=?1 AND state<>'completed' AND "
+            "next_attempt_at<=strftime('%s','now');";
         if (sqlite3_prepare_v2(db, claim_sql, -1, &claim_stmt, NULL) == SQLITE_OK) {
             sqlite3_bind_int64(claim_stmt, 1, items[i].id);
             if (sqlite3_step(claim_stmt) == SQLITE_DONE && sqlite3_changes(db) == 1) {
                 items[i].claimed = 1;
+                claimed_count++;
             }
         }
         if (claim_stmt) sqlite3_finalize(claim_stmt);
@@ -243,7 +246,7 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
         }
     }
     pthread_mutex_unlock(mutex);
-    return count;
+    return claimed_count;
 }
 
 static bool recovery_read_only(void) {
@@ -365,7 +368,7 @@ static int collect_derivatives(uint64_t id, derivative_paths_t *out) {
     if (!dir) return errno == ENOENT ? 0 : -1;
     int result = 0;
     struct dirent *entry;
-    while (out->count < DERIVATIVE_PATHS_MAX && (entry = readdir(dir))) {
+    while ((entry = readdir(dir))) {
         size_t digits = strspn(entry->d_name, "0123456789");
         if (!digits || strcmp(entry->d_name + digits, ".jpg")) continue;
         n = snprintf(path, sizeof(path), "%s/%s", directory, entry->d_name);
