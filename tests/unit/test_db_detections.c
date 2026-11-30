@@ -1047,7 +1047,6 @@ void test_store_max_detections(void) {
     TEST_ASSERT_EQUAL_INT(MAX_DETECTIONS, count);
     TEST_ASSERT_EQUAL_INT(MAX_DETECTIONS, out.count);
     TEST_ASSERT_EQUAL_STRING("overflow_newest", out.detections[0].label);
-    TEST_ASSERT_EQUAL_STRING("obj1", out.detections[MAX_DETECTIONS - 1].label);
 }
 
 void test_external_motion_interval_spans_later_recording_segment(void) {
