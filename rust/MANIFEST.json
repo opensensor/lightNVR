@@ -397,7 +397,7 @@
       "c": "src/database/db_migrations.c",
       "c_sha256": "b78ed025c94d3dd9f07a0512e67c4174f02dab07d9061a1cfcb10be5dcf1f52f",
       "rust": "generated/src__database__db_migrations.rs",
-      "rust_sha256": "c30f3ac68413ea50c49d930ae35243d8a19bd3c1aa0ba2433c22e227b350a5b9",
+      "rust_sha256": "71e23aeafc26a8ec9b6c58f18342b9f5a2ebb884870ce16364d1d634880b05ed",
       "adapted": false
     },
     {
@@ -577,9 +577,9 @@
     },
     {
       "c": "src/storage/storage_deletion.c",
-      "c_sha256": "897b06395f2f240afb4b17157a8469aeb36dad44726a94dacd08a1e8b4185321",
+      "c_sha256": "9ef634014bc80fc8ce02cb0f98119814e46334132443be470101002f4bb2f8ea",
       "rust": "generated/src__storage__storage_deletion.rs",
-      "rust_sha256": "1598e92055dea321794c5679b608ae327da8bdf52b47020a554ac2771cb88644",
+      "rust_sha256": "505ad0a9926332f64b6eecd18158caf4e903478ea5a417718d0042e3b08747c9",
       "adapted": false
     },
     {
@@ -605,9 +605,9 @@
     },
     {
       "c": "src/storage/storage_migration.c",
-      "c_sha256": "52f57376111f08c64e2a954546c2fccfd10fb54fe777215768b12e53f7e84382",
+      "c_sha256": "a7143e21f85b6baf05044879b995ddabd9613f428d0c1b176ea9ae26d8360433",
       "rust": "generated/src__storage__storage_migration.rs",
-      "rust_sha256": "252cbe375ec3ae5c939fc2b5ddd61143e6dd8a3cab58ca65fa9087b9e10a01c7",
+      "rust_sha256": "3ad28c7a29edf8cada9341209278fba011095943f991d7087a9efd837cb0bd37",
       "adapted": true
     },
     {
@@ -1678,14 +1678,14 @@
       "c": "src/web/api_handlers_storage_migrations.c",
       "c_sha256": "132f2c01d25d22f6ddf22b00ba80741b148378d78c616f84a43a865f3425b60f",
       "rust": "generated/src__web__api_handlers_storage_migrations.rs",
-      "rust_sha256": "88f9c7778207f6c7577a90809993350da97da8817c431a84d25e14cfbafc5323",
+      "rust_sha256": "a6d5d51375c1b52ce2e866535b79d472243c14c0034b5517c0bc9a276aa55680",
       "adapted": false
     },
     {
       "c": "src/web/api_handlers_storage_policies.c",
       "c_sha256": "d5b8fc24544ca078e4bf591e4e8a69e80c0da90bccb162ae89a7368ea2a64530",
       "rust": "generated/src__web__api_handlers_storage_policies.rs",
-      "rust_sha256": "01be8051a44abade781c00a0d1f03e781d5b99a95175375d384fba7d9178390e",
+      "rust_sha256": "df40a1b25ee8e5f83dbc9f4ff86d2bb7c61920874892a2852f4a6afc4ba593f0",
       "adapted": false
     },
     {

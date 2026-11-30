@@ -93,6 +93,12 @@ unsafe extern "C" {
     unsafe fn unlink(__name: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
     unsafe fn get_db_handle() -> *mut sqlite3;
     unsafe fn get_db_mutex() -> *mut pthread_mutex_t;
+    unsafe fn storage_migration_remove_verified_source(
+        job: *const storage_migration_job_t,
+        source_path: *const ::core::ffi::c_char,
+        error: *mut ::core::ffi::c_char,
+        file_removed: *mut bool,
+    ) -> ::core::ffi::c_int;
     unsafe fn storage_s3_probe(
         target: *mut storage_target_t,
         write_test: bool,
@@ -192,6 +198,14 @@ pub struct deletion_item_t {
     pub upload_id: [::core::ffi::c_char; 1024],
     pub path: [::core::ffi::c_char; 512],
     pub size: uint64_t,
+    pub kind: [::core::ffi::c_char; 24],
+    pub migration_job_uuid: [::core::ffi::c_char; 37],
+    pub source_checksum: [::core::ffi::c_char; 65],
+    pub source_identity_known: bool,
+    pub source_dev: uint64_t,
+    pub source_ino: uint64_t,
+    pub source_ctime_sec: int64_t,
+    pub source_ctime_nsec: int64_t,
     pub claimed: ::core::ffi::c_int,
     pub lease_until: int64_t,
 }
@@ -213,6 +227,40 @@ pub struct stat {
     pub st_mtim: timespec,
     pub st_ctim: timespec,
     pub __glibc_reserved: [__syscall_slong_t; 3],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct storage_migration_job_t {
+    pub uuid: [::core::ffi::c_char; 37],
+    pub recording_id: uint64_t,
+    pub owner_user_id: int64_t,
+    pub operation: [::core::ffi::c_char; 8],
+    pub source_target_uuid: [::core::ffi::c_char; 37],
+    pub source_object_key: [::core::ffi::c_char; 512],
+    pub destination_target_uuid: [::core::ffi::c_char; 37],
+    pub destination_object_key: [::core::ffi::c_char; 512],
+    pub state: [::core::ffi::c_char; 24],
+    pub checksum: [::core::ffi::c_char; 65],
+    pub bytes_total: uint64_t,
+    pub bytes_copied: uint64_t,
+    pub attempt_count: ::core::ffi::c_int,
+    pub max_attempts: ::core::ffi::c_int,
+    pub next_attempt_at: int64_t,
+    pub last_error: [::core::ffi::c_char; 256],
+    pub cancel_requested: bool,
+    pub bandwidth_limit_bps: uint64_t,
+    pub window_start_minute: ::core::ffi::c_int,
+    pub window_end_minute: ::core::ffi::c_int,
+    pub revision: int64_t,
+    pub created_at: int64_t,
+    pub updated_at: int64_t,
+    pub started_at: int64_t,
+    pub completed_at: int64_t,
+    pub source_identity_known: bool,
+    pub source_dev: uint64_t,
+    pub source_ino: uint64_t,
+    pub source_ctime_sec: int64_t,
+    pub source_ctime_nsec: int64_t,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -1386,17 +1434,32 @@ unsafe extern "C" fn process_item(
                 return 0 as ::core::ffi::c_int;
             }
             if storage_s3_probe(&raw mut target, r#false != 0) == 0 as ::core::ffi::c_int {
-                success = storage_s3_abort_upload(
-                    &raw mut target,
-                    &raw const (*item).key as *const ::core::ffi::c_char,
-                    &raw const (*item).upload_id as *const ::core::ffi::c_char,
-                    &raw mut error as *mut ::core::ffi::c_char,
+                if strcmp(
+                    &raw const (*item).kind as *const ::core::ffi::c_char,
+                    b"abort_upload\0".as_ptr() as *const ::core::ffi::c_char,
                 ) == 0 as ::core::ffi::c_int
-                    && storage_s3_delete(
+                {
+                    success = (*item).key[0usize] as ::core::ffi::c_int != 0
+                        && (*item).upload_id[0usize] as ::core::ffi::c_int != 0
+                        && storage_s3_abort_upload(
+                            &raw mut target,
+                            &raw const (*item).key as *const ::core::ffi::c_char,
+                            &raw const (*item).upload_id as *const ::core::ffi::c_char,
+                            &raw mut error as *mut ::core::ffi::c_char,
+                        ) == 0 as ::core::ffi::c_int;
+                } else {
+                    success = storage_s3_abort_upload(
                         &raw mut target,
                         &raw const (*item).key as *const ::core::ffi::c_char,
+                        &raw const (*item).upload_id as *const ::core::ffi::c_char,
                         &raw mut error as *mut ::core::ffi::c_char,
-                    ) == 0 as ::core::ffi::c_int;
+                    ) == 0 as ::core::ffi::c_int
+                        && storage_s3_delete(
+                            &raw mut target,
+                            &raw const (*item).key as *const ::core::ffi::c_char,
+                            &raw mut error as *mut ::core::ffi::c_char,
+                        ) == 0 as ::core::ffi::c_int;
+                }
             } else {
                 safe_strcpy(
                     &raw mut error as *mut ::core::ffi::c_char,
@@ -1405,6 +1468,17 @@ unsafe extern "C" fn process_item(
                     0 as size_t,
                 );
             }
+        } else if strcmp(
+            &raw const (*item).kind as *const ::core::ffi::c_char,
+            b"abort_upload\0".as_ptr() as *const ::core::ffi::c_char,
+        ) == 0 as ::core::ffi::c_int
+        {
+            safe_strcpy(
+                &raw mut error as *mut ::core::ffi::c_char,
+                b"Multipart abort target is not S3\0".as_ptr() as *const ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                0 as size_t,
+            );
         } else if !db_storage_target_mount_guard_active(&raw mut target) {
             safe_strcpy(
                 &raw mut error as *mut ::core::ffi::c_char,
@@ -1434,64 +1508,166 @@ unsafe extern "C" fn process_item(
         );
     }
     if path[0usize] != 0 {
-        let mut info: stat = stat {
-            st_dev: 0,
-            st_ino: 0,
-            st_nlink: 0,
-            st_mode: 0,
-            st_uid: 0,
-            st_gid: 0,
-            __pad0: 0,
-            st_rdev: 0,
-            st_size: 0,
-            st_blksize: 0,
-            st_blocks: 0,
-            st_atim: timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            },
-            st_mtim: timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            },
-            st_ctim: timespec {
-                tv_sec: 0,
-                tv_nsec: 0,
-            },
-            __glibc_reserved: [0; 3],
-        };
-        if lstat(&raw mut path as *mut ::core::ffi::c_char, &raw mut info)
-            == 0 as ::core::ffi::c_int
-            && !(info.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t)
+        if strcmp(
+            &raw const (*item).kind as *const ::core::ffi::c_char,
+            b"verified_source\0".as_ptr() as *const ::core::ffi::c_char,
+        ) == 0 as ::core::ffi::c_int
         {
+            let mut source: storage_migration_job_t = storage_migration_job_t {
+                uuid: [
+                    0 as ::core::ffi::c_char,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ],
+                recording_id: 0,
+                owner_user_id: 0,
+                operation: [0; 8],
+                source_target_uuid: [0; 37],
+                source_object_key: [0; 512],
+                destination_target_uuid: [0; 37],
+                destination_object_key: [0; 512],
+                state: [0; 24],
+                checksum: [0; 65],
+                bytes_total: 0,
+                bytes_copied: 0,
+                attempt_count: 0,
+                max_attempts: 0,
+                next_attempt_at: 0,
+                last_error: [0; 256],
+                cancel_requested: false,
+                bandwidth_limit_bps: 0,
+                window_start_minute: 0,
+                window_end_minute: 0,
+                revision: 0,
+                created_at: 0,
+                updated_at: 0,
+                started_at: 0,
+                completed_at: 0,
+                source_identity_known: false,
+                source_dev: 0,
+                source_ino: 0,
+                source_ctime_sec: 0,
+                source_ctime_nsec: 0,
+            };
             safe_strcpy(
-                &raw mut error as *mut ::core::ffi::c_char,
-                b"Deletion object is not a regular file\0".as_ptr() as *const ::core::ffi::c_char,
-                ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                &raw mut source.uuid as *mut ::core::ffi::c_char,
+                &raw const (*item).migration_job_uuid as *const ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 37]>(),
                 0 as size_t,
             );
-        } else if unlink(&raw mut path as *mut ::core::ffi::c_char) == 0 as ::core::ffi::c_int {
-            file_removed = r#true != 0;
-            success = file_removed;
-        } else if *__errno_location() == ENOENT {
-            success = r#true != 0;
+            safe_strcpy(
+                &raw mut source.checksum as *mut ::core::ffi::c_char,
+                &raw const (*item).source_checksum as *const ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 65]>(),
+                0 as size_t,
+            );
+            source.bytes_total = (*item).size;
+            source.source_identity_known = (*item).source_identity_known;
+            source.source_dev = (*item).source_dev;
+            source.source_ino = (*item).source_ino;
+            source.source_ctime_sec = (*item).source_ctime_sec;
+            source.source_ctime_nsec = (*item).source_ctime_nsec;
+            success = storage_migration_remove_verified_source(
+                &raw mut source,
+                &raw mut path as *mut ::core::ffi::c_char,
+                &raw mut error as *mut ::core::ffi::c_char,
+                &raw mut file_removed,
+            ) == 0 as ::core::ffi::c_int;
         } else {
-            let mut unlink_errno: ::core::ffi::c_int = *__errno_location();
-            let mut unlink_error: [::core::ffi::c_char; 256] = [0; 256];
-            snprintf(
-                &raw mut unlink_error as *mut ::core::ffi::c_char,
-                ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
-                b"Cannot remove recording file (errno=%d: %s)\0".as_ptr()
-                    as *const ::core::ffi::c_char,
-                unlink_errno,
-                strerror(unlink_errno),
-            );
-            safe_strcpy(
-                &raw mut error as *mut ::core::ffi::c_char,
-                &raw mut unlink_error as *mut ::core::ffi::c_char,
-                ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
-                0 as size_t,
-            );
+            let mut info: stat = stat {
+                st_dev: 0,
+                st_ino: 0,
+                st_nlink: 0,
+                st_mode: 0,
+                st_uid: 0,
+                st_gid: 0,
+                __pad0: 0,
+                st_rdev: 0,
+                st_size: 0,
+                st_blksize: 0,
+                st_blocks: 0,
+                st_atim: timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                },
+                st_mtim: timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                },
+                st_ctim: timespec {
+                    tv_sec: 0,
+                    tv_nsec: 0,
+                },
+                __glibc_reserved: [0; 3],
+            };
+            if lstat(&raw mut path as *mut ::core::ffi::c_char, &raw mut info)
+                == 0 as ::core::ffi::c_int
+                && !(info.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t)
+            {
+                safe_strcpy(
+                    &raw mut error as *mut ::core::ffi::c_char,
+                    b"Deletion object is not a regular file\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                    0 as size_t,
+                );
+            } else if unlink(&raw mut path as *mut ::core::ffi::c_char) == 0 as ::core::ffi::c_int {
+                file_removed = r#true != 0;
+                success = file_removed;
+            } else if *__errno_location() == ENOENT {
+                success = r#true != 0;
+            } else {
+                let mut unlink_errno: ::core::ffi::c_int = *__errno_location();
+                let mut unlink_error: [::core::ffi::c_char; 256] = [0; 256];
+                snprintf(
+                    &raw mut unlink_error as *mut ::core::ffi::c_char,
+                    ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                    b"Cannot remove recording file (errno=%d: %s)\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    unlink_errno,
+                    strerror(unlink_errno),
+                );
+                safe_strcpy(
+                    &raw mut error as *mut ::core::ffi::c_char,
+                    &raw mut unlink_error as *mut ::core::ffi::c_char,
+                    ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                    0 as size_t,
+                );
+            }
         }
     }
     let mut db: *mut sqlite3 = get_db_handle();
@@ -1673,9 +1849,9 @@ unsafe extern "C" fn process_due(
     mut local_only: bool,
     mut removed: *mut uint64_t,
 ) -> ::core::ffi::c_int {
-    static mut scoped: *const ::core::ffi::c_char = b"SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.deletion_uuid=?1 AND o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now') AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_read_leases l ON l.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND l.expires_at>strftime('%s','now')) AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_retrieval_jobs j ON j.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND j.state='fetching') ORDER BY o.id LIMIT ?3;\0"
+    static mut scoped: *const ::core::ffi::c_char = b"SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id,o.deletion_kind,o.migration_job_uuid,o.source_checksum,o.source_identity_known,o.source_dev,o.source_ino,o.source_ctime_sec,o.source_ctime_nsec FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.deletion_uuid=?1 AND o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now') AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_read_leases l ON l.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND l.expires_at>strftime('%s','now')) AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_retrieval_jobs j ON j.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND j.state='fetching') ORDER BY o.id LIMIT ?3;\0"
         .as_ptr() as *const ::core::ffi::c_char;
-    static mut sweep: *const ::core::ffi::c_char = b"SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now') AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_read_leases l ON l.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND l.expires_at>strftime('%s','now')) AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_retrieval_jobs j ON j.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND j.state='fetching') ORDER BY o.next_attempt_at,o.id LIMIT ?3;\0"
+    static mut sweep: *const ::core::ffi::c_char = b"SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id,o.deletion_kind,o.migration_job_uuid,o.source_checksum,o.source_identity_known,o.source_dev,o.source_ino,o.source_ctime_sec,o.source_ctime_nsec FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now') AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_read_leases l ON l.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND l.expires_at>strftime('%s','now')) AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_retrieval_jobs j ON j.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND j.state='fetching') ORDER BY o.next_attempt_at,o.id LIMIT ?3;\0"
         .as_ptr() as *const ::core::ffi::c_char;
     static mut last_sweep: time_t = 0;
     let mut db: *mut sqlite3 = get_db_handle();
@@ -1691,6 +1867,14 @@ unsafe extern "C" fn process_due(
         upload_id: [0; 1024],
         path: [0; 512],
         size: 0,
+        kind: [0; 24],
+        migration_job_uuid: [0; 37],
+        source_checksum: [0; 65],
+        source_identity_known: false,
+        source_dev: 0,
+        source_ino: 0,
+        source_ctime_sec: 0,
+        source_ctime_nsec: 0,
         claimed: 0,
         lease_until: 0,
     }; 32];
@@ -1786,6 +1970,37 @@ unsafe extern "C" fn process_due(
                 ::core::mem::size_of::<[::core::ffi::c_char; 1024]>(),
                 0 as size_t,
             );
+            safe_strcpy(
+                &raw mut (*item).kind as *mut ::core::ffi::c_char,
+                sqlite3_column_text(statement, 7 as ::core::ffi::c_int)
+                    as *const ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 24]>(),
+                0 as size_t,
+            );
+            safe_strcpy(
+                &raw mut (*item).migration_job_uuid as *mut ::core::ffi::c_char,
+                sqlite3_column_text(statement, 8 as ::core::ffi::c_int)
+                    as *const ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 37]>(),
+                0 as size_t,
+            );
+            safe_strcpy(
+                &raw mut (*item).source_checksum as *mut ::core::ffi::c_char,
+                sqlite3_column_text(statement, 9 as ::core::ffi::c_int)
+                    as *const ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 65]>(),
+                0 as size_t,
+            );
+            (*item).source_identity_known =
+                sqlite3_column_int(statement, 10 as ::core::ffi::c_int) != 0 as ::core::ffi::c_int;
+            (*item).source_dev =
+                sqlite3_column_int64(statement, 11 as ::core::ffi::c_int) as uint64_t;
+            (*item).source_ino =
+                sqlite3_column_int64(statement, 12 as ::core::ffi::c_int) as uint64_t;
+            (*item).source_ctime_sec =
+                sqlite3_column_int64(statement, 13 as ::core::ffi::c_int) as int64_t;
+            (*item).source_ctime_nsec =
+                sqlite3_column_int64(statement, 14 as ::core::ffi::c_int) as int64_t;
             (*item).claimed = 0 as ::core::ffi::c_int;
         }
         if count == 32 as ::core::ffi::c_int {
@@ -2474,9 +2689,9 @@ unsafe extern "C" fn recording_delete(
             .as_ptr() as *const ::core::ffi::c_char,
         b"INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,size_bytes) SELECT ?2,target_uuid,object_key,size_bytes FROM storage_recording_copies WHERE recording_id=?1;\0"
             .as_ptr() as *const ::core::ffi::c_char,
-        b"INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,size_bytes) SELECT ?2,source_target_uuid,source_object_key,bytes_total FROM storage_migration_jobs WHERE recording_id=?1 AND state='cleanup_pending';\0"
+        b"INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,size_bytes,deletion_kind,migration_job_uuid,source_checksum,source_identity_known,source_dev,source_ino,source_ctime_sec,source_ctime_nsec) SELECT ?2,j.source_target_uuid,j.source_object_key,j.bytes_total,CASE WHEN t.target_type='filesystem' THEN 'verified_source' ELSE 'ordinary' END,j.uuid,j.checksum,j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec FROM storage_migration_jobs j JOIN storage_targets t ON t.uuid=j.source_target_uuid WHERE j.recording_id=?1 AND j.state='cleanup_pending';\0"
             .as_ptr() as *const ::core::ffi::c_char,
-        b"INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,size_bytes,upload_id) SELECT ?2,destination_target_uuid,bytes_total,upload_id FROM storage_migration_jobs WHERE recording_id=?1 AND state NOT IN('completed','cleanup_pending');\0"
+        b"INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,upload_id,deletion_kind) SELECT ?2,j.destination_target_uuid,j.destination_object_key,j.upload_id,'abort_upload' FROM storage_migration_jobs j JOIN storage_targets t ON t.uuid=j.destination_target_uuid WHERE j.recording_id=?1 AND j.state NOT IN('completed','cleanup_pending') AND t.target_type='s3' AND j.upload_id<>'';\0"
             .as_ptr() as *const ::core::ffi::c_char,
         b"INSERT INTO storage_deletion_objects(deletion_uuid,file_path,size_bytes) SELECT ?2,file_path,size_bytes FROM storage_retrieval_jobs WHERE recording_id=?1;\0"
             .as_ptr() as *const ::core::ffi::c_char,

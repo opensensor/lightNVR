@@ -88,6 +88,7 @@ unsafe extern "C" {
     unsafe fn pthread_mutex_unlock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn get_db_handle() -> *mut sqlite3;
     unsafe fn get_db_mutex() -> *mut pthread_mutex_t;
+    unsafe fn lightnvr_uuid_is_valid(value: *const ::core::ffi::c_char) -> bool;
     unsafe fn storage_migration_worker_wake();
     unsafe fn db_storage_migration_create_operation(
         recording_id: uint64_t,
@@ -112,7 +113,6 @@ unsafe extern "C" {
         uuid: *const ::core::ffi::c_char,
         job: *mut storage_migration_job_t,
     ) -> db_storage_migration_result_t;
-    unsafe fn lightnvr_uuid_is_valid(value: *const ::core::ffi::c_char) -> bool;
     unsafe fn safe_strcpy(
         dest: *mut ::core::ffi::c_char,
         src: *const ::core::ffi::c_char,
@@ -441,8 +441,8 @@ pub const SQLITE_ERROR: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const SQLITE_NOMEM: ::core::ffi::c_int = 7 as ::core::ffi::c_int;
 pub const SQLITE_ROW: ::core::ffi::c_int = 100 as ::core::ffi::c_int;
 pub const SQLITE_DONE: ::core::ffi::c_int = 101 as ::core::ffi::c_int;
-pub const STORAGE_MIGRATION_MAX_VISIBLE: ::core::ffi::c_int = 256 as ::core::ffi::c_int;
 pub const LIGHTNVR_UUID_STRING_SIZE: ::core::ffi::c_int = 37 as ::core::ffi::c_int;
+pub const STORAGE_MIGRATION_MAX_VISIBLE: ::core::ffi::c_int = 256 as ::core::ffi::c_int;
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;

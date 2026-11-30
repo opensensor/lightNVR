@@ -4,6 +4,77 @@ unsafe extern "C" {
     pub type __dirstream;
     pub type sqlite3_stmt;
     pub type sqlite3;
+    unsafe fn lightnvr_uuid_generate_v4(output: *mut ::core::ffi::c_char) -> ::core::ffi::c_int;
+    unsafe fn db_storage_target_count() -> ::core::ffi::c_int;
+    unsafe fn db_storage_target_list(
+        targets: *mut storage_target_t,
+        max_count: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+    unsafe fn db_storage_target_get(
+        uuid: *const ::core::ffi::c_char,
+        target: *mut storage_target_t,
+    ) -> db_storage_target_result_t;
+    unsafe fn db_storage_target_resolve_path(
+        target_uuid: *const ::core::ffi::c_char,
+        object_key: *const ::core::ffi::c_char,
+        absolute_path: *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+    unsafe fn db_storage_target_mount_guard_active(target: *const storage_target_t) -> bool;
+    unsafe fn db_storage_migration_get(
+        uuid: *const ::core::ffi::c_char,
+        job: *mut storage_migration_job_t,
+    ) -> db_storage_migration_result_t;
+    unsafe fn db_storage_migration_claim_due(
+        job: *mut storage_migration_job_t,
+    ) -> ::core::ffi::c_int;
+    unsafe fn db_storage_migration_bind_source_identity(
+        uuid: *const ::core::ffi::c_char,
+        dev: uint64_t,
+        ino: uint64_t,
+        ctime_sec: int64_t,
+        ctime_nsec: int64_t,
+        job: *mut storage_migration_job_t,
+    ) -> db_storage_migration_result_t;
+    unsafe fn db_storage_migration_refresh_source_ctime(
+        job: *const storage_migration_job_t,
+        ctime_sec: int64_t,
+        ctime_nsec: int64_t,
+    ) -> db_storage_migration_result_t;
+    unsafe fn db_storage_migration_update_progress(
+        uuid: *const ::core::ffi::c_char,
+        state: *const ::core::ffi::c_char,
+        bytes_copied: uint64_t,
+        bytes_total: uint64_t,
+    ) -> db_storage_migration_result_t;
+    unsafe fn db_storage_migration_record_failure(
+        job: *const storage_migration_job_t,
+        error: *const ::core::ffi::c_char,
+        retryable: bool,
+    ) -> db_storage_migration_result_t;
+    unsafe fn db_storage_migration_defer_source(
+        uuid: *const ::core::ffi::c_char,
+    ) -> db_storage_migration_result_t;
+    unsafe fn db_storage_migration_commit_location(
+        job: *const storage_migration_job_t,
+        destination_path: *const ::core::ffi::c_char,
+        checksum: *const ::core::ffi::c_char,
+    ) -> db_storage_migration_result_t;
+    unsafe fn db_storage_migration_complete_cleanup(
+        uuid: *const ::core::ffi::c_char,
+    ) -> db_storage_migration_result_t;
+    unsafe fn db_storage_migration_defer_cleanup(
+        job: *const storage_migration_job_t,
+        error: *const ::core::ffi::c_char,
+    ) -> db_storage_migration_result_t;
+    unsafe fn db_storage_migration_commit_copy(
+        job: *const storage_migration_job_t,
+        checksum: *const ::core::ffi::c_char,
+    ) -> db_storage_migration_result_t;
+    unsafe fn db_storage_migration_mark_cancelled(
+        uuid: *const ::core::ffi::c_char,
+        job: *mut storage_migration_job_t,
+    ) -> db_storage_migration_result_t;
+    unsafe fn db_storage_migration_cancel_requested(uuid: *const ::core::ffi::c_char) -> bool;
     unsafe fn __errno_location() -> *mut ::core::ffi::c_int;
     unsafe fn closedir(__dirp: *mut DIR) -> ::core::ffi::c_int;
     unsafe fn opendir(__name: *const ::core::ffi::c_char) -> *mut DIR;
@@ -156,77 +227,6 @@ unsafe extern "C" {
     unsafe fn sqlite3_finalize(pStmt: *mut sqlite3_stmt) -> ::core::ffi::c_int;
     unsafe fn get_db_handle() -> *mut sqlite3;
     unsafe fn get_db_mutex() -> *mut pthread_mutex_t;
-    unsafe fn lightnvr_uuid_generate_v4(output: *mut ::core::ffi::c_char) -> ::core::ffi::c_int;
-    unsafe fn db_storage_target_count() -> ::core::ffi::c_int;
-    unsafe fn db_storage_target_list(
-        targets: *mut storage_target_t,
-        max_count: ::core::ffi::c_int,
-    ) -> ::core::ffi::c_int;
-    unsafe fn db_storage_target_get(
-        uuid: *const ::core::ffi::c_char,
-        target: *mut storage_target_t,
-    ) -> db_storage_target_result_t;
-    unsafe fn db_storage_target_resolve_path(
-        target_uuid: *const ::core::ffi::c_char,
-        object_key: *const ::core::ffi::c_char,
-        absolute_path: *mut ::core::ffi::c_char,
-    ) -> ::core::ffi::c_int;
-    unsafe fn db_storage_target_mount_guard_active(target: *const storage_target_t) -> bool;
-    unsafe fn db_storage_migration_get(
-        uuid: *const ::core::ffi::c_char,
-        job: *mut storage_migration_job_t,
-    ) -> db_storage_migration_result_t;
-    unsafe fn db_storage_migration_claim_due(
-        job: *mut storage_migration_job_t,
-    ) -> ::core::ffi::c_int;
-    unsafe fn db_storage_migration_bind_source_identity(
-        uuid: *const ::core::ffi::c_char,
-        dev: uint64_t,
-        ino: uint64_t,
-        ctime_sec: int64_t,
-        ctime_nsec: int64_t,
-        job: *mut storage_migration_job_t,
-    ) -> db_storage_migration_result_t;
-    unsafe fn db_storage_migration_refresh_source_ctime(
-        job: *const storage_migration_job_t,
-        ctime_sec: int64_t,
-        ctime_nsec: int64_t,
-    ) -> db_storage_migration_result_t;
-    unsafe fn db_storage_migration_update_progress(
-        uuid: *const ::core::ffi::c_char,
-        state: *const ::core::ffi::c_char,
-        bytes_copied: uint64_t,
-        bytes_total: uint64_t,
-    ) -> db_storage_migration_result_t;
-    unsafe fn db_storage_migration_record_failure(
-        job: *const storage_migration_job_t,
-        error: *const ::core::ffi::c_char,
-        retryable: bool,
-    ) -> db_storage_migration_result_t;
-    unsafe fn db_storage_migration_defer_source(
-        uuid: *const ::core::ffi::c_char,
-    ) -> db_storage_migration_result_t;
-    unsafe fn db_storage_migration_commit_location(
-        job: *const storage_migration_job_t,
-        destination_path: *const ::core::ffi::c_char,
-        checksum: *const ::core::ffi::c_char,
-    ) -> db_storage_migration_result_t;
-    unsafe fn db_storage_migration_complete_cleanup(
-        uuid: *const ::core::ffi::c_char,
-    ) -> db_storage_migration_result_t;
-    unsafe fn db_storage_migration_defer_cleanup(
-        job: *const storage_migration_job_t,
-        error: *const ::core::ffi::c_char,
-    ) -> db_storage_migration_result_t;
-    unsafe fn db_storage_migration_commit_copy(
-        job: *const storage_migration_job_t,
-        checksum: *const ::core::ffi::c_char,
-    ) -> db_storage_migration_result_t;
-    unsafe fn db_storage_migration_mark_cancelled(
-        uuid: *const ::core::ffi::c_char,
-        job: *mut storage_migration_job_t,
-    ) -> db_storage_migration_result_t;
-    unsafe fn db_storage_migration_cancel_requested(uuid: *const ::core::ffi::c_char) -> bool;
     unsafe fn storage_target_probe_and_publish(
         uuid: *const ::core::ffi::c_char,
         write_test: bool,
@@ -398,121 +398,8 @@ pub union pthread_cond_t {
     pub __size: [::core::ffi::c_char; 48],
     pub __align: ::core::ffi::c_longlong,
 }
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[repr(transparent)]
-pub struct log_level_t(pub ::core::ffi::c_uint);
-impl log_level_t {
-    pub const LOG_LEVEL_ERROR: Self = Self(0);
-    pub const LOG_LEVEL_WARN: Self = Self(1);
-    pub const LOG_LEVEL_INFO: Self = Self(2);
-    pub const LOG_LEVEL_DEBUG: Self = Self(3);
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct migration_worker_control_t {
-    pub mutex: pthread_mutex_t,
-    pub condition: pthread_cond_t,
-    pub thread: pthread_t,
-    pub running: bool,
-    pub stopping: bool,
-    pub exited: bool,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct migration_publication_t {
-    pub fd: ::core::ffi::c_int,
-    pub parent: ::core::ffi::c_int,
-    pub identity: stat,
-    pub parent_identity: stat,
-    pub parent_path: [::core::ffi::c_char; 512],
-    pub leaf: [::core::ffi::c_char; 512],
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct stat {
-    pub st_dev: __dev_t,
-    pub st_ino: __ino_t,
-    pub st_nlink: __nlink_t,
-    pub st_mode: __mode_t,
-    pub st_uid: __uid_t,
-    pub st_gid: __gid_t,
-    pub __pad0: ::core::ffi::c_int,
-    pub st_rdev: __dev_t,
-    pub st_size: __off_t,
-    pub st_blksize: __blksize_t,
-    pub st_blocks: __blkcnt_t,
-    pub st_atim: timespec,
-    pub st_mtim: timespec,
-    pub st_ctim: timespec,
-    pub __glibc_reserved: [__syscall_slong_t; 3],
-}
-pub type uint64_t = u64;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct storage_migration_job_t {
-    pub uuid: [::core::ffi::c_char; 37],
-    pub recording_id: uint64_t,
-    pub owner_user_id: int64_t,
-    pub operation: [::core::ffi::c_char; 8],
-    pub source_target_uuid: [::core::ffi::c_char; 37],
-    pub source_object_key: [::core::ffi::c_char; 512],
-    pub destination_target_uuid: [::core::ffi::c_char; 37],
-    pub destination_object_key: [::core::ffi::c_char; 512],
-    pub state: [::core::ffi::c_char; 24],
-    pub checksum: [::core::ffi::c_char; 65],
-    pub bytes_total: uint64_t,
-    pub bytes_copied: uint64_t,
-    pub attempt_count: ::core::ffi::c_int,
-    pub max_attempts: ::core::ffi::c_int,
-    pub next_attempt_at: int64_t,
-    pub last_error: [::core::ffi::c_char; 256],
-    pub cancel_requested: bool,
-    pub bandwidth_limit_bps: uint64_t,
-    pub window_start_minute: ::core::ffi::c_int,
-    pub window_end_minute: ::core::ffi::c_int,
-    pub revision: int64_t,
-    pub created_at: int64_t,
-    pub updated_at: int64_t,
-    pub started_at: int64_t,
-    pub completed_at: int64_t,
-    pub source_identity_known: bool,
-    pub source_dev: uint64_t,
-    pub source_ino: uint64_t,
-    pub source_ctime_sec: int64_t,
-    pub source_ctime_nsec: int64_t,
-}
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[repr(transparent)]
-pub struct db_storage_migration_result_t(pub ::core::ffi::c_int);
-impl db_storage_migration_result_t {
-    pub const DB_STORAGE_MIGRATION_OK: Self = Self(0);
-    pub const DB_STORAGE_MIGRATION_NOT_FOUND: Self = Self(-1);
-    pub const DB_STORAGE_MIGRATION_CONFLICT: Self = Self(-2);
-    pub const DB_STORAGE_MIGRATION_INVALID: Self = Self(-3);
-    pub const DB_STORAGE_MIGRATION_SOURCE_INCOMPLETE: Self = Self(-4);
-    pub const DB_STORAGE_MIGRATION_TARGET_UNAVAILABLE: Self = Self(-5);
-    pub const DB_STORAGE_MIGRATION_SOURCE_CHANGED: Self = Self(-6);
-    pub const DB_STORAGE_MIGRATION_ERROR: Self = Self(-7);
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct mbedtls_sha256_context {
-    pub private_buffer: [::core::ffi::c_uchar; 64],
-    pub private_total: [uint32_t; 2],
-    pub private_state: [uint32_t; 8],
-    pub private_is224: ::core::ffi::c_int,
-}
 pub type uint32_t = u32;
-pub type DIR = __dirstream;
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct dirent {
-    pub d_ino: __ino_t,
-    pub d_off: __off_t,
-    pub d_reclen: ::core::ffi::c_ushort,
-    pub d_type: ::core::ffi::c_uchar,
-    pub d_name: [::core::ffi::c_char; 256],
-}
+pub type uint64_t = u64;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct storage_target_t {
@@ -567,6 +454,119 @@ impl db_storage_target_result_t {
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
+pub struct storage_migration_job_t {
+    pub uuid: [::core::ffi::c_char; 37],
+    pub recording_id: uint64_t,
+    pub owner_user_id: int64_t,
+    pub operation: [::core::ffi::c_char; 8],
+    pub source_target_uuid: [::core::ffi::c_char; 37],
+    pub source_object_key: [::core::ffi::c_char; 512],
+    pub destination_target_uuid: [::core::ffi::c_char; 37],
+    pub destination_object_key: [::core::ffi::c_char; 512],
+    pub state: [::core::ffi::c_char; 24],
+    pub checksum: [::core::ffi::c_char; 65],
+    pub bytes_total: uint64_t,
+    pub bytes_copied: uint64_t,
+    pub attempt_count: ::core::ffi::c_int,
+    pub max_attempts: ::core::ffi::c_int,
+    pub next_attempt_at: int64_t,
+    pub last_error: [::core::ffi::c_char; 256],
+    pub cancel_requested: bool,
+    pub bandwidth_limit_bps: uint64_t,
+    pub window_start_minute: ::core::ffi::c_int,
+    pub window_end_minute: ::core::ffi::c_int,
+    pub revision: int64_t,
+    pub created_at: int64_t,
+    pub updated_at: int64_t,
+    pub started_at: int64_t,
+    pub completed_at: int64_t,
+    pub source_identity_known: bool,
+    pub source_dev: uint64_t,
+    pub source_ino: uint64_t,
+    pub source_ctime_sec: int64_t,
+    pub source_ctime_nsec: int64_t,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct db_storage_migration_result_t(pub ::core::ffi::c_int);
+impl db_storage_migration_result_t {
+    pub const DB_STORAGE_MIGRATION_OK: Self = Self(0);
+    pub const DB_STORAGE_MIGRATION_NOT_FOUND: Self = Self(-1);
+    pub const DB_STORAGE_MIGRATION_CONFLICT: Self = Self(-2);
+    pub const DB_STORAGE_MIGRATION_INVALID: Self = Self(-3);
+    pub const DB_STORAGE_MIGRATION_SOURCE_INCOMPLETE: Self = Self(-4);
+    pub const DB_STORAGE_MIGRATION_TARGET_UNAVAILABLE: Self = Self(-5);
+    pub const DB_STORAGE_MIGRATION_SOURCE_CHANGED: Self = Self(-6);
+    pub const DB_STORAGE_MIGRATION_ERROR: Self = Self(-7);
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct log_level_t(pub ::core::ffi::c_uint);
+impl log_level_t {
+    pub const LOG_LEVEL_ERROR: Self = Self(0);
+    pub const LOG_LEVEL_WARN: Self = Self(1);
+    pub const LOG_LEVEL_INFO: Self = Self(2);
+    pub const LOG_LEVEL_DEBUG: Self = Self(3);
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct migration_worker_control_t {
+    pub mutex: pthread_mutex_t,
+    pub condition: pthread_cond_t,
+    pub thread: pthread_t,
+    pub running: bool,
+    pub stopping: bool,
+    pub exited: bool,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct migration_publication_t {
+    pub fd: ::core::ffi::c_int,
+    pub parent: ::core::ffi::c_int,
+    pub identity: stat,
+    pub parent_identity: stat,
+    pub parent_path: [::core::ffi::c_char; 512],
+    pub leaf: [::core::ffi::c_char; 512],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct stat {
+    pub st_dev: __dev_t,
+    pub st_ino: __ino_t,
+    pub st_nlink: __nlink_t,
+    pub st_mode: __mode_t,
+    pub st_uid: __uid_t,
+    pub st_gid: __gid_t,
+    pub __pad0: ::core::ffi::c_int,
+    pub st_rdev: __dev_t,
+    pub st_size: __off_t,
+    pub st_blksize: __blksize_t,
+    pub st_blocks: __blkcnt_t,
+    pub st_atim: timespec,
+    pub st_mtim: timespec,
+    pub st_ctim: timespec,
+    pub __glibc_reserved: [__syscall_slong_t; 3],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct mbedtls_sha256_context {
+    pub private_buffer: [::core::ffi::c_uchar; 64],
+    pub private_total: [uint32_t; 2],
+    pub private_state: [uint32_t; 8],
+    pub private_is224: ::core::ffi::c_int,
+}
+pub type DIR = __dirstream;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct dirent {
+    pub d_ino: __ino_t,
+    pub d_off: __off_t,
+    pub d_reclen: ::core::ffi::c_ushort,
+    pub d_type: ::core::ffi::c_uchar,
+    pub d_name: [::core::ffi::c_char; 256],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
 pub struct storage_transfer_control_t {
     pub cancelled: storage_transfer_cancel_fn,
     pub context: *mut ::core::ffi::c_void,
@@ -613,6 +613,12 @@ impl C2Rust_Unnamed_2 {
     pub const STORAGE_SOURCE_MISSING: Self = Self(-2);
     pub const STORAGE_SOURCE_DELETING: Self = Self(-3);
 }
+pub const ENAMETOOLONG: ::core::ffi::c_int = 36 as ::core::ffi::c_int;
+pub const ENOSYS: ::core::ffi::c_int = 38 as ::core::ffi::c_int;
+pub const EOPNOTSUPP: ::core::ffi::c_int = 95 as ::core::ffi::c_int;
+pub const STORAGE_TARGET_MAX_COUNT: ::core::ffi::c_int = 128 as ::core::ffi::c_int;
+pub const STORAGE_MIGRATION_CHECKSUM_MAX: ::core::ffi::c_int = 65 as ::core::ffi::c_int;
+pub const STORAGE_MIGRATION_ERROR_MAX: ::core::ffi::c_int = 256 as ::core::ffi::c_int;
 pub const __S_IFMT: ::core::ffi::c_int = 0o170000 as ::core::ffi::c_int;
 pub const __O_CLOEXEC: ::core::ffi::c_int = 0o2000000 as ::core::ffi::c_int;
 pub const EPERM: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
@@ -625,14 +631,14 @@ pub const O_RDONLY: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const O_RDWR: ::core::ffi::c_int = 0o2 as ::core::ffi::c_int;
 pub const O_CREAT: ::core::ffi::c_int = 0o100 as ::core::ffi::c_int;
 pub const O_EXCL: ::core::ffi::c_int = 0o200 as ::core::ffi::c_int;
+pub const O_NONBLOCK: ::core::ffi::c_int = 0o4000 as ::core::ffi::c_int;
 pub const __O_DIRECTORY: ::core::ffi::c_int = 0o200000 as ::core::ffi::c_int;
 pub const __O_NOFOLLOW: ::core::ffi::c_int = 0o400000 as ::core::ffi::c_int;
-pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
-pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+pub const __NR_renameat2: ::core::ffi::c_int = 316 as ::core::ffi::c_int;
 pub const O_DIRECTORY: ::core::ffi::c_int = __O_DIRECTORY;
 pub const O_NOFOLLOW: ::core::ffi::c_int = __O_NOFOLLOW;
 pub const O_CLOEXEC: ::core::ffi::c_int = __O_CLOEXEC;
-pub const __NR_renameat2: ::core::ffi::c_int = 316 as ::core::ffi::c_int;
+pub const SYS_renameat2: ::core::ffi::c_int = __NR_renameat2;
 pub const AT_SYMLINK_NOFOLLOW: ::core::ffi::c_int = 0x100 as ::core::ffi::c_int;
 pub const AT_REMOVEDIR: ::core::ffi::c_int = 0x200 as ::core::ffi::c_int;
 pub const CLOCK_REALTIME: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
@@ -653,16 +659,12 @@ pub const PTHREAD_COND_INITIALIZER: pthread_cond_t = pthread_cond_t {
         __unused_initialized_2: 0 as ::core::ffi::c_uint,
     },
 };
-pub const SYS_renameat2: ::core::ffi::c_int = __NR_renameat2;
 pub const SEEK_SET: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const LOG_COMPONENT: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const _log_stream_name: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const SQLITE_OK: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const SQLITE_ROW: ::core::ffi::c_int = 100 as ::core::ffi::c_int;
 pub const SQLITE_DONE: ::core::ffi::c_int = 101 as ::core::ffi::c_int;
-pub const STORAGE_TARGET_MAX_COUNT: ::core::ffi::c_int = 128 as ::core::ffi::c_int;
-pub const STORAGE_MIGRATION_CHECKSUM_MAX: ::core::ffi::c_int = 65 as ::core::ffi::c_int;
-pub const STORAGE_MIGRATION_ERROR_MAX: ::core::ffi::c_int = 256 as ::core::ffi::c_int;
 pub const MIGRATION_COPY_BUFFER: ::core::ffi::c_uint =
     (256 as ::core::ffi::c_uint).wrapping_mul(1024 as ::core::ffi::c_uint);
 pub const MIGRATION_PROGRESS_INTERVAL: ::core::ffi::c_ulonglong = (4 as ::core::ffi::c_ulonglong)
@@ -1266,7 +1268,8 @@ unsafe extern "C" fn bind_existing_destination(
         );
         return -1 as ::core::ffi::c_int;
     }
-    let mut fd: ::core::ffi::c_int = openat(parent, leaf, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    let mut fd: ::core::ffi::c_int =
+        openat(parent, leaf, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     let mut before: stat = stat {
         st_dev: 0,
         st_ino: 0,
@@ -3109,13 +3112,18 @@ unsafe extern "C" fn staged_source_exists(
     closedir(directory);
     return result;
 }
-unsafe extern "C" fn remove_verified_source(
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn storage_migration_remove_verified_source(
     mut job: *const storage_migration_job_t,
     mut source_path: *const ::core::ffi::c_char,
     mut error: *mut ::core::ffi::c_char,
+    mut file_removed: *mut bool,
 ) -> ::core::ffi::c_int {
     let mut uuid: [::core::ffi::c_char; 37] = [0; 37];
     let mut length: ::core::ffi::c_int = 0;
+    if !file_removed.is_null() {
+        *file_removed = r#false != 0;
+    }
     let mut parent_path: [::core::ffi::c_char; 512] = [0; 512];
     let mut private_name: [::core::ffi::c_char; 512] = [0; 512];
     safe_strcpy(
@@ -3494,6 +3502,9 @@ unsafe extern "C" fn remove_verified_source(
                                                 source_path,
                                             );
                                         } else {
+                                            if !file_removed.is_null() {
+                                                *file_removed = r#true != 0;
+                                            }
                                             retained = r#false != 0;
                                             result = if fsync(private_fd) == 0 as ::core::ffi::c_int
                                                 && fsync(parent) == 0 as ::core::ffi::c_int
@@ -3668,6 +3679,36 @@ unsafe extern "C" fn remove_verified_source(
     }
     close(parent);
     return result;
+}
+unsafe extern "C" fn verify_destination_file_bound(
+    mut job: *const storage_migration_job_t,
+    mut destination: *const storage_target_t,
+    mut publication: *mut migration_publication_t,
+    mut error: *mut ::core::ffi::c_char,
+) -> ::core::ffi::c_int {
+    let mut path: [::core::ffi::c_char; 512] = [0; 512];
+    if !db_storage_target_mount_guard_active(destination)
+        || db_storage_target_resolve_path(
+            &raw const (*destination).uuid as *const ::core::ffi::c_char,
+            &raw const (*job).destination_object_key as *const ::core::ffi::c_char,
+            &raw mut path as *mut ::core::ffi::c_char,
+        ) != 0 as ::core::ffi::c_int
+    {
+        safe_strcpy(
+            error,
+            b"Committed destination path is unavailable\0".as_ptr() as *const ::core::ffi::c_char,
+            STORAGE_MIGRATION_ERROR_MAX as size_t,
+            0 as size_t,
+        );
+        return -1 as ::core::ffi::c_int;
+    }
+    return bind_existing_destination(
+        &raw mut path as *mut ::core::ffi::c_char,
+        (*job).bytes_total,
+        &raw const (*job).checksum as *const ::core::ffi::c_char,
+        publication,
+        error,
+    );
 }
 unsafe extern "C" fn finish_cleanup(
     mut job: *mut storage_migration_job_t,
@@ -4011,9 +4052,64 @@ unsafe extern "C" fn finish_cleanup(
         0,
         0,
     ];
-    let mut path: [::core::ffi::c_char; 512] = [0; 512];
-    let mut hash: [::core::ffi::c_char; 65] = [0; 65];
-    let mut bytes: uint64_t = 0 as uint64_t;
+    let mut destination_publication: migration_publication_t = migration_publication_t {
+        fd: -1 as ::core::ffi::c_int,
+        parent: -1 as ::core::ffi::c_int,
+        identity: stat {
+            st_dev: 0,
+            st_ino: 0,
+            st_nlink: 0,
+            st_mode: 0,
+            st_uid: 0,
+            st_gid: 0,
+            __pad0: 0,
+            st_rdev: 0,
+            st_size: 0,
+            st_blksize: 0,
+            st_blocks: 0,
+            st_atim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_mtim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_ctim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            __glibc_reserved: [0; 3],
+        },
+        parent_identity: stat {
+            st_dev: 0,
+            st_ino: 0,
+            st_nlink: 0,
+            st_mode: 0,
+            st_uid: 0,
+            st_gid: 0,
+            __pad0: 0,
+            st_rdev: 0,
+            st_size: 0,
+            st_blksize: 0,
+            st_blocks: 0,
+            st_atim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_mtim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_ctim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            __glibc_reserved: [0; 3],
+        },
+        parent_path: [0; 512],
+        leaf: [0; 512],
+    };
     let mut verified: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
     if destination_retained(job) == 1 as ::core::ffi::c_int
         && storage_target_probe_and_publish(
@@ -4044,24 +4140,12 @@ unsafe extern "C" fn finish_cleanup(
                 &raw mut control,
                 &raw mut error as *mut ::core::ffi::c_char,
             );
-        } else if db_storage_target_mount_guard_active(&raw mut destination) as ::core::ffi::c_int
-            != 0
-            && db_storage_target_resolve_path(
-                &raw mut destination.uuid as *mut ::core::ffi::c_char,
-                &raw mut (*job).destination_object_key as *mut ::core::ffi::c_char,
-                &raw mut path as *mut ::core::ffi::c_char,
-            ) == 0 as ::core::ffi::c_int
-            && sha256_file(
-                &raw mut path as *mut ::core::ffi::c_char,
-                &raw mut bytes,
-                &raw mut hash as *mut ::core::ffi::c_char,
-                &raw mut error as *mut ::core::ffi::c_char,
-            ) == 0 as ::core::ffi::c_int
-            && bytes == (*job).bytes_total
-            && strcmp(
-                &raw mut hash as *mut ::core::ffi::c_char,
-                &raw mut (*job).checksum as *mut ::core::ffi::c_char,
-            ) == 0
+        } else if verify_destination_file_bound(
+            job,
+            &raw mut destination,
+            &raw mut destination_publication,
+            &raw mut error as *mut ::core::ffi::c_char,
+        ) == 0 as ::core::ffi::c_int
         {
             verified = 0 as ::core::ffi::c_int;
         }
@@ -4073,9 +4157,19 @@ unsafe extern "C" fn finish_cleanup(
         )
         .0 != db_storage_target_result_t::DB_STORAGE_TARGET_OK.0
     {
+        release_publication(&raw mut destination_publication);
         db_storage_migration_defer_cleanup(
             job,
             b"Source retained: committed destination cannot be verified\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        return -1 as ::core::ffi::c_int;
+    }
+    if !publication_still_verified(&raw mut destination_publication) {
+        release_publication(&raw mut destination_publication);
+        db_storage_migration_defer_cleanup(
+            job,
+            b"Source retained: committed destination identity changed\0".as_ptr()
                 as *const ::core::ffi::c_char,
         );
         return -1 as ::core::ffi::c_int;
@@ -4108,6 +4202,7 @@ unsafe extern "C" fn finish_cleanup(
                 source_path,
             ) != 0 as ::core::ffi::c_int
         {
+            release_publication(&raw mut destination_publication);
             db_storage_migration_defer_cleanup(
                 job,
                 b"Source retained: source mount or path changed\0".as_ptr()
@@ -4115,9 +4210,14 @@ unsafe extern "C" fn finish_cleanup(
             );
             return -1 as ::core::ffi::c_int;
         }
-        removed =
-            remove_verified_source(job, source_path, &raw mut error as *mut ::core::ffi::c_char);
+        removed = storage_migration_remove_verified_source(
+            job,
+            source_path,
+            &raw mut error as *mut ::core::ffi::c_char,
+            ::core::ptr::null_mut::<bool>(),
+        );
     }
+    release_publication(&raw mut destination_publication);
     if removed != 0 as ::core::ffi::c_int {
         db_storage_migration_defer_cleanup(
             job,
@@ -8232,8 +8332,7 @@ pub unsafe extern "C" fn storage_migration_worker_shutdown() {
     );
 }
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
+pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
+pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const ENOTSUP: ::core::ffi::c_int = EOPNOTSUPP;
-pub const ENAMETOOLONG: ::core::ffi::c_int = 36 as ::core::ffi::c_int;
-pub const ENOSYS: ::core::ffi::c_int = 38 as ::core::ffi::c_int;
-pub const EOPNOTSUPP: ::core::ffi::c_int = 95 as ::core::ffi::c_int;
 pub const __ATOMIC_SEQ_CST: ::core::ffi::c_int = 5 as ::core::ffi::c_int;

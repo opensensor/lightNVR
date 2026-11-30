@@ -1452,7 +1452,23 @@ static mut migration_0098_down: [::core::ffi::c_char; 319] = unsafe {
         *b"ALTER TABLE storage_migration_jobs DROP COLUMN source_ctime_nsec;\nALTER TABLE storage_migration_jobs DROP COLUMN source_ctime_sec;\nALTER TABLE storage_migration_jobs DROP COLUMN source_ino;\nALTER TABLE storage_migration_jobs DROP COLUMN source_dev;\nALTER TABLE storage_migration_jobs DROP COLUMN source_identity_known;\0",
     )
 };
-static mut embedded_migrations_data: [migration_t; 98] = unsafe {
+static mut migration_0099_up: [::core::ffi::c_char; 813] = unsafe {
+    ::core::mem::transmute::<
+        [u8; 813],
+        [::core::ffi::c_char; 813],
+    >(
+        *b"ALTER TABLE storage_deletion_objects ADD COLUMN deletion_kind TEXT NOT NULL DEFAULT 'ordinary'\n    CHECK (deletion_kind IN ('ordinary','verified_source','abort_upload'));\nALTER TABLE storage_deletion_objects ADD COLUMN migration_job_uuid TEXT NOT NULL DEFAULT '';\nALTER TABLE storage_deletion_objects ADD COLUMN source_checksum TEXT NOT NULL DEFAULT '';\nALTER TABLE storage_deletion_objects ADD COLUMN source_identity_known INTEGER NOT NULL DEFAULT 0;\nALTER TABLE storage_deletion_objects ADD COLUMN source_dev INTEGER NOT NULL DEFAULT 0;\nALTER TABLE storage_deletion_objects ADD COLUMN source_ino INTEGER NOT NULL DEFAULT 0;\nALTER TABLE storage_deletion_objects ADD COLUMN source_ctime_sec INTEGER NOT NULL DEFAULT 0;\nALTER TABLE storage_deletion_objects ADD COLUMN source_ctime_nsec INTEGER NOT NULL DEFAULT 0;\0",
+    )
+};
+static mut migration_0099_down: [::core::ffi::c_char; 528] = unsafe {
+    ::core::mem::transmute::<
+        [u8; 528],
+        [::core::ffi::c_char; 528],
+    >(
+        *b"ALTER TABLE storage_deletion_objects DROP COLUMN source_ctime_nsec;\nALTER TABLE storage_deletion_objects DROP COLUMN source_ctime_sec;\nALTER TABLE storage_deletion_objects DROP COLUMN source_ino;\nALTER TABLE storage_deletion_objects DROP COLUMN source_dev;\nALTER TABLE storage_deletion_objects DROP COLUMN source_identity_known;\nALTER TABLE storage_deletion_objects DROP COLUMN source_checksum;\nALTER TABLE storage_deletion_objects DROP COLUMN migration_job_uuid;\nALTER TABLE storage_deletion_objects DROP COLUMN deletion_kind;\0",
+    )
+};
+static mut embedded_migrations_data: [migration_t; 99] = unsafe {
     [
         migration_t {
             version: ::core::mem::transmute::<
@@ -3120,9 +3136,26 @@ static mut embedded_migrations_data: [migration_t; 98] = unsafe {
             status: migrate_status_t::MIGRATE_STATUS_PENDING,
             is_embedded: r#true != 0,
         },
+        migration_t {
+            version: ::core::mem::transmute::<
+                [u8; 32],
+                [::core::ffi::c_char; 32],
+            >(*b"0099\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"),
+            description: ::core::mem::transmute::<
+                [u8; 256],
+                [::core::ffi::c_char; 256],
+            >(
+                *b"storage_deletion_object_ownership\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+            filepath: [0; 512],
+            sql_up: &raw const migration_0099_up as *const ::core::ffi::c_char,
+            sql_down: &raw const migration_0099_down as *const ::core::ffi::c_char,
+            status: migrate_status_t::MIGRATE_STATUS_PENDING,
+            is_embedded: r#true != 0,
+        },
     ]
 };
-pub const EMBEDDED_MIGRATIONS_COUNT: ::core::ffi::c_int = 98 as ::core::ffi::c_int;
+pub const EMBEDDED_MIGRATIONS_COUNT: ::core::ffi::c_int = 99 as ::core::ffi::c_int;
 pub const LOG_COMPONENT: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const _log_stream_name: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const DEFAULT_MIGRATIONS_DIR: [::core::ffi::c_char; 31] = unsafe {
