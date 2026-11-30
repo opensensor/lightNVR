@@ -660,7 +660,21 @@ static int copy_and_verify(
         mbedtls_sha256_free(&context);
     }
     if (result != 0) {
-        close(destination);
+        struct stat destination_stat;
+        struct stat temporary_stat;
+        bool can_cleanup = false;
+        if (fstat(destination, &destination_stat) == 0 &&
+            stat(temporary_path, &temporary_stat) == 0 &&
+            destination_stat.st_dev == temporary_stat.st_dev &&
+            destination_stat.st_ino == temporary_stat.st_ino) {
+            can_cleanup = true;
+        }
+        if (close(destination) != 0 && error[0] == '\0') {
+            set_error(error, "Cannot close temporary destination", temporary_path);
+        }
+        if (can_cleanup && unlink(temporary_path) != 0 && error[0] == '\0') {
+            set_error(error, "Cannot remove temporary destination", temporary_path);
+        }
         return result;
     }
 
