@@ -2140,9 +2140,15 @@ static void run_unpublished_corrupt_destination_is_retained_case(int same_size) 
     TEST_ASSERT_EQUAL_INT(0, storage_s3_verify(&target, job.destination_object_key, bytes, hash, NULL, error));
 }
 
-static void test_unpublished_corrupt_destination_is_retained(void) {
+static void test_unpublished_corrupt_destination_is_retained_size_mismatch(void) {
     run_unpublished_corrupt_destination_is_retained_case(0);
+}
+
+static void test_unpublished_corrupt_destination_is_retained_hash_mismatch(void) {
     run_unpublished_corrupt_destination_is_retained_case(1);
+}
+
+static void test_unpublished_corrupt_destination_is_retained_existing_copy(void) {
     run_unpublished_corrupt_destination_is_retained_case(2);
 }
 
@@ -2602,7 +2608,9 @@ int main(void) {
     RUN_TEST(test_legacy_age_cleanup_honors_archive_retention_override);
     RUN_TEST(test_policy_retention_overrides_global_age_cutoff);
     RUN_TEST(test_expired_multipart_upload_restarts_from_source);
-    RUN_TEST(test_unpublished_corrupt_destination_is_retained);
+    RUN_TEST(test_unpublished_corrupt_destination_is_retained_size_mismatch);
+    RUN_TEST(test_unpublished_corrupt_destination_is_retained_hash_mismatch);
+    RUN_TEST(test_unpublished_corrupt_destination_is_retained_existing_copy);
     RUN_TEST(test_archive_replica_failover_and_local_status);
     RUN_TEST(test_retrieval_queue_counts_only_active_work);
     RUN_TEST(test_catalog_failure_only_reclaims_idle_owned_cache);
