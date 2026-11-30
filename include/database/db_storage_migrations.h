@@ -74,8 +74,11 @@ db_storage_migration_result_t db_storage_migration_get(
     const char *uuid, storage_migration_job_t *job);
 int db_storage_migration_list(storage_migration_job_t *jobs, int max_count);
 
-/* Claim one due or restart-interrupted job. Returns 1, 0, or -1. */
+/* Claim one queued, retry-due, or cleanup-due job. Returns 1, 0, or -1. */
 int db_storage_migration_claim_due(storage_migration_job_t *job);
+/* Reclaim an interrupted transfer only while holding the exclusive worker
+ * lifecycle lock; active transfers must never enter this query. */
+int db_storage_migration_claim_interrupted(storage_migration_job_t *job);
 /* Capture a move source once; retries must keep the original inode identity. */
 db_storage_migration_result_t db_storage_migration_bind_source_identity(
     const char *uuid, uint64_t dev, uint64_t ino,

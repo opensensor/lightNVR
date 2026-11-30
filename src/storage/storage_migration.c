@@ -22,6 +22,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <sys/file.h>
 #include <sys/stat.h>
 #include <time.h>
 #include <unistd.h>
@@ -62,6 +63,10 @@ static migration_worker_control_t worker = {
     .stopping = false,
     .exited = true,
 };
+/* A migration can run for hours after the database claim transaction ends.
+ * Hold this process and database-file lock for the entire transfer so startup
+ * recovery in another process cannot mistake it for an abandoned claim. */
+static pthread_mutex_t migration_process_mutex = PTHREAD_MUTEX_INITIALIZER;
 static atomic_bool stop_requested = false;
 
 static bool migration_cancel_requested(const storage_migration_job_t *job) {
@@ -982,6 +987,13 @@ static void cleanup_abandoned(void) {
     if (!db || !mutex) return;
     char uuid[37] = {0}, upload[1024] = {0};
     pthread_mutex_lock(mutex);
+    /* No unpublished artifact exists for these cancelled interrupted jobs.
+     * The transfer lock guarantees their former worker has exited. */
+    sqlite3_exec(db, "UPDATE storage_migration_jobs SET state='cancelled',"
+        "next_attempt_at=0,updated_at=strftime('%s','now'),revision=revision+1 "
+        "WHERE cancel_requested=1 AND artifacts_cleaned=1 "
+        "AND state IN('copying','verifying','committing');",
+        NULL, NULL, NULL);
     sqlite3_stmt *stmt = NULL;
     const char *sql = "SELECT uuid,upload_id FROM storage_migration_jobs WHERE "
         "next_attempt_at<=strftime('%s','now') AND ((artifacts_cleaned=0 AND "
@@ -1162,12 +1174,13 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
     return result;
 }
 
-int storage_migration_process_one(void) {
+static int process_one_exclusive(void) {
     const char *read_only = getenv("LIGHTNVR_STORAGE_READ_ONLY");
     if (read_only && !strcmp(read_only, "1")) return 0;
     cleanup_abandoned();
     storage_migration_job_t job;
-    int claimed = db_storage_migration_claim_due(&job);
+    int claimed = db_storage_migration_claim_interrupted(&job);
+    if (claimed == 0) claimed = db_storage_migration_claim_due(&job);
     if (claimed <= 0) return claimed;
 
     storage_target_t destination_target;
@@ -1369,6 +1382,40 @@ int storage_migration_process_one(void) {
     }
     release_publication(&publication);
     return 1;
+}
+
+int storage_migration_process_one(void) {
+    const char *read_only = getenv("LIGHTNVR_STORAGE_READ_ONLY");
+    if (read_only && !strcmp(read_only, "1")) return 0;
+    int lock_result = pthread_mutex_trylock(&migration_process_mutex);
+    if (lock_result != 0) return lock_result == EBUSY ? 0 : -1;
+
+    sqlite3 *db = get_db_handle();
+    const char *db_path = db ? sqlite3_db_filename(db, "main") : NULL;
+    char lock_path[MAX_PATH_LENGTH];
+    int length = db_path ? snprintf(lock_path, sizeof(lock_path), "%s.migration-worker.lock", db_path) : -1;
+    if (length < 0 || (size_t)length >= sizeof(lock_path)) {
+        pthread_mutex_unlock(&migration_process_mutex);
+        return -1;
+    }
+    int lock_fd = open(lock_path, O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW, 0600);
+    struct stat lock_stat;
+    if (lock_fd < 0 || fstat(lock_fd, &lock_stat) != 0 || !S_ISREG(lock_stat.st_mode)) {
+        if (lock_fd >= 0) close(lock_fd);
+        pthread_mutex_unlock(&migration_process_mutex);
+        return -1;
+    }
+    if (flock(lock_fd, LOCK_EX | LOCK_NB) != 0) {
+        int saved_errno = errno;
+        close(lock_fd);
+        pthread_mutex_unlock(&migration_process_mutex);
+        return saved_errno == EWOULDBLOCK ? 0 : -1;
+    }
+    int result = process_one_exclusive();
+    flock(lock_fd, LOCK_UN);
+    close(lock_fd);
+    pthread_mutex_unlock(&migration_process_mutex);
+    return result;
 }
 
 static void *migration_worker_main(void *unused) {

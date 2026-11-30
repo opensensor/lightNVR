@@ -1,10 +1,12 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <sqlite3.h>
+#include <fcntl.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/file.h>
 #include <unistd.h>
 
 #include "core/path_utils.h"
@@ -227,8 +229,7 @@ void test_cancelled_interrupted_copy_is_reclaimed(void) {
     TEST_ASSERT_EQUAL_INT(SQLITE_OK,
         sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
     storage_migration_job_t claimed;
-    TEST_ASSERT_EQUAL_INT(1, db_storage_migration_claim_due(&claimed));
-    TEST_ASSERT_EQUAL_STRING("copying", claimed.state);
+    TEST_ASSERT_EQUAL_INT(0, db_storage_migration_claim_due(&claimed));
     /* The abandoned-artifact pass handles cancellation before another
      * transfer can be claimed. */
     TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
@@ -236,6 +237,39 @@ void test_cancelled_interrupted_copy_is_reclaimed(void) {
         db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("cancelled", job.state);
     TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
+}
+
+void test_active_transfer_is_not_claimed_again(void) {
+    uint64_t recording_id = add_complete_recording("active claim payload");
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    storage_migration_job_t claimed;
+    TEST_ASSERT_EQUAL_INT(1, db_storage_migration_claim_due(&claimed));
+    TEST_ASSERT_EQUAL_STRING("copying", claimed.state);
+    TEST_ASSERT_EQUAL_INT(0, db_storage_migration_claim_due(&claimed));
+}
+
+void test_worker_lock_prevents_concurrent_recovery(void) {
+    uint64_t recording_id = add_complete_recording("worker lock payload");
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    const char *db_path = sqlite3_db_filename(get_db_handle(), "main");
+    char lock_path[MAX_PATH_LENGTH];
+    int n = snprintf(lock_path, sizeof(lock_path), "%s.migration-worker.lock", db_path);
+    TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof(lock_path));
+    int lock_fd = open(lock_path, O_RDWR | O_CREAT, 0600);
+    TEST_ASSERT_TRUE(lock_fd >= 0);
+    TEST_ASSERT_EQUAL_INT(0, flock(lock_fd, LOCK_EX | LOCK_NB));
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("queued", job.state);
+    TEST_ASSERT_EQUAL_INT(0, flock(lock_fd, LOCK_UN));
+    TEST_ASSERT_EQUAL_INT(0, close(lock_fd));
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
 }
 
 void test_retry_rechecks_object_destination_budget(void) {
@@ -461,6 +495,8 @@ int main(void) {
     RUN_TEST(test_restart_interrupted_copy_is_reclaimed_and_completed);
     RUN_TEST(test_interrupted_copy_at_attempt_limit_is_reclaimed);
     RUN_TEST(test_cancelled_interrupted_copy_is_reclaimed);
+    RUN_TEST(test_active_transfer_is_not_claimed_again);
+    RUN_TEST(test_worker_lock_prevents_concurrent_recovery);
     RUN_TEST(test_retry_rechecks_object_destination_budget);
     RUN_TEST(test_destination_collision_fails_without_changing_source);
     RUN_TEST(test_verified_copy_retains_source_and_registers_replica);
@@ -471,6 +507,9 @@ int main(void) {
     RUN_TEST(test_retrieval_skips_recordings_pending_deletion);
     int result = UNITY_END();
     shutdown_database();
+    char lock_path[MAX_PATH_LENGTH];
+    snprintf(lock_path, sizeof(lock_path), "%s.migration-worker.lock", test_db_path);
+    unlink(lock_path);
     unlink(test_db_path);
     rmdir(test_db_root);
     unlink(source_path);
