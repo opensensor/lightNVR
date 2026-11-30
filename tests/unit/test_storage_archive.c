@@ -1439,7 +1439,17 @@ static void test_archive_http_rejects_invalid_ranges_and_bounds_concurrency(void
         for (int i = 0; i < 3; i++) {
             if (connections[i]) libuv_connection_close(connections[i]);
         }
-        uv_run(&loop, UV_RUN_DEFAULT);
+        {
+            const uint64_t drain_timeout_ns = 5ULL * 1000ULL * 1000ULL * 1000ULL;  // 5s
+            const uint64_t drain_deadline = uv_hrtime() + drain_timeout_ns;
+            while (uv_loop_alive(&loop)) {
+                uv_run(&loop, UV_RUN_NOWAIT);
+                if (uv_hrtime() >= drain_deadline) {
+                    TEST_FAIL_MESSAGE("Timed out draining libuv loop after connection cancellation");
+                    break;
+                }
+            }
+        }
     }
     TEST_ASSERT_EQUAL_INT(0, uv_loop_close(&loop));
     for (size_t i = 0; i < sizeof(invalid) / sizeof(invalid[0]); i++) {
