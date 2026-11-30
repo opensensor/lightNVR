@@ -1108,13 +1108,12 @@ int storage_migration_process_one(void) {
         : db_storage_migration_commit_location(&job, destination_path, checksum);
     if (committed != DB_STORAGE_MIGRATION_OK) {
         if (!retained_destination && object_destination) {
-            if (storage_s3_delete(&destination_target, job.destination_object_key, error) != 0) {
-                db_storage_migration_record_failure(&job, "Uncommitted archive copy awaits cleanup", true);
-                release_publication(&publication);
-                return 1;
-            }
-        } else if (!retained_destination && publication.fd < 0) unlink(destination_path);
-        else if (!retained_destination)
+            log_warn("Uncommitted archive destination retained for inspection: %s",
+                     job.destination_object_key);
+        } else if (!retained_destination && publication.fd < 0) {
+            log_warn("Uncommitted filesystem destination retained for inspection: %s",
+                     destination_path);
+        } else if (!retained_destination)
             log_warn("Uncommitted filesystem destination retained for inspection: %s", destination_path);
         if (migration_cancel_requested(&job)) {
             db_storage_migration_mark_cancelled(job.uuid, &job);
