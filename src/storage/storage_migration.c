@@ -1043,7 +1043,8 @@ int storage_migration_process_one(void) {
                                        job.bytes_total, checksum, &control, error);
         }
     } else if (object_source) {
-        copied = restore_to_filesystem(&job, &source_target, &destination_target, destination_path, checksum, error);
+        copied = restore_to_filesystem(&job, &source_target, &destination_target,
+                                       destination_path, checksum, error);
     } else {
         copied = copy_and_verify(&job, source_path, destination_path, &publication, checksum, error);
     }
@@ -1066,13 +1067,9 @@ int storage_migration_process_one(void) {
             return 1;
         }
         if (object_destination) {
-            if (storage_s3_delete(&destination_target, job.destination_object_key, error) != 0) {
-                db_storage_migration_record_failure(&job, "Cancelled upload awaits destination cleanup", true);
-                release_publication(&publication);
-                return 1;
-            }
-        } else if (publication.fd < 0) unlink(destination_path);
-        else log_warn("Cancelled filesystem destination retained for inspection: %s", destination_path);
+            log_warn("Cancelled object destination retained to avoid deleting unowned object: %s",
+                     job.destination_object_key);
+        } else log_warn("Cancelled filesystem destination retained for inspection: %s", destination_path);
         db_storage_migration_mark_cancelled(job.uuid, &job);
         release_publication(&publication);
         return 1;
