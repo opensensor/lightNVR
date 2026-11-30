@@ -835,9 +835,9 @@ static void test_worker_start_waits_for_shutdown_join(void) {
     pthread_mutex_unlock(&join_gate_mutex);
     TEST_ASSERT_EQUAL_INT(0, pthread_join(stopper, NULL));
     TEST_ASSERT_EQUAL_INT(0, pthread_join(starter, NULL));
+    storage_migration_worker_shutdown();
     TEST_ASSERT_FALSE(returned_before_join);
     TEST_ASSERT_EQUAL_INT(0, atomic_load(&concurrent_start_result));
-    storage_migration_worker_shutdown();
 }
 int main(void) {
     strcpy(root, "/tmp/lightnvr-storage-migration-publication-XXXXXX"); if (!mkdtemp(root)) return 2;
