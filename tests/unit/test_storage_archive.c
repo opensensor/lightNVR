@@ -2577,7 +2577,10 @@ static void test_stalled_archive_writes_renew_lease_until_completion(void) {
     }
     close(clients[1]);
     struct timespec drain_start;
-    TEST_ASSERT_EQUAL_INT(0, clock_gettime(CLOCK_MONOTONIC, &drain_start));
+    if (clock_gettime(CLOCK_MONOTONIC, &drain_start) != 0) {
+        perror("clock_gettime(CLOCK_MONOTONIC, &drain_start)");
+        abort();
+    }
     const long drain_timeout_ms = 5000;
     bool drain_timed_out = false;
     for (;;) {
@@ -2585,7 +2588,10 @@ static void test_stalled_archive_writes_renew_lease_until_completion(void) {
         if (drain_result == 0) break;
 
         struct timespec drain_now;
-        TEST_ASSERT_EQUAL_INT(0, clock_gettime(CLOCK_MONOTONIC, &drain_now));
+        if (clock_gettime(CLOCK_MONOTONIC, &drain_now) != 0) {
+            perror("clock_gettime(CLOCK_MONOTONIC, &drain_now)");
+            abort();
+        }
         long elapsed_ms = (drain_now.tv_sec - drain_start.tv_sec) * 1000L +
                           (drain_now.tv_nsec - drain_start.tv_nsec) / 1000000L;
         if (elapsed_ms >= drain_timeout_ms) {
