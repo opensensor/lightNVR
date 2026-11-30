@@ -385,6 +385,8 @@ void test_verified_copy_retains_source_and_registers_replica(void) {
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
     TEST_ASSERT_EQUAL_INT(0, access(source_path, R_OK));
     TEST_ASSERT_EQUAL_INT(0, access(destination_path, R_OK));
+    assert_file_equals_payload(source_path, payload);
+    assert_file_equals_payload(destination_path, payload);
 
     recording_metadata_t recording;
     TEST_ASSERT_EQUAL_INT(
@@ -524,8 +526,15 @@ void test_retrieval_skips_recordings_pending_deletion(void) {
 
 int main(void) {
     if (!mkdtemp(test_db_root)) return 2;
-    TEST_ASSERT_NOT_NULL(mkdtemp(source_root));
-    TEST_ASSERT_NOT_NULL(mkdtemp(destination_root));
+    if (!mkdtemp(source_root)) {
+        rmdir(test_db_root);
+        return 3;
+    }
+    if (!mkdtemp(destination_root)) {
+        rmdir(source_root);
+        rmdir(test_db_root);
+        return 4;
+    }
     snprintf(source_path, sizeof(source_path), "%s/camera/clip.mp4",
              source_root);
     snprintf(destination_path, sizeof(destination_path), "%s/camera/clip.mp4",
