@@ -414,10 +414,9 @@ int db_storage_migration_claim_due(storage_migration_job_t *job) {
     const char *select_sql = "SELECT " MIGRATION_SELECT_FIELDS
         "FROM storage_migration_jobs j WHERE "
         "(j.state='cleanup_pending' AND j.next_attempt_at<=strftime('%s','now')) OR "
-        "((j.state IN('copying','verifying','committing') OR "
-        "(j.cancel_requested=0 AND j.attempt_count<j.max_attempts AND ("
+        "((j.cancel_requested=0 AND j.attempt_count<j.max_attempts AND ("
         "j.state='queued' OR "
-        "(j.state='retry_wait' AND j.next_attempt_at<=strftime('%s','now'))))) AND ("
+        "(j.state='retry_wait' AND j.next_attempt_at<=strftime('%s','now')))) AND ("
         "j.window_start_minute=j.window_end_minute OR "
         "(j.window_start_minute<j.window_end_minute AND "
         " (CAST(strftime('%H','now','localtime') AS INTEGER)*60+"
