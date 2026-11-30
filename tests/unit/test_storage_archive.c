@@ -1107,7 +1107,16 @@ static void test_archive_range_proxy_and_disconnect(void) {
                 TEST_ASSERT_EQUAL_MEMORY(payload+2, body+4, 14);
             }
         } else {
-            uv_run(&loop, UV_RUN_DEFAULT);
+            uint64_t deadline = uv_hrtime() + 5000000000ULL;
+            while (uv_loop_alive(&loop) && uv_hrtime() < deadline) {
+                uv_run(&loop, UV_RUN_NOWAIT);
+                struct timespec pause = {.tv_nsec = 1000000};
+                nanosleep(&pause, NULL);
+            }
+            if (uv_loop_alive(&loop)) {
+                fprintf(stderr, "FATAL: timed out waiting for disconnect cleanup; aborting before fixture teardown\n");
+                abort();
+            }
             TEST_ASSERT_EQUAL_INT(0, uv_loop_close(&loop));
         }
     }
