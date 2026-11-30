@@ -27,6 +27,9 @@ unsafe extern "C" {
     unsafe fn db_storage_migration_claim_due(
         job: *mut storage_migration_job_t,
     ) -> ::core::ffi::c_int;
+    unsafe fn db_storage_migration_claim_interrupted(
+        job: *mut storage_migration_job_t,
+    ) -> ::core::ffi::c_int;
     unsafe fn db_storage_migration_bind_source_identity(
         uuid: *const ::core::ffi::c_char,
         dev: uint64_t,
@@ -125,6 +128,7 @@ unsafe extern "C" {
         __th: pthread_t,
         __thread_return: *mut *mut ::core::ffi::c_void,
     ) -> ::core::ffi::c_int;
+    unsafe fn pthread_mutex_trylock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn pthread_mutex_lock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn pthread_mutex_unlock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn pthread_cond_broadcast(__cond: *mut pthread_cond_t) -> ::core::ffi::c_int;
@@ -142,6 +146,10 @@ unsafe extern "C" {
         __maxlen: size_t,
         __format: *const ::core::ffi::c_char,
         ...
+    ) -> ::core::ffi::c_int;
+    unsafe fn flock(
+        __fd: ::core::ffi::c_int,
+        __operation: ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
     unsafe fn fstat(__fd: ::core::ffi::c_int, __buf: *mut stat) -> ::core::ffi::c_int;
     unsafe fn fstatat(
@@ -200,6 +208,20 @@ unsafe extern "C" {
         max_recordings: ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
     unsafe fn db_storage_lifecycle_reconcile() -> ::core::ffi::c_int;
+    unsafe fn sqlite3_exec(
+        _: *mut sqlite3,
+        sql: *const ::core::ffi::c_char,
+        callback: Option<
+            unsafe extern "C" fn(
+                *mut ::core::ffi::c_void,
+                ::core::ffi::c_int,
+                *mut *mut ::core::ffi::c_char,
+                *mut *mut ::core::ffi::c_char,
+            ) -> ::core::ffi::c_int,
+        >,
+        _: *mut ::core::ffi::c_void,
+        errmsg: *mut *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
     unsafe fn sqlite3_prepare_v2(
         db: *mut sqlite3,
         zSql: *const ::core::ffi::c_char,
@@ -225,6 +247,10 @@ unsafe extern "C" {
         iCol: ::core::ffi::c_int,
     ) -> *const ::core::ffi::c_uchar;
     unsafe fn sqlite3_finalize(pStmt: *mut sqlite3_stmt) -> ::core::ffi::c_int;
+    unsafe fn sqlite3_db_filename(
+        db: *mut sqlite3,
+        zDbName: *const ::core::ffi::c_char,
+    ) -> sqlite3_filename;
     unsafe fn get_db_handle() -> *mut sqlite3;
     unsafe fn get_db_mutex() -> *mut pthread_mutex_t;
     unsafe fn storage_target_probe_and_publish(
@@ -592,6 +618,7 @@ pub type atomic_bool = bool;
 pub type sqlite3_destructor_type = Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>;
 pub type sqlite3_int64 = sqlite_int64;
 pub type sqlite_int64 = ::core::ffi::c_longlong;
+pub type sqlite3_filename = *const ::core::ffi::c_char;
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct C2Rust_Unnamed_0(pub ::core::ffi::c_uint);
@@ -628,6 +655,7 @@ impl C2Rust_Unnamed_2 {
 }
 pub const ENAMETOOLONG: ::core::ffi::c_int = 36 as ::core::ffi::c_int;
 pub const ENOSYS: ::core::ffi::c_int = 38 as ::core::ffi::c_int;
+pub const EWOULDBLOCK: ::core::ffi::c_int = EAGAIN;
 pub const EOPNOTSUPP: ::core::ffi::c_int = 95 as ::core::ffi::c_int;
 pub const STORAGE_TARGET_MAX_COUNT: ::core::ffi::c_int = 128 as ::core::ffi::c_int;
 pub const STORAGE_MIGRATION_CHECKSUM_MAX: ::core::ffi::c_int = 65 as ::core::ffi::c_int;
@@ -638,6 +666,8 @@ pub const EPERM: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const ENOENT: ::core::ffi::c_int = 2 as ::core::ffi::c_int;
 pub const EINTR: ::core::ffi::c_int = 4 as ::core::ffi::c_int;
 pub const EIO: ::core::ffi::c_int = 5 as ::core::ffi::c_int;
+pub const EAGAIN: ::core::ffi::c_int = 11 as ::core::ffi::c_int;
+pub const EBUSY: ::core::ffi::c_int = 16 as ::core::ffi::c_int;
 pub const EEXIST: ::core::ffi::c_int = 17 as ::core::ffi::c_int;
 pub const EINVAL: ::core::ffi::c_int = 22 as ::core::ffi::c_int;
 pub const O_RDONLY: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
@@ -673,6 +703,9 @@ pub const PTHREAD_COND_INITIALIZER: pthread_cond_t = pthread_cond_t {
     },
 };
 pub const SEEK_SET: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+pub const LOCK_EX: ::core::ffi::c_int = 2 as ::core::ffi::c_int;
+pub const LOCK_UN: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
+pub const LOCK_NB: ::core::ffi::c_int = 4 as ::core::ffi::c_int;
 pub const LOG_COMPONENT: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const _log_stream_name: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const SQLITE_OK: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
@@ -704,6 +737,21 @@ static mut worker: migration_worker_control_t = migration_worker_control_t {
     running: r#false != 0,
     stopping: r#false != 0,
     exited: r#true != 0,
+};
+static mut migration_process_mutex: pthread_mutex_t = pthread_mutex_t {
+    __data: __pthread_mutex_s {
+        __lock: 0 as ::core::ffi::c_int,
+        __count: 0 as ::core::ffi::c_uint,
+        __owner: 0 as ::core::ffi::c_int,
+        __nusers: 0 as ::core::ffi::c_uint,
+        __kind: C2Rust_Unnamed_0::PTHREAD_MUTEX_TIMED_NP.0 as ::core::ffi::c_int,
+        __spins: 0 as ::core::ffi::c_short,
+        __glibc_reserved: 0 as ::core::ffi::c_short,
+        __list: __pthread_internal_list {
+            __prev: ::core::ptr::null_mut::<__pthread_internal_list>(),
+            __next: ::core::ptr::null_mut::<__pthread_internal_list>(),
+        },
+    },
 };
 static mut stop_requested: atomic_bool = r#false != 0;
 unsafe extern "C" fn migration_cancel_requested(mut job: *const storage_migration_job_t) -> bool {
@@ -1470,6 +1518,18 @@ unsafe extern "C" fn bind_existing_destination(
                 0 as size_t,
             );
             result = -2 as ::core::ffi::c_int;
+        } else if fsync(fd) != 0 as ::core::ffi::c_int {
+            set_error(
+                error,
+                b"Cannot sync existing destination file\0".as_ptr() as *const ::core::ffi::c_char,
+                destination_path,
+            );
+        } else if fsync(parent) != 0 as ::core::ffi::c_int {
+            set_error(
+                error,
+                b"Cannot sync existing destination parent\0".as_ptr() as *const ::core::ffi::c_char,
+                parent_name,
+            );
         } else {
             (*publication).fd = fd;
             (*publication).parent = parent;
@@ -5349,6 +5409,14 @@ unsafe extern "C" fn cleanup_abandoned() {
         0,
     ];
     pthread_mutex_lock(mutex);
+    sqlite3_exec(
+        db,
+        b"UPDATE storage_migration_jobs SET state='cancelled',next_attempt_at=0,updated_at=strftime('%s','now'),revision=revision+1 WHERE cancel_requested=1 AND artifacts_cleaned=1 AND state IN('copying','verifying','committing');\0"
+            .as_ptr() as *const ::core::ffi::c_char,
+        None,
+        NULL,
+        ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+    );
     let mut stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     let mut sql: *const ::core::ffi::c_char = b"SELECT uuid,upload_id FROM storage_migration_jobs WHERE next_attempt_at<=strftime('%s','now') AND ((artifacts_cleaned=0 AND (state IN('failed','cancelled') OR (cancel_requested=1 AND state IN('copying','verifying','committing')))) OR (state='completed' AND upload_id<>'')) ORDER BY updated_at LIMIT 1;\0"
         .as_ptr() as *const ::core::ffi::c_char;
@@ -6237,8 +6305,7 @@ unsafe extern "C" fn restore_to_filesystem(
     }
     return result;
 }
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn storage_migration_process_one() -> ::core::ffi::c_int {
+unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
     let mut read_only: *const ::core::ffi::c_char =
         getenv(b"LIGHTNVR_STORAGE_READ_ONLY\0".as_ptr() as *const ::core::ffi::c_char);
     if !read_only.is_null() && strcmp(read_only, b"1\0".as_ptr() as *const ::core::ffi::c_char) == 0
@@ -6278,7 +6345,10 @@ pub unsafe extern "C" fn storage_migration_process_one() -> ::core::ffi::c_int {
         source_ctime_sec: 0,
         source_ctime_nsec: 0,
     };
-    let mut claimed: ::core::ffi::c_int = db_storage_migration_claim_due(&raw mut job);
+    let mut claimed: ::core::ffi::c_int = db_storage_migration_claim_interrupted(&raw mut job);
+    if claimed == 0 as ::core::ffi::c_int {
+        claimed = db_storage_migration_claim_due(&raw mut job);
+    }
     if claimed <= 0 as ::core::ffi::c_int {
         return claimed;
     }
@@ -8185,6 +8255,103 @@ pub unsafe extern "C" fn storage_migration_process_one() -> ::core::ffi::c_int {
     }
     release_publication(&raw mut publication);
     return 1 as ::core::ffi::c_int;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn storage_migration_process_one() -> ::core::ffi::c_int {
+    let mut read_only: *const ::core::ffi::c_char =
+        getenv(b"LIGHTNVR_STORAGE_READ_ONLY\0".as_ptr() as *const ::core::ffi::c_char);
+    if !read_only.is_null() && strcmp(read_only, b"1\0".as_ptr() as *const ::core::ffi::c_char) == 0
+    {
+        return 0 as ::core::ffi::c_int;
+    }
+    let mut lock_result: ::core::ffi::c_int =
+        pthread_mutex_trylock(&raw mut migration_process_mutex);
+    if lock_result != 0 as ::core::ffi::c_int {
+        return if lock_result == EBUSY {
+            0 as ::core::ffi::c_int
+        } else {
+            -1 as ::core::ffi::c_int
+        };
+    }
+    let mut db: *mut sqlite3 = get_db_handle();
+    let mut db_path: *const ::core::ffi::c_char = if !db.is_null() {
+        sqlite3_db_filename(db, b"main\0".as_ptr() as *const ::core::ffi::c_char)
+    } else {
+        ::core::ptr::null::<::core::ffi::c_char>()
+    };
+    let mut lock_path: [::core::ffi::c_char; 512] = [0; 512];
+    let mut length: ::core::ffi::c_int = if !db_path.is_null() {
+        snprintf(
+            &raw mut lock_path as *mut ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+            b"%s.migration-worker.lock\0".as_ptr() as *const ::core::ffi::c_char,
+            db_path,
+        )
+    } else {
+        -1 as ::core::ffi::c_int
+    };
+    if length < 0 as ::core::ffi::c_int
+        || length as size_t >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>()
+    {
+        pthread_mutex_unlock(&raw mut migration_process_mutex);
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut lock_fd: ::core::ffi::c_int = open(
+        &raw mut lock_path as *mut ::core::ffi::c_char,
+        O_RDWR | O_CREAT | O_CLOEXEC | O_NOFOLLOW,
+        0o600 as ::core::ffi::c_int,
+    );
+    let mut lock_stat: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    if lock_fd < 0 as ::core::ffi::c_int
+        || fstat(lock_fd, &raw mut lock_stat) != 0 as ::core::ffi::c_int
+        || !(lock_stat.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t)
+    {
+        if lock_fd >= 0 as ::core::ffi::c_int {
+            close(lock_fd);
+        }
+        pthread_mutex_unlock(&raw mut migration_process_mutex);
+        return -1 as ::core::ffi::c_int;
+    }
+    if flock(lock_fd, LOCK_EX | LOCK_NB) != 0 as ::core::ffi::c_int {
+        let mut saved_errno: ::core::ffi::c_int = *__errno_location();
+        close(lock_fd);
+        pthread_mutex_unlock(&raw mut migration_process_mutex);
+        return if saved_errno == EWOULDBLOCK {
+            0 as ::core::ffi::c_int
+        } else {
+            -1 as ::core::ffi::c_int
+        };
+    }
+    let mut result: ::core::ffi::c_int = process_one_exclusive();
+    flock(lock_fd, LOCK_UN);
+    close(lock_fd);
+    pthread_mutex_unlock(&raw mut migration_process_mutex);
+    return result;
 }
 unsafe extern "C" fn migration_worker_main(
     mut unused: *mut ::core::ffi::c_void,
