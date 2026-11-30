@@ -186,11 +186,14 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
     int count = 0;
     pthread_mutex_lock(mutex);
     sqlite3_stmt *statement = NULL;
-    if (sqlite3_prepare_v2(db, deletion_uuid ? scoped : sweep, -1, &statement, NULL) == SQLITE_OK) {
+    int rc = sqlite3_prepare_v2(db, deletion_uuid ? scoped : sweep, -1, &statement, NULL);
+    if (rc == SQLITE_OK) {
         if (deletion_uuid) sqlite3_bind_text(statement, 1, deletion_uuid, -1, SQLITE_TRANSIENT);
         sqlite3_bind_int(statement, 2, local_only);
         sqlite3_bind_int(statement, 3, local_only ? 32 : 1);
-        while (count < 32 && sqlite3_step(statement) == SQLITE_ROW) {
+        while (count < 32) {
+            rc = sqlite3_step(statement);
+            if (rc != SQLITE_ROW) break;
             deletion_item_t *item = &items[count++];
             memset(item, 0, sizeof(*item));
             item->id = sqlite3_column_int64(statement, 0);
@@ -204,6 +207,10 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
         }
     }
     if (statement) sqlite3_finalize(statement);
+    if (rc != SQLITE_DONE) {
+        pthread_mutex_unlock(mutex);
+        return -1;
+    }
     int claimed_count = 0;
     for (int i = 0; i < count; i++) {
         sqlite3_stmt *claim_stmt = NULL;
