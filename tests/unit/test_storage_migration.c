@@ -179,11 +179,21 @@ void test_verified_move_commits_location_then_removes_source(void) {
 }
 
 void test_restart_interrupted_copy_is_reclaimed_and_completed(void) {
-    uint64_t recording_id = add_complete_recording("restart-safe payload");
+    const char *payload = "restart-safe payload";
+    uint64_t recording_id = add_complete_recording(payload);
     storage_migration_job_t job;
     TEST_ASSERT_EQUAL_INT(
         DB_STORAGE_MIGRATION_OK,
         db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    char partial_path[MAX_PATH_LENGTH];
+    TEST_ASSERT_TRUE(snprintf(partial_path, sizeof(partial_path),
+        "%s.migration-%s.part", destination_path, job.uuid) < (int)sizeof(partial_path));
+    write_payload(partial_path, "res");
+    struct stat partial_identity;
+    TEST_ASSERT_EQUAL_INT(0, stat(partial_path, &partial_identity));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_bind_staging(job.uuid, partial_path,
+            (uint64_t)partial_identity.st_dev, (uint64_t)partial_identity.st_ino));
     char sql[256];
     snprintf(sql, sizeof(sql),
              "UPDATE storage_migration_jobs SET state='copying',"
@@ -197,6 +207,41 @@ void test_restart_interrupted_copy_is_reclaimed_and_completed(void) {
         db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
     TEST_ASSERT_EQUAL_INT(1, job.attempt_count);
+    assert_file_equals_payload(destination_path, payload);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(partial_path, F_OK));
+    TEST_ASSERT_EQUAL_STRING("", job.staging_path);
+}
+
+void test_staging_reclamation_preserves_replacement_inode(void) {
+    uint64_t recording_id = add_complete_recording("source remains");
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    char partial_path[MAX_PATH_LENGTH];
+    TEST_ASSERT_TRUE(snprintf(partial_path, sizeof(partial_path),
+        "%s.migration-%s.part", destination_path, job.uuid) < (int)sizeof(partial_path));
+    write_payload(partial_path, "owned attempt");
+    struct stat original;
+    TEST_ASSERT_EQUAL_INT(0, stat(partial_path, &original));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_bind_staging(job.uuid, partial_path,
+            (uint64_t)original.st_dev, (uint64_t)original.st_ino));
+    int held = open(partial_path, O_RDONLY | O_NOFOLLOW);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(0, held);
+    TEST_ASSERT_EQUAL_INT(0, unlink(partial_path));
+    write_payload(partial_path, "replacement sentinel");
+    char sql[256];
+    snprintf(sql, sizeof(sql),
+        "UPDATE storage_migration_jobs SET state='failed' WHERE uuid='%s';", job.uuid);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK,
+        sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
+    assert_file_equals_payload(partial_path, "replacement sentinel");
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING(partial_path, job.staging_path);
+    TEST_ASSERT_EQUAL_INT(0, close(held));
+    TEST_ASSERT_EQUAL_INT(0, unlink(partial_path));
 }
 
 void test_interrupted_copy_at_attempt_limit_is_reclaimed(void) {
@@ -493,6 +538,7 @@ int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_verified_move_commits_location_then_removes_source);
     RUN_TEST(test_restart_interrupted_copy_is_reclaimed_and_completed);
+    RUN_TEST(test_staging_reclamation_preserves_replacement_inode);
     RUN_TEST(test_interrupted_copy_at_attempt_limit_is_reclaimed);
     RUN_TEST(test_cancelled_interrupted_copy_is_reclaimed);
     RUN_TEST(test_active_transfer_is_not_claimed_again);

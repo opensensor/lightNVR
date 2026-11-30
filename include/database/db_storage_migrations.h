@@ -50,6 +50,10 @@ typedef struct {
     uint64_t source_ino;
     int64_t source_ctime_sec;
     int64_t source_ctime_nsec;
+    char source_etag[192];
+    char staging_path[MAX_PATH_LENGTH];
+    uint64_t staging_dev;
+    uint64_t staging_ino;
 } storage_migration_job_t;
 
 typedef enum {
@@ -83,6 +87,12 @@ int db_storage_migration_claim_interrupted(storage_migration_job_t *job);
 db_storage_migration_result_t db_storage_migration_bind_source_identity(
     const char *uuid, uint64_t dev, uint64_t ino,
     int64_t ctime_sec, int64_t ctime_nsec, storage_migration_job_t *job);
+db_storage_migration_result_t db_storage_migration_bind_source_etag(
+    const char *uuid, const char *etag, storage_migration_job_t *job);
+db_storage_migration_result_t db_storage_migration_bind_staging(
+    const char *uuid, const char *path, uint64_t dev, uint64_t ino);
+db_storage_migration_result_t db_storage_migration_clear_staging(const char *uuid,
+    const char *path, uint64_t dev, uint64_t ino);
 /* Refresh ctime only after the same source inode was safely restored. */
 db_storage_migration_result_t db_storage_migration_refresh_source_ctime(
     const storage_migration_job_t *job, int64_t ctime_sec, int64_t ctime_nsec);

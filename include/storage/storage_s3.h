@@ -35,6 +35,9 @@ int storage_s3_read_range(const storage_target_t *target, const char *key,
                           char error[STORAGE_TARGET_ERROR_MAX]);
 int storage_s3_stat(const storage_target_t *target, const char *key,
                     uint64_t *size, char error[STORAGE_TARGET_ERROR_MAX]);
+int storage_s3_stat_etag(const storage_target_t *target, const char *key,
+                         uint64_t *size, char etag[192],
+                         char error[STORAGE_TARGET_ERROR_MAX]);
 int storage_s3_upload(const storage_target_t *target, const char *key,
                       const char *path, const char *checksum,
                       const storage_transfer_control_t *control,
@@ -55,5 +58,7 @@ int storage_s3_upload_status(const storage_target_t *target, const char *key,
                              const char *upload_id, char error[STORAGE_TARGET_ERROR_MAX]);
 int storage_s3_delete(const storage_target_t *target, const char *key,
                       char error[STORAGE_TARGET_ERROR_MAX]);
+int storage_s3_delete_if_match(const storage_target_t *target, const char *key,
+                               const char *etag, char error[STORAGE_TARGET_ERROR_MAX]);
 
 #endif

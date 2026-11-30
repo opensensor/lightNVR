@@ -233,11 +233,16 @@ class S3Handler(BaseHTTPRequestHandler):
                     return self.respond_unlocked(200, b'<CompleteMultipartUploadResult/>')
             if self.command == 'PUT':
                 self.objects[identity] = body
-                return self.respond_unlocked(200)
+                return self.respond_unlocked(200, headers={
+                    'ETag': '"' + hashlib.md5(body).hexdigest() + '"'})
             if self.command == 'DELETE':
                 if bucket == 'delete-retry' and '/recordings/' in key and identity not in self.failed_deletions:
                     self.failed_deletions.add(identity)
                     return self.respond_unlocked(503)
+                current = self.objects.get(identity)
+                condition = self.headers.get('If-Match')
+                if condition and current is not None and condition != '"' + hashlib.md5(current).hexdigest() + '"':
+                    return self.respond_unlocked(412)
                 self.objects.pop(identity, None)
                 return self.respond_unlocked(204)
             value = self.objects.get(identity)
@@ -245,6 +250,7 @@ class S3Handler(BaseHTTPRequestHandler):
             return self.respond(404)
         if bucket == 'corrupt' and '/recordings/' in key and self.command == 'GET':
             value = b'!' + value[1:]
+        etag = '"' + hashlib.md5(value).hexdigest() + '"'
         requested_range = self.headers.get('Range')
         if requested_range:
             match = re.fullmatch(r'bytes=(\d+)-(\d+)', requested_range)
@@ -254,8 +260,9 @@ class S3Handler(BaseHTTPRequestHandler):
             if start > end or start >= len(value):
                 return self.respond(416)
             end = min(end, len(value) - 1)
-            return self.respond(206, value[start:end+1], {'Content-Range': f'bytes {start}-{end}/{len(value)}'})
-        return self.respond(200, value)
+            return self.respond(206, value[start:end+1], {
+                'Content-Range': f'bytes {start}-{end}/{len(value)}', 'ETag': etag})
+        return self.respond(200, value, {'ETag': etag})
 
     do_GET = handle_request
     do_HEAD = handle_request

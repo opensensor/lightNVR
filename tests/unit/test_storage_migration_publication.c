@@ -640,7 +640,7 @@ static void publication_failure(int error) {
     assert_source_location(id); TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
-    assert_bytes(temporary_path, payload);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
 }
 static void test_unsupported_atomic_publication_retains_temporary(void) { publication_failure(ENOSYS); }
 static void test_unsupported_filesystem_publication_retains_temporary(void) { publication_failure(EINVAL); }
@@ -651,7 +651,7 @@ static void test_collision_cleanup_failure_never_overwrites_competing_destinatio
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one()); TEST_ASSERT_TRUE(injected);
     TEST_ASSERT_TRUE(part_unlinkat_failed);
     assert_bytes(destination_path, "concurrent destination data"); assert_source_location(id);
-    assert_bytes(temporary_path, payload);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("failed", job.state);
 }
@@ -733,21 +733,18 @@ static void test_preexisting_temporary_survives_failed_job_and_later_cleanup(voi
     assert_bytes(destination_path, "unowned final cleanup sentinel");
     assert_source_location(id); assert_cleanup_pending(&job, "failed");
 }
-static void test_retry_preserves_previous_attempt_and_uses_fresh_artifact(void) {
+static void test_retry_reclaims_previous_attempt_and_uses_fresh_artifact(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
-    struct stat legacy_before, legacy_after;
     publication_error = EIO;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
-    assert_source_location(id); assert_bytes(temporary_path, payload);
-    TEST_ASSERT_EQUAL_INT(0, lstat(temporary_path, &legacy_before));
+    assert_source_location(id);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
     publication_error = 0;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
         "UPDATE storage_migration_jobs SET next_attempt_at=0;", NULL, NULL, NULL));
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
-    TEST_ASSERT_EQUAL_INT(0, lstat(temporary_path, &legacy_after));
-    TEST_ASSERT_EQUAL_UINT64((uint64_t)legacy_before.st_dev, (uint64_t)legacy_after.st_dev);
-    TEST_ASSERT_EQUAL_UINT64((uint64_t)legacy_before.st_ino, (uint64_t)legacy_after.st_ino);
-    assert_bytes(temporary_path, payload); assert_bytes(destination_path, payload);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
+    assert_bytes(destination_path, payload);
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
 }
@@ -779,7 +776,7 @@ static void test_quarantine_unsupported_retains_temporary(void) {
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
-    assert_bytes(temporary_path, payload);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
     assert_bytes(source_path, payload);
     TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
 }
@@ -822,14 +819,14 @@ static void test_modified_verified_inode_is_rejected(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     replacement_kind = 4; armed = true;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one()); TEST_ASSERT_TRUE(injected);
-    assert_source_location(id); assert_bytes(temporary_path, "modified verified inode");
+    assert_source_location(id); TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
     TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
 }
 static void test_same_length_modified_verified_inode_is_rejected(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     replacement_kind = 5; armed = true;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one()); TEST_ASSERT_TRUE(injected);
-    assert_source_location(id); assert_bytes(temporary_path, "Verified source recording");
+    assert_source_location(id); TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
     TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
 }
 static void test_parent_replacement_with_same_file_inode_is_rejected(void) {
@@ -928,7 +925,7 @@ int main(void) {
     RUN_TEST(test_destination_inspection_error_keeps_cleanup_pending);
     RUN_TEST(test_preexisting_temporary_is_preserved_while_fresh_attempt_succeeds);
     RUN_TEST(test_preexisting_temporary_survives_failed_job_and_later_cleanup);
-    RUN_TEST(test_retry_preserves_previous_attempt_and_uses_fresh_artifact);
+    RUN_TEST(test_retry_reclaims_previous_attempt_and_uses_fresh_artifact);
     RUN_TEST(test_preexisting_temporary_symlink_and_target_survive);
     RUN_TEST(test_fresh_attempt_without_legacy_name_keeps_cleanup_pending);
     RUN_TEST(test_quarantine_unsupported_retains_temporary);
