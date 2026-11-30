@@ -414,9 +414,10 @@ int db_storage_migration_claim_due(storage_migration_job_t *job) {
     const char *select_sql = "SELECT " MIGRATION_SELECT_FIELDS
         "FROM storage_migration_jobs j WHERE "
         "(j.state='cleanup_pending' AND j.next_attempt_at<=strftime('%s','now')) OR "
-        "((j.cancel_requested=0 AND j.attempt_count<j.max_attempts AND ("
+        "((j.state IN('copying','verifying','committing') OR "
+        "(j.cancel_requested=0 AND j.attempt_count<j.max_attempts AND ("
         "j.state='queued' OR "
-        "(j.state='retry_wait' AND j.next_attempt_at<=strftime('%s','now')))) AND ("
+        "(j.state='retry_wait' AND j.next_attempt_at<=strftime('%s','now'))))) AND ("
         "j.window_start_minute=j.window_end_minute OR "
         "(j.window_start_minute<j.window_end_minute AND "
         " (CAST(strftime('%H','now','localtime') AS INTEGER)*60+"
@@ -921,14 +922,17 @@ db_storage_migration_result_t db_storage_migration_retry(
         "AND EXISTS(SELECT 1 FROM storage_targets st "
         "JOIN recordings r2 ON r2.id=storage_migration_jobs.recording_id "
         "WHERE st.uuid=storage_migration_jobs.destination_target_uuid "
-        "AND (COALESCE(st.archive_budget_bytes,0)=0 OR "
-        "COALESCE((SELECT SUM(COALESCE(rj.size_bytes,0)) "
-        "FROM storage_migration_jobs j2 "
-        "JOIN recordings rj ON rj.id=j2.recording_id "
-        "WHERE j2.destination_target_uuid=storage_migration_jobs.destination_target_uuid "
-        "AND j2.uuid<>? "
-        "AND j2.state IN('queued','copying','verifying','committing')),0) "
-        "+ COALESCE(r2.size_bytes,0) <= st.archive_budget_bytes));";
+        "AND (st.target_type<>'s3' OR st.archive_budget_bytes=0 OR "
+        "EXISTS(SELECT 1 FROM storage_recording_copies existing "
+        "WHERE existing.recording_id=r2.id AND existing.target_uuid=st.uuid) OR "
+        "COALESCE(st.recording_bytes,0)+COALESCE(st.replica_bytes,0)+"
+        "COALESCE((SELECT SUM(j2.bytes_total) FROM storage_migration_jobs j2 "
+        "WHERE j2.destination_target_uuid=st.uuid AND j2.uuid<>? "
+        "AND j2.state NOT IN('completed','cleanup_pending') "
+        "AND j2.artifacts_cleaned=0 AND NOT EXISTS("
+        "SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=j2.recording_id "
+        "AND c.target_uuid=st.uuid)),0)+COALESCE(r2.size_bytes,0) "
+        "<= st.archive_budget_bytes));";
     pthread_mutex_lock(mutex);
     sqlite3_stmt *statement = NULL;
     int result = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);

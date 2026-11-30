@@ -212,6 +212,32 @@ void test_cancelled_interrupted_copy_is_reclaimed(void) {
     TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
 }
 
+void test_retry_rechecks_object_destination_budget(void) {
+    const char *payload = "retry budget payload";
+    uint64_t recording_id = add_complete_recording(payload);
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    char sql[512];
+    snprintf(sql, sizeof(sql),
+        "UPDATE storage_migration_jobs SET state='failed',artifacts_cleaned=1 "
+        "WHERE uuid='%s';", job.uuid);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    snprintf(sql, sizeof(sql),
+        "UPDATE storage_targets SET target_type='s3',archive_budget_bytes=%zu "
+        "WHERE uuid='%s';", strlen(payload) - 1, destination_uuid);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_CONFLICT,
+        db_storage_migration_retry(job.uuid, &job));
+    snprintf(sql, sizeof(sql),
+        "UPDATE storage_targets SET archive_budget_bytes=%zu WHERE uuid='%s';",
+        strlen(payload), destination_uuid);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_retry(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("queued", job.state);
+}
+
 void test_destination_collision_fails_without_changing_source(void) {
     uint64_t recording_id = add_complete_recording("source payload");
     write_payload(destination_path, "different destination payload");
@@ -403,6 +429,7 @@ int main(void) {
     RUN_TEST(test_restart_interrupted_copy_is_reclaimed_and_completed);
     RUN_TEST(test_interrupted_copy_at_attempt_limit_is_reclaimed);
     RUN_TEST(test_cancelled_interrupted_copy_is_reclaimed);
+    RUN_TEST(test_retry_rechecks_object_destination_budget);
     RUN_TEST(test_destination_collision_fails_without_changing_source);
     RUN_TEST(test_verified_copy_retains_source_and_registers_replica);
     RUN_TEST(test_cancelled_job_can_be_manually_retried);
