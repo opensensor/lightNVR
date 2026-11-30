@@ -263,8 +263,10 @@ void test_retry_rechecks_object_destination_budget(void) {
 }
 
 void test_destination_collision_fails_without_changing_source(void) {
-    uint64_t recording_id = add_complete_recording("source payload");
-    write_payload(destination_path, "different destination payload");
+    const char *source_payload = "source payload";
+    const char *destination_payload = "different destination payload";
+    uint64_t recording_id = add_complete_recording(source_payload);
+    write_payload(destination_path, destination_payload);
     storage_migration_job_t job;
     TEST_ASSERT_EQUAL_INT(
         DB_STORAGE_MIGRATION_OK,
@@ -280,6 +282,22 @@ void test_destination_collision_fails_without_changing_source(void) {
     TEST_ASSERT_EQUAL_INT(
         0, get_recording_metadata_by_id(recording_id, &recording));
     TEST_ASSERT_EQUAL_STRING(source_uuid, recording.storage_target_uuid);
+
+    char source_buf[128] = {0};
+    FILE *source_file = fopen(source_path, "rb");
+    TEST_ASSERT_NOT_NULL(source_file);
+    size_t source_read = fread(source_buf, 1, sizeof(source_buf) - 1, source_file);
+    TEST_ASSERT_EQUAL_INT(0, fclose(source_file));
+    source_buf[source_read] = '\0';
+    TEST_ASSERT_EQUAL_STRING(source_payload, source_buf);
+
+    char destination_buf[128] = {0};
+    FILE *destination_file = fopen(destination_path, "rb");
+    TEST_ASSERT_NOT_NULL(destination_file);
+    size_t destination_read = fread(destination_buf, 1, sizeof(destination_buf) - 1, destination_file);
+    TEST_ASSERT_EQUAL_INT(0, fclose(destination_file));
+    destination_buf[destination_read] = '\0';
+    TEST_ASSERT_EQUAL_STRING(destination_payload, destination_buf);
 }
 
 void test_verified_copy_retains_source_and_registers_replica(void) {
