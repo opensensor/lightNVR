@@ -31,6 +31,7 @@ static char source_uuid[LIGHTNVR_UUID_STRING_SIZE], destination_uuid[LIGHTNVR_UU
 static bool armed, injected;
 static int replacement_kind, publication_error, destination_stat_error;
 static bool fail_part_unlinkat, part_unlinkat_failed;
+static bool fail_source_unlinkat;
 static int quarantine_error, committing_replacement;
 static bool restore_collision, commit_failure_replacement, cancel_after_publication;
 static bool replace_source_after_staging;
@@ -72,6 +73,11 @@ static void *start_worker_on_thread(void *unused) {
 }
 int __real_unlinkat(int, const char *, int);
 int __wrap_unlinkat(int parent, const char *name, int flags) {
+    if (fail_source_unlinkat && flags == 0 && strcmp(name, "verified") == 0) {
+        fail_source_unlinkat = false;
+        errno = EACCES;
+        return -1;
+    }
     if (fail_part_unlinkat && (flags & AT_REMOVEDIR) &&
         strstr(name, ".migration-")) {
         part_unlinkat_failed = true;
@@ -284,6 +290,7 @@ void setUp(void) {
     replace_source_after_commit = false;
     remove_source_after_commit = false;
     replace_source_after_staging = false;
+    fail_source_unlinkat = false;
     existing_bind_injection = 0; private_artifact[0] = 0;
     unlink(sentinel); unlink(verified_part); put_file(sentinel, "sentinel unchanged");
     configure_targets();
@@ -392,6 +399,28 @@ static void test_source_already_removed_after_commit_completes_cleanup(void) {
                           db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
     TEST_ASSERT_NOT_EQUAL_INT(0, access(source_path, F_OK));
+    assert_bytes(destination_path, payload);
+}
+
+static void test_restored_source_identity_allows_cleanup_retry(void) {
+    storage_migration_job_t job;
+    create_job(&job, "move");
+    fail_source_unlinkat = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(fail_source_unlinkat);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    assert_bytes(source_path, payload);
+    struct stat restored;
+    TEST_ASSERT_EQUAL_INT(0, stat(source_path, &restored));
+    TEST_ASSERT_EQUAL_INT64(restored.st_ctim.tv_sec, job.source_ctime_sec);
+    TEST_ASSERT_EQUAL_INT64(restored.st_ctim.tv_nsec, job.source_ctime_nsec);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET next_attempt_at=0;", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
+    TEST_ASSERT_EQUAL_INT(-1, access(source_path, F_OK));
     assert_bytes(destination_path, payload);
 }
 
@@ -766,6 +795,7 @@ int main(void) {
     RUN_TEST(test_same_bytes_source_replacement_is_retained);
     RUN_TEST(test_source_path_reused_during_cleanup_is_preserved);
     RUN_TEST(test_source_already_removed_after_commit_completes_cleanup);
+    RUN_TEST(test_restored_source_identity_allows_cleanup_retry);
     RUN_TEST(test_normal_copy_keeps_source_and_verified_replica);
     RUN_TEST(test_regular_destination_appearing_after_check_is_not_overwritten);
     RUN_TEST(test_symlink_destination_appearing_after_check_is_retained);

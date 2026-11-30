@@ -794,21 +794,20 @@ static int remove_verified_source(const storage_migration_job_t *job,
 restore:
     if (move_migration_noreplace(private_fd, "verified", parent, leaf) == 0) {
         struct stat restored_after;
-        if (fstatat(parent, leaf, &restored_after, AT_SYMLINK_NOFOLLOW) == 0 &&
-            same_verified_file(&before, &restored_after)) {
-            /*
-             * The restore rename can update inode metadata (for example ctime).
-             * Persist the restored identity so subsequent cleanup retries do not
-             * reject the source using stale pre-staging identity.
-             */
-            if (db_storage_migrations_update_source_identity(job->id, &restored_after) == 0 &&
-                fsync(parent) == 0) {
-                retained = false;
-            } else {
-                log_warn("Restored source identity could not be persisted; retained: %s", source_path);
-            }
+        retained = false;
+        if (fstat(source, &after) == 0 &&
+            fstatat(parent, leaf, &restored_after, AT_SYMLINK_NOFOLLOW) == 0 &&
+            same_verified_file(&before, &after) &&
+            same_verified_file(&after, &restored_after)) {
+            /* Rename may change ctime. Persist the new value only after the
+             * restored directory entry is durable and still names our inode. */
+            if (fsync(parent) != 0 ||
+                db_storage_migration_refresh_source_ctime(job,
+                    restored_after.st_ctim.tv_sec,
+                    restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK)
+                log_warn("Restored source identity could not be persisted: %s", source_path);
         } else {
-            log_warn("Restored source identity verification failed; retained: %s", source_path);
+            log_warn("Restored source identity verification failed: %s", source_path);
         }
     }
 done:

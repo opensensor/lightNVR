@@ -80,6 +80,9 @@ int db_storage_migration_claim_due(storage_migration_job_t *job);
 db_storage_migration_result_t db_storage_migration_bind_source_identity(
     const char *uuid, uint64_t dev, uint64_t ino,
     int64_t ctime_sec, int64_t ctime_nsec, storage_migration_job_t *job);
+/* Refresh ctime only after the same source inode was safely restored. */
+db_storage_migration_result_t db_storage_migration_refresh_source_ctime(
+    const storage_migration_job_t *job, int64_t ctime_sec, int64_t ctime_nsec);
 db_storage_migration_result_t db_storage_migration_update_progress(
     const char *uuid, const char *state, uint64_t bytes_copied,
     uint64_t bytes_total);
