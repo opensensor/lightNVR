@@ -89,7 +89,13 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
             safe_strcpy(error, "Deletion object is not a regular file", sizeof(error), 0);
         } else if (unlink(path) == 0) success = file_removed = true;
         else if (errno == ENOENT) success = true;
-        else safe_strcpy(error, "Cannot remove recording file", sizeof(error), 0);
+        else {
+            int unlink_errno = errno;
+            char unlink_error[STORAGE_TARGET_ERROR_MAX];
+            snprintf(unlink_error, sizeof(unlink_error), "Cannot remove recording file (errno=%d: %s)",
+                unlink_errno, strerror(unlink_errno));
+            safe_strcpy(error, unlink_error, sizeof(error), 0);
+        }
     }
     sqlite3 *db = get_db_handle();
     pthread_mutex_t *mutex = get_db_mutex();
