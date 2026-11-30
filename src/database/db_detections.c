@@ -749,9 +749,12 @@ int get_detection_results_for_camera_readonly(const char *camera_uuid,
     if (db_open_readonly_connection(&connection) != 0) return -1;
     sqlite3_busy_timeout(connection, 1000);
     time_t now = time(NULL);
-    time_t lower = start_time;
-    if (start_time <= 0 && end_time <= 0 && max_age > 0)
-        lower = now - (time_t)max_age;
+    time_t lower = (start_time > 0) ? start_time : 0;
+    if (max_age > 0) {
+        time_t age_lower = now - (time_t)max_age;
+        if (lower <= 0 || lower < age_lower)
+            lower = age_lower;
+    }
     /* Bind the already-authorized capture identity in the same SELECT as rows
      * and timestamps. Reusing a display name cannot attach another camera's
      * captured detections; legacy NULL/empty identities retain name fallback. */
