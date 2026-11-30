@@ -89,7 +89,13 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
             safe_strcpy(error, "Deletion object is not a regular file", sizeof(error), 0);
         } else if (unlink(path) == 0) success = file_removed = true;
         else if (errno == ENOENT) success = true;
-        else safe_strcpy(error, "Cannot remove recording file", sizeof(error), 0);
+        else {
+            int unlink_errno = errno;
+            char unlink_error[STORAGE_TARGET_ERROR_MAX];
+            snprintf(unlink_error, sizeof(unlink_error), "Cannot remove recording file (errno=%d: %s)",
+                unlink_errno, strerror(unlink_errno));
+            safe_strcpy(error, unlink_error, sizeof(error), 0);
+        }
     }
     sqlite3 *db = get_db_handle();
     pthread_mutex_t *mutex = get_db_mutex();
@@ -216,6 +222,7 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
         return -1;
     }
     int claimed_count = 0;
+    pthread_mutex_unlock(mutex);
     for (int i = 0; i < count; i++) {
         sqlite3_stmt *claim_stmt = NULL;
         static const char *const claim_sql =
@@ -223,6 +230,7 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
             "updated_at=strftime('%s','now') "
             "WHERE id=?1 AND state<>'completed' AND "
             "next_attempt_at<=strftime('%s','now');";
+        pthread_mutex_lock(mutex);
         if (sqlite3_prepare_v2(db, claim_sql, -1, &claim_stmt, NULL) == SQLITE_OK) {
             sqlite3_bind_int64(claim_stmt, 1, items[i].id);
             items[i].lease_until = (int64_t)time(NULL) + 900;
@@ -233,9 +241,7 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
             }
         }
         if (claim_stmt) sqlite3_finalize(claim_stmt);
-    }
-    pthread_mutex_unlock(mutex);
-    for (int i = 0; i < count; i++) {
+        pthread_mutex_unlock(mutex);
         if (!items[i].claimed) continue;
         process_item(&items[i], local_only, removed);
     }
