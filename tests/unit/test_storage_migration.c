@@ -524,8 +524,15 @@ void test_retrieval_skips_recordings_pending_deletion(void) {
 
 int main(void) {
     if (!mkdtemp(test_db_root)) return 2;
-    TEST_ASSERT_NOT_NULL(mkdtemp(source_root));
-    TEST_ASSERT_NOT_NULL(mkdtemp(destination_root));
+    if (!mkdtemp(source_root)) {
+        rmdir(test_db_root);
+        return 3;
+    }
+    if (!mkdtemp(destination_root)) {
+        rmdir(source_root);
+        rmdir(test_db_root);
+        return 4;
+    }
     snprintf(source_path, sizeof(source_path), "%s/camera/clip.mp4",
              source_root);
     snprintf(destination_path, sizeof(destination_path), "%s/camera/clip.mp4",
