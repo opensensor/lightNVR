@@ -216,6 +216,7 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
         return -1;
     }
     int claimed_count = 0;
+    pthread_mutex_unlock(mutex);
     for (int i = 0; i < count; i++) {
         sqlite3_stmt *claim_stmt = NULL;
         static const char *const claim_sql =
@@ -223,6 +224,7 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
             "updated_at=strftime('%s','now') "
             "WHERE id=?1 AND state<>'completed' AND "
             "next_attempt_at<=strftime('%s','now');";
+        pthread_mutex_lock(mutex);
         if (sqlite3_prepare_v2(db, claim_sql, -1, &claim_stmt, NULL) == SQLITE_OK) {
             sqlite3_bind_int64(claim_stmt, 1, items[i].id);
             items[i].lease_until = (int64_t)time(NULL) + 900;
@@ -233,9 +235,7 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
             }
         }
         if (claim_stmt) sqlite3_finalize(claim_stmt);
-    }
-    pthread_mutex_unlock(mutex);
-    for (int i = 0; i < count; i++) {
+        pthread_mutex_unlock(mutex);
         if (!items[i].claimed) continue;
         process_item(&items[i], local_only, removed);
     }
