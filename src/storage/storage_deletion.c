@@ -97,7 +97,7 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
     const char *sql = "UPDATE storage_deletion_objects SET state=?,last_error=?,"
         "attempt_count=attempt_count+1,next_attempt_at=CASE WHEN ? THEN 0 ELSE "
         "strftime('%s','now')+MIN(3600,30*(1<<MIN(attempt_count,7))) END,"
-        "target_uuid=CASE WHEN ? THEN NULL ELSE target_uuid END,updated_at=strftime('%s','now') WHERE id=? AND claimed=1;";
+        "target_uuid=CASE WHEN ? THEN NULL ELSE target_uuid END,updated_at=strftime('%s','now') WHERE id=? AND state<>'completed';";
     int updated = 0;
     if (sqlite3_prepare_v2(db, sql, -1, &statement, NULL) == SQLITE_OK) {
         sqlite3_bind_text(statement, 1, success ? "completed" : "retry_wait", -1, SQLITE_STATIC);
@@ -206,6 +206,7 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
             safe_strcpy(item->upload_id, (const char *)sqlite3_column_text(statement, 6), sizeof(item->upload_id), 0);
             item->claimed = 0;
         }
+        if (count == 32) rc = sqlite3_step(statement);
     }
     if (statement) sqlite3_finalize(statement);
     if (rc != SQLITE_DONE) {
