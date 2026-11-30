@@ -557,8 +557,8 @@ static int recording_delete(uint64_t id, const char *reason, uint64_t *removed,
         "INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,size_bytes) "
         "SELECT ?2,source_target_uuid,source_object_key,bytes_total FROM storage_migration_jobs "
         "WHERE recording_id=?1 AND state='cleanup_pending';",
-        "INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,size_bytes,upload_id) "
-        "SELECT ?2,destination_target_uuid,destination_object_key,bytes_total,upload_id FROM storage_migration_jobs "
+        "INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,size_bytes,upload_id) "
+        "SELECT ?2,destination_target_uuid,bytes_total,upload_id FROM storage_migration_jobs "
         "WHERE recording_id=?1 AND state NOT IN('completed','cleanup_pending');",
         "INSERT INTO storage_deletion_objects(deletion_uuid,file_path,size_bytes) "
         "SELECT ?2,file_path,size_bytes FROM storage_retrieval_jobs WHERE recording_id=?1;",
