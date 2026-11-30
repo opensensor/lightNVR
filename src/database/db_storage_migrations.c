@@ -134,6 +134,40 @@ db_storage_migration_result_t db_storage_migration_bind_source_identity(
         ? DB_STORAGE_MIGRATION_OK : DB_STORAGE_MIGRATION_CONFLICT;
 }
 
+db_storage_migration_result_t db_storage_migration_refresh_source_ctime(
+    const storage_migration_job_t *job, int64_t ctime_sec, int64_t ctime_nsec) {
+    if (!job || !lightnvr_uuid_is_valid(job->uuid) || !job->source_identity_known ||
+        ctime_nsec < 0 || ctime_nsec >= 1000000000)
+        return DB_STORAGE_MIGRATION_INVALID;
+    sqlite3 *db = get_db_handle();
+    pthread_mutex_t *mutex = get_db_mutex();
+    if (!db || !mutex) return DB_STORAGE_MIGRATION_ERROR;
+    pthread_mutex_lock(mutex);
+    sqlite3_stmt *statement = NULL;
+    int rc = sqlite3_prepare_v2(db,
+        "UPDATE storage_migration_jobs SET source_ctime_sec=?1,source_ctime_nsec=?2,"
+        "updated_at=strftime('%s','now'),revision=revision+1 "
+        "WHERE uuid=?3 AND state='cleanup_pending' AND source_identity_known=1 "
+        "AND source_dev=?4 AND source_ino=?5 "
+        "AND source_ctime_sec=?6 AND source_ctime_nsec=?7;",
+        -1, &statement, NULL);
+    if (rc == SQLITE_OK) {
+        sqlite3_bind_int64(statement, 1, ctime_sec);
+        sqlite3_bind_int64(statement, 2, ctime_nsec);
+        sqlite3_bind_text(statement, 3, job->uuid, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int64(statement, 4, (sqlite3_int64)job->source_dev);
+        sqlite3_bind_int64(statement, 5, (sqlite3_int64)job->source_ino);
+        sqlite3_bind_int64(statement, 6, job->source_ctime_sec);
+        sqlite3_bind_int64(statement, 7, job->source_ctime_nsec);
+        rc = sqlite3_step(statement);
+    }
+    int changed = rc == SQLITE_DONE ? sqlite3_changes(db) : 0;
+    if (statement) sqlite3_finalize(statement);
+    pthread_mutex_unlock(mutex);
+    return rc != SQLITE_DONE ? DB_STORAGE_MIGRATION_ERROR :
+        changed == 1 ? DB_STORAGE_MIGRATION_OK : DB_STORAGE_MIGRATION_CONFLICT;
+}
+
 db_storage_migration_result_t db_storage_migration_create(
     uint64_t recording_id, const char *destination_target_uuid,
     int64_t owner_user_id, storage_migration_job_t *job) {

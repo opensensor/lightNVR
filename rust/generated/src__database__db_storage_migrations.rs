@@ -403,6 +403,95 @@ pub unsafe extern "C" fn db_storage_migration_bind_source_identity(
     );
 }
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn db_storage_migration_refresh_source_ctime(
+    mut job: *const storage_migration_job_t,
+    mut ctime_sec: int64_t,
+    mut ctime_nsec: int64_t,
+) -> db_storage_migration_result_t {
+    if job.is_null()
+        || !lightnvr_uuid_is_valid(&raw const (*job).uuid as *const ::core::ffi::c_char)
+        || !(*job).source_identity_known
+        || ctime_nsec < 0 as int64_t
+        || ctime_nsec >= 1000000000 as int64_t
+    {
+        return db_storage_migration_result_t::DB_STORAGE_MIGRATION_INVALID;
+    }
+    let mut db: *mut sqlite3 = get_db_handle();
+    let mut mutex: *mut pthread_mutex_t = get_db_mutex();
+    if db.is_null() || mutex.is_null() {
+        return db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR;
+    }
+    pthread_mutex_lock(mutex);
+    let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+    let mut rc: ::core::ffi::c_int = sqlite3_prepare_v2(
+        db,
+        b"UPDATE storage_migration_jobs SET source_ctime_sec=?1,source_ctime_nsec=?2,updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=?3 AND state='cleanup_pending' AND source_identity_known=1 AND source_dev=?4 AND source_ino=?5 AND source_ctime_sec=?6 AND source_ctime_nsec=?7;\0"
+            .as_ptr() as *const ::core::ffi::c_char,
+        -1 as ::core::ffi::c_int,
+        &raw mut statement,
+        ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+    );
+    if rc == SQLITE_OK {
+        sqlite3_bind_int64(
+            statement,
+            1 as ::core::ffi::c_int,
+            ctime_sec as sqlite3_int64,
+        );
+        sqlite3_bind_int64(
+            statement,
+            2 as ::core::ffi::c_int,
+            ctime_nsec as sqlite3_int64,
+        );
+        sqlite3_bind_text(
+            statement,
+            3 as ::core::ffi::c_int,
+            &raw const (*job).uuid as *const ::core::ffi::c_char,
+            -1 as ::core::ffi::c_int,
+            ::core::mem::transmute::<
+                ::libc::intptr_t,
+                Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
+            >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
+        );
+        sqlite3_bind_int64(
+            statement,
+            4 as ::core::ffi::c_int,
+            (*job).source_dev as sqlite3_int64,
+        );
+        sqlite3_bind_int64(
+            statement,
+            5 as ::core::ffi::c_int,
+            (*job).source_ino as sqlite3_int64,
+        );
+        sqlite3_bind_int64(
+            statement,
+            6 as ::core::ffi::c_int,
+            (*job).source_ctime_sec as sqlite3_int64,
+        );
+        sqlite3_bind_int64(
+            statement,
+            7 as ::core::ffi::c_int,
+            (*job).source_ctime_nsec as sqlite3_int64,
+        );
+        rc = sqlite3_step(statement);
+    }
+    let mut changed: ::core::ffi::c_int = if rc == SQLITE_DONE {
+        sqlite3_changes(db)
+    } else {
+        0 as ::core::ffi::c_int
+    };
+    if !statement.is_null() {
+        sqlite3_finalize(statement);
+    }
+    pthread_mutex_unlock(mutex);
+    return db_storage_migration_result_t(if rc != SQLITE_DONE {
+        db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR.0
+    } else if changed == 1 as ::core::ffi::c_int {
+        db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+    } else {
+        db_storage_migration_result_t::DB_STORAGE_MIGRATION_CONFLICT.0
+    });
+}
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn db_storage_migration_create(
     mut recording_id: uint64_t,
     mut destination_target_uuid: *const ::core::ffi::c_char,

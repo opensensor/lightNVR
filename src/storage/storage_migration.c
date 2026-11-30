@@ -792,8 +792,24 @@ static int remove_verified_source(const storage_migration_job_t *job,
     goto done;
 
 restore:
-    if (move_migration_noreplace(private_fd, "verified", parent, leaf) == 0)
+    if (move_migration_noreplace(private_fd, "verified", parent, leaf) == 0) {
+        struct stat restored_after;
         retained = false;
+        if (fstat(source, &after) == 0 &&
+            fstatat(parent, leaf, &restored_after, AT_SYMLINK_NOFOLLOW) == 0 &&
+            same_verified_file(&before, &after) &&
+            same_verified_file(&after, &restored_after)) {
+            /* Rename may change ctime. Persist the new value only after the
+             * restored directory entry is durable and still names our inode. */
+            if (fsync(parent) != 0 ||
+                db_storage_migration_refresh_source_ctime(job,
+                    restored_after.st_ctim.tv_sec,
+                    restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK)
+                log_warn("Restored source identity could not be persisted: %s", source_path);
+        } else {
+            log_warn("Restored source identity verification failed: %s", source_path);
+        }
+    }
 done:
     if (private_created && !retained) {
         struct stat current;
