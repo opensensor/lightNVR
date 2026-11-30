@@ -16,7 +16,8 @@
 #include "unity.h"
 #include "utils/strings.h"
 
-#define TEST_DB_PATH "/tmp/lightnvr_unit_storage_migration.db"
+static char test_db_root[] = "/tmp/lightnvr_unit_storage_migration-XXXXXX";
+static char test_db_path[MAX_PATH_LENGTH];
 
 static char source_root[] = "/tmp/lightnvr-migration-source-XXXXXX";
 static char destination_root[] = "/tmp/lightnvr-migration-destination-XXXXXX";
