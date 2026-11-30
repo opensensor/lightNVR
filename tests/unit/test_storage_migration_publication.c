@@ -349,10 +349,15 @@ static void test_existing_collision_survives_later_abandoned_cleanup(void) {
 static void test_matching_existing_destination_commits_without_replacing_it(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     put_file(destination_path, payload);
+    struct stat before, after;
+    TEST_ASSERT_EQUAL_INT(0, lstat(destination_path, &before));
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
     assert_bytes(destination_path, payload);
+    TEST_ASSERT_EQUAL_INT(0, lstat(destination_path, &after));
+    TEST_ASSERT_EQUAL_INT(before.st_dev, after.st_dev);
+    TEST_ASSERT_EQUAL_INT(before.st_ino, after.st_ino);
     TEST_ASSERT_EQUAL_INT(-1, access(source_path, F_OK));
     recording_metadata_t recording;
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &recording));
