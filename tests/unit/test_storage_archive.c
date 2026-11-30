@@ -2116,9 +2116,18 @@ static void test_expired_multipart_upload_restarts_from_source(void) {
     }
 }
 
-static void run_unpublished_corrupt_destination_is_retained_case(int same_size) {
+typedef enum {
+    CORRUPT_DEST_SIZE_MISMATCH = 0,
+    CORRUPT_DEST_HASH_MISMATCH = 1,
+    CORRUPT_DEST_EXISTING_COPY = 2
+} corrupt_destination_scenario_t;
+
+static void run_unpublished_corrupt_destination_is_retained_case(corrupt_destination_scenario_t scenario) {
     uint64_t id = recording(false);
-    storage_target_t target = archive_target(same_size == 2 ? "retained-corrupt" : (same_size ? "stale-hash" : "stale-size"), true);
+    storage_target_t target = archive_target(
+        scenario == CORRUPT_DEST_EXISTING_COPY ? "retained-corrupt"
+                                               : (scenario == CORRUPT_DEST_HASH_MISMATCH ? "stale-hash" : "stale-size"),
+        true);
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&target));
     storage_migration_job_t job;
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_create(id, target.uuid, 0, &job));
@@ -2127,7 +2136,7 @@ static void run_unpublished_corrupt_destination_is_retained_case(int same_size) 
     snprintf(corrupt, sizeof(corrupt), "%s/stale.mp4", root);
     FILE *file = fopen(corrupt, "wb");
     TEST_ASSERT_NOT_NULL(file);
-    size_t bytes = same_size ? strlen(payload) : 3;
+    size_t bytes = scenario == CORRUPT_DEST_SIZE_MISMATCH ? 3 : strlen(payload);
     char data[128];
     memset(data, '!', bytes);
     TEST_ASSERT_EQUAL_UINT(bytes, fwrite(data, 1, bytes, file));
@@ -2136,7 +2145,7 @@ static void run_unpublished_corrupt_destination_is_retained_case(int same_size) 
     for (int i = 0; i < 32; i++) snprintf(hash + i * 2, 3, "%02x", digest[i]);
     TEST_ASSERT_EQUAL_INT(0, storage_s3_upload(&target, job.destination_object_key, corrupt, hash, NULL, error));
     unlink(corrupt);
-    if (same_size == 2) {
+    if (scenario == CORRUPT_DEST_EXISTING_COPY) {
         char query[1500];
         snprintf(query, sizeof(query), "INSERT INTO storage_recording_copies(recording_id,target_uuid,object_key,checksum,size_bytes) VALUES(%llu,'%s','%s','%s',%zu);",
                  (unsigned long long)id, target.uuid, job.destination_object_key, hash, bytes);
@@ -2189,6 +2198,15 @@ static void test_archive_replica_failover_and_local_status(void) {
     TEST_ASSERT_EQUAL_INT(1, scalar(query));
     TEST_ASSERT_EQUAL_INT(1, storage_source_process_one());
     TEST_ASSERT_EQUAL_INT(STORAGE_SOURCE_READY, storage_source_resolve(id, path, error));
+    {
+        char recovered[256] = {0};
+        FILE *retrieved = fopen(path, "rb");
+        size_t expected_len = strlen(payload);
+        TEST_ASSERT_NOT_NULL(retrieved);
+        TEST_ASSERT_EQUAL_UINT64(expected_len, fread(recovered, 1, expected_len, retrieved));
+        fclose(retrieved);
+        TEST_ASSERT_EQUAL_STRING_LEN(payload, recovered, expected_len);
+    }
     sql("UPDATE storage_targets SET health_status='unavailable' WHERE target_type='s3';");
     // A completed verified cache can serve playback even with both providers down.
     TEST_ASSERT_EQUAL_INT(STORAGE_SOURCE_MISSING, storage_source_remote(id, &remote));
@@ -2527,7 +2545,30 @@ static void test_stalled_archive_writes_renew_lease_until_completion(void) {
         shutdown(clients[1], SHUT_RDWR);
     }
     close(clients[1]);
-    uv_run(&loop, UV_RUN_DEFAULT);
+    struct timespec drain_start;
+    TEST_ASSERT_EQUAL_INT(0, clock_gettime(CLOCK_MONOTONIC, &drain_start));
+    const long drain_timeout_ms = 5000;
+    bool drain_timed_out = false;
+    for (;;) {
+        int drain_result = uv_run(&loop, UV_RUN_NOWAIT);
+        if (drain_result == 0) break;
+
+        struct timespec drain_now;
+        TEST_ASSERT_EQUAL_INT(0, clock_gettime(CLOCK_MONOTONIC, &drain_now));
+        long elapsed_ms = (drain_now.tv_sec - drain_start.tv_sec) * 1000L +
+                          (drain_now.tv_nsec - drain_start.tv_nsec) / 1000000L;
+        if (elapsed_ms >= drain_timeout_ms) {
+            drain_timed_out = true;
+            break;
+        }
+
+        struct timespec drain_pause = {.tv_nsec = 1000000};
+        nanosleep(&drain_pause, NULL);
+    }
+    if (drain_timed_out) {
+        fprintf(stderr, "FATAL: timed out draining archive loop; aborting before fixture teardown\n");
+        abort();
+    }
     TEST_ASSERT_EQUAL_INT(0, uv_loop_close(&loop));
     TEST_ASSERT_EQUAL_INT_MESSAGE(SQLITE_OK, lease_update1_result, "first lease expiry update failed");
     TEST_ASSERT_EQUAL_INT_MESSAGE(SQLITE_OK, lease_update2_result, "second lease expiry update failed");
