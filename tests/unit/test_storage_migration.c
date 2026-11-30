@@ -507,6 +507,9 @@ int main(void) {
     RUN_TEST(test_retrieval_skips_recordings_pending_deletion);
     int result = UNITY_END();
     shutdown_database();
+    char lock_path[MAX_PATH_LENGTH];
+    snprintf(lock_path, sizeof(lock_path), "%s.migration-worker.lock", test_db_path);
+    unlink(lock_path);
     unlink(test_db_path);
     rmdir(test_db_root);
     unlink(source_path);
