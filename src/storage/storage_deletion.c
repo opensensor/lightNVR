@@ -400,6 +400,7 @@ static int collect_derivatives(uint64_t id, derivative_paths_t *out) {
         }
         size_t digits = strspn(entry->d_name, "0123456789");
         if (!digits || strcmp(entry->d_name + digits, ".jpg")) continue;
+        if (out->count >= DERIVATIVE_PATHS_MAX) break;
         n = snprintf(path, sizeof(path), "%s/%s", directory, entry->d_name);
         if (n < 0 || n >= (int)sizeof(path)) { result = -1; break; }
         derivative_add(out, path);
