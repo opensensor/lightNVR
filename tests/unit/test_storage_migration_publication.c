@@ -30,7 +30,8 @@ static int replacement_kind, publication_error, destination_stat_error;
 static bool fail_part_unlinkat, part_unlinkat_failed;
 static int quarantine_error, committing_replacement;
 static bool restore_collision, commit_failure_replacement, cancel_after_publication;
-static bool replace_source_after_commit, remove_source_after_commit;
+static int replace_source_after_commit;
+static bool remove_source_after_commit;
 static int existing_bind_injection;
 static char private_artifact[MAX_PATH_LENGTH], active_job[LIGHTNVR_UUID_STRING_SIZE];
 static char relocated_parent[256];
@@ -182,27 +183,8 @@ db_storage_migration_result_t __wrap_db_storage_migration_commit_location(
             int n = snprintf(displaced, sizeof(displaced), "%s.replaced", source_path);
             TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof(displaced));
 
-            char original_bytes[512] = {0};
-            size_t original_len = 0;
-            if (mode == 3) {
-                FILE *in = fopen(source_path, "r");
-                TEST_ASSERT_NOT_NULL(in);
-                original_len = fread(original_bytes, 1, sizeof(original_bytes) - 1, in);
-                TEST_ASSERT_EQUAL_INT(0, fclose(in));
-            }
-
             TEST_ASSERT_EQUAL_INT(0, rename(source_path, displaced));
-
-            if (mode == 3) {
-                FILE *out = fopen(source_path, "w");
-                TEST_ASSERT_NOT_NULL(out);
-                if (original_len > 0) {
-                    TEST_ASSERT_EQUAL_UINT(original_len, fwrite(original_bytes, 1, original_len, out));
-                }
-                TEST_ASSERT_EQUAL_INT(0, fclose(out));
-            } else {
-                put_file(source_path, "new recording at old path");
-            }
+            put_file(source_path, "new recording at old path");
         }
     }
     if (result == DB_STORAGE_MIGRATION_OK && remove_source_after_commit) {
@@ -303,6 +285,17 @@ static void test_source_replaced_after_commit_is_retained(void) {
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
                           db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    assert_bytes(source_path, "new recording at old path");
+    assert_bytes(destination_path, payload);
+}
+
+static void test_source_path_replaced_after_commit_is_retained(void) {
+    storage_migration_job_t job;
+    create_job(&job, "move");
+    replace_source_after_commit = 2;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
     assert_bytes(source_path, "new recording at old path");
     assert_bytes(destination_path, payload);
@@ -629,6 +622,7 @@ int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_normal_move_commits_verified_destination_and_removes_source);
     RUN_TEST(test_source_replaced_after_commit_is_retained);
+    RUN_TEST(test_source_path_replaced_after_commit_is_retained);
     RUN_TEST(test_source_already_removed_after_commit_completes_cleanup);
     RUN_TEST(test_normal_copy_keeps_source_and_verified_replica);
     RUN_TEST(test_regular_destination_appearing_after_check_is_not_overwritten);
