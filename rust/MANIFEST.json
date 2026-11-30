@@ -577,9 +577,9 @@
     },
     {
       "c": "src/storage/storage_deletion.c",
-      "c_sha256": "c7109c5233350863be1149d961803001a7c6ad5637cf7cc0fa24ad6621239b7e",
+      "c_sha256": "b22abf3e19df660fa6b1437ba6facb12c5c01540d0f4aacfd1b8e1e328c42dc6",
       "rust": "generated/src__storage__storage_deletion.rs",
-      "rust_sha256": "756aea62b3b7663d838cfe401ded8f56612d04c7c874a387491d3cf84035b75b",
+      "rust_sha256": "8574ed0a1354d87f4b2f4ea68bcc8b3fba009ac79aa69e50ef5b7a20ceef5400",
       "adapted": false
     },
     {

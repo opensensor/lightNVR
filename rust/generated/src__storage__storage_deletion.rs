@@ -127,6 +127,7 @@ unsafe extern "C" {
         __s: *const ::core::ffi::c_char,
         __accept: *const ::core::ffi::c_char,
     ) -> ::core::ffi::c_ulong;
+    unsafe fn strerror(__errnum: ::core::ffi::c_int) -> *mut ::core::ffi::c_char;
     unsafe fn getenv(__name: *const ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
 }
 pub type size_t = usize;
@@ -1475,9 +1476,19 @@ unsafe extern "C" fn process_item(
         } else if *__errno_location() == ENOENT {
             success = r#true != 0;
         } else {
+            let mut unlink_errno: ::core::ffi::c_int = *__errno_location();
+            let mut unlink_error: [::core::ffi::c_char; 256] = [0; 256];
+            snprintf(
+                &raw mut unlink_error as *mut ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                b"Cannot remove recording file (errno=%d: %s)\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                unlink_errno,
+                strerror(unlink_errno),
+            );
             safe_strcpy(
                 &raw mut error as *mut ::core::ffi::c_char,
-                b"Cannot remove recording file\0".as_ptr() as *const ::core::ffi::c_char,
+                &raw mut unlink_error as *mut ::core::ffi::c_char,
                 ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
                 0 as size_t,
             );
@@ -1789,11 +1800,13 @@ unsafe extern "C" fn process_due(
         return -1 as ::core::ffi::c_int;
     }
     let mut claimed_count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    pthread_mutex_unlock(mutex);
     let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     while i < count {
         let mut claim_stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
         static mut claim_sql: *const ::core::ffi::c_char = b"UPDATE storage_deletion_objects SET next_attempt_at=?2,updated_at=strftime('%s','now') WHERE id=?1 AND state<>'completed' AND next_attempt_at<=strftime('%s','now');\0"
             .as_ptr() as *const ::core::ffi::c_char;
+        pthread_mutex_lock(mutex);
         if sqlite3_prepare_v2(
             db,
             claim_sql,
@@ -1824,36 +1837,32 @@ unsafe extern "C" fn process_due(
         if !claim_stmt.is_null() {
             sqlite3_finalize(claim_stmt);
         }
-        i += 1;
-    }
-    pthread_mutex_unlock(mutex);
-    let mut i_0: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while i_0 < count {
-        if items[i_0 as usize].claimed != 0 {
+        pthread_mutex_unlock(mutex);
+        if items[i as usize].claimed != 0 {
             process_item(
-                (&raw mut items as *mut deletion_item_t).offset(i_0 as isize),
+                (&raw mut items as *mut deletion_item_t).offset(i as isize),
                 local_only,
                 removed,
             );
         }
-        i_0 += 1;
+        i += 1;
     }
     pthread_mutex_lock(mutex);
     if !deletion_uuid.is_null() {
         finalize_deletions_locked(db, deletion_uuid);
     } else {
-        let mut i_1: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-        while i_1 < count {
-            if items[i_1 as usize].claimed != 0 {
+        let mut i_0: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+        while i_0 < count {
+            if items[i_0 as usize].claimed != 0 {
                 let mut seen: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
                 let mut j: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-                while j < i_1 && seen == 0 {
+                while j < i_0 && seen == 0 {
                     if items[j as usize].claimed != 0 {
                         seen = (strcmp(
                             &raw mut (*(&raw mut items as *mut deletion_item_t).offset(j as isize))
                                 .deletion as *mut ::core::ffi::c_char,
                             &raw mut (*(&raw mut items as *mut deletion_item_t)
-                                .offset(i_1 as isize))
+                                .offset(i_0 as isize))
                             .deletion as *mut ::core::ffi::c_char,
                         ) == 0 as ::core::ffi::c_int)
                             as ::core::ffi::c_int;
@@ -1863,12 +1872,12 @@ unsafe extern "C" fn process_due(
                 if seen == 0 {
                     finalize_deletions_locked(
                         db,
-                        &raw mut (*(&raw mut items as *mut deletion_item_t).offset(i_1 as isize))
+                        &raw mut (*(&raw mut items as *mut deletion_item_t).offset(i_0 as isize))
                             .deletion as *mut ::core::ffi::c_char,
                     );
                 }
             }
-            i_1 += 1;
+            i_0 += 1;
         }
         let mut now: time_t = time(::core::ptr::null_mut::<time_t>());
         if now - last_sweep >= STORAGE_DELETION_SWEEP_INTERVAL_SEC as time_t {
