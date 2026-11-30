@@ -723,6 +723,9 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
         char source_hash[65] = {0};
         bool source_matches_migrated = false;
         bool source_missing = false;
+        bool staged = false;
+        char staged_dir[MAX_PATH_LENGTH];
+        char staged_path[MAX_PATH_LENGTH];
 
         if (db_storage_target_mount_guard_active(&source) &&
             db_storage_target_resolve_path(source.uuid, job->source_object_key, resolved_source_path) == 0 &&
@@ -730,19 +733,44 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
             struct stat source_status;
             if (lstat(source_path, &source_status) != 0 && errno == ENOENT) {
                 source_missing = true;
-            } else if (sha256_file(source_path, &source_bytes, source_hash, error) == 0 &&
-                       source_bytes == job->bytes_total &&
-                       !strcmp(source_hash, job->checksum)) {
-                source_matches_migrated = true;
+            } else {
+                int n = snprintf(staged_dir, sizeof(staged_dir), "%s/.migration-private", source.root_path);
+                if (n > 0 && (size_t)n < sizeof(staged_dir) &&
+                    ensure_directory(staged_dir, 0700) == 0) {
+                    n = snprintf(staged_path, sizeof(staged_path), "%s/%s.%lld.%ld", staged_dir, job->uuid,
+                                 (long long)getpid(), random());
+                    if (n > 0 && (size_t)n < sizeof(staged_path)) {
+#ifdef __linux__
+                        if (syscall(SYS_renameat2, AT_FDCWD, source_path, AT_FDCWD, staged_path, RENAME_NOREPLACE) == 0) {
+                            staged = true;
+                        } else if (errno == ENOENT) {
+                            source_missing = true;
+                        }
+#endif
+                    }
+                }
+
+                if (staged &&
+                    sha256_file(staged_path, &source_bytes, source_hash, error) == 0 &&
+                    source_bytes == job->bytes_total &&
+                    !strcmp(source_hash, job->checksum)) {
+                    source_matches_migrated = true;
+                }
             }
         }
 
         if (!source_matches_migrated && !source_missing) {
+            if (staged) {
+                if (rename(staged_path, source_path) != 0) {
+                    db_storage_migration_defer_cleanup(job, "Source retained: source identity/content changed before cleanup (restore failed)");
+                    return -1;
+                }
+            }
             db_storage_migration_defer_cleanup(job, "Source retained: source identity/content changed before cleanup");
             return -1;
         }
 
-        removed = source_missing ? 0 : unlink(source_path);
+        removed = source_missing ? 0 : (staged ? unlink(staged_path) : -1);
         if (removed != 0 && errno == ENOENT) removed = 0;
         if (removed == 0) fsync_parent(source_path);
     }
