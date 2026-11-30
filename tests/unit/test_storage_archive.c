@@ -2140,9 +2140,15 @@ static void run_unpublished_corrupt_destination_is_retained_case(int same_size) 
     TEST_ASSERT_EQUAL_INT(0, storage_s3_verify(&target, job.destination_object_key, bytes, hash, NULL, error));
 }
 
-static void test_unpublished_corrupt_destination_is_retained(void) {
+static void test_unpublished_corrupt_destination_is_retained_size_mismatch(void) {
     run_unpublished_corrupt_destination_is_retained_case(0);
+}
+
+static void test_unpublished_corrupt_destination_is_retained_hash_mismatch(void) {
     run_unpublished_corrupt_destination_is_retained_case(1);
+}
+
+static void test_unpublished_corrupt_destination_is_retained_existing_copy(void) {
     run_unpublished_corrupt_destination_is_retained_case(2);
 }
 
