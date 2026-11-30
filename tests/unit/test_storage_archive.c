@@ -1444,10 +1444,12 @@ static void test_archive_http_rejects_invalid_ranges_and_bounds_concurrency(void
             const uint64_t drain_deadline = uv_hrtime() + drain_timeout_ns;
             while (uv_loop_alive(&loop)) {
                 uv_run(&loop, UV_RUN_NOWAIT);
-                if (uv_hrtime() >= drain_deadline) {
-                    TEST_FAIL_MESSAGE("Timed out draining libuv loop after connection cancellation");
-                    break;
+                if (uv_loop_alive(&loop) && uv_hrtime() >= drain_deadline) {
+                    fprintf(stderr, "FATAL: timed out draining cancelled connections; aborting before fixture teardown\n");
+                    abort();
                 }
+                struct timespec pause = {.tv_nsec = 1000000};
+                nanosleep(&pause, NULL);
             }
         }
     }
