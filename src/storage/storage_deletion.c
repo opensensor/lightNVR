@@ -97,18 +97,19 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
     const char *sql = "UPDATE storage_deletion_objects SET state=?,last_error=?,"
         "attempt_count=attempt_count+1,next_attempt_at=CASE WHEN ? THEN 0 ELSE "
         "strftime('%s','now')+MIN(3600,30*(1<<MIN(attempt_count,7))) END,"
-        "target_uuid=CASE WHEN ? THEN NULL ELSE target_uuid END,updated_at=strftime('%s','now') WHERE id=?;";
+        "target_uuid=CASE WHEN ? THEN NULL ELSE target_uuid END,updated_at=strftime('%s','now') WHERE id=? AND claimed=1;";
+    int updated = 0;
     if (sqlite3_prepare_v2(db, sql, -1, &statement, NULL) == SQLITE_OK) {
         sqlite3_bind_text(statement, 1, success ? "completed" : "retry_wait", -1, SQLITE_STATIC);
         sqlite3_bind_text(statement, 2, success ? "" : (*error ? error : "Deletion failed"), -1, SQLITE_TRANSIENT);
         sqlite3_bind_int(statement, 3, success);
         sqlite3_bind_int(statement, 4, success);
         sqlite3_bind_int64(statement, 5, item->id);
-        sqlite3_step(statement);
+        if (sqlite3_step(statement) == SQLITE_DONE && sqlite3_changes(db) == 1) updated = 1;
     }
     if (statement) sqlite3_finalize(statement);
     pthread_mutex_unlock(mutex);
-    if (file_removed && removed) *removed += item->size;
+    if (updated && file_removed && removed) *removed += item->size;
     return 1;
 }
 
