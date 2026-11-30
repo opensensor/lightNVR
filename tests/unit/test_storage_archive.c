@@ -2527,7 +2527,27 @@ static void test_stalled_archive_writes_renew_lease_until_completion(void) {
         shutdown(clients[1], SHUT_RDWR);
     }
     close(clients[1]);
-    uv_run(&loop, UV_RUN_DEFAULT);
+    struct timespec drain_start;
+    TEST_ASSERT_EQUAL_INT(0, clock_gettime(CLOCK_MONOTONIC, &drain_start));
+    const long drain_timeout_ms = 2000;
+    bool drain_timed_out = false;
+    for (;;) {
+        int drain_result = uv_run(&loop, UV_RUN_NOWAIT);
+        if (drain_result == 0) break;
+
+        struct timespec drain_now;
+        TEST_ASSERT_EQUAL_INT(0, clock_gettime(CLOCK_MONOTONIC, &drain_now));
+        long elapsed_ms = (drain_now.tv_sec - drain_start.tv_sec) * 1000L +
+                          (drain_now.tv_nsec - drain_start.tv_nsec) / 1000000L;
+        if (elapsed_ms >= drain_timeout_ms) {
+            drain_timed_out = true;
+            break;
+        }
+
+        struct timespec drain_pause = {.tv_nsec = 1000000};
+        nanosleep(&drain_pause, NULL);
+    }
+    TEST_ASSERT_FALSE_MESSAGE(drain_timed_out, "libuv loop did not quiesce before timeout");
     TEST_ASSERT_EQUAL_INT(0, uv_loop_close(&loop));
     TEST_ASSERT_EQUAL_INT_MESSAGE(SQLITE_OK, lease_update1_result, "first lease expiry update failed");
     TEST_ASSERT_EQUAL_INT_MESSAGE(SQLITE_OK, lease_update2_result, "second lease expiry update failed");
