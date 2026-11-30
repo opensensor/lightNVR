@@ -309,7 +309,7 @@ static int bind_existing_destination(const char *destination_path,
         set_error(error, "Cannot open existing destination parent", parent_name);
         return -1;
     }
-    int fd = openat(parent, leaf, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int fd = openat(parent, leaf, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     struct stat before, after, named, parent_identity, parent_named;
     uint64_t size = 0;
     char checksum[STORAGE_MIGRATION_CHECKSUM_MAX];
@@ -885,14 +885,29 @@ done:
     return result;
 }
 
+static int verify_destination_file_bound(const storage_migration_job_t *job,
+                                         const storage_target_t *destination,
+                                         migration_publication_t *publication,
+                                         char error[STORAGE_MIGRATION_ERROR_MAX]) {
+    char path[MAX_PATH_LENGTH];
+    if (!db_storage_target_mount_guard_active(destination) ||
+        db_storage_target_resolve_path(destination->uuid, job->destination_object_key, path) != 0) {
+        safe_strcpy(error, "Committed destination path is unavailable",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        return -1;
+    }
+    return bind_existing_destination(path, job->bytes_total, job->checksum,
+                                     publication, error);
+}
+
 static int finish_cleanup(storage_migration_job_t *job, const char *source_path) {
     if (storage_source_has_lease(job->recording_id)) {
         db_storage_migration_defer_cleanup(job, "Source cleanup waits for active recording readers");
         return -1;
     }
     storage_target_t destination, source;
-    char error[STORAGE_MIGRATION_ERROR_MAX] = {0}, path[MAX_PATH_LENGTH], hash[65];
-    uint64_t bytes = 0;
+    char error[STORAGE_MIGRATION_ERROR_MAX] = {0};
+    migration_publication_t destination_publication = {.fd = -1, .parent = -1};
     int verified = -1;
     if (destination_retained(job) == 1 &&
         storage_target_probe_and_publish(job->destination_target_uuid, false, &destination) == DB_STORAGE_TARGET_OK) {
@@ -901,13 +916,19 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
                                                   .bandwidth_bps = job->bandwidth_limit_bps};
             verified = storage_s3_verify(&destination, job->destination_object_key, job->bytes_total,
                                           job->checksum, &control, error);
-        } else if (db_storage_target_mount_guard_active(&destination) &&
-            db_storage_target_resolve_path(destination.uuid, job->destination_object_key, path) == 0 &&
-            sha256_file(path, &bytes, hash, error) == 0 && bytes == job->bytes_total && !strcmp(hash, job->checksum))
+        } else if (verify_destination_file_bound(job, &destination,
+                                                 &destination_publication, error) == 0) {
             verified = 0;
+        }
     }
     if (verified != 0 || db_storage_target_get(job->source_target_uuid, &source) != DB_STORAGE_TARGET_OK) {
+        release_publication(&destination_publication);
         db_storage_migration_defer_cleanup(job, "Source retained: committed destination cannot be verified");
+        return -1;
+    }
+    if (!publication_still_verified(&destination_publication)) {
+        release_publication(&destination_publication);
+        db_storage_migration_defer_cleanup(job, "Source retained: committed destination identity changed");
         return -1;
     }
     int removed;
@@ -919,11 +940,13 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
         if (!db_storage_target_mount_guard_active(&source) ||
             db_storage_target_resolve_path(source.uuid, job->source_object_key, resolved_source_path) != 0 ||
             strcmp(resolved_source_path, source_path) != 0) {
+            release_publication(&destination_publication);
             db_storage_migration_defer_cleanup(job, "Source retained: source mount or path changed");
             return -1;
         }
         removed = remove_verified_source(job, source_path, error);
     }
+    release_publication(&destination_publication);
     if (removed != 0) {
         db_storage_migration_defer_cleanup(job, error[0] ? error :
             "Verified destination committed; source cleanup failed");
