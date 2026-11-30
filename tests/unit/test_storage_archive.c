@@ -1107,7 +1107,14 @@ static void test_archive_range_proxy_and_disconnect(void) {
                 TEST_ASSERT_EQUAL_MEMORY(payload+2, body+4, 14);
             }
         } else {
-            uv_run(&loop, UV_RUN_DEFAULT);
+            int spin = 0;
+            const int max_spin = 5000;
+            while (uv_loop_alive(&loop) && spin++ < max_spin) {
+                uv_run(&loop, UV_RUN_NOWAIT);
+            }
+            if (uv_loop_alive(&loop)) {
+                TEST_FAIL_MESSAGE("disconnect cleanup timed out: uv loop still alive");
+            }
             TEST_ASSERT_EQUAL_INT(0, uv_loop_close(&loop));
         }
     }
