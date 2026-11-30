@@ -47,19 +47,17 @@ int __wrap_sqlite3_step(sqlite3_stmt *statement) {
     return __real_sqlite3_step(statement);
 }
 
-/* matching_step_to_interrupt semantics:
- *   < 0 : disable interrupt injection
- *   = 0 : interrupt on the first matching sqlite3_step call
- *   > 0 : interrupt on that matching-step index (decrement-before-check behavior)
+/* matching_step_to_interrupt is one-based: 1 interrupts the first matching
+ * sqlite3_step, 2 the second. Nonpositive values disable injection.
  */
 static void sqlite_test_inject_interrupt_on_matching_step(int matching_step_to_interrupt) {
-    inject_step_interrupt = matching_step_to_interrupt >= 0;
+    inject_step_interrupt = matching_step_to_interrupt > 0;
     inject_step_interrupt_countdown = matching_step_to_interrupt;
     step_interrupt_hit = false;
 }
 
 static void sqlite_test_inject_interrupt_on_step(int enabled) {
-    sqlite_test_inject_interrupt_on_matching_step(enabled != 0 ? 1 : -1);
+    sqlite_test_inject_interrupt_on_matching_step(enabled != 0 ? 1 : 0);
 }
 
 static bool sqlite_test_interrupt_on_step_was_hit(void) {
@@ -385,7 +383,7 @@ void test_get_detections_time_range_reports_step_error(void) {
         "cam_step_error", &out, 0, now - 1, now + 1));
 
     /* Also fail after one row has been read, on the next sqlite3_step. */
-    sqlite_test_inject_interrupt_on_step_after_matches(2);
+    sqlite_test_inject_interrupt_on_matching_step(2);
     result = get_detections_from_db_time_range(
         "cam_step_error", &out, 0, now - 1, now + 1);
     TEST_ASSERT_TRUE(sqlite_test_interrupt_on_step_was_hit());
