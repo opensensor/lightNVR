@@ -22,6 +22,6 @@ int storage_migration_process_one(void);
  * still match. Used by both migration cleanup and the deletion ledger. */
 int storage_migration_remove_verified_source(
     const storage_migration_job_t *job, const char *source_path,
-    char error[STORAGE_MIGRATION_ERROR_MAX]);
+    char error[STORAGE_MIGRATION_ERROR_MAX], bool *file_removed);
 
 #endif /* LIGHTNVR_STORAGE_MIGRATION_H */

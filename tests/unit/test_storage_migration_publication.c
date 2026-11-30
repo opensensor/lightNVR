@@ -352,6 +352,17 @@ static void test_normal_move_commits_verified_destination_and_removes_source(voi
     TEST_ASSERT_EQUAL_STRING(destination_uuid, recording.storage_target_uuid);
     TEST_ASSERT_EQUAL_STRING(destination_path, recording.file_path);
 }
+static void test_missing_verified_source_reports_no_removal(void) {
+    storage_migration_job_t job;
+    create_job(&job, "move");
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    bool file_removed = true;
+    char error[STORAGE_MIGRATION_ERROR_MAX] = {0};
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_remove_verified_source(
+        &job, source_path, error, &file_removed));
+    TEST_ASSERT_FALSE(file_removed);
+}
 static void test_source_replaced_after_commit_is_retained(void) {
     storage_migration_job_t job;
     create_job(&job, "move");
@@ -853,6 +864,7 @@ int main(void) {
     if (init_database_ex(db_path, DB_INIT_NO_BACKUP) != 0) { free(g_config.streams); remove_owned_tree(root); return 2; }
     UNITY_BEGIN();
     RUN_TEST(test_normal_move_commits_verified_destination_and_removes_source);
+    RUN_TEST(test_missing_verified_source_reports_no_removal);
     RUN_TEST(test_source_replaced_after_commit_is_retained);
     RUN_TEST(test_source_path_replaced_after_commit_is_retained);
     RUN_TEST(test_recording_deletion_retains_replacement_source);
