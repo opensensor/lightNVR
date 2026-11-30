@@ -345,10 +345,11 @@ typedef struct {
     char paths[DERIVATIVE_PATHS_MAX][MAX_PATH_LENGTH];
 } derivative_paths_t;
 
-static void derivative_add(derivative_paths_t *out, const char *path) {
-    /* Beyond the cap the caller's post-deletion sweep removes the rest. */
-    if (out->count >= DERIVATIVE_PATHS_MAX) return;
+static int derivative_add(derivative_paths_t *out, const char *path) {
+    /* Never silently drop derivatives: callers must treat overflow as error. */
+    if (out->count >= DERIVATIVE_PATHS_MAX) return -1;
     safe_strcpy(out->paths[out->count++], path, MAX_PATH_LENGTH, 0);
+    return 0;
 }
 
 /*
