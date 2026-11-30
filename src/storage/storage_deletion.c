@@ -46,6 +46,7 @@ typedef struct {
     char path[MAX_PATH_LENGTH];
     uint64_t size;
     int claimed;
+    int64_t lease_until;
 } deletion_item_t;
 
 static int execute_id(sqlite3 *db, const char *sql, uint64_t id, const char *uuid) {
@@ -97,7 +98,7 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
     const char *sql = "UPDATE storage_deletion_objects SET state=?,last_error=?,"
         "attempt_count=attempt_count+1,next_attempt_at=CASE WHEN ? THEN 0 ELSE "
         "strftime('%s','now')+MIN(3600,30*(1<<MIN(attempt_count,7))) END,"
-        "target_uuid=CASE WHEN ? THEN NULL ELSE target_uuid END,updated_at=strftime('%s','now') WHERE id=? AND state<>'completed';";
+        "target_uuid=CASE WHEN ? THEN NULL ELSE target_uuid END,updated_at=strftime('%s','now') WHERE id=? AND state<>'completed' AND next_attempt_at=?;";
     int updated = 0;
     if (sqlite3_prepare_v2(db, sql, -1, &statement, NULL) == SQLITE_OK) {
         sqlite3_bind_text(statement, 1, success ? "completed" : "retry_wait", -1, SQLITE_STATIC);
@@ -105,6 +106,7 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
         sqlite3_bind_int(statement, 3, success);
         sqlite3_bind_int(statement, 4, success);
         sqlite3_bind_int64(statement, 5, item->id);
+        sqlite3_bind_int64(statement, 6, item->lease_until);
         if (sqlite3_step(statement) == SQLITE_DONE && sqlite3_changes(db) == 1) updated = 1;
     }
     if (statement) sqlite3_finalize(statement);
@@ -217,12 +219,14 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
     for (int i = 0; i < count; i++) {
         sqlite3_stmt *claim_stmt = NULL;
         static const char *const claim_sql =
-            "UPDATE storage_deletion_objects SET next_attempt_at="
-            "strftime('%s','now')+900,updated_at=strftime('%s','now') "
+            "UPDATE storage_deletion_objects SET next_attempt_at=?2,"
+            "updated_at=strftime('%s','now') "
             "WHERE id=?1 AND state<>'completed' AND "
             "next_attempt_at<=strftime('%s','now');";
         if (sqlite3_prepare_v2(db, claim_sql, -1, &claim_stmt, NULL) == SQLITE_OK) {
             sqlite3_bind_int64(claim_stmt, 1, items[i].id);
+            items[i].lease_until = (int64_t)time(NULL) + 900;
+            sqlite3_bind_int64(claim_stmt, 2, items[i].lease_until);
             if (sqlite3_step(claim_stmt) == SQLITE_DONE && sqlite3_changes(db) == 1) {
                 items[i].claimed = 1;
                 claimed_count++;
