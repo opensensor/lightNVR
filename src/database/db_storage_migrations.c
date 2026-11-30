@@ -314,8 +314,12 @@ db_storage_migration_result_t db_storage_migration_create_operation(
         snprintf(destination_key, sizeof(destination_key), "recordings/%llu/%s.mp4",
                  (unsigned long long)recording_id, uuid);
     int written = snprintf(destination_path, sizeof(destination_path),
-                           "%s/%s", destination_root, source_key);
-    if (written < 0 || (size_t)written >= sizeof(destination_path) ||
+                           "%s/%s", destination_root, destination_key);
+    if (written < 0 || (size_t)written >= sizeof(destination_path)) {
+        pthread_mutex_unlock(mutex);
+        return DB_STORAGE_MIGRATION_INVALID;
+    }
+    if (!object_destination &&
         (size_t)written + strlen(".migration-") + strlen(uuid) +
             strlen(".part") >= sizeof(destination_path)) {
         pthread_mutex_unlock(mutex);
