@@ -556,15 +556,20 @@ int get_detections_from_db_time_range(const char *stream_name, detection_result_
 }
 
 /**
- * Get timestamps for detections
- * 
- * @param stream_name Stream name
- * @param result Detection results to match
- * @param timestamps Array to store timestamps (must be same size as result->count)
- * @param max_age Maximum age in seconds (0 for all)
- * @param start_time Start time filter (0 for no filter)
- * @param end_time End time filter (0 for no filter)
- * @return 0 on success, non-zero on failure
+ * Read detection rows and their timestamps from the database.
+ *
+ * @param db Open SQLite database handle.
+ * @param stream_name Stream name to query.
+ * @param maximum Maximum number of rows to read (0..MAX_DETECTIONS).
+ * @param result Optional output detection results buffer.
+ * @param timestamps Output array for row start timestamps; must have capacity for at least
+ *                   `maximum` entries.
+ * @param end_timestamps Optional output array for row end timestamps; if non-NULL, must have
+ *                       capacity for at least `maximum` entries.
+ * @param max_age Maximum age in seconds (0 for all).
+ * @param start_time Start time filter (0 for no filter).
+ * @param end_time End time filter (0 for no filter).
+ * @return Number of rows read on success, or -1 on failure.
  */
 static int read_detection_rows(sqlite3 *db, const char *stream_name,
                                int maximum, detection_result_t *result,
