@@ -385,6 +385,8 @@ void test_verified_copy_retains_source_and_registers_replica(void) {
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
     TEST_ASSERT_EQUAL_INT(0, access(source_path, R_OK));
     TEST_ASSERT_EQUAL_INT(0, access(destination_path, R_OK));
+    assert_file_equals_payload(source_path, payload);
+    assert_file_equals_payload(destination_path, payload);
 
     recording_metadata_t recording;
     TEST_ASSERT_EQUAL_INT(
