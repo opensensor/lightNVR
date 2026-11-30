@@ -915,7 +915,10 @@ db_storage_migration_result_t db_storage_migration_retry(
         "last_error='',started_at=NULL,completed_at=NULL,"
         "updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? "
         "AND state IN('failed','cancelled') AND EXISTS(SELECT 1 FROM recordings r "
-        "WHERE r.id=storage_migration_jobs.recording_id AND r.deletion_pending=0);";
+        "WHERE r.id=storage_migration_jobs.recording_id AND r.deletion_pending=0) "
+        "AND (storage_migration_jobs.artifacts_cleaned=0 OR EXISTS( "
+        "SELECT 1 WHERE 1=0 "
+        "));";
     pthread_mutex_lock(mutex);
     sqlite3_stmt *statement = NULL;
     int result = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);
