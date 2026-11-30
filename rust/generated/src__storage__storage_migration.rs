@@ -291,6 +291,11 @@ unsafe extern "C" {
         dst_size: size_t,
         src_size: size_t,
     ) -> ::core::ffi::c_int;
+    unsafe fn memset(
+        __s: *mut ::core::ffi::c_void,
+        __c: ::core::ffi::c_int,
+        __n: size_t,
+    ) -> *mut ::core::ffi::c_void;
     unsafe fn strcmp(
         __s1: *const ::core::ffi::c_char,
         __s2: *const ::core::ffi::c_char,
@@ -546,6 +551,14 @@ pub struct stat {
     pub st_mtim: timespec,
     pub st_ctim: timespec,
     pub __glibc_reserved: [__syscall_slong_t; 3],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct storage_migration_source_cleanup_t {
+    pub file_removed: bool,
+    pub source_restored: bool,
+    pub restored_ctime_sec: int64_t,
+    pub restored_ctime_nsec: int64_t,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -3117,12 +3130,16 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
     mut job: *const storage_migration_job_t,
     mut source_path: *const ::core::ffi::c_char,
     mut error: *mut ::core::ffi::c_char,
-    mut file_removed: *mut bool,
+    mut cleanup: *mut storage_migration_source_cleanup_t,
 ) -> ::core::ffi::c_int {
     let mut uuid: [::core::ffi::c_char; 37] = [0; 37];
     let mut length: ::core::ffi::c_int = 0;
-    if !file_removed.is_null() {
-        *file_removed = r#false != 0;
+    if !cleanup.is_null() {
+        memset(
+            cleanup as *mut ::core::ffi::c_void,
+            0 as ::core::ffi::c_int,
+            ::core::mem::size_of::<storage_migration_source_cleanup_t>(),
+        );
     }
     let mut parent_path: [::core::ffi::c_char; 512] = [0; 512];
     let mut private_name: [::core::ffi::c_char; 512] = [0; 512];
@@ -3502,8 +3519,8 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                                                 source_path,
                                             );
                                         } else {
-                                            if !file_removed.is_null() {
-                                                *file_removed = r#true != 0;
+                                            if !cleanup.is_null() {
+                                                (*cleanup).file_removed = r#true != 0;
                                             }
                                             retained = r#false != 0;
                                             result = if fsync(private_fd) == 0 as ::core::ffi::c_int
@@ -3570,15 +3587,7 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                                                     as ::core::ffi::c_int
                                                     != 0
                                             {
-                                                if fsync(parent) != 0 as ::core::ffi::c_int
-                                                    || db_storage_migration_refresh_source_ctime(
-                                                            job,
-                                                            restored_after.st_ctim.tv_sec as int64_t,
-                                                            restored_after.st_ctim.tv_nsec as int64_t,
-                                                        )
-                                                        .0
-                                                        != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
-                                                {
+                                                if fsync(parent) != 0 as ::core::ffi::c_int {
                                                     _log_message_ctx(
                                                         log_level_t::LOG_LEVEL_WARN,
                                                         LOG_COMPONENT,
@@ -3587,6 +3596,34 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                                                             .as_ptr() as *const ::core::ffi::c_char,
                                                         source_path,
                                                     );
+                                                } else {
+                                                    if !cleanup.is_null() {
+                                                        (*cleanup).source_restored = r#true != 0;
+                                                        (*cleanup).restored_ctime_sec =
+                                                            restored_after.st_ctim.tv_sec
+                                                                as int64_t;
+                                                        (*cleanup).restored_ctime_nsec =
+                                                            restored_after.st_ctim.tv_nsec
+                                                                as int64_t;
+                                                    }
+                                                    if db_storage_migration_refresh_source_ctime(
+                                                            job,
+                                                            restored_after.st_ctim.tv_sec as int64_t,
+                                                            restored_after.st_ctim.tv_nsec as int64_t,
+                                                        )
+                                                        .0
+                                                        != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+                                                        && cleanup.is_null()
+                                                    {
+                                                        _log_message_ctx(
+                                                            log_level_t::LOG_LEVEL_WARN,
+                                                            LOG_COMPONENT,
+                                                            _log_stream_name,
+                                                            b"Restored source identity could not be persisted: %s\0"
+                                                                .as_ptr() as *const ::core::ffi::c_char,
+                                                            source_path,
+                                                        );
+                                                    }
                                                 }
                                             } else {
                                                 _log_message_ctx(
@@ -4214,7 +4251,7 @@ unsafe extern "C" fn finish_cleanup(
             job,
             source_path,
             &raw mut error as *mut ::core::ffi::c_char,
-            ::core::ptr::null_mut::<bool>(),
+            ::core::ptr::null_mut::<storage_migration_source_cleanup_t>(),
         );
     }
     release_publication(&raw mut destination_publication);

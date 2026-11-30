@@ -108,8 +108,43 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
             source.source_ino = item->source_ino;
             source.source_ctime_sec = item->source_ctime_sec;
             source.source_ctime_nsec = item->source_ctime_nsec;
-            success = storage_migration_remove_verified_source(&source, path, error,
-                                                               &file_removed) == 0;
+            storage_migration_source_cleanup_t cleanup;
+            int remove_result = storage_migration_remove_verified_source(&source, path, error,
+                                                                         &cleanup);
+            file_removed = cleanup.file_removed;
+            success = remove_result == 0;
+            if (cleanup.source_restored) {
+                sqlite3 *db = get_db_handle();
+                pthread_mutex_t *mutex = get_db_mutex();
+                sqlite3_stmt *statement = NULL;
+                pthread_mutex_lock(mutex);
+                int update_result = sqlite3_prepare_v2(
+                    db,
+                    "UPDATE storage_deletion_objects "
+                    "SET source_ctime_sec=?1, source_ctime_nsec=?2 "
+                    "WHERE id=?3 AND deletion_uuid=?4 AND state<>'completed' "
+                    "AND next_attempt_at=?5 AND source_ctime_sec=?6 "
+                    "AND source_ctime_nsec=?7",
+                    -1, &statement, NULL);
+                if (update_result == SQLITE_OK) {
+                    sqlite3_bind_int64(statement, 1, cleanup.restored_ctime_sec);
+                    sqlite3_bind_int64(statement, 2, cleanup.restored_ctime_nsec);
+                    sqlite3_bind_int64(statement, 3, item->id);
+                    sqlite3_bind_text(statement, 4, item->deletion, -1, SQLITE_TRANSIENT);
+                    sqlite3_bind_int64(statement, 5, item->lease_until);
+                    sqlite3_bind_int64(statement, 6, source.source_ctime_sec);
+                    sqlite3_bind_int64(statement, 7, source.source_ctime_nsec);
+                    update_result = sqlite3_step(statement);
+                }
+                int changed = update_result == SQLITE_DONE ? sqlite3_changes(db) : 0;
+                if (statement) sqlite3_finalize(statement);
+                pthread_mutex_unlock(mutex);
+                if (changed != 1) {
+                    safe_strcpy(error, "Failed to persist refreshed source identity in deletion ledger",
+                                sizeof(error), 0);
+                    success = false;
+                }
+            }
         } else {
             struct stat info;
             if (lstat(path, &info) == 0 && !S_ISREG(info.st_mode)) {
