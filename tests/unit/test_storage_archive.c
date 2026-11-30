@@ -2556,16 +2556,15 @@ static void test_stalled_archive_writes_renew_lease_until_completion(void) {
         bool drained = false;
         for (int i = 0; i < 5000; i++) {
             uv_run(&loop, UV_RUN_NOWAIT);
-            handles.first_open = handles.second_open = false;
-            uv_walk(&loop, find_stalled_archive_handles, &handles);
-            if (!handles.first_open && !handles.second_open && clients[0] < 0 && clients[1] < 0) {
+            if (!uv_loop_alive(&loop)) {
                 drained = true;
                 break;
             }
             struct timespec pause = {.tv_nsec = 1000000}; nanosleep(&pause, NULL);
         }
         if (!drained) {
-            TEST_FAIL_MESSAGE("timed out draining loop in failure cleanup");
+            fputs("timed out draining loop in failure cleanup\n", stderr);
+            abort();
         }
         TEST_ASSERT_EQUAL_INT(0, uv_loop_close(&loop));
         TEST_FAIL_MESSAGE(captured_timer_count != 2
