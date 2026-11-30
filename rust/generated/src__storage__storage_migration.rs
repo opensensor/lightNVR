@@ -56,6 +56,10 @@ unsafe extern "C" {
     unsafe fn pthread_mutex_lock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn pthread_mutex_unlock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn pthread_cond_broadcast(__cond: *mut pthread_cond_t) -> ::core::ffi::c_int;
+    unsafe fn pthread_cond_wait(
+        __cond: *mut pthread_cond_t,
+        __mutex: *mut pthread_mutex_t,
+    ) -> ::core::ffi::c_int;
     unsafe fn pthread_cond_timedwait(
         __cond: *mut pthread_cond_t,
         __mutex: *mut pthread_mutex_t,
@@ -97,7 +101,6 @@ unsafe extern "C" {
         __n: size_t,
     ) -> ssize_t;
     unsafe fn geteuid() -> __uid_t;
-    unsafe fn unlink(__name: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
     unsafe fn unlinkat(
         __fd: ::core::ffi::c_int,
         __name: *const ::core::ffi::c_char,
@@ -174,6 +177,14 @@ unsafe extern "C" {
     unsafe fn db_storage_migration_claim_due(
         job: *mut storage_migration_job_t,
     ) -> ::core::ffi::c_int;
+    unsafe fn db_storage_migration_bind_source_identity(
+        uuid: *const ::core::ffi::c_char,
+        dev: uint64_t,
+        ino: uint64_t,
+        ctime_sec: int64_t,
+        ctime_nsec: int64_t,
+        job: *mut storage_migration_job_t,
+    ) -> db_storage_migration_result_t;
     unsafe fn db_storage_migration_update_progress(
         uuid: *const ::core::ffi::c_char,
         state: *const ::core::ffi::c_char,
@@ -396,6 +407,7 @@ pub struct migration_worker_control_t {
     pub condition: pthread_cond_t,
     pub thread: pthread_t,
     pub running: bool,
+    pub stopping: bool,
     pub exited: bool,
 }
 #[derive(Copy, Clone)]
@@ -456,6 +468,11 @@ pub struct storage_migration_job_t {
     pub updated_at: int64_t,
     pub started_at: int64_t,
     pub completed_at: int64_t,
+    pub source_identity_known: bool,
+    pub source_dev: uint64_t,
+    pub source_ino: uint64_t,
+    pub source_ctime_sec: int64_t,
+    pub source_ctime_nsec: int64_t,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
@@ -609,7 +626,6 @@ pub const O_DIRECTORY: ::core::ffi::c_int = __O_DIRECTORY;
 pub const O_NOFOLLOW: ::core::ffi::c_int = __O_NOFOLLOW;
 pub const O_CLOEXEC: ::core::ffi::c_int = __O_CLOEXEC;
 pub const __NR_renameat2: ::core::ffi::c_int = 316 as ::core::ffi::c_int;
-pub const AT_FDCWD: ::core::ffi::c_int = -100 as ::core::ffi::c_int;
 pub const AT_SYMLINK_NOFOLLOW: ::core::ffi::c_int = 0x100 as ::core::ffi::c_int;
 pub const AT_REMOVEDIR: ::core::ffi::c_int = 0x200 as ::core::ffi::c_int;
 pub const CLOCK_REALTIME: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
@@ -664,6 +680,7 @@ static mut worker: migration_worker_control_t = migration_worker_control_t {
     condition: PTHREAD_COND_INITIALIZER,
     thread: 0,
     running: r#false != 0,
+    stopping: r#false != 0,
     exited: r#true != 0,
 };
 static mut stop_requested: atomic_bool = r#false != 0;
@@ -987,24 +1004,6 @@ unsafe extern "C" fn write_all(
         }
     }
     return 0 as ::core::ffi::c_int;
-}
-unsafe extern "C" fn fsync_parent(mut path: *const ::core::ffi::c_char) -> ::core::ffi::c_int {
-    let mut buffer: [::core::ffi::c_char; 512] = [0; 512];
-    safe_strcpy(
-        &raw mut buffer as *mut ::core::ffi::c_char,
-        path,
-        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-        0 as size_t,
-    );
-    let mut parent: *mut ::core::ffi::c_char = dirname(&raw mut buffer as *mut ::core::ffi::c_char);
-    let mut descriptor: ::core::ffi::c_int =
-        open(parent, O_RDONLY | O_DIRECTORY | O_CLOEXEC | O_NOFOLLOW);
-    if descriptor < 0 as ::core::ffi::c_int {
-        return -1 as ::core::ffi::c_int;
-    }
-    let mut result: ::core::ffi::c_int = fsync(descriptor);
-    close(descriptor);
-    return result;
 }
 unsafe extern "C" fn verified_existing_destination(
     mut source_path: *const ::core::ffi::c_char,
@@ -1507,9 +1506,39 @@ unsafe extern "C" fn publish_verified_temporary(
     mut temporary: *const ::core::ffi::c_char,
     mut destination: *const ::core::ffi::c_char,
     mut job_uuid: *const ::core::ffi::c_char,
+    mut expected_size: uint64_t,
+    mut expected_checksum: *const ::core::ffi::c_char,
     mut publication: *mut migration_publication_t,
     mut error: *mut ::core::ffi::c_char,
 ) -> ::core::ffi::c_int {
+    let mut published_size: uint64_t = 0;
+    let mut published_checksum: [::core::ffi::c_char; 65] = [0; 65];
+    let mut rehashed: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
     let mut parent_path: [::core::ffi::c_char; 512] = [0; 512];
     let mut private_name: [::core::ffi::c_char; 512] = [
         0 as ::core::ffi::c_char,
@@ -2221,61 +2250,118 @@ unsafe extern "C" fn publish_verified_temporary(
                                     0 as size_t,
                                 );
                                 result = -2 as ::core::ffi::c_int;
-                            } else if move_migration_noreplace(
-                                private_fd,
-                                b"verified\0".as_ptr() as *const ::core::ffi::c_char,
-                                parent,
-                                destination_leaf,
-                            ) != 0 as ::core::ffi::c_int
-                            {
-                                if *__errno_location() == EEXIST {
+                            } else {
+                                published_size = 0 as uint64_t;
+                                published_checksum = [0; 65];
+                                rehashed = stat {
+                                    st_dev: 0,
+                                    st_ino: 0,
+                                    st_nlink: 0,
+                                    st_mode: 0,
+                                    st_uid: 0,
+                                    st_gid: 0,
+                                    __pad0: 0,
+                                    st_rdev: 0,
+                                    st_size: 0,
+                                    st_blksize: 0,
+                                    st_blocks: 0,
+                                    st_atim: timespec {
+                                        tv_sec: 0,
+                                        tv_nsec: 0,
+                                    },
+                                    st_mtim: timespec {
+                                        tv_sec: 0,
+                                        tv_nsec: 0,
+                                    },
+                                    st_ctim: timespec {
+                                        tv_sec: 0,
+                                        tv_nsec: 0,
+                                    },
+                                    __glibc_reserved: [0; 3],
+                                };
+                                if sha256_descriptor(
+                                    descriptor,
+                                    temporary,
+                                    &raw mut published_size,
+                                    &raw mut published_checksum as *mut ::core::ffi::c_char,
+                                    error,
+                                ) != 0 as ::core::ffi::c_int
+                                    || published_size != expected_size
+                                    || strcmp(
+                                        &raw mut published_checksum as *mut ::core::ffi::c_char,
+                                        expected_checksum,
+                                    ) != 0 as ::core::ffi::c_int
+                                    || fstat(descriptor, &raw mut rehashed)
+                                        != 0 as ::core::ffi::c_int
+                                    || !same_verified_file(verified, &raw mut rehashed)
+                                {
                                     safe_strcpy(
                                         error,
-                                        b"Destination appeared while migration was copying\0"
+                                        b"Verified temporary content changed before publication\0"
                                             .as_ptr()
                                             as *const ::core::ffi::c_char,
                                         STORAGE_MIGRATION_ERROR_MAX as size_t,
                                         0 as size_t,
                                     );
                                     result = -2 as ::core::ffi::c_int;
+                                } else if move_migration_noreplace(
+                                    private_fd,
+                                    b"verified\0".as_ptr() as *const ::core::ffi::c_char,
+                                    parent,
+                                    destination_leaf,
+                                ) != 0 as ::core::ffi::c_int
+                                {
+                                    if *__errno_location() == EEXIST {
+                                        safe_strcpy(
+                                            error,
+                                            b"Destination appeared while migration was copying\0"
+                                                .as_ptr()
+                                                as *const ::core::ffi::c_char,
+                                            STORAGE_MIGRATION_ERROR_MAX as size_t,
+                                            0 as size_t,
+                                        );
+                                        result = -2 as ::core::ffi::c_int;
+                                    } else {
+                                        set_error(
+                                            error,
+                                            b"Cannot publish verified destination\0".as_ptr()
+                                                as *const ::core::ffi::c_char,
+                                            destination,
+                                        );
+                                    }
                                 } else {
-                                    set_error(
-                                        error,
-                                        b"Cannot publish verified destination\0".as_ptr()
-                                            as *const ::core::ffi::c_char,
-                                        destination,
-                                    );
-                                }
-                            } else {
-                                retained = r#false != 0;
-                                if fsync(parent) != 0 as ::core::ffi::c_int {
-                                    set_error(
-                                        error,
-                                        b"Cannot sync published destination directory\0".as_ptr()
-                                            as *const ::core::ffi::c_char,
-                                        destination,
-                                    );
-                                    break '_finish;
-                                } else {
-                                    (*publication).fd = descriptor;
-                                    (*publication).parent = parent;
-                                    (*publication).identity = *verified;
-                                    (*publication).parent_identity = parent_identity;
-                                    safe_strcpy(
-                                        &raw mut (*publication).parent_path
-                                            as *mut ::core::ffi::c_char,
-                                        parent_name,
-                                        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-                                        0 as size_t,
-                                    );
-                                    safe_strcpy(
-                                        &raw mut (*publication).leaf as *mut ::core::ffi::c_char,
-                                        destination_leaf,
-                                        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-                                        0 as size_t,
-                                    );
-                                    result = 0 as ::core::ffi::c_int;
-                                    break '_finish;
+                                    retained = r#false != 0;
+                                    if fsync(parent) != 0 as ::core::ffi::c_int {
+                                        set_error(
+                                            error,
+                                            b"Cannot sync published destination directory\0"
+                                                .as_ptr()
+                                                as *const ::core::ffi::c_char,
+                                            destination,
+                                        );
+                                        break '_finish;
+                                    } else {
+                                        (*publication).fd = descriptor;
+                                        (*publication).parent = parent;
+                                        (*publication).identity = *verified;
+                                        (*publication).parent_identity = parent_identity;
+                                        safe_strcpy(
+                                            &raw mut (*publication).parent_path
+                                                as *mut ::core::ffi::c_char,
+                                            parent_name,
+                                            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+                                            0 as size_t,
+                                        );
+                                        safe_strcpy(
+                                            &raw mut (*publication).leaf
+                                                as *mut ::core::ffi::c_char,
+                                            destination_leaf,
+                                            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+                                            0 as size_t,
+                                        );
+                                        result = 0 as ::core::ffi::c_int;
+                                        break '_finish;
+                                    }
                                 }
                             }
                             if move_migration_noreplace(
@@ -2789,6 +2875,8 @@ unsafe extern "C" fn copy_and_verify(
         &raw mut temporary_path as *mut ::core::ffi::c_char,
         destination_path,
         &raw mut (*job).uuid as *mut ::core::ffi::c_char,
+        copied,
+        &raw mut source_checksum as *mut ::core::ffi::c_char,
         publication,
         error,
     );
@@ -2858,6 +2946,472 @@ unsafe extern "C" fn destination_retained(
     }
     pthread_mutex_unlock(mutex);
     return retained;
+}
+unsafe extern "C" fn remove_verified_source(
+    mut job: *const storage_migration_job_t,
+    mut source_path: *const ::core::ffi::c_char,
+    mut error: *mut ::core::ffi::c_char,
+) -> ::core::ffi::c_int {
+    let mut uuid: [::core::ffi::c_char; 37] = [0; 37];
+    let mut length: ::core::ffi::c_int = 0;
+    let mut parent_path: [::core::ffi::c_char; 512] = [0; 512];
+    let mut private_name: [::core::ffi::c_char; 512] = [0; 512];
+    safe_strcpy(
+        &raw mut parent_path as *mut ::core::ffi::c_char,
+        source_path,
+        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+        0 as size_t,
+    );
+    let mut parent_name: *mut ::core::ffi::c_char =
+        dirname(&raw mut parent_path as *mut ::core::ffi::c_char);
+    let mut leaf: *const ::core::ffi::c_char = strrchr(source_path, '/' as ::core::ffi::c_int);
+    leaf = if !leaf.is_null() {
+        leaf.offset(1 as ::core::ffi::c_int as isize)
+    } else {
+        source_path
+    };
+    let mut parent: ::core::ffi::c_int =
+        open(parent_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if parent < 0 as ::core::ffi::c_int {
+        set_error(
+            error,
+            b"Cannot open source parent\0".as_ptr() as *const ::core::ffi::c_char,
+            parent_name,
+        );
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut source: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
+    let mut private_fd: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
+    let mut result: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
+    let mut private_created: bool = r#false != 0;
+    let mut private_identity_known: bool = r#false != 0;
+    let mut retained: bool = r#false != 0;
+    let mut before: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    let mut after: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    let mut named: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    let mut parent_identity: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    let mut parent_named: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    let mut private_identity: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    let mut bytes: uint64_t = 0 as uint64_t;
+    let mut hash: [::core::ffi::c_char; 65] = [0; 65];
+    '_done: {
+        if fstat(parent, &raw mut parent_identity) != 0 as ::core::ffi::c_int
+            || lstat(parent_name, &raw mut parent_named) != 0 as ::core::ffi::c_int
+            || !same_inode(&raw mut parent_identity, &raw mut parent_named)
+        {
+            set_error(
+                error,
+                b"Source parent identity changed\0".as_ptr() as *const ::core::ffi::c_char,
+                parent_name,
+            );
+        } else {
+            source = openat(parent, leaf, O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+            if source < 0 as ::core::ffi::c_int {
+                if *__errno_location() == ENOENT {
+                    result = 0 as ::core::ffi::c_int;
+                } else {
+                    set_error(
+                        error,
+                        b"Cannot open source\0".as_ptr() as *const ::core::ffi::c_char,
+                        source_path,
+                    );
+                }
+            } else if !(*job).source_identity_known {
+                safe_strcpy(
+                    error,
+                    b"Source identity was not recorded; manual cleanup required\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    STORAGE_MIGRATION_ERROR_MAX as size_t,
+                    0 as size_t,
+                );
+            } else if fstat(source, &raw mut before) != 0 as ::core::ffi::c_int
+                || !(before.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t)
+                || before.st_dev as uint64_t != (*job).source_dev
+                || before.st_ino as uint64_t != (*job).source_ino
+                || before.st_ctim.tv_sec as int64_t != (*job).source_ctime_sec
+                || before.st_ctim.tv_nsec as int64_t != (*job).source_ctime_nsec
+                || fstatat(parent, leaf, &raw mut named, AT_SYMLINK_NOFOLLOW)
+                    != 0 as ::core::ffi::c_int
+                || !same_verified_file(&raw mut before, &raw mut named)
+            {
+                safe_strcpy(
+                    error,
+                    b"Source identity/content changed before cleanup\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    STORAGE_MIGRATION_ERROR_MAX as size_t,
+                    0 as size_t,
+                );
+            } else {
+                uuid = [0; 37];
+                if lightnvr_uuid_generate_v4(&raw mut uuid as *mut ::core::ffi::c_char)
+                    == 0 as ::core::ffi::c_int
+                {
+                    length = snprintf(
+                        &raw mut private_name as *mut ::core::ffi::c_char,
+                        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+                        b".migration-delete-%s-%s\0".as_ptr() as *const ::core::ffi::c_char,
+                        &raw const (*job).uuid as *const ::core::ffi::c_char,
+                        &raw mut uuid as *mut ::core::ffi::c_char,
+                    );
+                    if length < 0 as ::core::ffi::c_int
+                        || length as size_t >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>()
+                        || mkdirat(
+                            parent,
+                            &raw mut private_name as *mut ::core::ffi::c_char,
+                            0o700 as __mode_t,
+                        ) != 0 as ::core::ffi::c_int
+                    {
+                        set_error(
+                            error,
+                            b"Cannot create source cleanup directory\0".as_ptr()
+                                as *const ::core::ffi::c_char,
+                            source_path,
+                        );
+                    } else {
+                        private_created = r#true != 0;
+                        if fstatat(
+                            parent,
+                            &raw mut private_name as *mut ::core::ffi::c_char,
+                            &raw mut private_identity,
+                            AT_SYMLINK_NOFOLLOW,
+                        ) == 0 as ::core::ffi::c_int
+                        {
+                            private_identity_known = r#true != 0;
+                            if !(!(private_identity.st_mode & __S_IFMT as __mode_t
+                                == 0o40000 as __mode_t)
+                                || private_identity.st_uid != geteuid()
+                                || private_identity.st_mode & 0o777 as __mode_t
+                                    != 0o700 as __mode_t)
+                            {
+                                private_fd = openat(
+                                    parent,
+                                    &raw mut private_name as *mut ::core::ffi::c_char,
+                                    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC,
+                                );
+                                if !(private_fd < 0 as ::core::ffi::c_int
+                                    || fstat(private_fd, &raw mut named) != 0 as ::core::ffi::c_int
+                                    || !same_inode(&raw mut private_identity, &raw mut named))
+                                {
+                                    if move_migration_noreplace(
+                                        parent,
+                                        leaf,
+                                        private_fd,
+                                        b"verified\0".as_ptr() as *const ::core::ffi::c_char,
+                                    ) != 0 as ::core::ffi::c_int
+                                    {
+                                        set_error(
+                                            error,
+                                            b"Cannot stage verified source\0".as_ptr()
+                                                as *const ::core::ffi::c_char,
+                                            source_path,
+                                        );
+                                    } else {
+                                        retained = r#true != 0;
+                                        if fstatat(
+                                            private_fd,
+                                            b"verified\0".as_ptr() as *const ::core::ffi::c_char,
+                                            &raw mut named,
+                                            AT_SYMLINK_NOFOLLOW,
+                                        ) != 0 as ::core::ffi::c_int
+                                            || fstat(source, &raw mut after)
+                                                != 0 as ::core::ffi::c_int
+                                            || !same_verified_file(&raw mut before, &raw mut named)
+                                            || !same_verified_file(&raw mut before, &raw mut after)
+                                        {
+                                            safe_strcpy(
+                                                error,
+                                                b"Moved source identity changed; retained\0"
+                                                    .as_ptr()
+                                                    as *const ::core::ffi::c_char,
+                                                STORAGE_MIGRATION_ERROR_MAX as size_t,
+                                                0 as size_t,
+                                            );
+                                        } else if sha256_descriptor(
+                                            source,
+                                            source_path,
+                                            &raw mut bytes,
+                                            &raw mut hash as *mut ::core::ffi::c_char,
+                                            error,
+                                        ) != 0 as ::core::ffi::c_int
+                                            || bytes != (*job).bytes_total
+                                            || strcmp(
+                                                &raw mut hash as *mut ::core::ffi::c_char,
+                                                &raw const (*job).checksum
+                                                    as *const ::core::ffi::c_char,
+                                            ) != 0 as ::core::ffi::c_int
+                                            || fstat(source, &raw mut after)
+                                                != 0 as ::core::ffi::c_int
+                                            || !same_verified_file(&raw mut before, &raw mut after)
+                                        {
+                                            safe_strcpy(
+                                                error,
+                                                b"Moved source content changed; retained\0".as_ptr()
+                                                    as *const ::core::ffi::c_char,
+                                                STORAGE_MIGRATION_ERROR_MAX as size_t,
+                                                0 as size_t,
+                                            );
+                                        } else if unlinkat(
+                                            private_fd,
+                                            b"verified\0".as_ptr() as *const ::core::ffi::c_char,
+                                            0 as ::core::ffi::c_int,
+                                        ) != 0 as ::core::ffi::c_int
+                                        {
+                                            set_error(
+                                                error,
+                                                b"Cannot remove verified source\0".as_ptr()
+                                                    as *const ::core::ffi::c_char,
+                                                source_path,
+                                            );
+                                        } else {
+                                            retained = r#false != 0;
+                                            result = if fsync(private_fd) == 0 as ::core::ffi::c_int
+                                                && fsync(parent) == 0 as ::core::ffi::c_int
+                                            {
+                                                0 as ::core::ffi::c_int
+                                            } else {
+                                                -1 as ::core::ffi::c_int
+                                            };
+                                            break '_done;
+                                        }
+                                        if move_migration_noreplace(
+                                            private_fd,
+                                            b"verified\0".as_ptr() as *const ::core::ffi::c_char,
+                                            parent,
+                                            leaf,
+                                        ) == 0 as ::core::ffi::c_int
+                                        {
+                                            retained = r#false != 0;
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+    if private_created as ::core::ffi::c_int != 0 && !retained {
+        let mut current: stat = stat {
+            st_dev: 0,
+            st_ino: 0,
+            st_nlink: 0,
+            st_mode: 0,
+            st_uid: 0,
+            st_gid: 0,
+            __pad0: 0,
+            st_rdev: 0,
+            st_size: 0,
+            st_blksize: 0,
+            st_blocks: 0,
+            st_atim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_mtim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_ctim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            __glibc_reserved: [0; 3],
+        };
+        if !private_identity_known
+            || fstatat(
+                parent,
+                &raw mut private_name as *mut ::core::ffi::c_char,
+                &raw mut current,
+                AT_SYMLINK_NOFOLLOW,
+            ) != 0 as ::core::ffi::c_int
+            || !same_inode(&raw mut private_identity, &raw mut current)
+            || unlinkat(
+                parent,
+                &raw mut private_name as *mut ::core::ffi::c_char,
+                AT_REMOVEDIR,
+            ) != 0 as ::core::ffi::c_int
+        {
+            _log_message_ctx(
+                log_level_t::LOG_LEVEL_WARN,
+                LOG_COMPONENT,
+                _log_stream_name,
+                b"Source cleanup directory retained: %s/%s\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                parent_name,
+                &raw mut private_name as *mut ::core::ffi::c_char,
+            );
+        }
+    }
+    if retained {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_WARN,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Source cleanup artifact retained in private directory: %s/%s\0".as_ptr()
+                as *const ::core::ffi::c_char,
+            parent_name,
+            &raw mut private_name as *mut ::core::ffi::c_char,
+        );
+    }
+    if private_fd >= 0 as ::core::ffi::c_int {
+        close(private_fd);
+    }
+    if source >= 0 as ::core::ffi::c_int {
+        close(source);
+    }
+    close(parent);
+    return result;
 }
 unsafe extern "C" fn finish_cleanup(
     mut job: *mut storage_migration_job_t,
@@ -3287,157 +3841,36 @@ unsafe extern "C" fn finish_cleanup(
         };
     } else {
         let mut resolved_source_path: [::core::ffi::c_char; 512] = [0; 512];
-        let mut source_bytes: uint64_t = 0 as uint64_t;
-        let mut source_hash: [::core::ffi::c_char; 65] = [
-            0 as ::core::ffi::c_char,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-            0,
-        ];
-        let mut source_matches_migrated: bool = r#false != 0;
-        let mut source_missing: bool = r#false != 0;
-        if db_storage_target_mount_guard_active(&raw mut source) as ::core::ffi::c_int != 0
-            && db_storage_target_resolve_path(
+        if !db_storage_target_mount_guard_active(&raw mut source)
+            || db_storage_target_resolve_path(
                 &raw mut source.uuid as *mut ::core::ffi::c_char,
                 &raw mut (*job).source_object_key as *mut ::core::ffi::c_char,
                 &raw mut resolved_source_path as *mut ::core::ffi::c_char,
-            ) == 0 as ::core::ffi::c_int
-            && strcmp(
+            ) != 0 as ::core::ffi::c_int
+            || strcmp(
                 &raw mut resolved_source_path as *mut ::core::ffi::c_char,
                 source_path,
-            ) == 0 as ::core::ffi::c_int
+            ) != 0 as ::core::ffi::c_int
         {
-            let mut source_status: stat = stat {
-                st_dev: 0,
-                st_ino: 0,
-                st_nlink: 0,
-                st_mode: 0,
-                st_uid: 0,
-                st_gid: 0,
-                __pad0: 0,
-                st_rdev: 0,
-                st_size: 0,
-                st_blksize: 0,
-                st_blocks: 0,
-                st_atim: timespec {
-                    tv_sec: 0,
-                    tv_nsec: 0,
-                },
-                st_mtim: timespec {
-                    tv_sec: 0,
-                    tv_nsec: 0,
-                },
-                st_ctim: timespec {
-                    tv_sec: 0,
-                    tv_nsec: 0,
-                },
-                __glibc_reserved: [0; 3],
-            };
-            if lstat(source_path, &raw mut source_status) != 0 as ::core::ffi::c_int
-                && *__errno_location() == ENOENT
-            {
-                source_missing = r#true != 0;
-            } else if sha256_file(
-                source_path,
-                &raw mut source_bytes,
-                &raw mut source_hash as *mut ::core::ffi::c_char,
-                &raw mut error as *mut ::core::ffi::c_char,
-            ) == 0 as ::core::ffi::c_int
-                && source_bytes == (*job).bytes_total
-                && strcmp(
-                    &raw mut source_hash as *mut ::core::ffi::c_char,
-                    &raw mut (*job).checksum as *mut ::core::ffi::c_char,
-                ) == 0
-            {
-                source_matches_migrated = r#true != 0;
-            }
-        }
-        if !source_matches_migrated && !source_missing {
             db_storage_migration_defer_cleanup(
                 job,
-                b"Source retained: source identity/content changed before cleanup\0".as_ptr()
+                b"Source retained: source mount or path changed\0".as_ptr()
                     as *const ::core::ffi::c_char,
             );
             return -1 as ::core::ffi::c_int;
         }
-        removed = if source_missing as ::core::ffi::c_int != 0 {
-            0 as ::core::ffi::c_int
-        } else {
-            unlink(source_path)
-        };
-        if removed != 0 as ::core::ffi::c_int && *__errno_location() == ENOENT {
-            removed = 0 as ::core::ffi::c_int;
-        }
-        if removed == 0 as ::core::ffi::c_int {
-            fsync_parent(source_path);
-        }
+        removed =
+            remove_verified_source(job, source_path, &raw mut error as *mut ::core::ffi::c_char);
     }
     if removed != 0 as ::core::ffi::c_int {
         db_storage_migration_defer_cleanup(
             job,
-            b"Verified destination committed; source cleanup failed\0".as_ptr()
-                as *const ::core::ffi::c_char,
+            if error[0usize] as ::core::ffi::c_int != 0 {
+                &raw mut error as *mut ::core::ffi::c_char
+            } else {
+                b"Verified destination committed; source cleanup failed\0".as_ptr()
+                    as *const ::core::ffi::c_char
+            },
         );
         return -1 as ::core::ffi::c_int;
     }
@@ -4581,6 +5014,11 @@ unsafe extern "C" fn cleanup_abandoned() {
         updated_at: 0,
         started_at: 0,
         completed_at: 0,
+        source_identity_known: false,
+        source_dev: 0,
+        source_ino: 0,
+        source_ctime_sec: 0,
+        source_ctime_nsec: 0,
     };
     let mut target: storage_target_t = storage_target_t {
         uuid: [0; 37],
@@ -5148,6 +5586,7 @@ unsafe extern "C" fn restore_to_filesystem(
     mut source: *const storage_target_t,
     mut destination: *const storage_target_t,
     mut path: *const ::core::ffi::c_char,
+    mut publication: *mut migration_publication_t,
     mut checksum: *mut ::core::ffi::c_char,
     mut error: *mut ::core::ffi::c_char,
 ) -> ::core::ffi::c_int {
@@ -5241,27 +5680,7 @@ unsafe extern "C" fn restore_to_filesystem(
         __glibc_reserved: [0; 3],
     };
     if lstat(path, &raw mut info) == 0 as ::core::ffi::c_int {
-        let mut bytes: uint64_t = 0;
-        let mut hash: [::core::ffi::c_char; 65] = [0; 65];
-        if sha256_file(
-            path,
-            &raw mut bytes,
-            &raw mut hash as *mut ::core::ffi::c_char,
-            error,
-        ) != 0
-            || bytes != (*job).bytes_total
-            || strcmp(&raw mut hash as *mut ::core::ffi::c_char, checksum) != 0
-        {
-            safe_strcpy(
-                error,
-                b"Restore destination contains different data\0".as_ptr()
-                    as *const ::core::ffi::c_char,
-                256 as size_t,
-                0 as size_t,
-            );
-            return -2 as ::core::ffi::c_int;
-        }
-        return 0 as ::core::ffi::c_int;
+        return bind_existing_destination(path, (*job).bytes_total, checksum, publication, error);
     }
     if *__errno_location() != ENOENT {
         return -1 as ::core::ffi::c_int;
@@ -5408,55 +5827,21 @@ unsafe extern "C" fn restore_to_filesystem(
         }
     }
     if result == 0 {
-        if move_migration_noreplace(
-            AT_FDCWD,
+        result = publish_verified_temporary(
+            temp_fd,
+            &raw mut temp_fd_stat,
             &raw mut temporary as *mut ::core::ffi::c_char,
-            AT_FDCWD,
             path,
-        ) != 0 as ::core::ffi::c_int
-        {
-            result = if *__errno_location() == EEXIST {
-                -2 as ::core::ffi::c_int
-            } else {
-                -1 as ::core::ffi::c_int
-            };
-        } else {
-            let mut published: stat = stat {
-                st_dev: 0,
-                st_ino: 0,
-                st_nlink: 0,
-                st_mode: 0,
-                st_uid: 0,
-                st_gid: 0,
-                __pad0: 0,
-                st_rdev: 0,
-                st_size: 0,
-                st_blksize: 0,
-                st_blocks: 0,
-                st_atim: timespec {
-                    tv_sec: 0,
-                    tv_nsec: 0,
-                },
-                st_mtim: timespec {
-                    tv_sec: 0,
-                    tv_nsec: 0,
-                },
-                st_ctim: timespec {
-                    tv_sec: 0,
-                    tv_nsec: 0,
-                },
-                __glibc_reserved: [0; 3],
-            };
-            if lstat(path, &raw mut published) != 0 as ::core::ffi::c_int
-                || !same_verified_file(&raw mut temp_fd_stat, &raw mut published)
-            {
-                result = -2 as ::core::ffi::c_int;
-            } else if fsync_parent(path) != 0 as ::core::ffi::c_int {
-                result = -1 as ::core::ffi::c_int;
-            }
-        }
+            &raw mut (*job).uuid as *mut ::core::ffi::c_char,
+            (*job).bytes_total,
+            checksum,
+            publication,
+            error,
+        );
     }
-    close(temp_fd);
+    if result != 0 as ::core::ffi::c_int {
+        close(temp_fd);
+    }
     return result;
 }
 #[unsafe(no_mangle)]
@@ -5494,6 +5879,11 @@ pub unsafe extern "C" fn storage_migration_process_one() -> ::core::ffi::c_int {
         updated_at: 0,
         started_at: 0,
         completed_at: 0,
+        source_identity_known: false,
+        source_dev: 0,
+        source_ino: 0,
+        source_ctime_sec: 0,
+        source_ctime_nsec: 0,
     };
     let mut claimed: ::core::ffi::c_int = db_storage_migration_claim_due(&raw mut job);
     if claimed <= 0 as ::core::ffi::c_int {
@@ -6683,6 +7073,70 @@ pub unsafe extern "C" fn storage_migration_process_one() -> ::core::ffi::c_int {
         );
         return 1 as ::core::ffi::c_int;
     }
+    if !object_source
+        && strcmp(
+            &raw mut job.operation as *mut ::core::ffi::c_char,
+            b"move\0".as_ptr() as *const ::core::ffi::c_char,
+        ) == 0
+    {
+        let mut original_source_identity: stat = stat {
+            st_dev: 0,
+            st_ino: 0,
+            st_nlink: 0,
+            st_mode: 0,
+            st_uid: 0,
+            st_gid: 0,
+            __pad0: 0,
+            st_rdev: 0,
+            st_size: 0,
+            st_blksize: 0,
+            st_blocks: 0,
+            st_atim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_mtim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_ctim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            __glibc_reserved: [0; 3],
+        };
+        if lstat(
+            &raw mut source_path as *mut ::core::ffi::c_char,
+            &raw mut original_source_identity,
+        ) != 0 as ::core::ffi::c_int
+            || !(original_source_identity.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t)
+        {
+            db_storage_migration_record_failure(
+                &raw mut job,
+                b"Source is not a regular file\0".as_ptr() as *const ::core::ffi::c_char,
+                r#true != 0,
+            );
+            return 1 as ::core::ffi::c_int;
+        }
+        if db_storage_migration_bind_source_identity(
+            &raw mut job.uuid as *mut ::core::ffi::c_char,
+            original_source_identity.st_dev as uint64_t,
+            original_source_identity.st_ino as uint64_t,
+            original_source_identity.st_ctim.tv_sec as int64_t,
+            original_source_identity.st_ctim.tv_nsec as int64_t,
+            &raw mut job,
+        )
+        .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+        {
+            db_storage_migration_record_failure(
+                &raw mut job,
+                b"Source identity changed before migration\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                r#false != 0,
+            );
+            return 1 as ::core::ffi::c_int;
+        }
+    }
     if storage_target_probe_and_publish(
         &raw mut job.destination_target_uuid as *mut ::core::ffi::c_char,
         r#false != 0,
@@ -7112,6 +7566,7 @@ pub unsafe extern "C" fn storage_migration_process_one() -> ::core::ffi::c_int {
             &raw mut source_target,
             &raw mut destination_target,
             &raw mut destination_path as *mut ::core::ffi::c_char,
+            &raw mut publication,
             &raw mut checksum as *mut ::core::ffi::c_char,
             &raw mut error as *mut ::core::ffi::c_char,
         );
@@ -7448,6 +7903,9 @@ unsafe extern "C" fn migration_worker_main(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn storage_migration_worker_start() -> ::core::ffi::c_int {
     pthread_mutex_lock(&raw mut worker.mutex);
+    while worker.stopping {
+        pthread_cond_wait(&raw mut worker.condition, &raw mut worker.mutex);
+    }
     if worker.running {
         pthread_mutex_unlock(&raw mut worker.mutex);
         return 0 as ::core::ffi::c_int;
@@ -7488,18 +7946,28 @@ pub unsafe extern "C" fn storage_migration_worker_wake() {
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn storage_migration_worker_shutdown() {
     pthread_mutex_lock(&raw mut worker.mutex);
+    while worker.stopping {
+        pthread_cond_wait(&raw mut worker.condition, &raw mut worker.mutex);
+    }
     if !worker.running {
         pthread_mutex_unlock(&raw mut worker.mutex);
         return;
     }
+    worker.stopping = r#true != 0;
+    let mut thread_to_join: pthread_t = worker.thread;
     ::core::sync::atomic::AtomicBool::from_ptr(&raw mut stop_requested).store(true, ::core::sync::atomic::Ordering::SeqCst);
     worker.running = r#false != 0;
     pthread_cond_broadcast(&raw mut worker.condition);
     pthread_mutex_unlock(&raw mut worker.mutex);
     pthread_join(
-        worker.thread,
+        thread_to_join,
         ::core::ptr::null_mut::<*mut ::core::ffi::c_void>(),
     );
+    pthread_mutex_lock(&raw mut worker.mutex);
+    worker.stopping = r#false != 0;
+    worker.exited = r#true != 0;
+    pthread_cond_broadcast(&raw mut worker.condition);
+    pthread_mutex_unlock(&raw mut worker.mutex);
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,
         LOG_COMPONENT,

@@ -142,6 +142,11 @@ pub struct storage_migration_job_t {
     pub updated_at: int64_t,
     pub started_at: int64_t,
     pub completed_at: int64_t,
+    pub source_identity_known: bool,
+    pub source_dev: uint64_t,
+    pub source_ino: uint64_t,
+    pub source_ctime_sec: int64_t,
+    pub source_ctime_nsec: int64_t,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
@@ -266,13 +271,19 @@ unsafe extern "C" fn populate(
     (*job).updated_at = sqlite3_column_int64(statement, 22 as ::core::ffi::c_int) as int64_t;
     (*job).started_at = sqlite3_column_int64(statement, 23 as ::core::ffi::c_int) as int64_t;
     (*job).completed_at = sqlite3_column_int64(statement, 24 as ::core::ffi::c_int) as int64_t;
+    (*job).source_identity_known =
+        sqlite3_column_int(statement, 25 as ::core::ffi::c_int) != 0 as ::core::ffi::c_int;
+    (*job).source_dev = sqlite3_column_int64(statement, 26 as ::core::ffi::c_int) as uint64_t;
+    (*job).source_ino = sqlite3_column_int64(statement, 27 as ::core::ffi::c_int) as uint64_t;
+    (*job).source_ctime_sec = sqlite3_column_int64(statement, 28 as ::core::ffi::c_int) as int64_t;
+    (*job).source_ctime_nsec = sqlite3_column_int64(statement, 29 as ::core::ffi::c_int) as int64_t;
 }
 unsafe extern "C" fn get_locked(
     mut db: *mut sqlite3,
     mut uuid: *const ::core::ffi::c_char,
     mut job: *mut storage_migration_job_t,
 ) -> db_storage_migration_result_t {
-    let mut sql: *const ::core::ffi::c_char = b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0) FROM storage_migration_jobs j WHERE j.uuid=? LIMIT 1;\0"
+    let mut sql: *const ::core::ffi::c_char = b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0),j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec FROM storage_migration_jobs j WHERE j.uuid=? LIMIT 1;\0"
         .as_ptr() as *const ::core::ffi::c_char;
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     let mut result: ::core::ffi::c_int = sqlite3_prepare_v2(
@@ -307,6 +318,89 @@ unsafe extern "C" fn get_locked(
         sqlite3_finalize(statement);
     }
     return outcome;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn db_storage_migration_bind_source_identity(
+    mut uuid: *const ::core::ffi::c_char,
+    mut dev: uint64_t,
+    mut ino: uint64_t,
+    mut ctime_sec: int64_t,
+    mut ctime_nsec: int64_t,
+    mut job: *mut storage_migration_job_t,
+) -> db_storage_migration_result_t {
+    if uuid.is_null()
+        || job.is_null()
+        || !lightnvr_uuid_is_valid(uuid)
+        || ctime_nsec < 0 as int64_t
+        || ctime_nsec >= 1000000000 as int64_t
+    {
+        return db_storage_migration_result_t::DB_STORAGE_MIGRATION_INVALID;
+    }
+    let mut db: *mut sqlite3 = get_db_handle();
+    let mut mutex: *mut pthread_mutex_t = get_db_mutex();
+    if db.is_null() || mutex.is_null() {
+        return db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR;
+    }
+    pthread_mutex_lock(mutex);
+    let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+    let mut rc: ::core::ffi::c_int = sqlite3_prepare_v2(
+        db,
+        b"UPDATE storage_migration_jobs SET source_identity_known=1,source_dev=?1,source_ino=?2,source_ctime_sec=?3,source_ctime_nsec=?4 WHERE uuid=?5 AND source_identity_known=0 AND state NOT IN('completed','failed','cancelled');\0"
+            .as_ptr() as *const ::core::ffi::c_char,
+        -1 as ::core::ffi::c_int,
+        &raw mut statement,
+        ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+    );
+    if rc == SQLITE_OK {
+        sqlite3_bind_int64(statement, 1 as ::core::ffi::c_int, dev as sqlite3_int64);
+        sqlite3_bind_int64(statement, 2 as ::core::ffi::c_int, ino as sqlite3_int64);
+        sqlite3_bind_int64(
+            statement,
+            3 as ::core::ffi::c_int,
+            ctime_sec as sqlite3_int64,
+        );
+        sqlite3_bind_int64(
+            statement,
+            4 as ::core::ffi::c_int,
+            ctime_nsec as sqlite3_int64,
+        );
+        sqlite3_bind_text(
+            statement,
+            5 as ::core::ffi::c_int,
+            uuid,
+            -1 as ::core::ffi::c_int,
+            ::core::mem::transmute::<
+                ::libc::intptr_t,
+                Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
+            >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
+        );
+        rc = sqlite3_step(statement);
+    }
+    if !statement.is_null() {
+        sqlite3_finalize(statement);
+    }
+    let mut result: db_storage_migration_result_t =
+        db_storage_migration_result_t(if rc == SQLITE_DONE {
+            get_locked(db, uuid, job).0
+        } else {
+            db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR.0
+        });
+    pthread_mutex_unlock(mutex);
+    if result.0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0 {
+        return result;
+    }
+    return db_storage_migration_result_t(
+        if (*job).source_identity_known as ::core::ffi::c_int != 0
+            && (*job).source_dev == dev
+            && (*job).source_ino == ino
+            && (*job).source_ctime_sec == ctime_sec
+            && (*job).source_ctime_nsec == ctime_nsec
+        {
+            db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+        } else {
+            db_storage_migration_result_t::DB_STORAGE_MIGRATION_CONFLICT.0
+        },
+    );
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn db_storage_migration_create(
@@ -1289,7 +1383,7 @@ pub unsafe extern "C" fn db_storage_migration_list(
     if db.is_null() || mutex.is_null() {
         return -1 as ::core::ffi::c_int;
     }
-    let mut sql: *const ::core::ffi::c_char = b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0) FROM storage_migration_jobs j ORDER BY j.created_at DESC,j.uuid LIMIT ?;\0"
+    let mut sql: *const ::core::ffi::c_char = b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0),j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec FROM storage_migration_jobs j ORDER BY j.created_at DESC,j.uuid LIMIT ?;\0"
         .as_ptr() as *const ::core::ffi::c_char;
     pthread_mutex_lock(mutex);
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
@@ -1334,7 +1428,7 @@ pub unsafe extern "C" fn db_storage_migration_claim_due(
     if db.is_null() || mutex.is_null() {
         return -1 as ::core::ffi::c_int;
     }
-    let mut select_sql: *const ::core::ffi::c_char = b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0) FROM storage_migration_jobs j WHERE (j.state='cleanup_pending' AND j.next_attempt_at<=strftime('%s','now')) OR (j.cancel_requested=0 AND j.attempt_count<j.max_attempts AND (j.state IN('queued','copying','verifying','committing') OR (j.state='retry_wait' AND j.next_attempt_at<=strftime('%s','now'))) AND (j.window_start_minute=j.window_end_minute OR (j.window_start_minute<j.window_end_minute AND  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))>=j.window_start_minute AND  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))<j.window_end_minute) OR (j.window_start_minute>j.window_end_minute AND ( (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))>=j.window_start_minute OR  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))<j.window_end_minute)))) ORDER BY CASE WHEN j.state='cleanup_pending' THEN 0 ELSE 1 END,j.created_at,j.uuid LIMIT 1;\0"
+    let mut select_sql: *const ::core::ffi::c_char = b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0),j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec FROM storage_migration_jobs j WHERE (j.state='cleanup_pending' AND j.next_attempt_at<=strftime('%s','now')) OR (j.cancel_requested=0 AND j.attempt_count<j.max_attempts AND (j.state IN('queued','copying','verifying','committing') OR (j.state='retry_wait' AND j.next_attempt_at<=strftime('%s','now'))) AND (j.window_start_minute=j.window_end_minute OR (j.window_start_minute<j.window_end_minute AND  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))>=j.window_start_minute AND  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))<j.window_end_minute) OR (j.window_start_minute>j.window_end_minute AND ( (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))>=j.window_start_minute OR  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))<j.window_end_minute)))) ORDER BY CASE WHEN j.state='cleanup_pending' THEN 0 ELSE 1 END,j.created_at,j.uuid LIMIT 1;\0"
         .as_ptr() as *const ::core::ffi::c_char;
     pthread_mutex_lock(mutex);
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
@@ -2331,6 +2425,11 @@ pub unsafe extern "C" fn db_storage_migration_request_cancel(
         updated_at: 0,
         started_at: 0,
         completed_at: 0,
+        source_identity_known: false,
+        source_dev: 0,
+        source_ino: 0,
+        source_ctime_sec: 0,
+        source_ctime_nsec: 0,
     };
     let mut outcome: db_storage_migration_result_t = get_locked(db, uuid, &raw mut current);
     if outcome.0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0 {
@@ -2534,6 +2633,11 @@ pub unsafe extern "C" fn db_storage_migration_retry(
             updated_at: 0,
             started_at: 0,
             completed_at: 0,
+            source_identity_known: false,
+            source_dev: 0,
+            source_ino: 0,
+            source_ctime_sec: 0,
+            source_ctime_nsec: 0,
         };
         outcome = db_storage_migration_result_t(
             if get_locked(db, uuid, &raw mut current).0

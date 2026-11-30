@@ -1246,7 +1246,19 @@ unsafe extern "C" fn read_detection_rows(
     let mut rc: ::core::ffi::c_int = 0;
     let mut stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     let mut sql: [::core::ffi::c_char; 2048] = [0; 2048];
-    if start_time > 0 as time_t && end_time > 0 as time_t {
+    let mut effective_start_time: time_t = start_time;
+    if max_age > 0 as uint64_t {
+        let mut now: time_t = time(::core::ptr::null_mut::<time_t>());
+        let mut age_lower_bound: time_t = now - max_age as time_t;
+        if effective_start_time > 0 as time_t {
+            if age_lower_bound > effective_start_time {
+                effective_start_time = age_lower_bound;
+            }
+        } else {
+            effective_start_time = age_lower_bound;
+        }
+    }
+    if effective_start_time > 0 as time_t && end_time > 0 as time_t {
         snprintf(
             &raw mut sql as *mut ::core::ffi::c_char,
             ::core::mem::size_of::<[::core::ffi::c_char; 2048]>(),
@@ -1277,7 +1289,11 @@ unsafe extern "C" fn read_detection_rows(
             -1 as ::core::ffi::c_int,
             SQLITE_STATIC,
         );
-        sqlite3_bind_int64(stmt, 2 as ::core::ffi::c_int, start_time as sqlite3_int64);
+        sqlite3_bind_int64(
+            stmt,
+            2 as ::core::ffi::c_int,
+            effective_start_time as sqlite3_int64,
+        );
         sqlite3_bind_int64(stmt, 3 as ::core::ffi::c_int, end_time as sqlite3_int64);
         sqlite3_bind_text(
             stmt,
@@ -1287,9 +1303,13 @@ unsafe extern "C" fn read_detection_rows(
             SQLITE_STATIC,
         );
         sqlite3_bind_int64(stmt, 5 as ::core::ffi::c_int, end_time as sqlite3_int64);
-        sqlite3_bind_int64(stmt, 6 as ::core::ffi::c_int, start_time as sqlite3_int64);
+        sqlite3_bind_int64(
+            stmt,
+            6 as ::core::ffi::c_int,
+            effective_start_time as sqlite3_int64,
+        );
         sqlite3_bind_int(stmt, 7 as ::core::ffi::c_int, MAX_DETECTIONS);
-    } else if start_time > 0 as time_t {
+    } else if effective_start_time > 0 as time_t {
         snprintf(
             &raw mut sql as *mut ::core::ffi::c_char,
             ::core::mem::size_of::<[::core::ffi::c_char; 2048]>(),
@@ -1320,7 +1340,11 @@ unsafe extern "C" fn read_detection_rows(
             -1 as ::core::ffi::c_int,
             SQLITE_STATIC,
         );
-        sqlite3_bind_int64(stmt, 2 as ::core::ffi::c_int, start_time as sqlite3_int64);
+        sqlite3_bind_int64(
+            stmt,
+            2 as ::core::ffi::c_int,
+            effective_start_time as sqlite3_int64,
+        );
         sqlite3_bind_text(
             stmt,
             3 as ::core::ffi::c_int,
@@ -1328,7 +1352,11 @@ unsafe extern "C" fn read_detection_rows(
             -1 as ::core::ffi::c_int,
             SQLITE_STATIC,
         );
-        sqlite3_bind_int64(stmt, 4 as ::core::ffi::c_int, start_time as sqlite3_int64);
+        sqlite3_bind_int64(
+            stmt,
+            4 as ::core::ffi::c_int,
+            effective_start_time as sqlite3_int64,
+        );
         sqlite3_bind_int(stmt, 5 as ::core::ffi::c_int, MAX_DETECTIONS);
     } else if end_time > 0 as time_t {
         snprintf(

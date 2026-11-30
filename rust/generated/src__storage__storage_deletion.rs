@@ -1804,7 +1804,7 @@ unsafe extern "C" fn process_due(
     let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     while i < count {
         let mut claim_stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-        static mut claim_sql: *const ::core::ffi::c_char = b"UPDATE storage_deletion_objects SET next_attempt_at=?2,updated_at=strftime('%s','now') WHERE id=?1 AND state<>'completed' AND next_attempt_at<=strftime('%s','now');\0"
+        static mut claim_sql: *const ::core::ffi::c_char = b"UPDATE storage_deletion_objects SET next_attempt_at=?3,updated_at=strftime('%s','now') WHERE id=?1 AND state<>'completed' AND next_attempt_at<=strftime('%s','now') AND EXISTS (SELECT 1 FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.id=?1 AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_read_leases l ON l.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND l.expires_at>strftime('%s','now')) AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_retrieval_jobs j ON j.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND j.state='fetching'));\0"
             .as_ptr() as *const ::core::ffi::c_char;
         pthread_mutex_lock(mutex);
         if sqlite3_prepare_v2(
@@ -1820,11 +1820,16 @@ unsafe extern "C" fn process_due(
                 1 as ::core::ffi::c_int,
                 items[i as usize].id as sqlite3_int64,
             );
+            sqlite3_bind_int(
+                claim_stmt,
+                2 as ::core::ffi::c_int,
+                local_only as ::core::ffi::c_int,
+            );
             items[i as usize].lease_until =
                 time(::core::ptr::null_mut::<time_t>()) as int64_t + 900 as int64_t;
             sqlite3_bind_int64(
                 claim_stmt,
-                2 as ::core::ffi::c_int,
+                3 as ::core::ffi::c_int,
                 items[i as usize].lease_until as sqlite3_int64,
             );
             if sqlite3_step(claim_stmt) == SQLITE_DONE
@@ -2120,6 +2125,8 @@ unsafe extern "C" fn collect_derivatives(
         }
         if access(&raw mut path as *mut ::core::ffi::c_char, F_OK) == 0 as ::core::ffi::c_int {
             derivative_add(out, &raw mut path as *mut ::core::ffi::c_char);
+        } else if *__errno_location() != ENOENT {
+            return -1 as ::core::ffi::c_int;
         }
         i += 1;
     }
@@ -2129,9 +2136,12 @@ unsafe extern "C" fn collect_derivatives(
         &raw mut path as *mut ::core::ffi::c_char,
         ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
     ) == 0
-        && access(&raw mut path as *mut ::core::ffi::c_char, F_OK) == 0 as ::core::ffi::c_int
     {
-        derivative_add(out, &raw mut path as *mut ::core::ffi::c_char);
+        if access(&raw mut path as *mut ::core::ffi::c_char, F_OK) == 0 as ::core::ffi::c_int {
+            derivative_add(out, &raw mut path as *mut ::core::ffi::c_char);
+        } else if *__errno_location() != ENOENT {
+            return -1 as ::core::ffi::c_int;
+        }
     }
     let mut n_0: ::core::ffi::c_int = snprintf(
         &raw mut directory as *mut ::core::ffi::c_char,
@@ -2175,6 +2185,9 @@ unsafe extern "C" fn collect_derivatives(
                 ) != 0
             {
                 continue;
+            }
+            if (*out).count >= DERIVATIVE_PATHS_MAX {
+                break;
             }
             n_0 = snprintf(
                 &raw mut path as *mut ::core::ffi::c_char,
