@@ -617,6 +617,25 @@ static int copy_and_verify(
         set_error(error, "Cannot sync temporary destination", temporary_path);
         result = -1;
     }
+    if (result == 0) {
+        struct stat source_status_final;
+        if (fstat(source, &source_status_final) != 0) {
+            set_error(error, "Cannot stat source after copy", source_path);
+            result = -1;
+        } else if (source_status_final.st_dev != source_status.st_dev ||
+                   source_status_final.st_ino != source_status.st_ino ||
+                   source_status_final.st_size != source_status.st_size ||
+                   source_status_final.st_mtim.tv_sec != source_status.st_mtim.tv_sec ||
+                   source_status_final.st_mtim.tv_nsec != source_status.st_mtim.tv_nsec ||
+                   source_status_final.st_ctim.tv_sec != source_status.st_ctim.tv_sec ||
+                   source_status_final.st_ctim.tv_nsec != source_status.st_ctim.tv_nsec ||
+                   copied != (uint64_t)source_status.st_size ||
+                   copied != (uint64_t)source_status_final.st_size) {
+            safe_strcpy(error, "Source changed during copy",
+                        STORAGE_MIGRATION_ERROR_MAX, 0);
+            result = -1;
+        }
+    }
     free(buffer);
     close(source);
     char source_checksum[STORAGE_MIGRATION_CHECKSUM_MAX];
