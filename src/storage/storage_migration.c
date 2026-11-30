@@ -141,6 +141,7 @@ static int finish_digest(mbedtls_sha256_context *context,
 }
 
 static int sha256_descriptor(int descriptor, const char *path, uint64_t *size,
+    const atomic_bool *cancel_requested,
     char checksum[STORAGE_MIGRATION_CHECKSUM_MAX], char error[STORAGE_MIGRATION_ERROR_MAX]) {
     if (lseek(descriptor, 0, SEEK_SET) < 0) { set_error(error, "Cannot seek", path); return -1; }
     struct stat status;
@@ -168,6 +169,12 @@ static int sha256_descriptor(int descriptor, const char *path, uint64_t *size,
     uint64_t total = 0;
     int result = 0;
     for (;;) {
+        if (cancel_requested && atomic_load(cancel_requested)) {
+            safe_strcpy(error, "Verification cancelled",
+                        STORAGE_MIGRATION_ERROR_MAX, 0);
+            result = -2;
+            break;
+        }
         ssize_t count = read(descriptor, buffer, MIGRATION_COPY_BUFFER);
         if (count == 0) break;
         if (count < 0) {
