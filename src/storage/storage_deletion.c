@@ -45,6 +45,7 @@ typedef struct {
     char upload_id[1024];
     char path[MAX_PATH_LENGTH];
     uint64_t size;
+    int claimed;
 } deletion_item_t;
 
 static int execute_id(sqlite3 *db, const char *sql, uint64_t id, const char *uuid) {
@@ -199,18 +200,43 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
             safe_strcpy(item->path, (const char *)sqlite3_column_text(statement, 4), sizeof(item->path), 0);
             item->size = (uint64_t)sqlite3_column_int64(statement, 5);
             safe_strcpy(item->upload_id, (const char *)sqlite3_column_text(statement, 6), sizeof(item->upload_id), 0);
+            item->claimed = 0;
         }
     }
     if (statement) sqlite3_finalize(statement);
+    int claimed_count = 0;
+    for (int i = 0; i < count; i++) {
+        sqlite3_stmt *claim_stmt = NULL;
+        static const char *const claim_sql =
+            "UPDATE storage_deletion_objects SET next_attempt_at="
+            "strftime('%s','now')+900,updated_at=strftime('%s','now') "
+            "WHERE id=?1 AND state<>'completed' AND "
+            "next_attempt_at<=strftime('%s','now');";
+        if (sqlite3_prepare_v2(db, claim_sql, -1, &claim_stmt, NULL) == SQLITE_OK) {
+            sqlite3_bind_int64(claim_stmt, 1, items[i].id);
+            if (sqlite3_step(claim_stmt) == SQLITE_DONE && sqlite3_changes(db) == 1) {
+                items[i].claimed = 1;
+                claimed_count++;
+            }
+        }
+        if (claim_stmt) sqlite3_finalize(claim_stmt);
+    }
     pthread_mutex_unlock(mutex);
-    for (int i = 0; i < count; i++) process_item(&items[i], local_only, removed);
+    for (int i = 0; i < count; i++) {
+        if (!items[i].claimed) continue;
+        process_item(&items[i], local_only, removed);
+    }
     pthread_mutex_lock(mutex);
     if (deletion_uuid) {
         finalize_deletions_locked(db, deletion_uuid);
     } else {
         for (int i = 0; i < count; i++) {
+            if (!items[i].claimed) continue;
             int seen = 0;
-            for (int j = 0; j < i && !seen; j++) seen = strcmp(items[j].deletion, items[i].deletion) == 0;
+            for (int j = 0; j < i && !seen; j++) {
+                if (!items[j].claimed) continue;
+                seen = strcmp(items[j].deletion, items[i].deletion) == 0;
+            }
             if (!seen) finalize_deletions_locked(db, items[i].deletion);
         }
         time_t now = time(NULL);
@@ -220,7 +246,7 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
         }
     }
     pthread_mutex_unlock(mutex);
-    return count;
+    return claimed_count;
 }
 
 static bool recovery_read_only(void) {
