@@ -2382,6 +2382,27 @@ static const char migration_0098_down[] =
     "ALTER TABLE storage_migration_jobs DROP COLUMN source_dev;\n"
     "ALTER TABLE storage_migration_jobs DROP COLUMN source_identity_known;";
 
+static const char migration_0099_up[] =
+    "ALTER TABLE storage_deletion_objects ADD COLUMN deletion_kind TEXT NOT NULL DEFAULT 'ordinary'\n"
+    "    CHECK (deletion_kind IN ('ordinary','verified_source','abort_upload'));\n"
+    "ALTER TABLE storage_deletion_objects ADD COLUMN migration_job_uuid TEXT NOT NULL DEFAULT '';\n"
+    "ALTER TABLE storage_deletion_objects ADD COLUMN source_checksum TEXT NOT NULL DEFAULT '';\n"
+    "ALTER TABLE storage_deletion_objects ADD COLUMN source_identity_known INTEGER NOT NULL DEFAULT 0;\n"
+    "ALTER TABLE storage_deletion_objects ADD COLUMN source_dev INTEGER NOT NULL DEFAULT 0;\n"
+    "ALTER TABLE storage_deletion_objects ADD COLUMN source_ino INTEGER NOT NULL DEFAULT 0;\n"
+    "ALTER TABLE storage_deletion_objects ADD COLUMN source_ctime_sec INTEGER NOT NULL DEFAULT 0;\n"
+    "ALTER TABLE storage_deletion_objects ADD COLUMN source_ctime_nsec INTEGER NOT NULL DEFAULT 0;";
+
+static const char migration_0099_down[] =
+    "ALTER TABLE storage_deletion_objects DROP COLUMN source_ctime_nsec;\n"
+    "ALTER TABLE storage_deletion_objects DROP COLUMN source_ctime_sec;\n"
+    "ALTER TABLE storage_deletion_objects DROP COLUMN source_ino;\n"
+    "ALTER TABLE storage_deletion_objects DROP COLUMN source_dev;\n"
+    "ALTER TABLE storage_deletion_objects DROP COLUMN source_identity_known;\n"
+    "ALTER TABLE storage_deletion_objects DROP COLUMN source_checksum;\n"
+    "ALTER TABLE storage_deletion_objects DROP COLUMN migration_job_uuid;\n"
+    "ALTER TABLE storage_deletion_objects DROP COLUMN deletion_kind;";
+
 static const migration_t embedded_migrations_data[] = {
     {
         .version = "0001",
@@ -3069,8 +3090,15 @@ static const migration_t embedded_migrations_data[] = {
         .sql_down = migration_0098_down,
         .is_embedded = true
     },
+    {
+        .version = "0099",
+        .description = "storage_deletion_object_ownership",
+        .sql_up = migration_0099_up,
+        .sql_down = migration_0099_down,
+        .is_embedded = true
+    },
 };
 
-#define EMBEDDED_MIGRATIONS_COUNT 98
+#define EMBEDDED_MIGRATIONS_COUNT 99
 
 #endif /* DB_EMBEDDED_MIGRATIONS_H */
