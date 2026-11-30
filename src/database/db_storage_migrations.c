@@ -314,8 +314,12 @@ db_storage_migration_result_t db_storage_migration_create_operation(
         snprintf(destination_key, sizeof(destination_key), "recordings/%llu/%s.mp4",
                  (unsigned long long)recording_id, uuid);
     int written = snprintf(destination_path, sizeof(destination_path),
-                           "%s/%s", destination_root, source_key);
-    if (written < 0 || (size_t)written >= sizeof(destination_path) ||
+                           "%s/%s", destination_root, destination_key);
+    if (written < 0 || (size_t)written >= sizeof(destination_path)) {
+        pthread_mutex_unlock(mutex);
+        return DB_STORAGE_MIGRATION_INVALID;
+    }
+    if (!object_destination &&
         (size_t)written + strlen(".migration-") + strlen(uuid) +
             strlen(".part") >= sizeof(destination_path)) {
         pthread_mutex_unlock(mutex);
@@ -914,12 +918,27 @@ db_storage_migration_result_t db_storage_migration_retry(
         "last_error='',started_at=NULL,completed_at=NULL,"
         "updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? "
         "AND state IN('failed','cancelled') AND EXISTS(SELECT 1 FROM recordings r "
-        "WHERE r.id=storage_migration_jobs.recording_id AND r.deletion_pending=0);";
+        "WHERE r.id=storage_migration_jobs.recording_id AND r.deletion_pending=0) "
+        "AND EXISTS(SELECT 1 FROM storage_targets st "
+        "JOIN recordings r2 ON r2.id=storage_migration_jobs.recording_id "
+        "WHERE st.uuid=storage_migration_jobs.destination_target_uuid "
+        "AND (st.target_type<>'s3' OR st.archive_budget_bytes=0 OR "
+        "EXISTS(SELECT 1 FROM storage_recording_copies existing "
+        "WHERE existing.recording_id=r2.id AND existing.target_uuid=st.uuid) OR "
+        "COALESCE(st.recording_bytes,0)+COALESCE(st.replica_bytes,0)+"
+        "COALESCE((SELECT SUM(j2.bytes_total) FROM storage_migration_jobs j2 "
+        "WHERE j2.destination_target_uuid=st.uuid AND j2.uuid<>? "
+        "AND j2.state NOT IN('completed','cleanup_pending') "
+        "AND j2.artifacts_cleaned=0 AND NOT EXISTS("
+        "SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=j2.recording_id "
+        "AND c.target_uuid=st.uuid)),0)+COALESCE(r2.size_bytes,0) "
+        "<= st.archive_budget_bytes));";
     pthread_mutex_lock(mutex);
     sqlite3_stmt *statement = NULL;
     int result = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);
     if (result == SQLITE_OK) {
         sqlite3_bind_text(statement, 1, uuid, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(statement, 2, uuid, -1, SQLITE_TRANSIENT);
         result = sqlite3_step(statement);
     }
     int changed = result == SQLITE_DONE ? sqlite3_changes(db) : 0;

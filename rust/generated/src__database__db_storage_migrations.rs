@@ -1309,11 +1309,16 @@ pub unsafe extern "C" fn db_storage_migration_create_operation(
         ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
         b"%s/%s\0".as_ptr() as *const ::core::ffi::c_char,
         &raw mut destination_root as *mut ::core::ffi::c_char,
-        &raw mut source_key as *mut ::core::ffi::c_char,
+        &raw mut destination_key as *mut ::core::ffi::c_char,
     );
     if written < 0 as ::core::ffi::c_int
         || written as size_t >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>()
-        || (written as size_t)
+    {
+        pthread_mutex_unlock(mutex);
+        return db_storage_migration_result_t::DB_STORAGE_MIGRATION_INVALID;
+    }
+    if !object_destination
+        && (written as size_t)
             .wrapping_add(strlen(
                 b".migration-\0".as_ptr() as *const ::core::ffi::c_char
             ))
@@ -2657,7 +2662,7 @@ pub unsafe extern "C" fn db_storage_migration_retry(
     if db.is_null() || mutex.is_null() {
         return db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR;
     }
-    let mut sql: *const ::core::ffi::c_char = b"UPDATE storage_migration_jobs SET state='queued',cancel_requested=0,checksum='',bytes_copied=0,attempt_count=0,next_attempt_at=0,artifacts_cleaned=0,last_error='',started_at=NULL,completed_at=NULL,updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? AND state IN('failed','cancelled') AND EXISTS(SELECT 1 FROM recordings r WHERE r.id=storage_migration_jobs.recording_id AND r.deletion_pending=0);\0"
+    let mut sql: *const ::core::ffi::c_char = b"UPDATE storage_migration_jobs SET state='queued',cancel_requested=0,checksum='',bytes_copied=0,attempt_count=0,next_attempt_at=0,artifacts_cleaned=0,last_error='',started_at=NULL,completed_at=NULL,updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? AND state IN('failed','cancelled') AND EXISTS(SELECT 1 FROM recordings r WHERE r.id=storage_migration_jobs.recording_id AND r.deletion_pending=0) AND EXISTS(SELECT 1 FROM storage_targets st JOIN recordings r2 ON r2.id=storage_migration_jobs.recording_id WHERE st.uuid=storage_migration_jobs.destination_target_uuid AND (st.target_type<>'s3' OR st.archive_budget_bytes=0 OR EXISTS(SELECT 1 FROM storage_recording_copies existing WHERE existing.recording_id=r2.id AND existing.target_uuid=st.uuid) OR COALESCE(st.recording_bytes,0)+COALESCE(st.replica_bytes,0)+COALESCE((SELECT SUM(j2.bytes_total) FROM storage_migration_jobs j2 WHERE j2.destination_target_uuid=st.uuid AND j2.uuid<>? AND j2.state NOT IN('completed','cleanup_pending') AND j2.artifacts_cleaned=0 AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=j2.recording_id AND c.target_uuid=st.uuid)),0)+COALESCE(r2.size_bytes,0) <= st.archive_budget_bytes));\0"
         .as_ptr() as *const ::core::ffi::c_char;
     pthread_mutex_lock(mutex);
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
@@ -2672,6 +2677,16 @@ pub unsafe extern "C" fn db_storage_migration_retry(
         sqlite3_bind_text(
             statement,
             1 as ::core::ffi::c_int,
+            uuid,
+            -1 as ::core::ffi::c_int,
+            ::core::mem::transmute::<
+                ::libc::intptr_t,
+                Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
+            >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
+        );
+        sqlite3_bind_text(
+            statement,
+            2 as ::core::ffi::c_int,
             uuid,
             -1 as ::core::ffi::c_int,
             ::core::mem::transmute::<
