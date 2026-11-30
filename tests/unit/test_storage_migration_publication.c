@@ -87,7 +87,7 @@ static void inject_before_publication(void) {
     armed = false; injected = true;
     if (replacement_kind == 1) put_file(destination_path, "concurrent destination data");
     else if (replacement_kind == 2) TEST_ASSERT_EQUAL_INT(0, symlink(sentinel, destination_path));
-    else if (replacement_kind == 4) put_file(temporary_path, "modified verified inode");
+    else if (replacement_kind == 4) put_file(temporary_path, "modified source recording");
     else {
         TEST_ASSERT_EQUAL_INT(0, rename(temporary_path, verified_part));
         put_file(temporary_path, "unverified replacement data");
