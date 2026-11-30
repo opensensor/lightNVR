@@ -37,6 +37,7 @@ static bool restore_collision, commit_failure_replacement, cancel_after_publicat
 static bool replace_source_after_staging;
 static int replace_source_after_commit;
 static bool remove_source_after_commit;
+static bool stage_source_after_commit;
 static int existing_bind_injection;
 static char private_artifact[MAX_PATH_LENGTH], active_job[LIGHTNVR_UUID_STRING_SIZE];
 static char relocated_parent[256];
@@ -245,6 +246,17 @@ db_storage_migration_result_t __wrap_db_storage_migration_commit_location(
         remove_source_after_commit = false;
         TEST_ASSERT_EQUAL_INT(0, unlink(source_path));
     }
+    if (result == DB_STORAGE_MIGRATION_OK && stage_source_after_commit) {
+        stage_source_after_commit = false;
+        char parent[MAX_PATH_LENGTH];
+        int n = snprintf(parent, sizeof(parent), "%s/camera/.migration-delete-%s-fixture",
+                         source_root, job->uuid);
+        TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof(parent));
+        TEST_ASSERT_EQUAL_INT(0, mkdir(parent, 0700));
+        n = snprintf(private_artifact, sizeof(private_artifact), "%s/verified", parent);
+        TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof(private_artifact));
+        TEST_ASSERT_EQUAL_INT(0, rename(source_path, private_artifact));
+    }
     return result;
 }
 static void assert_bytes(const char *path, const char *expected) {
@@ -289,6 +301,7 @@ void setUp(void) {
     cancel_after_publication = false;
     replace_source_after_commit = false;
     remove_source_after_commit = false;
+    stage_source_after_commit = false;
     replace_source_after_staging = false;
     fail_source_unlinkat = false;
     existing_bind_injection = 0; private_artifact[0] = 0;
@@ -400,6 +413,24 @@ static void test_source_already_removed_after_commit_completes_cleanup(void) {
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
     TEST_ASSERT_NOT_EQUAL_INT(0, access(source_path, F_OK));
     assert_bytes(destination_path, payload);
+}
+
+static void test_staged_source_missing_at_path_remains_pending(void) {
+    storage_migration_job_t job;
+    create_job(&job, "move");
+    stage_source_after_commit = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(stage_source_after_commit);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(source_path, F_OK));
+    assert_bytes(private_artifact, payload);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET next_attempt_at=0;", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    assert_bytes(private_artifact, payload);
 }
 
 static void test_restored_source_identity_allows_cleanup_retry(void) {
@@ -795,6 +826,7 @@ int main(void) {
     RUN_TEST(test_same_bytes_source_replacement_is_retained);
     RUN_TEST(test_source_path_reused_during_cleanup_is_preserved);
     RUN_TEST(test_source_already_removed_after_commit_completes_cleanup);
+    RUN_TEST(test_staged_source_missing_at_path_remains_pending);
     RUN_TEST(test_restored_source_identity_allows_cleanup_retry);
     RUN_TEST(test_normal_copy_keeps_source_and_verified_replica);
     RUN_TEST(test_regular_destination_appearing_after_check_is_not_overwritten);
