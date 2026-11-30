@@ -1157,7 +1157,24 @@ static void test_archive_range_proxy_and_disconnect(void) {
             }
 
             close(client);
-            uv_run(&loop, UV_RUN_DEFAULT);
+            if (clock_gettime(CLOCK_MONOTONIC, &start_ts) != 0) {
+                perror("FATAL: starting archive loop drain timer");
+                abort();
+            }
+            while (uv_run(&loop, UV_RUN_NOWAIT) != 0) {
+                if (clock_gettime(CLOCK_MONOTONIC, &now_ts) != 0) {
+                    perror("FATAL: reading archive loop drain timer");
+                    abort();
+                }
+                long drain_elapsed_ms = (now_ts.tv_sec - start_ts.tv_sec) * 1000L +
+                                        (now_ts.tv_nsec - start_ts.tv_nsec) / 1000000L;
+                if (drain_elapsed_ms >= timeout_ms) {
+                    fprintf(stderr, "FATAL: timed out draining archive loop; aborting before fixture teardown\n");
+                    abort();
+                }
+                struct timespec drain_pause = {.tv_nsec = 1000000};
+                nanosleep(&drain_pause, NULL);
+            }
             TEST_ASSERT_EQUAL_INT(0, uv_loop_close(&loop));
             char *body = strstr(response, "\r\n\r\n");
             TEST_ASSERT_NOT_NULL(body);
