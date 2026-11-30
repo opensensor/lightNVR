@@ -285,21 +285,8 @@ void test_destination_collision_fails_without_changing_source(void) {
         0, get_recording_metadata_by_id(recording_id, &recording));
     TEST_ASSERT_EQUAL_STRING(source_uuid, recording.storage_target_uuid);
 
-    char source_buf[128] = {0};
-    FILE *source_file = fopen(source_path, "rb");
-    TEST_ASSERT_NOT_NULL(source_file);
-    size_t source_read = fread(source_buf, 1, sizeof(source_buf) - 1, source_file);
-    TEST_ASSERT_EQUAL_INT(0, fclose(source_file));
-    source_buf[source_read] = '\0';
-    TEST_ASSERT_EQUAL_STRING(source_payload, source_buf);
-
-    char destination_buf[128] = {0};
-    FILE *destination_file = fopen(destination_path, "rb");
-    TEST_ASSERT_NOT_NULL(destination_file);
-    size_t destination_read = fread(destination_buf, 1, sizeof(destination_buf) - 1, destination_file);
-    TEST_ASSERT_EQUAL_INT(0, fclose(destination_file));
-    destination_buf[destination_read] = '\0';
-    TEST_ASSERT_EQUAL_STRING(destination_payload, destination_buf);
+    assert_file_equals_payload(source_path, source_payload);
+    assert_file_equals_payload(destination_path, destination_payload);
 }
 
 void test_verified_copy_retains_source_and_registers_replica(void) {
@@ -457,14 +444,15 @@ void test_retrieval_skips_recordings_pending_deletion(void) {
 }
 
 int main(void) {
+    if (!mkdtemp(test_db_root)) return 2;
     TEST_ASSERT_NOT_NULL(mkdtemp(source_root));
     TEST_ASSERT_NOT_NULL(mkdtemp(destination_root));
     snprintf(source_path, sizeof(source_path), "%s/camera/clip.mp4",
              source_root);
     snprintf(destination_path, sizeof(destination_path), "%s/camera/clip.mp4",
              destination_root);
-    unlink(TEST_DB_PATH);
-    if (init_database(TEST_DB_PATH) != 0) {
+    snprintf(test_db_path, sizeof(test_db_path), "%s/migration.db", test_db_root);
+    if (init_database_ex(test_db_path, DB_INIT_NO_BACKUP) != 0) {
         fprintf(stderr, "FATAL: failed to initialize migration test database\n");
         return 1;
     }
@@ -483,7 +471,8 @@ int main(void) {
     RUN_TEST(test_retrieval_skips_recordings_pending_deletion);
     int result = UNITY_END();
     shutdown_database();
-    unlink(TEST_DB_PATH);
+    unlink(test_db_path);
+    rmdir(test_db_root);
     unlink(source_path);
     unlink(destination_path);
     char source_camera[MAX_PATH_LENGTH];
