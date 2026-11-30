@@ -22,7 +22,7 @@ unsafe extern "C" {
     ) -> ::core::ffi::c_int;
     unsafe fn sqlite3_changes(_: *mut sqlite3) -> ::core::ffi::c_int;
     unsafe fn sqlite3_free(_: *mut ::core::ffi::c_void);
-    unsafe fn sqlite3_extended_errcode(db: *mut sqlite3) -> ::core::ffi::c_int;
+    unsafe fn sqlite3_errcode(db: *mut sqlite3) -> ::core::ffi::c_int;
     unsafe fn sqlite3_prepare_v2(
         db: *mut sqlite3,
         zSql: *const ::core::ffi::c_char,
@@ -1517,7 +1517,7 @@ pub unsafe extern "C" fn db_storage_migration_claim_due(
     if db.is_null() || mutex.is_null() {
         return -1 as ::core::ffi::c_int;
     }
-    let mut select_sql: *const ::core::ffi::c_char = b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0),j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec FROM storage_migration_jobs j WHERE (j.state='cleanup_pending' AND j.next_attempt_at<=strftime('%s','now')) OR (j.cancel_requested=0 AND (j.state IN('copying','verifying','committing') OR (j.attempt_count<j.max_attempts AND (j.state='queued' OR (j.state='retry_wait' AND j.next_attempt_at<=strftime('%s','now'))))) AND (j.window_start_minute=j.window_end_minute OR (j.window_start_minute<j.window_end_minute AND  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))>=j.window_start_minute AND  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))<j.window_end_minute) OR (j.window_start_minute>j.window_end_minute AND ( (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))>=j.window_start_minute OR  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))<j.window_end_minute)))) ORDER BY CASE WHEN j.state='cleanup_pending' THEN 0 ELSE 1 END,j.created_at,j.uuid LIMIT 1;\0"
+    let mut select_sql: *const ::core::ffi::c_char = b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0),j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec FROM storage_migration_jobs j WHERE (j.state='cleanup_pending' AND j.next_attempt_at<=strftime('%s','now')) OR ((j.state IN('copying','verifying','committing') OR (j.cancel_requested=0 AND j.attempt_count<j.max_attempts AND (j.state='queued' OR (j.state='retry_wait' AND j.next_attempt_at<=strftime('%s','now'))))) AND (j.window_start_minute=j.window_end_minute OR (j.window_start_minute<j.window_end_minute AND  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))>=j.window_start_minute AND  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))<j.window_end_minute) OR (j.window_start_minute>j.window_end_minute AND ( (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))>=j.window_start_minute OR  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))<j.window_end_minute)))) ORDER BY CASE WHEN j.state='cleanup_pending' THEN 0 ELSE 1 END,j.created_at,j.uuid LIMIT 1;\0"
         .as_ptr() as *const ::core::ffi::c_char;
     pthread_mutex_lock(mutex);
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
@@ -2408,6 +2408,7 @@ pub unsafe extern "C" fn db_storage_migration_commit_copy(
             ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
         ) == SQLITE_OK;
     }
+    let mut primary: ::core::ffi::c_int = sqlite3_errcode(db);
     if !committed {
         sqlite3_exec(
             db,
@@ -2417,7 +2418,6 @@ pub unsafe extern "C" fn db_storage_migration_commit_copy(
             ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
         );
     }
-    let mut extended: ::core::ffi::c_int = sqlite3_extended_errcode(db);
     pthread_mutex_unlock(mutex);
     if committed {
         return db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK;
@@ -2425,7 +2425,7 @@ pub unsafe extern "C" fn db_storage_migration_commit_copy(
     if source_matches != 1 as ::core::ffi::c_int {
         return db_storage_migration_result_t::DB_STORAGE_MIGRATION_SOURCE_CHANGED;
     }
-    return db_storage_migration_result_t(if extended == SQLITE_CONSTRAINT {
+    return db_storage_migration_result_t(if primary == SQLITE_CONSTRAINT {
         db_storage_migration_result_t::DB_STORAGE_MIGRATION_CONFLICT.0
     } else {
         db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR.0
