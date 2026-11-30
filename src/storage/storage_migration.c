@@ -344,6 +344,14 @@ static int bind_existing_destination(const char *destination_path,
         result = -2;
         goto done;
     }
+    if (fsync(fd) != 0) {
+        set_error(error, "Cannot sync existing destination file", destination_path);
+        goto done;
+    }
+    if (fsync(parent) != 0) {
+        set_error(error, "Cannot sync existing destination parent", parent_name);
+        goto done;
+    }
     publication->fd = fd;
     publication->parent = parent;
     publication->identity = after;
