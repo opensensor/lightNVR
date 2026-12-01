@@ -342,20 +342,71 @@ static int request(const storage_target_t *target, const char *key, const char *
     char signature[128], hash_header[120], token_header[4200];
     snprintf(signature, sizeof(signature), "aws:amz:%s:s3", target->region);
     struct curl_slist *headers = NULL;
-    headers = curl_slist_append(headers, "Expect:");
+    struct curl_slist *next = curl_slist_append(headers, "Expect:");
+    if (!next) {
+        curl_easy_cleanup(curl);
+        curl_free(encoded);
+        free(url);
+        wipe(&credentials, sizeof(credentials));
+        error_set(error, "Cannot construct archive request");
+        return STORAGE_S3_ERROR;
+    }
+    headers = next;
     if (*io->if_match) {
         char condition[sizeof(io->if_match) + sizeof("If-Match: ")];
         snprintf(condition, sizeof(condition), "If-Match: %s", io->if_match);
-        headers = curl_slist_append(headers, condition);
+        next = curl_slist_append(headers, condition);
+        if (!next) {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded);
+            free(url);
+            wipe(&credentials, sizeof(credentials));
+            error_set(error, "Cannot construct archive request");
+            return STORAGE_S3_ERROR;
+        }
+        headers = next;
     }
-    if (io->if_none_match) headers = curl_slist_append(headers, "If-None-Match: *");
+    if (io->if_none_match) {
+        next = curl_slist_append(headers, "If-None-Match: *");
+        if (!next) {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded);
+            free(url);
+            wipe(&credentials, sizeof(credentials));
+            error_set(error, "Cannot construct archive request");
+            return STORAGE_S3_ERROR;
+        }
+        headers = next;
+    }
     if (checksum && *checksum) {
         snprintf(hash_header, sizeof(hash_header), "x-amz-content-sha256: %s", checksum);
-        headers = curl_slist_append(headers, hash_header);
+        next = curl_slist_append(headers, hash_header);
+        if (!next) {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded);
+            free(url);
+            wipe(&credentials, sizeof(credentials));
+            error_set(error, "Cannot construct archive request");
+            return STORAGE_S3_ERROR;
+        }
+        headers = next;
     }
     if (*credentials.token) {
         snprintf(token_header, sizeof(token_header), "x-amz-security-token: %s", credentials.token);
-        headers = curl_slist_append(headers, token_header);
+        next = curl_slist_append(headers, token_header);
+        if (!next) {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded);
+            free(url);
+            wipe(&credentials, sizeof(credentials));
+            error_set(error, "Cannot construct archive request");
+            return STORAGE_S3_ERROR;
+        }
+        headers = next;
     }
     curl_easy_setopt(curl, CURLOPT_URL, url);
     if (!io->anonymous) {
@@ -728,16 +779,22 @@ static int multipart_upload(const storage_target_t *target, const char *key, FIL
             else result = -1;
             // Completion may lose the upload, including an Error inside HTTP 200.
             bool missing_upload = result == STORAGE_S3_MISSING;
+            bool conditional_conflict = io.status == 409;
             char *failure_body = strdup(body);
             ezxml_t failure = failure_body ? response_xml(failure_body, "Error") : NULL;
             if (failure) {
-                if (!strcmp(ezxml_txt(ezxml_child_local(failure, "Code")), "NoSuchUpload")) missing_upload = true;
+                const char *code = ezxml_txt(ezxml_child_local(failure, "Code"));
+                if (!strcmp(code, "NoSuchUpload")) missing_upload = true;
+                if (!strcmp(code, "ConditionalRequestConflict")) conditional_conflict = true;
                 ezxml_free(failure);
             }
             free(failure_body);
             ezxml_t root = result == 0 ? response_xml(body, "CompleteMultipartUploadResult") : NULL;
             if (result == 0 && !root) result = -1;
-            if (missing_upload) {
+            if (conditional_conflict && !missing_upload &&
+                storage_s3_abort_upload(target, key, id, error) != STORAGE_S3_OK) {
+                result = STORAGE_S3_ERROR; // Keep the checkpoint for a later abort retry.
+            } else if (missing_upload || conditional_conflict) {
                 id[0] = 0;
                 cJSON_DeleteItemFromObjectCaseSensitive(checkpoint, "parts");
                 cJSON_AddArrayToObject(checkpoint, "parts");
