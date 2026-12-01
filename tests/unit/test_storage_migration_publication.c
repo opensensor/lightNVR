@@ -179,7 +179,8 @@ int __wrap_openat(int parent, const char *name, int flags, ...) {
 }
 int __real_fstatat(int, const char *, struct stat *, int);
 int __wrap_fstatat(int parent, const char *name, struct stat *info, int flags) {
-    if (existing_bind_injection == 3 && !strcmp(name, "clip.mp4")) {
+    if (existing_bind_injection == 3 &&
+        is_destination_open_parent(parent, name)) {
         existing_bind_injection = 0;
         TEST_ASSERT_EQUAL_INT(0, rename(destination_path, verified_part));
         put_file(destination_path, "changed after binding");
@@ -1031,7 +1032,15 @@ static void test_worker_start_waits_for_shutdown_join(void) {
     atomic_store(&concurrent_start_waiting, false);
     atomic_store(&concurrent_start_result, -1);
     pthread_t stopper, starter;
-    TEST_ASSERT_EQUAL_INT(0, pthread_create(&stopper, NULL, stop_worker_on_thread, NULL));
+    int stopper_create_result = pthread_create(&stopper, NULL, stop_worker_on_thread, NULL);
+    if (stopper_create_result != 0) {
+        pthread_mutex_lock(&join_gate_mutex);
+        hold_worker_join = false;
+        pthread_cond_broadcast(&join_gate_condition);
+        pthread_mutex_unlock(&join_gate_mutex);
+        storage_migration_worker_shutdown();
+        TEST_FAIL_MESSAGE("Failed to create stopper thread");
+    }
     pthread_mutex_lock(&join_gate_mutex);
     struct timespec deadline;
     clock_gettime(CLOCK_REALTIME, &deadline);
