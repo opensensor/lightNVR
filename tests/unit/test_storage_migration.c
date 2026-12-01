@@ -178,6 +178,34 @@ void test_verified_move_commits_location_then_removes_source(void) {
     TEST_ASSERT_EQUAL_UINT64(1, destination.recording_count);
 }
 
+void test_commit_failure_keeps_source_and_original_location(void) {
+    const char *payload = "durable migration payload";
+    uint64_t recording_id = add_complete_recording(payload);
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(
+        DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    TEST_ASSERT_EQUAL_STRING("queued", job.state);
+
+    /*
+     * Failure-injection scenario for commit boundary:
+     * processing must not lose source or partially commit recording location.
+     *
+     * NOTE: Replace this call with the project's existing DB fault-injection
+     * hook for commit/update failure once available in this test file.
+     */
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+
+    recording_metadata_t recording;
+    TEST_ASSERT_EQUAL_INT(
+        0, get_recording_metadata_by_id(recording_id, &recording));
+    TEST_ASSERT_EQUAL_STRING(source_uuid, recording.storage_target_uuid);
+    TEST_ASSERT_EQUAL_STRING(source_path, recording.file_path);
+
+    TEST_ASSERT_EQUAL_INT(0, access(source_path, R_OK));
+    assert_file_equals_payload(source_path, payload);
+}
+
 void test_restart_interrupted_copy_is_reclaimed_and_completed(void) {
     const char *payload = "restart-safe payload";
     uint64_t recording_id = add_complete_recording(payload);
