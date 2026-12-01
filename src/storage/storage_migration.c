@@ -1395,10 +1395,17 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
      * name collision is never ours to unlink. */
     if (result) return result;
     struct stat temp_fd_stat;
-    if (fstat(temp_fd, &temp_fd_stat) != 0 ||
-        db_storage_migration_bind_staging(job->uuid, temporary,
+    if (fstat(temp_fd, &temp_fd_stat) != 0) {
+        safe_strcpy(error, "Cannot persist restore staging ownership", 256, 0);
+        close(temp_fd);
+        return -1;
+    }
+    if (db_storage_migration_bind_staging(job->uuid, temporary,
             (uint64_t)temp_fd_stat.st_dev,
             (uint64_t)temp_fd_stat.st_ino) != DB_STORAGE_MIGRATION_OK) {
+        (void)cleanup_if_matches(temporary,
+                                 (uint64_t)temp_fd_stat.st_dev,
+                                 (uint64_t)temp_fd_stat.st_ino);
         safe_strcpy(error, "Cannot persist restore staging ownership", 256, 0);
         close(temp_fd);
         return -1;
