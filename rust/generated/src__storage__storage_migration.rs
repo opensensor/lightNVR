@@ -7147,6 +7147,31 @@ unsafe extern "C" fn restore_to_filesystem(
         close(temp_fd);
         return -1 as ::core::ffi::c_int;
     }
+    if db_storage_migration_bind_staging(
+        &raw mut (*job).uuid as *mut ::core::ffi::c_char,
+        &raw mut temporary as *mut ::core::ffi::c_char,
+        temp_fd_stat.st_dev as uint64_t,
+        temp_fd_stat.st_ino as uint64_t,
+    )
+    .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+    {
+        safe_strcpy(
+            error,
+            b"Cannot persist restore staging ownership\0".as_ptr() as *const ::core::ffi::c_char,
+            256 as size_t,
+            0 as size_t,
+        );
+        close(temp_fd);
+        return -1 as ::core::ffi::c_int;
+    }
+    safe_strcpy(
+        &raw mut (*job).staging_path as *mut ::core::ffi::c_char,
+        &raw mut temporary as *mut ::core::ffi::c_char,
+        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+        0 as size_t,
+    );
+    (*job).staging_dev = temp_fd_stat.st_dev as uint64_t;
+    (*job).staging_ino = temp_fd_stat.st_ino as uint64_t;
     if transfer_cancelled(job as *mut ::core::ffi::c_void) {
         result = -3 as ::core::ffi::c_int;
     }
@@ -7216,6 +7241,23 @@ unsafe extern "C" fn restore_to_filesystem(
     }
     if result != 0 as ::core::ffi::c_int {
         close(temp_fd);
+        remove_owned_staging(job, error);
+    } else if db_storage_migration_clear_staging(
+        &raw mut (*job).uuid as *mut ::core::ffi::c_char,
+        &raw mut temporary as *mut ::core::ffi::c_char,
+        (*job).staging_dev,
+        (*job).staging_ino,
+    )
+    .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+    {
+        safe_strcpy(
+            error,
+            b"Cannot clear published restore staging ownership\0".as_ptr()
+                as *const ::core::ffi::c_char,
+            256 as size_t,
+            0 as size_t,
+        );
+        result = -1 as ::core::ffi::c_int;
     }
     return result;
 }

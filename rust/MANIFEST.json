@@ -577,7 +577,7 @@
     },
     {
       "c": "src/storage/storage_deletion.c",
-      "c_sha256": "57d162793144af4cbe8a9c6d2215f3cc1b772f32ead4ae46b338b56009303f84",
+      "c_sha256": "8c3e2317f9b917b5e144d6abcc19fa46c58477a50db1b75b8d5c3e0b74aa5fed",
       "rust": "generated/src__storage__storage_deletion.rs",
       "rust_sha256": "6370d28edb4b62a7152f8bbece3a9ade00129659cab9cc057050cf3dcd8f604f",
       "adapted": false
@@ -605,9 +605,9 @@
     },
     {
       "c": "src/storage/storage_migration.c",
-      "c_sha256": "0b9a0872474bafb34fa39382b431ec8ed0b9e6c10a8be613d63edc14e17cf843",
+      "c_sha256": "a276dfb9204250237bbef6c412a40f3a2d1e2795b07acc1191173e3c49288e88",
       "rust": "generated/src__storage__storage_migration.rs",
-      "rust_sha256": "62b7d785b7022017aaaba9c5bee0a2d73d76cfc37b3c77c34dc0346bc6d69212",
+      "rust_sha256": "4c7896baeaffb7c72f56db9af87654baa28d16b86816f7ade4dd1ba7629265c0",
       "adapted": true
     },
     {
