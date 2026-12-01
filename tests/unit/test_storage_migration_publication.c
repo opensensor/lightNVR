@@ -956,6 +956,56 @@ static void test_cancelled_job_reclaims_legacy_private_staging_entry(void) {
 static void test_cancelled_job_reclaims_scoped_private_staging_entry(void) {
     check_cancelled_job_reclaims_owned_private_staging_entry(true);
 }
+static void test_empty_scoped_reclaim_does_not_hide_owned_staging(void) {
+    storage_migration_job_t job;
+    uint64_t id = create_job(&job, "move");
+    put_file(temporary_path, payload);
+    struct stat staged;
+    TEST_ASSERT_EQUAL_INT(0, stat(temporary_path, &staged));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_bind_staging(job.uuid, temporary_path,
+            (uint64_t)staged.st_dev, (uint64_t)staged.st_ino));
+    char dir_a[MAX_PATH_LENGTH], dir_b[MAX_PATH_LENGTH], owned_file[MAX_PATH_LENGTH];
+    TEST_ASSERT_TRUE(snprintf(dir_a, sizeof(dir_a),
+        "%s/camera/.migration-reclaim-%s-11111111-1111-4111-8111-111111111111",
+        destination_root, job.uuid) < (int)sizeof(dir_a));
+    TEST_ASSERT_TRUE(snprintf(dir_b, sizeof(dir_b),
+        "%s/camera/.migration-reclaim-%s-22222222-2222-4222-8222-222222222222",
+        destination_root, job.uuid) < (int)sizeof(dir_b));
+    TEST_ASSERT_EQUAL_INT(0, mkdir(dir_a, 0700));
+    TEST_ASSERT_EQUAL_INT(0, mkdir(dir_b, 0700));
+    char camera_dir[MAX_PATH_LENGTH];
+    TEST_ASSERT_TRUE(snprintf(camera_dir, sizeof(camera_dir), "%s/camera", destination_root)
+        < (int)sizeof(camera_dir));
+    DIR *listing = opendir(camera_dir);
+    TEST_ASSERT_NOT_NULL(listing);
+    const char *first_dir = NULL, *second_dir = NULL;
+    struct dirent *entry;
+    while ((entry = readdir(listing)) != NULL) {
+        if (strcmp(entry->d_name, strrchr(dir_a, '/') + 1) == 0) {
+            if (!first_dir) first_dir = dir_a;
+            else second_dir = dir_a;
+        } else if (strcmp(entry->d_name, strrchr(dir_b, '/') + 1) == 0) {
+            if (!first_dir) first_dir = dir_b;
+            else second_dir = dir_b;
+        }
+    }
+    closedir(listing);
+    TEST_ASSERT_NOT_NULL(first_dir);
+    TEST_ASSERT_NOT_NULL(second_dir);
+    TEST_ASSERT_TRUE(snprintf(owned_file, sizeof(owned_file), "%s/owned", second_dir)
+        < (int)sizeof(owned_file));
+    TEST_ASSERT_EQUAL_INT(0, rename(temporary_path, owned_file));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_request_cancel(job.uuid, &job));
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("", job.staging_path);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(first_dir, F_OK));
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(second_dir, F_OK));
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(owned_file, F_OK));
+    assert_source_location(id);
+}
 static void test_staging_cleanup_retries_after_directory_sync_failure(void) {
     storage_migration_job_t job;
     uint64_t id = create_job(&job, "move");
@@ -1209,6 +1259,7 @@ int main(void) {
     RUN_TEST(test_failed_publication_cleans_staging_before_retry);
     RUN_TEST(test_cancelled_job_reclaims_legacy_private_staging_entry);
     RUN_TEST(test_cancelled_job_reclaims_scoped_private_staging_entry);
+    RUN_TEST(test_empty_scoped_reclaim_does_not_hide_owned_staging);
     RUN_TEST(test_staging_cleanup_retries_after_directory_sync_failure);
     RUN_TEST(test_preexisting_temporary_symlink_and_target_survive);
     RUN_TEST(test_fresh_attempt_without_legacy_name_keeps_cleanup_pending);
