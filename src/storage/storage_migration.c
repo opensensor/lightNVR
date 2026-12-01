@@ -1430,9 +1430,13 @@ static int process_one_exclusive(void) {
                     found = STORAGE_S3_OK;
                 }
             } else if (found != STORAGE_S3_MISSING) copied = -1;
-            if (!copied && found == STORAGE_S3_MISSING)
-                copied = storage_s3_upload(&destination_target, job.destination_object_key,
-                                           source_path, checksum, &control, error);
+            if (!copied && found == STORAGE_S3_MISSING) {
+                copied = storage_s3_upload_if_absent(&destination_target, job.destination_object_key,
+                                                     source_path, checksum, &control, error);
+                if (copied == STORAGE_S3_PRECONDITION_FAILED) {
+                    copied = STORAGE_S3_CONFLICT;
+                }
+            }
         }
         if (copied == 0) {
             db_storage_migration_update_progress(job.uuid, "verifying", job.bytes_total, job.bytes_total);
