@@ -26,6 +26,15 @@ class S3Handler(BaseHTTPRequestHandler):
     expired_parts = set()
     lock = threading.Lock()
 
+    @staticmethod
+    def _singlepart_etag(data):
+        return '"' + hashlib.md5(data).hexdigest() + '"'
+
+    @staticmethod
+    def _multipart_etag(parts):
+        digest = hashlib.md5(b''.join(hashlib.md5(part).digest() for part in parts)).hexdigest()
+        return f'"{digest}-{len(parts)}"'
+
     def log_message(self, *_):
         pass
 
@@ -250,36 +259,54 @@ class S3Handler(BaseHTTPRequestHandler):
                         values.append(stored[1])
                     if self.headers.get('If-None-Match') == '*' and identity in self.objects:
                         return self.respond_unlocked(412)
-                    self.objects[identity] = b''.join(values)
+                    completed_body = b''.join(values)
+                    multipart_etag = self._multipart_etag(values)
+                    self.objects[identity] = {
+                        'body': completed_body,
+                        'etag': multipart_etag,
+                    }
                     del self.uploads[upload_id]
                     if bucket == 'multipart-ambiguous':
                         return self.respond_unlocked(503)
-                    return self.respond_unlocked(200, b'<CompleteMultipartUploadResult/>')
+                    return self.respond_unlocked(200, b'<CompleteMultipartUploadResult/>',
+                                                 {'ETag': multipart_etag})
             if self.command == 'PUT':
                 if self.headers.get('If-None-Match') == '*' and identity in self.objects:
                     return self.respond_unlocked(412)
-                self.objects[identity] = body
-                return self.respond_unlocked(200, headers={
-                    'ETag': '"' + hashlib.md5(body).hexdigest() + '"'})
+                etag = self._singlepart_etag(body)
+                self.objects[identity] = {'body': body, 'etag': etag}
+                return self.respond_unlocked(200, headers={'ETag': etag})
             if self.command == 'DELETE':
                 if bucket == 'delete-retry' and '/recordings/' in key and identity not in self.failed_deletions:
                     self.failed_deletions.add(identity)
                     return self.respond_unlocked(503)
                 current = self.objects.get(identity)
                 condition = self.headers.get('If-Match')
-                if condition and current is not None and condition != '"' + hashlib.md5(current).hexdigest() + '"':
+                if current is None:
+                    current_etag = None
+                elif isinstance(current, dict):
+                    current_etag = current['etag']
+                else:
+                    current_etag = self._singlepart_etag(current)
+                if condition and current_etag is not None and condition != current_etag:
                     return self.respond_unlocked(412)
                 self.objects.pop(identity, None)
                 return self.respond_unlocked(204)
-            value = self.objects.get(identity)
-            if bucket == 'put-race' and self.command == 'HEAD' and '/recordings/' in key and value is None:
-                self.objects[identity] = b'concurrent destination'
+            entry = self.objects.get(identity)
+            if bucket == 'put-race' and self.command == 'HEAD' and '/recordings/' in key and entry is None:
+                race_body = b'concurrent destination'
+                self.objects[identity] = {'body': race_body, 'etag': self._singlepart_etag(race_body)}
                 return self.respond_unlocked(404)
-        if value is None:
+        if entry is None:
             return self.respond(404)
+        if isinstance(entry, dict):
+            value = entry['body']
+            etag = entry['etag']
+        else:
+            value = entry
+            etag = self._singlepart_etag(value)
         if bucket == 'corrupt' and '/recordings/' in key and self.command == 'GET':
             value = b'!' + value[1:]
-        etag = '"' + hashlib.md5(value).hexdigest() + '"'
         requested_range = self.headers.get('Range')
         if requested_range:
             match = re.fullmatch(r'bytes=(\d+)-(\d+)', requested_range)

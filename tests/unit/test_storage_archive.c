@@ -1431,6 +1431,16 @@ static void test_ambiguous_multipart_completion_recovers(void) {
     TEST_ASSERT_EQUAL_INT(0, read_error);
     TEST_ASSERT_EQUAL_UINT64(expected_size, actual_size);
     TEST_ASSERT_EQUAL_UINT64(expected_checksum, actual_checksum);
+    uint64_t object_size = 0;
+    char etag[192] = {0};
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_stat_etag(&target, job.destination_object_key, &object_size, etag, error));
+    TEST_ASSERT_EQUAL_UINT64(expected_size, object_size);
+    TEST_ASSERT_NOT_NULL(strstr(etag, "-2\""));
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_CONFLICT,
+        storage_s3_delete_if_match(&target, job.destination_object_key, "\"wrong-etag\"", error));
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_delete_if_match(&target, job.destination_object_key, etag, error));
 }
 
 static void test_multipart_conditional_conflict_restarts_upload(void) {
