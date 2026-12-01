@@ -107,6 +107,8 @@ int __wrap_fstat(int descriptor, struct stat *status) {
 static int staging_bind_count;
 static bool replace_restore_staging_on_bind;
 static bool cancel_restore_after_bind;
+static bool fail_restore_staging_bind;
+static char failed_restore_staging_path[512];
 static char replaced_restore_staging[512];
 static char displaced_restore_staging[512];
 db_storage_migration_result_t __real_db_storage_migration_bind_staging(
@@ -114,6 +116,12 @@ db_storage_migration_result_t __real_db_storage_migration_bind_staging(
 db_storage_migration_result_t __wrap_db_storage_migration_bind_staging(
     const char *uuid, const char *path, uint64_t dev, uint64_t ino) {
     staging_bind_count++;
+    if (fail_restore_staging_bind) {
+        fail_restore_staging_bind = false;
+        safe_strcpy(failed_restore_staging_path, path,
+                    sizeof(failed_restore_staging_path), 0);
+        return DB_STORAGE_MIGRATION_ERROR;
+    }
     if (replace_restore_staging_on_bind) {
         replace_restore_staging_on_bind = false;
         TEST_ASSERT_TRUE(strlen(path) < sizeof(replaced_restore_staging));
@@ -1625,6 +1633,28 @@ static void test_archive_restore_cancelled_after_download_keeps_source(void) {
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
     TEST_ASSERT_EQUAL_STRING(target.uuid, metadata.storage_target_uuid);
     TEST_ASSERT_EQUAL_INT(-1, access(metadata.file_path, F_OK));
+}
+
+static void test_archive_restore_bind_failure_cleans_owned_staging(void) {
+    uint64_t id = recording(true);
+    storage_target_t target = archive_target("restore-bind-failure", true);
+    storage_migration_job_t archived = move_recording(id, &target);
+    TEST_ASSERT_EQUAL_STRING("completed", archived.state);
+    storage_migration_job_t restore;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(id, source_uuid, 0, &restore));
+    failed_restore_staging_path[0] = '\0';
+    fail_restore_staging_bind = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(fail_restore_staging_bind);
+    TEST_ASSERT_TRUE(failed_restore_staging_path[0]);
+    TEST_ASSERT_EQUAL_INT(-1, access(failed_restore_staging_path, F_OK));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(restore.uuid, &restore));
+    TEST_ASSERT_EQUAL_STRING("", restore.staging_path);
+    recording_metadata_t metadata;
+    TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
+    TEST_ASSERT_EQUAL_STRING(target.uuid, metadata.storage_target_uuid);
 }
 
 static void test_restore_staging_replacement_is_preserved(void) {
@@ -3414,6 +3444,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_final_s3_cleanup_verify_failure_retains_source);
     RUN_TEST(test_archive_restore_without_retrieval_cache);
     RUN_TEST(test_archive_restore_cancelled_after_download_keeps_source);
+    RUN_TEST(test_archive_restore_bind_failure_cleans_owned_staging);
     RUN_TEST(test_restore_staging_replacement_is_preserved);
     RUN_TEST(test_replaced_s3_source_survives_migration_and_recording_cleanup);
     RUN_TEST(test_policy_expiry_rechecks_override);
