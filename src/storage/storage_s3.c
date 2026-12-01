@@ -72,6 +72,13 @@ static void wipe(void *pointer, size_t length) {
     while (length--) *bytes++ = 0;
 }
 
+static bool valid_sha256_hex(const char *checksum) {
+    if (!checksum || strlen(checksum) != 64) return false;
+    for (size_t i = 0; i < 64; ++i)
+        if (!isxdigit((unsigned char)checksum[i])) return false;
+    return true;
+}
+
 static bool safe_identifier(const char *value, size_t maximum, bool dots) {
     size_t length = value ? strnlen(value, maximum) : 0;
     if (!length || length >= maximum) return false;
@@ -388,12 +395,7 @@ static int request(const storage_target_t *target, const char *key, const char *
         headers = next;
     }
     if (checksum && *checksum) {
-        size_t checksum_len = strlen(checksum);
-        bool checksum_valid = (checksum_len == 64U);
-        for (size_t i = 0; checksum_valid && i < checksum_len; ++i) {
-            if (!isxdigit((unsigned char)checksum[i])) checksum_valid = false;
-        }
-        if (!checksum_valid) {
+        if (!valid_sha256_hex(checksum)) {
             curl_slist_free_all(headers);
             curl_easy_cleanup(curl);
             curl_free(encoded);
@@ -728,15 +730,9 @@ static int multipart_upload(const storage_target_t *target, const char *key, FIL
         snprintf(error, 256, "multipart upload requires checksum");
         return -1;
     }
-    if (strlen(checksum) != 64) {
+    if (!valid_sha256_hex(checksum)) {
         snprintf(error, 256, "invalid checksum format");
         return -1;
-    }
-    for (size_t i = 0; i < 64; i++) {
-        if (!isxdigit((unsigned char)checksum[i])) {
-            snprintf(error, 256, "invalid checksum format");
-            return -1;
-        }
     }
     if (upload_checkpoint(control->job_uuid, id, &checkpoint, false)) return -1;
     cJSON *parts = cJSON_GetObjectItemCaseSensitive(checkpoint, "parts");

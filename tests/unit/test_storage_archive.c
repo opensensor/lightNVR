@@ -2315,6 +2315,16 @@ static void test_s3_upload_rejects_invalid_checksum_format(void) {
     TEST_ASSERT_EQUAL_INT(STORAGE_S3_ERROR,
         storage_s3_upload(&target, "invalid-checksum", source_path, invalid_hex, NULL, error));
     TEST_ASSERT_NOT_NULL(strstr(error, "Invalid checksum format"));
+    FILE *file = fopen(source_path, "wb");
+    TEST_ASSERT_NOT_NULL(file);
+    TEST_ASSERT_EQUAL_INT(0, ftruncate(fileno(file), 8 * 1024 * 1024));
+    TEST_ASSERT_EQUAL_INT(0, fclose(file));
+    storage_transfer_control_t control = {.job_uuid = "invalid-checksum-test"};
+    error[0] = '\0';
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_ERROR,
+        storage_s3_upload(&target, "invalid-multipart-checksum", source_path,
+                          invalid_hex, &control, error));
+    TEST_ASSERT_NOT_NULL(strstr(error, "invalid checksum format"));
 }
 
 static void test_range_read_rejects_replaced_archive_object(void) {
