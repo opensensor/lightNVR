@@ -285,8 +285,16 @@ static bool same_inode(const struct stat *a, const struct stat *b) {
 
 static bool same_verified_file(const struct stat *a, const struct stat *b) {
     return same_inode(a, b) && S_ISREG(b->st_mode) && a->st_size == b->st_size &&
-        a->st_mtim.tv_sec == b->st_mtim.tv_sec && a->st_mtim.tv_nsec == b->st_mtim.tv_nsec &&
-        a->st_ctim.tv_sec == b->st_ctim.tv_sec && a->st_ctim.tv_nsec == b->st_ctim.tv_nsec;
+        a->st_mtim.tv_sec == b->st_mtim.tv_sec && a->st_mtim.tv_nsec == b->st_mtim.tv_nsec;
+}
+
+/* Rename changes ctime on many filesystems. Compare it only between snapshots
+ * taken in the same pathname phase, where it detects same-size edits that
+ * restore mtime before the next verification. */
+static bool same_verified_file_unchanged(const struct stat *a, const struct stat *b) {
+    return same_verified_file(a, b) &&
+        a->st_ctim.tv_sec == b->st_ctim.tv_sec &&
+        a->st_ctim.tv_nsec == b->st_ctim.tv_nsec;
 }
 
 static void release_publication(migration_publication_t *publication) {
@@ -301,9 +309,9 @@ static bool publication_still_verified(const migration_publication_t *publicatio
     if (publication->fd < 0) return true; /* Other transfer paths are unchanged. */
     struct stat held, named, parent;
     return fstat(publication->fd, &held) == 0 &&
-        same_verified_file(&publication->identity, &held) &&
+        same_verified_file_unchanged(&publication->identity, &held) &&
         fstatat(publication->parent, publication->leaf, &named, AT_SYMLINK_NOFOLLOW) == 0 &&
-        same_verified_file(&publication->identity, &named) &&
+        same_verified_file_unchanged(&publication->identity, &named) &&
         lstat(publication->parent_path, &parent) == 0 &&
         same_inode(&publication->parent_identity, &parent);
 }
@@ -359,8 +367,8 @@ static int bind_existing_destination(const storage_migration_job_t *job,
     if (fstat(fd, &after) != 0 ||
         fstatat(parent, leaf, &named, AT_SYMLINK_NOFOLLOW) != 0 ||
         lstat(parent_name, &parent_named) != 0 ||
-        !same_verified_file(&before, &after) ||
-        !same_verified_file(&after, &named) ||
+        !same_verified_file_unchanged(&before, &after) ||
+        !same_verified_file_unchanged(&after, &named) ||
         !same_inode(&parent_identity, &parent_named)) {
         safe_strcpy(error, "Existing destination identity changed after verification",
                     STORAGE_MIGRATION_ERROR_MAX, 0);
@@ -597,7 +605,7 @@ static int publish_verified_temporary(int descriptor, const struct stat *verifie
         published_size != expected_size ||
         strcmp(published_checksum, expected_checksum) != 0 ||
         fstat(descriptor, &rehashed) != 0 ||
-        !same_verified_file(verified, &rehashed)) {
+        !same_verified_file_unchanged(&current, &rehashed)) {
         if (hash_result == 0)
             safe_strcpy(error, "Verified temporary content changed before publication",
                         STORAGE_MIGRATION_ERROR_MAX, 0);
@@ -616,9 +624,15 @@ static int publish_verified_temporary(int descriptor, const struct stat *verifie
         set_error(error, "Cannot sync published destination directory", destination);
         goto finish;
     }
+    struct stat published_identity;
+    if (fstat(descriptor, &published_identity) != 0 ||
+        !same_verified_file(verified, &published_identity)) {
+        safe_strcpy(error, "Published destination identity changed", STORAGE_MIGRATION_ERROR_MAX, 0);
+        goto finish;
+    }
     publication->fd = descriptor;
     publication->parent = parent;
-    publication->identity = *verified;
+    publication->identity = published_identity;
     publication->parent_identity = parent_identity;
     safe_strcpy(publication->parent_path, parent_name, sizeof(publication->parent_path), 0);
     safe_strcpy(publication->leaf, destination_leaf, sizeof(publication->leaf), 0);
@@ -864,7 +878,7 @@ static int copy_and_verify(
                             destination_checksum, error) : -1;
     if (verify_result != 0 ||
         fstat(destination, &after_verification) != 0 ||
-        !same_verified_file(&verified, &after_verification)) {
+        !same_verified_file_unchanged(&verified, &after_verification)) {
         close(destination);
         return verify_result == -3 ? -3 : -1;
     }
@@ -1003,7 +1017,7 @@ int storage_migration_remove_verified_source(const storage_migration_job_t *job,
         before.st_ctim.tv_sec != job->source_ctime_sec ||
         before.st_ctim.tv_nsec != job->source_ctime_nsec ||
         fstatat(parent, leaf, &named, AT_SYMLINK_NOFOLLOW) != 0 ||
-        !same_verified_file(&before, &named)) {
+        !same_verified_file_unchanged(&before, &named)) {
         safe_strcpy(error, "Source identity/content changed before cleanup",
                     STORAGE_MIGRATION_ERROR_MAX, 0);
         goto done;
@@ -1037,7 +1051,7 @@ int storage_migration_remove_verified_source(const storage_migration_job_t *job,
     if (fstatat(private_fd, "verified", &named, AT_SYMLINK_NOFOLLOW) != 0 ||
         fstat(source, &after) != 0 ||
         !same_verified_file(&before, &named) ||
-        !same_verified_file(&before, &after)) {
+        !same_verified_file_unchanged(&named, &after)) {
         safe_strcpy(error, "Moved source identity changed; retained",
                     STORAGE_MIGRATION_ERROR_MAX, 0);
         goto restore;
@@ -1045,7 +1059,7 @@ int storage_migration_remove_verified_source(const storage_migration_job_t *job,
     if (sha256_descriptor(source, source_path, &bytes, job, hash, error) != 0 ||
         bytes != job->bytes_total || strcmp(hash, job->checksum) != 0 ||
         fstat(source, &after) != 0 ||
-        !same_verified_file(&before, &after)) {
+        !same_verified_file_unchanged(&named, &after)) {
         safe_strcpy(error, "Moved source content changed; retained",
                     STORAGE_MIGRATION_ERROR_MAX, 0);
         goto restore;
@@ -1071,7 +1085,7 @@ restore:
         if (fstat(source, &after) == 0 &&
             fstatat(parent, leaf, &restored_after, AT_SYMLINK_NOFOLLOW) == 0 &&
             same_verified_file(&before, &after) &&
-            same_verified_file(&after, &restored_after)) {
+            same_verified_file_unchanged(&after, &restored_after)) {
             /* Rename may change ctime. Persist the new value only after the
              * restored directory entry is durable and still names our inode. */
             if (fsync(parent) != 0) {
@@ -1375,7 +1389,7 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
             verified_bytes != job->bytes_total ||
             strcmp(verified_hash, checksum) != 0 ||
             fstat(temp_fd, &temp_fd_stat_after) != 0 ||
-            !same_verified_file(&temp_fd_stat, &temp_fd_stat_after)) {
+            !same_verified_file_unchanged(&temp_fd_stat, &temp_fd_stat_after)) {
             result = verify_result == -3 ? -3 : -2;
         }
     }
@@ -1589,8 +1603,11 @@ static int process_one_exclusive(void) {
         return 1;
     }
     if (!publication_still_verified(&publication)) {
-        db_storage_migration_record_failure(&job,
-            "Published destination identity changed before commit; retained", false);
+        if (migration_cancel_requested(&job))
+            db_storage_migration_mark_cancelled(job.uuid, &job);
+        else
+            db_storage_migration_record_failure(&job,
+                "Published destination identity changed before commit; retained", false);
         release_publication(&publication);
         return 1;
     }
