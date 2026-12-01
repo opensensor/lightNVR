@@ -449,10 +449,24 @@ static int remove_owned_staging(const storage_migration_job_t *job,
         }
         bool recovered = false, scan_failed = false;
         size_t inspected = 0;
+        char reclaim_prefix[128];
+        int prefix_len = snprintf(reclaim_prefix, sizeof(reclaim_prefix),
+                                  ".migration-reclaim-%s-", job->uuid);
+        if (prefix_len <= 0 || (size_t)prefix_len >= sizeof(reclaim_prefix)) {
+            closedir(dir);
+            close(parent);
+            set_error(error, "Cannot build private staging reclaim prefix", job->uuid);
+            return -1;
+        }
         struct dirent *entry;
         errno = 0;
         while ((entry = readdir(dir)) != NULL) {
-            if (strncmp(entry->d_name, ".migration-reclaim-", 19) != 0) continue;
+            /* Older private directories contain only the nonce. Keep those
+             * recoverable while skipping new directories for other jobs. */
+            bool legacy = strncmp(entry->d_name, ".migration-reclaim-", 19) == 0 &&
+                          strlen(entry->d_name) == 19 + LIGHTNVR_UUID_STRING_SIZE - 1;
+            if (!legacy && strncmp(entry->d_name, reclaim_prefix,
+                                   (size_t)prefix_len) != 0) continue;
             if (++inspected > 128) { scan_failed = true; break; }
             int priv = openat(parent, entry->d_name,
                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -513,7 +527,8 @@ static int remove_owned_staging(const storage_migration_job_t *job,
     }
     char private_name[96], nonce[LIGHTNVR_UUID_STRING_SIZE];
     if (lightnvr_uuid_generate_v4(nonce) != 0 ||
-        snprintf(private_name, sizeof(private_name), ".migration-reclaim-%s", nonce) >= (int)sizeof(private_name) ||
+        snprintf(private_name, sizeof(private_name), ".migration-reclaim-%s-%s",
+                 job->uuid, nonce) >= (int)sizeof(private_name) ||
         mkdirat(parent, private_name, 0700) != 0) {
         set_error(error, "Cannot create private staging cleanup directory", parent_name);
         close(fd); close(parent); return -1;
@@ -1595,15 +1610,34 @@ static int process_one_exclusive(void) {
             .bandwidth_bps = job.bandwidth_limit_bps,
         };
         if (storage_s3_stat_etag(&source_target, job.source_object_key,
-                                 &source_size_after, source_etag_after, error) != STORAGE_S3_OK ||
-            strcmp(source_etag_before, source_etag_after) ||
-            storage_s3_verify(&source_target, job.source_object_key,
-                              job.bytes_total, checksum, &control, error) != STORAGE_S3_OK ||
-            db_storage_migration_bind_source_etag(job.uuid, source_etag_before,
-                                                  &job) != DB_STORAGE_MIGRATION_OK) {
+                                 &source_size_after, source_etag_after, error) != STORAGE_S3_OK) {
+            safe_strcpy(error, "Failed to re-check archive source identity after migration",
+                        sizeof(error), 0);
+            copied = -1;
+        } else if (source_size_after != job.bytes_total ||
+                   strcmp(source_etag_before, source_etag_after)) {
             safe_strcpy(error, "Archive source identity/content changed during migration",
                         sizeof(error), 0);
             copied = -2;
+        } else {
+            int verify_result = storage_s3_verify(&source_target, job.source_object_key,
+                                                  job.bytes_total, checksum, &control, error);
+            if (verify_result != STORAGE_S3_OK) {
+                if (migration_cancel_requested(&job)) {
+                    safe_strcpy(error, "Migration cancelled during archive source verification",
+                                sizeof(error), 0);
+                    copied = -3;
+                } else {
+                    safe_strcpy(error, "Archive source verification failed; will retry",
+                                sizeof(error), 0);
+                    copied = -1;
+                }
+            } else if (db_storage_migration_bind_source_etag(job.uuid, source_etag_before,
+                                                              &job) != DB_STORAGE_MIGRATION_OK) {
+                safe_strcpy(error, "Failed to persist archive source identity binding",
+                            sizeof(error), 0);
+                copied = -1;
+            }
         }
     }
     if (copied != 0) {

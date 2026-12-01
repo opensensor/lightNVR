@@ -687,6 +687,7 @@ pub const ENAMETOOLONG: ::core::ffi::c_int = 36 as ::core::ffi::c_int;
 pub const ENOSYS: ::core::ffi::c_int = 38 as ::core::ffi::c_int;
 pub const EWOULDBLOCK: ::core::ffi::c_int = EAGAIN;
 pub const EOPNOTSUPP: ::core::ffi::c_int = 95 as ::core::ffi::c_int;
+pub const LIGHTNVR_UUID_STRING_SIZE: ::core::ffi::c_int = 37 as ::core::ffi::c_int;
 pub const STORAGE_TARGET_MAX_COUNT: ::core::ffi::c_int = 128 as ::core::ffi::c_int;
 pub const STORAGE_MIGRATION_CHECKSUM_MAX: ::core::ffi::c_int = 65 as ::core::ffi::c_int;
 pub const STORAGE_MIGRATION_ERROR_MAX: ::core::ffi::c_int = 256 as ::core::ffi::c_int;
@@ -2014,6 +2015,26 @@ unsafe extern "C" fn remove_owned_staging(
         let mut recovered: bool = r#false != 0;
         let mut scan_failed: bool = r#false != 0;
         let mut inspected: size_t = 0 as size_t;
+        let mut reclaim_prefix: [::core::ffi::c_char; 128] = [0; 128];
+        let mut prefix_len: ::core::ffi::c_int = snprintf(
+            &raw mut reclaim_prefix as *mut ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 128]>(),
+            b".migration-reclaim-%s-\0".as_ptr() as *const ::core::ffi::c_char,
+            &raw const (*job).uuid as *const ::core::ffi::c_char,
+        );
+        if prefix_len <= 0 as ::core::ffi::c_int
+            || prefix_len as size_t >= ::core::mem::size_of::<[::core::ffi::c_char; 128]>()
+        {
+            closedir(dir);
+            close(parent);
+            set_error(
+                error,
+                b"Cannot build private staging reclaim prefix\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                &raw const (*job).uuid as *const ::core::ffi::c_char,
+            );
+            return -1 as ::core::ffi::c_int;
+        }
         let mut entry: *mut dirent = ::core::ptr::null_mut::<dirent>();
         *__errno_location() = 0 as ::core::ffi::c_int;
         loop {
@@ -2021,11 +2042,20 @@ unsafe extern "C" fn remove_owned_staging(
             if entry.is_null() {
                 break;
             }
-            if strncmp(
+            let mut legacy: bool = strncmp(
                 &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
                 b".migration-reclaim-\0".as_ptr() as *const ::core::ffi::c_char,
                 19 as size_t,
-            ) != 0 as ::core::ffi::c_int
+            ) == 0 as ::core::ffi::c_int
+                && strlen(&raw mut (*entry).d_name as *mut ::core::ffi::c_char)
+                    == (19 as ::core::ffi::c_int + LIGHTNVR_UUID_STRING_SIZE
+                        - 1 as ::core::ffi::c_int) as size_t;
+            if !legacy
+                && strncmp(
+                    &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                    &raw mut reclaim_prefix as *mut ::core::ffi::c_char,
+                    prefix_len as size_t,
+                ) != 0 as ::core::ffi::c_int
             {
                 continue;
             }
@@ -2348,7 +2378,8 @@ unsafe extern "C" fn remove_owned_staging(
         || snprintf(
             &raw mut private_name as *mut ::core::ffi::c_char,
             ::core::mem::size_of::<[::core::ffi::c_char; 96]>(),
-            b".migration-reclaim-%s\0".as_ptr() as *const ::core::ffi::c_char,
+            b".migration-reclaim-%s-%s\0".as_ptr() as *const ::core::ffi::c_char,
+            &raw const (*job).uuid as *const ::core::ffi::c_char,
             &raw mut nonce as *mut ::core::ffi::c_char,
         ) >= ::core::mem::size_of::<[::core::ffi::c_char; 96]>() as ::core::ffi::c_int
         || mkdirat(
@@ -10301,24 +10332,20 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
             &raw mut source_etag_after as *mut ::core::ffi::c_char,
             &raw mut error as *mut ::core::ffi::c_char,
         ) != C2Rust_Unnamed_1::STORAGE_S3_OK.0
+        {
+            safe_strcpy(
+                &raw mut error as *mut ::core::ffi::c_char,
+                b"Failed to re-check archive source identity after migration\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                0 as size_t,
+            );
+            copied = -1 as ::core::ffi::c_int;
+        } else if source_size_after != job.bytes_total
             || strcmp(
                 &raw mut source_etag_before as *mut ::core::ffi::c_char,
                 &raw mut source_etag_after as *mut ::core::ffi::c_char,
             ) != 0
-            || storage_s3_verify(
-                &raw mut source_target,
-                &raw mut job.source_object_key as *mut ::core::ffi::c_char,
-                job.bytes_total,
-                &raw mut checksum as *mut ::core::ffi::c_char,
-                &raw mut control_0,
-                &raw mut error as *mut ::core::ffi::c_char,
-            ) != C2Rust_Unnamed_1::STORAGE_S3_OK.0
-            || db_storage_migration_bind_source_etag(
-                &raw mut job.uuid as *mut ::core::ffi::c_char,
-                &raw mut source_etag_before as *mut ::core::ffi::c_char,
-                &raw mut job,
-            )
-            .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
         {
             safe_strcpy(
                 &raw mut error as *mut ::core::ffi::c_char,
@@ -10328,6 +10355,51 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
                 0 as size_t,
             );
             copied = -2 as ::core::ffi::c_int;
+        } else {
+            let mut verify_result: ::core::ffi::c_int = storage_s3_verify(
+                &raw mut source_target,
+                &raw mut job.source_object_key as *mut ::core::ffi::c_char,
+                job.bytes_total,
+                &raw mut checksum as *mut ::core::ffi::c_char,
+                &raw mut control_0,
+                &raw mut error as *mut ::core::ffi::c_char,
+            );
+            if verify_result != C2Rust_Unnamed_1::STORAGE_S3_OK.0 {
+                if migration_cancel_requested(&raw mut job) {
+                    safe_strcpy(
+                        &raw mut error as *mut ::core::ffi::c_char,
+                        b"Migration cancelled during archive source verification\0".as_ptr()
+                            as *const ::core::ffi::c_char,
+                        ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                        0 as size_t,
+                    );
+                    copied = -3 as ::core::ffi::c_int;
+                } else {
+                    safe_strcpy(
+                        &raw mut error as *mut ::core::ffi::c_char,
+                        b"Archive source verification failed; will retry\0".as_ptr()
+                            as *const ::core::ffi::c_char,
+                        ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                        0 as size_t,
+                    );
+                    copied = -1 as ::core::ffi::c_int;
+                }
+            } else if db_storage_migration_bind_source_etag(
+                &raw mut job.uuid as *mut ::core::ffi::c_char,
+                &raw mut source_etag_before as *mut ::core::ffi::c_char,
+                &raw mut job,
+            )
+            .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+            {
+                safe_strcpy(
+                    &raw mut error as *mut ::core::ffi::c_char,
+                    b"Failed to persist archive source identity binding\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                    0 as size_t,
+                );
+                copied = -1 as ::core::ffi::c_int;
+            }
         }
     }
     if copied != 0 as ::core::ffi::c_int {
