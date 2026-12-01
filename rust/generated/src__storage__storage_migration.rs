@@ -1244,6 +1244,11 @@ unsafe extern "C" fn same_verified_file(mut a: *const stat, mut b: *const stat) 
         && (*a).st_mtim.tv_sec == (*b).st_mtim.tv_sec
         && (*a).st_mtim.tv_nsec == (*b).st_mtim.tv_nsec;
 }
+unsafe extern "C" fn same_verified_file_unchanged(mut a: *const stat, mut b: *const stat) -> bool {
+    return same_verified_file(a, b) as ::core::ffi::c_int != 0
+        && (*a).st_ctim.tv_sec == (*b).st_ctim.tv_sec
+        && (*a).st_ctim.tv_nsec == (*b).st_ctim.tv_nsec;
+}
 unsafe extern "C" fn release_publication(mut publication: *mut migration_publication_t) {
     if (*publication).fd >= 0 as ::core::ffi::c_int {
         close((*publication).fd);
@@ -1339,7 +1344,7 @@ unsafe extern "C" fn publication_still_verified(
         __glibc_reserved: [0; 3],
     };
     return fstat((*publication).fd, &raw mut held) == 0 as ::core::ffi::c_int
-        && same_verified_file(&raw const (*publication).identity, &raw mut held)
+        && same_verified_file_unchanged(&raw const (*publication).identity, &raw mut held)
             as ::core::ffi::c_int
             != 0
         && fstatat(
@@ -1348,7 +1353,7 @@ unsafe extern "C" fn publication_still_verified(
             &raw mut named,
             AT_SYMLINK_NOFOLLOW,
         ) == 0 as ::core::ffi::c_int
-        && same_verified_file(&raw const (*publication).identity, &raw mut named)
+        && same_verified_file_unchanged(&raw const (*publication).identity, &raw mut named)
             as ::core::ffi::c_int
             != 0
         && lstat(
@@ -1585,8 +1590,8 @@ unsafe extern "C" fn bind_existing_destination(
                 || fstatat(parent, leaf, &raw mut named, AT_SYMLINK_NOFOLLOW)
                     != 0 as ::core::ffi::c_int
                 || lstat(parent_name, &raw mut parent_named) != 0 as ::core::ffi::c_int
-                || !same_verified_file(&raw mut before, &raw mut after)
-                || !same_verified_file(&raw mut after, &raw mut named)
+                || !same_verified_file_unchanged(&raw mut before, &raw mut after)
+                || !same_verified_file_unchanged(&raw mut after, &raw mut named)
                 || !same_inode(&raw mut parent_identity, &raw mut parent_named)
             {
                 safe_strcpy(
@@ -2290,6 +2295,32 @@ unsafe extern "C" fn publish_verified_temporary(
         __glibc_reserved: [0; 3],
     };
     let mut hash_result: ::core::ffi::c_int = 0;
+    let mut published_identity: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
     let mut parent_path: [::core::ffi::c_char; 512] = [0; 512];
     let mut private_name: [::core::ffi::c_char; 512] = [
         0 as ::core::ffi::c_char,
@@ -3046,7 +3077,10 @@ unsafe extern "C" fn publish_verified_temporary(
                                     ) != 0 as ::core::ffi::c_int
                                     || fstat(descriptor, &raw mut rehashed)
                                         != 0 as ::core::ffi::c_int
-                                    || !same_verified_file(verified, &raw mut rehashed)
+                                    || !same_verified_file_unchanged(
+                                        &raw mut current,
+                                        &raw mut rehashed,
+                                    )
                                 {
                                     if hash_result == 0 as ::core::ffi::c_int {
                                         safe_strcpy(
@@ -3099,26 +3133,71 @@ unsafe extern "C" fn publish_verified_temporary(
                                         );
                                         break '_finish;
                                     } else {
-                                        (*publication).fd = descriptor;
-                                        (*publication).parent = parent;
-                                        (*publication).identity = *verified;
-                                        (*publication).parent_identity = parent_identity;
-                                        safe_strcpy(
-                                            &raw mut (*publication).parent_path
-                                                as *mut ::core::ffi::c_char,
-                                            parent_name,
-                                            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-                                            0 as size_t,
-                                        );
-                                        safe_strcpy(
-                                            &raw mut (*publication).leaf
-                                                as *mut ::core::ffi::c_char,
-                                            destination_leaf,
-                                            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-                                            0 as size_t,
-                                        );
-                                        result = 0 as ::core::ffi::c_int;
-                                        break '_finish;
+                                        published_identity = stat {
+                                            st_dev: 0,
+                                            st_ino: 0,
+                                            st_nlink: 0,
+                                            st_mode: 0,
+                                            st_uid: 0,
+                                            st_gid: 0,
+                                            __pad0: 0,
+                                            st_rdev: 0,
+                                            st_size: 0,
+                                            st_blksize: 0,
+                                            st_blocks: 0,
+                                            st_atim: timespec {
+                                                tv_sec: 0,
+                                                tv_nsec: 0,
+                                            },
+                                            st_mtim: timespec {
+                                                tv_sec: 0,
+                                                tv_nsec: 0,
+                                            },
+                                            st_ctim: timespec {
+                                                tv_sec: 0,
+                                                tv_nsec: 0,
+                                            },
+                                            __glibc_reserved: [0; 3],
+                                        };
+                                        if fstat(descriptor, &raw mut published_identity)
+                                            != 0 as ::core::ffi::c_int
+                                            || !same_verified_file(
+                                                verified,
+                                                &raw mut published_identity,
+                                            )
+                                        {
+                                            safe_strcpy(
+                                                error,
+                                                b"Published destination identity changed\0".as_ptr()
+                                                    as *const ::core::ffi::c_char,
+                                                STORAGE_MIGRATION_ERROR_MAX as size_t,
+                                                0 as size_t,
+                                            );
+                                            break '_finish;
+                                        } else {
+                                            (*publication).fd = descriptor;
+                                            (*publication).parent = parent;
+                                            (*publication).identity = published_identity;
+                                            (*publication).parent_identity = parent_identity;
+                                            safe_strcpy(
+                                                &raw mut (*publication).parent_path
+                                                    as *mut ::core::ffi::c_char,
+                                                parent_name,
+                                                ::core::mem::size_of::<[::core::ffi::c_char; 512]>(
+                                                ),
+                                                0 as size_t,
+                                            );
+                                            safe_strcpy(
+                                                &raw mut (*publication).leaf
+                                                    as *mut ::core::ffi::c_char,
+                                                destination_leaf,
+                                                ::core::mem::size_of::<[::core::ffi::c_char; 512]>(
+                                                ),
+                                                0 as size_t,
+                                            );
+                                            result = 0 as ::core::ffi::c_int;
+                                            break '_finish;
+                                        }
                                     }
                                 }
                             }
@@ -3729,7 +3808,7 @@ unsafe extern "C" fn copy_and_verify(
         };
     if verify_result != 0 as ::core::ffi::c_int
         || fstat(destination, &raw mut after_verification) != 0 as ::core::ffi::c_int
-        || !same_verified_file(&raw mut verified, &raw mut after_verification)
+        || !same_verified_file_unchanged(&raw mut verified, &raw mut after_verification)
     {
         close(destination);
         return if verify_result == -3 as ::core::ffi::c_int {
@@ -4219,7 +4298,7 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                 || before.st_ctim.tv_nsec as int64_t != (*job).source_ctime_nsec
                 || fstatat(parent, leaf, &raw mut named, AT_SYMLINK_NOFOLLOW)
                     != 0 as ::core::ffi::c_int
-                || !same_verified_file(&raw mut before, &raw mut named)
+                || !same_verified_file_unchanged(&raw mut before, &raw mut named)
             {
                 safe_strcpy(
                     error,
@@ -4303,7 +4382,10 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                                             || fstat(source, &raw mut after)
                                                 != 0 as ::core::ffi::c_int
                                             || !same_verified_file(&raw mut before, &raw mut named)
-                                            || !same_verified_file(&raw mut before, &raw mut after)
+                                            || !same_verified_file_unchanged(
+                                                &raw mut named,
+                                                &raw mut after,
+                                            )
                                         {
                                             safe_strcpy(
                                                 error,
@@ -4329,7 +4411,10 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                                             ) != 0 as ::core::ffi::c_int
                                             || fstat(source, &raw mut after)
                                                 != 0 as ::core::ffi::c_int
-                                            || !same_verified_file(&raw mut before, &raw mut after)
+                                            || !same_verified_file_unchanged(
+                                                &raw mut named,
+                                                &raw mut after,
+                                            )
                                         {
                                             safe_strcpy(
                                                 error,
@@ -4426,7 +4511,7 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                                                 )
                                                     as ::core::ffi::c_int
                                                     != 0
-                                                && same_verified_file(
+                                                && same_verified_file_unchanged(
                                                     &raw mut after,
                                                     &raw mut restored_after,
                                                 )
@@ -7107,7 +7192,7 @@ unsafe extern "C" fn restore_to_filesystem(
             || strcmp(&raw mut verified_hash as *mut ::core::ffi::c_char, checksum)
                 != 0 as ::core::ffi::c_int
             || fstat(temp_fd, &raw mut temp_fd_stat_after) != 0 as ::core::ffi::c_int
-            || !same_verified_file(&raw mut temp_fd_stat, &raw mut temp_fd_stat_after)
+            || !same_verified_file_unchanged(&raw mut temp_fd_stat, &raw mut temp_fd_stat_after)
         {
             result = if verify_result == -3 as ::core::ffi::c_int {
                 -3 as ::core::ffi::c_int
@@ -9699,12 +9784,19 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
         return 1 as ::core::ffi::c_int;
     }
     if !publication_still_verified(&raw mut publication) {
-        db_storage_migration_record_failure(
-            &raw mut job,
-            b"Published destination identity changed before commit; retained\0".as_ptr()
-                as *const ::core::ffi::c_char,
-            r#false != 0,
-        );
+        if migration_cancel_requested(&raw mut job) {
+            db_storage_migration_mark_cancelled(
+                &raw mut job.uuid as *mut ::core::ffi::c_char,
+                &raw mut job,
+            );
+        } else {
+            db_storage_migration_record_failure(
+                &raw mut job,
+                b"Published destination identity changed before commit; retained\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                r#false != 0,
+            );
+        }
         release_publication(&raw mut publication);
         return 1 as ::core::ffi::c_int;
     }
