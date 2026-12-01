@@ -545,6 +545,27 @@ static void add_retrieval_job(uint64_t recording_id, const char *state) {
         sqlite3_exec(get_db_handle(), query, NULL, NULL, NULL));
 }
 
+static void assert_retrieval_job_still_queued_and_unchanged(uint64_t recording_id) {
+    const char *sql =
+        "SELECT target_uuid, object_key, size_bytes, file_path, state, last_access_at "
+        "FROM storage_retrieval_jobs WHERE recording_id=?;";
+    sqlite3_stmt *stmt = NULL;
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK,
+        sqlite3_prepare_v2(get_db_handle(), sql, -1, &stmt, NULL));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_bind_int64(stmt, 1, (sqlite3_int64)recording_id));
+
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
+    TEST_ASSERT_EQUAL_STRING(source_uuid, (const char *)sqlite3_column_text(stmt, 0));
+    TEST_ASSERT_EQUAL_STRING("camera/clip.mp4", (const char *)sqlite3_column_text(stmt, 1));
+    TEST_ASSERT_EQUAL_INT64(16, sqlite3_column_int64(stmt, 2));
+    TEST_ASSERT_EQUAL_STRING("/tmp/retrieval-cache.mp4", (const char *)sqlite3_column_text(stmt, 3));
+    TEST_ASSERT_EQUAL_STRING("queued", (const char *)sqlite3_column_text(stmt, 4));
+    TEST_ASSERT_EQUAL_INT64(100, sqlite3_column_int64(stmt, 5));
+    TEST_ASSERT_EQUAL_INT(SQLITE_DONE, sqlite3_step(stmt));
+
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_finalize(stmt));
+}
+
 void test_empty_retrieval_queue_does_not_scan_recordings(void) {
     add_retrieval_history();
     assert_idle_retrieval_is_bounded();
@@ -568,6 +589,7 @@ void test_retrieval_skips_recordings_pending_deletion(void) {
         sqlite3_exec(get_db_handle(), query, NULL, NULL, NULL));
     add_retrieval_history();
     assert_idle_retrieval_is_bounded();
+    assert_retrieval_job_still_queued_and_unchanged(id);
     TEST_ASSERT_EQUAL_INT(0, access(source_path, R_OK));
 }
 
