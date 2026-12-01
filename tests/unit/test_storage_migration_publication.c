@@ -1104,10 +1104,13 @@ static void test_worker_start_waits_for_shutdown_join(void) {
     hold_worker_join = false;
     pthread_cond_broadcast(&join_gate_condition);
     pthread_mutex_unlock(&join_gate_mutex);
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, timed_join_thread(stopper, 5),
-                                  "Timed out waiting for stopper thread to exit");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, timed_join_thread(starter, 5),
-                                  "Timed out waiting for starter thread to exit");
+    int stopper_join_result = timed_join_thread(stopper, 5);
+    int starter_join_result = timed_join_thread(starter, 5);
+    if (stopper_join_result != 0 || starter_join_result != 0) {
+        storage_migration_worker_shutdown();
+        TEST_FAIL_MESSAGE("Timed out waiting for worker helper threads to exit; aborting to avoid unsafe shared-resource cleanup");
+        exit(EXIT_FAILURE);
+    }
     storage_migration_worker_shutdown();
     TEST_ASSERT_TRUE_MESSAGE(starter_waited_for_join,
                              "Starter did not enter the worker condition wait");
