@@ -1078,6 +1078,12 @@ int storage_migration_remove_verified_source(const storage_migration_job_t *job,
                     STORAGE_MIGRATION_ERROR_MAX, 0);
         goto restore;
     }
+    if (fstat(source, &after) != 0 ||
+        !same_verified_file_unchanged(&named, &after)) {
+        safe_strcpy(error, "Moved source changed after destination verification; retained",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        goto restore;
+    }
     if (unlinkat(private_fd, "verified", 0) != 0) {
         set_error(error, "Cannot remove verified source", source_path);
         goto restore;
