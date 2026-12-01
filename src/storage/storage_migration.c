@@ -449,10 +449,19 @@ static int remove_owned_staging(const storage_migration_job_t *job,
         }
         bool recovered = false, scan_failed = false;
         size_t inspected = 0;
+        char reclaim_prefix[128];
+        int prefix_len = snprintf(reclaim_prefix, sizeof(reclaim_prefix),
+                                  ".migration-reclaim-%s-", job->uuid);
+        if (prefix_len <= 0 || (size_t)prefix_len >= sizeof(reclaim_prefix)) {
+            closedir(dir);
+            close(parent);
+            set_error(error, "Cannot build private staging reclaim prefix", job->uuid);
+            return -1;
+        }
         struct dirent *entry;
         errno = 0;
         while ((entry = readdir(dir)) != NULL) {
-            if (strncmp(entry->d_name, ".migration-reclaim-", 19) != 0) continue;
+            if (strncmp(entry->d_name, reclaim_prefix, (size_t)prefix_len) != 0) continue;
             if (++inspected > 128) { scan_failed = true; break; }
             int priv = openat(parent, entry->d_name,
                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
