@@ -1370,23 +1370,14 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
      * name collision is never ours to unlink. */
     if (result) return result;
 
-    int temp_fd = open(temporary, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (temp_fd < 0) return -1;
-    struct stat temp_fd_stat;
-    if (fstat(temp_fd, &temp_fd_stat) != 0) {
-        close(temp_fd);
-        return -1;
-    }
-    if (db_storage_migration_bind_staging(job->uuid, temporary,
-            (uint64_t)temp_fd_stat.st_dev,
-            (uint64_t)temp_fd_stat.st_ino) != DB_STORAGE_MIGRATION_OK) {
-        safe_strcpy(error, "Cannot persist restore staging ownership", 256, 0);
-        close(temp_fd);
-        return -1;
-    }
-    safe_strcpy(job->staging_path, temporary, sizeof(job->staging_path), 0);
-    job->staging_dev = (uint64_t)temp_fd_stat.st_dev;
-    job->staging_ino = (uint64_t)temp_fd_stat.st_ino;
+    /* SECURITY: Do not reopen staging by pathname to establish ownership.
+     * Ownership must be bound to the exact inode created by the downloader
+     * (descriptor/identity returned from download path), otherwise a path
+     * replacement race can cause deletion of an unrelated file. */
+    safe_strcpy(error,
+                "Cannot safely bind restore staging ownership without downloader inode identity",
+                256, 0);
+    return -1;
 
     if (transfer_cancelled(job)) result = -3;
     if (!result) {
