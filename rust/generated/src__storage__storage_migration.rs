@@ -1091,7 +1091,8 @@ unsafe extern "C" fn sha256_file(
     mut checksum: *mut ::core::ffi::c_char,
     mut error: *mut ::core::ffi::c_char,
 ) -> ::core::ffi::c_int {
-    let mut descriptor: ::core::ffi::c_int = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    let mut descriptor: ::core::ffi::c_int =
+        open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if descriptor < 0 as ::core::ffi::c_int {
         set_error(
             error,

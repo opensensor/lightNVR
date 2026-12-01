@@ -207,7 +207,7 @@ static int sha256_descriptor(int descriptor, const char *path, uint64_t *size,
 static int sha256_file(const char *path, uint64_t *size,
     const storage_migration_job_t *job,
     char checksum[STORAGE_MIGRATION_CHECKSUM_MAX], char error[STORAGE_MIGRATION_ERROR_MAX]) {
-    int descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (descriptor < 0) { set_error(error, "Cannot open", path); return -1; }
     int result = sha256_descriptor(descriptor, path, size, job, checksum, error);
     close(descriptor);
