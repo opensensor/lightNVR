@@ -13590,15 +13590,52 @@ pub unsafe extern "C" fn storage_s3_download(
     let mut identity_fd: ::core::ffi::c_int =
         fcntl(descriptor, F_DUPFD_CLOEXEC, 0 as ::core::ffi::c_int);
     if identity_fd < 0 as ::core::ffi::c_int {
-        remove_failed_download(path, descriptor, &raw mut created_st);
+        let mut saved_errno_0: ::core::ffi::c_int = *__errno_location();
+        let mut cleanup_result: ::core::ffi::c_int =
+            remove_failed_download(path, descriptor, &raw mut created_st);
         close(descriptor);
+        if cleanup_result != 0 as ::core::ffi::c_int {
+            snprintf(
+                error,
+                STORAGE_TARGET_ERROR_MAX as size_t,
+                b"Cannot duplicate archive staging descriptor: %s; staging file retained\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                strerror(saved_errno_0),
+            );
+        } else {
+            snprintf(
+                error,
+                STORAGE_TARGET_ERROR_MAX as size_t,
+                b"Cannot duplicate archive staging descriptor: %s\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                strerror(saved_errno_0),
+            );
+        }
         return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
     }
     let mut file: *mut FILE = fdopen(descriptor, b"wb\0".as_ptr() as *const ::core::ffi::c_char);
     if file.is_null() {
+        let mut saved_errno_1: ::core::ffi::c_int = *__errno_location();
         close(descriptor);
-        remove_failed_download(path, identity_fd, &raw mut created_st);
+        let mut cleanup_result_0: ::core::ffi::c_int =
+            remove_failed_download(path, identity_fd, &raw mut created_st);
         close(identity_fd);
+        if cleanup_result_0 != 0 as ::core::ffi::c_int {
+            snprintf(
+                error,
+                STORAGE_TARGET_ERROR_MAX as size_t,
+                b"Cannot open archive staging stream: %s; staging file retained\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                strerror(saved_errno_1),
+            );
+        } else {
+            snprintf(
+                error,
+                STORAGE_TARGET_ERROR_MAX as size_t,
+                b"Cannot open archive staging stream: %s\0".as_ptr() as *const ::core::ffi::c_char,
+                strerror(saved_errno_1),
+            );
+        }
         return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
     }
     let mut result: ::core::ffi::c_int = receive_object(
@@ -13611,34 +13648,34 @@ pub unsafe extern "C" fn storage_s3_download(
         error,
     );
     if result == 0 as ::core::ffi::c_int && fflush(file) != 0 as ::core::ffi::c_int {
-        let mut saved_errno_0: ::core::ffi::c_int = *__errno_location();
+        let mut saved_errno_2: ::core::ffi::c_int = *__errno_location();
         result = C2Rust_Unnamed::STORAGE_S3_ERROR.0;
         snprintf(
             error,
             STORAGE_TARGET_ERROR_MAX as size_t,
             b"Failed to flush archive staging file: %s\0".as_ptr() as *const ::core::ffi::c_char,
-            strerror(saved_errno_0),
+            strerror(saved_errno_2),
         );
     }
     if result == 0 as ::core::ffi::c_int && fsync(fileno(file)) != 0 as ::core::ffi::c_int {
-        let mut saved_errno_1: ::core::ffi::c_int = *__errno_location();
+        let mut saved_errno_3: ::core::ffi::c_int = *__errno_location();
         result = C2Rust_Unnamed::STORAGE_S3_ERROR.0;
         snprintf(
             error,
             STORAGE_TARGET_ERROR_MAX as size_t,
             b"Failed to synchronize archive staging file: %s\0".as_ptr()
                 as *const ::core::ffi::c_char,
-            strerror(saved_errno_1),
+            strerror(saved_errno_3),
         );
     }
     if fclose(file) != 0 as ::core::ffi::c_int && result == 0 as ::core::ffi::c_int {
-        let mut saved_errno_2: ::core::ffi::c_int = *__errno_location();
+        let mut saved_errno_4: ::core::ffi::c_int = *__errno_location();
         result = C2Rust_Unnamed::STORAGE_S3_ERROR.0;
         snprintf(
             error,
             STORAGE_TARGET_ERROR_MAX as size_t,
             b"Failed to close archive staging file: %s\0".as_ptr() as *const ::core::ffi::c_char,
-            strerror(saved_errno_2),
+            strerror(saved_errno_4),
         );
     }
     if result == 0 as ::core::ffi::c_int {
