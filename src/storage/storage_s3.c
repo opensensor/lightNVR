@@ -728,6 +728,16 @@ static int multipart_upload(const storage_target_t *target, const char *key, FIL
         snprintf(error, 256, "multipart upload requires checksum");
         return -1;
     }
+    if (strlen(checksum) != 64) {
+        snprintf(error, 256, "invalid checksum format");
+        return -1;
+    }
+    for (size_t i = 0; i < 64; i++) {
+        if (!isxdigit((unsigned char)checksum[i])) {
+            snprintf(error, 256, "invalid checksum format");
+            return -1;
+        }
+    }
     if (upload_checkpoint(control->job_uuid, id, &checkpoint, false)) return -1;
     cJSON *parts = cJSON_GetObjectItemCaseSensitive(checkpoint, "parts");
     const cJSON *hash = cJSON_GetObjectItemCaseSensitive(checkpoint, "checksum");
