@@ -2299,6 +2299,12 @@ static void test_s3_nested_keys_preserve_slashes_and_escape_literal_percent(void
     TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK, storage_s3_stat(&target, key, &bytes, error));
     TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
         storage_s3_delete_if_match(&target, key, etag, error));
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_CONFLICT,
+        storage_s3_delete_if_match(&target, key, "*", error));
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_upload(&target, key, source_path, checksum, NULL, error));
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_delete_if_match(&target, key, "*", error));
 }
 
 static void test_s3_upload_rejects_invalid_checksum_format(void) {
