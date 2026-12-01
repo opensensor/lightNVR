@@ -2301,6 +2301,22 @@ static void test_s3_nested_keys_preserve_slashes_and_escape_literal_percent(void
         storage_s3_delete_if_match(&target, key, etag, error));
 }
 
+static void test_s3_upload_rejects_invalid_checksum_format(void) {
+    recording(false);
+    storage_target_t target = archive_target("invalid-checksum", true);
+    char error[STORAGE_TARGET_ERROR_MAX] = {0};
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_ERROR,
+        storage_s3_upload(&target, "invalid-checksum", source_path, "short", NULL, error));
+    TEST_ASSERT_NOT_NULL(strstr(error, "Invalid checksum format"));
+    char invalid_hex[65];
+    memset(invalid_hex, 'g', 64);
+    invalid_hex[64] = '\0';
+    error[0] = '\0';
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_ERROR,
+        storage_s3_upload(&target, "invalid-checksum", source_path, invalid_hex, NULL, error));
+    TEST_ASSERT_NOT_NULL(strstr(error, "Invalid checksum format"));
+}
+
 static void test_range_read_rejects_replaced_archive_object(void) {
     storage_target_t target = archive_target("key-encoding", true);
     char path[512], error[STORAGE_TARGET_ERROR_MAX] = {0};
@@ -3365,6 +3381,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_failed_download_stat_retains_unverified_staging_entry);
     RUN_TEST(test_failed_download_stream_cleans_owned_staging_entry);
     RUN_TEST(test_s3_nested_keys_preserve_slashes_and_escape_literal_percent);
+    RUN_TEST(test_s3_upload_rejects_invalid_checksum_format);
     RUN_TEST(test_range_read_rejects_replaced_archive_object);
     RUN_TEST(test_cancelled_download_preserves_replacement_staging_path);
     RUN_TEST(test_successful_download_rejects_replaced_staging_path);

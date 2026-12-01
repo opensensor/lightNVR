@@ -10654,6 +10654,36 @@ unsafe extern "C" fn request(
         headers = next;
     }
     if !checksum.is_null() && *checksum as ::core::ffi::c_int != 0 {
+        let mut checksum_len: size_t = strlen(checksum);
+        let mut checksum_valid: bool = checksum_len == 64 as size_t;
+        let mut i: size_t = 0 as size_t;
+        while checksum_valid as ::core::ffi::c_int != 0 && i < checksum_len {
+            if *(*__ctype_b_loc()).offset(
+                *checksum.offset(i as isize) as ::core::ffi::c_uchar as ::core::ffi::c_int as isize
+            ) as ::core::ffi::c_int
+                & C2Rust_Unnamed_0::_ISxdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
+                    as ::core::ffi::c_int
+                == 0
+            {
+                checksum_valid = r#false != 0;
+            }
+            i = i.wrapping_add(1);
+        }
+        if !checksum_valid {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded as *mut ::core::ffi::c_void);
+            free(url as *mut ::core::ffi::c_void);
+            wipe(
+                &raw mut credentials as *mut ::core::ffi::c_void,
+                ::core::mem::size_of::<s3_credentials_t>(),
+            );
+            error_set(
+                error,
+                b"Invalid checksum format\0".as_ptr() as *const ::core::ffi::c_char,
+            );
+            return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+        }
         snprintf(
             &raw mut hash_header as *mut ::core::ffi::c_char,
             ::core::mem::size_of::<[::core::ffi::c_char; 120]>(),
@@ -11437,6 +11467,7 @@ unsafe extern "C" fn file_section_hash(
     mut file: *mut FILE,
     mut offset: uint64_t,
     mut bytes: uint64_t,
+    mut control: *const storage_transfer_control_t,
     mut hash: *mut ::core::ffi::c_char,
 ) -> ::core::ffi::c_int {
     if fseeko(file, offset as __off_t, SEEK_SET) != 0 {
@@ -11454,30 +11485,40 @@ unsafe extern "C" fn file_section_hash(
     let mut buffer: [::core::ffi::c_uchar; 32768] = [0; 32768];
     let mut digest: [::core::ffi::c_uchar; 32] = [0; 32];
     while rc == 0 && bytes != 0 {
-        let mut count: size_t =
-            if bytes > ::core::mem::size_of::<[::core::ffi::c_uchar; 32768]>() as uint64_t {
-                ::core::mem::size_of::<[::core::ffi::c_uchar; 32768]>()
-            } else {
-                bytes as size_t
-            };
-        if fread(
-            &raw mut buffer as *mut ::core::ffi::c_uchar as *mut ::core::ffi::c_void,
-            1 as size_t,
-            count,
-            file,
-        ) as size_t
-            != count
+        if !control.is_null()
+            && (*control).cancelled.is_some()
+            && (*control).cancelled.expect("non-null function pointer")((*control).context)
+                as ::core::ffi::c_int
+                != 0
         {
-            rc = -1 as ::core::ffi::c_int;
+            rc = C2Rust_Unnamed::STORAGE_S3_CANCELLED.0;
             break;
         } else {
-            rc = mbedtls_sha256_update(
-                &raw mut context,
-                &raw mut buffer as *mut ::core::ffi::c_uchar,
+            let mut count: size_t =
+                if bytes > ::core::mem::size_of::<[::core::ffi::c_uchar; 32768]>() as uint64_t {
+                    ::core::mem::size_of::<[::core::ffi::c_uchar; 32768]>()
+                } else {
+                    bytes as size_t
+                };
+            if fread(
+                &raw mut buffer as *mut ::core::ffi::c_uchar as *mut ::core::ffi::c_void,
+                1 as size_t,
                 count,
-            );
-            bytes = (bytes as ::core::ffi::c_ulong).wrapping_sub(count as ::core::ffi::c_ulong)
-                as uint64_t;
+                file,
+            ) as size_t
+                != count
+            {
+                rc = -1 as ::core::ffi::c_int;
+                break;
+            } else {
+                rc = mbedtls_sha256_update(
+                    &raw mut context,
+                    &raw mut buffer as *mut ::core::ffi::c_uchar,
+                    count,
+                );
+                bytes = (bytes as ::core::ffi::c_ulong).wrapping_sub(count as ::core::ffi::c_ulong)
+                    as uint64_t;
+            }
         }
     }
     if rc == 0 {
@@ -11499,7 +11540,12 @@ unsafe extern "C" fn file_section_hash(
             i += 1;
         }
     }
-    return if rc != 0 || fseeko(file, offset as __off_t, SEEK_SET) != 0 {
+    if fseeko(file, offset as __off_t, SEEK_SET) != 0 {
+        return -1 as ::core::ffi::c_int;
+    }
+    return if rc == C2Rust_Unnamed::STORAGE_S3_CANCELLED.0 {
+        C2Rust_Unnamed::STORAGE_S3_CANCELLED.0
+    } else if rc != 0 {
         -1 as ::core::ffi::c_int
     } else {
         0 as ::core::ffi::c_int
@@ -12761,16 +12807,26 @@ unsafe extern "C" fn multipart_upload(
             completed + 1 as ::core::ffi::c_int,
             r#false != 0,
         );
-        if query.is_null()
-            || file_section_hash(
+        let mut hash_result: ::core::ffi::c_int = if !query.is_null() {
+            file_section_hash(
                 file,
                 offset,
                 length,
+                control,
                 &raw mut hash_hex as *mut ::core::ffi::c_char,
-            ) != 0
-        {
+            )
+        } else {
+            -1 as ::core::ffi::c_int
+        };
+        if hash_result != 0 {
             free(query as *mut ::core::ffi::c_void);
-            result = -1 as ::core::ffi::c_int;
+            result = hash_result;
+            if result == C2Rust_Unnamed::STORAGE_S3_CANCELLED.0 {
+                error_set(
+                    error,
+                    b"Archive operation cancelled\0".as_ptr() as *const ::core::ffi::c_char,
+                );
+            }
             break;
         } else {
             let mut io_0: s3_io_t = s3_io_t {
@@ -12936,16 +12992,19 @@ unsafe extern "C" fn multipart_upload(
                 data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
                 anonymous: false,
             };
-            if result == 0
-                && !query_0.is_null()
-                && length_0 > 0 as off_t
-                && file_section_hash(
-                    manifest,
-                    0 as uint64_t,
-                    length_0 as uint64_t,
-                    &raw mut hash_hex_0 as *mut ::core::ffi::c_char,
-                ) == 0
-            {
+            let mut hash_result_0: ::core::ffi::c_int =
+                if result == 0 && !query_0.is_null() && length_0 > 0 as off_t {
+                    file_section_hash(
+                        manifest,
+                        0 as uint64_t,
+                        length_0 as uint64_t,
+                        control,
+                        &raw mut hash_hex_0 as *mut ::core::ffi::c_char,
+                    )
+                } else {
+                    -1 as ::core::ffi::c_int
+                };
+            if result == 0 && hash_result_0 == 0 as ::core::ffi::c_int {
                 result = request(
                     target,
                     key,
@@ -12958,8 +13017,14 @@ unsafe extern "C" fn multipart_upload(
                     ::core::ptr::null_mut::<uint64_t>(),
                     error,
                 );
-            } else {
-                result = -1 as ::core::ffi::c_int;
+            } else if result == 0 {
+                result = hash_result_0;
+                if result == C2Rust_Unnamed::STORAGE_S3_CANCELLED.0 {
+                    error_set(
+                        error,
+                        b"Archive operation cancelled\0".as_ptr() as *const ::core::ffi::c_char,
+                    );
+                }
             }
             let mut missing_upload: bool = result == C2Rust_Unnamed::STORAGE_S3_MISSING.0;
             let mut conditional_conflict: bool = io_1.status == 409 as ::core::ffi::c_long;
