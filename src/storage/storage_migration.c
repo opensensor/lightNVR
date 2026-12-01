@@ -1407,9 +1407,11 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
     job->staging_dev = (uint64_t)temp_fd_stat.st_dev;
     job->staging_ino = (uint64_t)temp_fd_stat.st_ino;
 
-    if (job->cancel_requested) {
+    if (migration_cancel_requested(job)) {
+        safe_strcpy(error, "Cancelled by operator", STORAGE_MIGRATION_ERROR_MAX, 0);
         result = -3;
-    } else if (stop_requested()) {
+    } else if (atomic_load(&stop_requested)) {
+        safe_strcpy(error, "Migration worker is shutting down", STORAGE_MIGRATION_ERROR_MAX, 0);
         result = -1;
     }
     if (!result) {
