@@ -9,6 +9,7 @@ unsafe extern "C" {
     unsafe fn readdir(__dirp: *mut DIR) -> *mut dirent;
     static mut g_config: config_t;
     unsafe fn time(__timer: *mut time_t) -> time_t;
+    unsafe fn clock_gettime(__clock_id: clockid_t, __tp: *mut timespec) -> ::core::ffi::c_int;
     unsafe fn lightnvr_uuid_generate_v4(output: *mut ::core::ffi::c_char) -> ::core::ffi::c_int;
     unsafe fn db_storage_target_get(
         uuid: *const ::core::ffi::c_char,
@@ -26,8 +27,36 @@ unsafe extern "C" {
         output: *mut ::core::ffi::c_char,
         output_size: size_t,
     ) -> ::core::ffi::c_int;
+    unsafe fn pthread_create(
+        __newthread: *mut pthread_t,
+        __attr: *const pthread_attr_t,
+        __start_routine: Option<
+            unsafe extern "C" fn(*mut ::core::ffi::c_void) -> *mut ::core::ffi::c_void,
+        >,
+        __arg: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
+    unsafe fn pthread_join(
+        __th: pthread_t,
+        __thread_return: *mut *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
+    unsafe fn pthread_mutex_init(
+        __mutex: *mut pthread_mutex_t,
+        __mutexattr: *const pthread_mutexattr_t,
+    ) -> ::core::ffi::c_int;
+    unsafe fn pthread_mutex_destroy(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn pthread_mutex_lock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn pthread_mutex_unlock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
+    unsafe fn pthread_cond_init(
+        __cond: *mut pthread_cond_t,
+        __cond_attr: *const pthread_condattr_t,
+    ) -> ::core::ffi::c_int;
+    unsafe fn pthread_cond_destroy(__cond: *mut pthread_cond_t) -> ::core::ffi::c_int;
+    unsafe fn pthread_cond_signal(__cond: *mut pthread_cond_t) -> ::core::ffi::c_int;
+    unsafe fn pthread_cond_timedwait(
+        __cond: *mut pthread_cond_t,
+        __mutex: *mut pthread_mutex_t,
+        __abstime: *const timespec,
+    ) -> ::core::ffi::c_int;
     unsafe fn sqlite3_exec(
         _: *mut sqlite3,
         sql: *const ::core::ffi::c_char,
@@ -158,9 +187,11 @@ pub type __mode_t = ::core::ffi::c_uint;
 pub type __nlink_t = ::core::ffi::c_ulong;
 pub type __off_t = ::core::ffi::c_long;
 pub type __time_t = ::core::ffi::c_long;
+pub type __clockid_t = ::core::ffi::c_int;
 pub type __blksize_t = ::core::ffi::c_long;
 pub type __blkcnt_t = ::core::ffi::c_long;
 pub type __syscall_slong_t = ::core::ffi::c_long;
+pub type clockid_t = __clockid_t;
 pub type time_t = __time_t;
 pub type int64_t = i64;
 #[derive(Copy, Clone)]
@@ -168,6 +199,18 @@ pub type int64_t = i64;
 pub struct timespec {
     pub tv_sec: __time_t,
     pub tv_nsec: __syscall_slong_t,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union __atomic_wide_counter {
+    pub __value64: ::core::ffi::c_ulonglong,
+    pub __value32: C2Rust_Unnamed,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct C2Rust_Unnamed {
+    pub __low: ::core::ffi::c_uint,
+    pub __high: ::core::ffi::c_uint,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -190,10 +233,48 @@ pub struct __pthread_mutex_s {
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
+pub struct __pthread_cond_s {
+    pub __wseq: __atomic_wide_counter,
+    pub __g1_start: __atomic_wide_counter,
+    pub __g_size: [::core::ffi::c_uint; 2],
+    pub __g1_orig_size: ::core::ffi::c_uint,
+    pub __wrefs: ::core::ffi::c_uint,
+    pub __g_signals: [::core::ffi::c_uint; 2],
+    pub __unused_initialized_1: ::core::ffi::c_uint,
+    pub __unused_initialized_2: ::core::ffi::c_uint,
+}
+pub type pthread_t = ::core::ffi::c_ulong;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union pthread_mutexattr_t {
+    pub __size: [::core::ffi::c_char; 4],
+    pub __align: ::core::ffi::c_int,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union pthread_condattr_t {
+    pub __size: [::core::ffi::c_char; 4],
+    pub __align: ::core::ffi::c_int,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union pthread_attr_t {
+    pub __size: [::core::ffi::c_char; 56],
+    pub __align: ::core::ffi::c_long,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
 pub union pthread_mutex_t {
     pub __data: __pthread_mutex_s,
     pub __size: [::core::ffi::c_char; 40],
     pub __align: ::core::ffi::c_long,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union pthread_cond_t {
+    pub __data: __pthread_cond_s,
+    pub __size: [::core::ffi::c_char; 48],
+    pub __align: ::core::ffi::c_longlong,
 }
 pub type uint8_t = u8;
 pub type uint32_t = u32;
@@ -222,6 +303,17 @@ pub struct deletion_item_t {
     pub source_ctime_nsec: int64_t,
     pub claimed: ::core::ffi::c_int,
     pub lease_until: int64_t,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct deletion_heartbeat_t {
+    pub mutex: pthread_mutex_t,
+    pub condition: pthread_cond_t,
+    pub thread: pthread_t,
+    pub id: int64_t,
+    pub lease_until: int64_t,
+    pub stop: bool,
+    pub started: bool,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -575,7 +667,10 @@ pub struct dirent {
 pub const STORAGE_DELETION_PRUNE_DEFAULT_DAYS: ::core::ffi::c_int = 7 as ::core::ffi::c_int;
 pub const STORAGE_DELETION_PRUNE_DEFAULT_ROWS: ::core::ffi::c_int = 50000 as ::core::ffi::c_int;
 pub const __S_IFMT: ::core::ffi::c_int = 0o170000 as ::core::ffi::c_int;
+pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
+pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const MAX_PATH_LENGTH: ::core::ffi::c_int = 512 as ::core::ffi::c_int;
+pub const CLOCK_REALTIME: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const SQLITE_OK: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const SQLITE_ERROR: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const SQLITE_ROW: ::core::ffi::c_int = 100 as ::core::ffi::c_int;
@@ -584,6 +679,128 @@ pub const SQLITE_STATIC: sqlite3_destructor_type = None;
 pub const F_OK: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const STORAGE_DELETION_SWEEP_INTERVAL_SEC: ::core::ffi::c_int = 60 as ::core::ffi::c_int;
 pub const STORAGE_DELETION_PRUNE_BATCH: ::core::ffi::c_int = 500 as ::core::ffi::c_int;
+unsafe extern "C" fn renew_deletion_lease(
+    mut argument: *mut ::core::ffi::c_void,
+) -> *mut ::core::ffi::c_void {
+    let mut heartbeat: *mut deletion_heartbeat_t = argument as *mut deletion_heartbeat_t;
+    pthread_mutex_lock(&raw mut (*heartbeat).mutex);
+    while !(*heartbeat).stop {
+        let mut wake: timespec = timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        };
+        clock_gettime(CLOCK_REALTIME, &raw mut wake);
+        wake.tv_sec += 60 as __time_t;
+        if pthread_cond_timedwait(
+            &raw mut (*heartbeat).condition,
+            &raw mut (*heartbeat).mutex,
+            &raw mut wake,
+        ) != ETIMEDOUT
+        {
+            continue;
+        }
+        let mut db: *mut sqlite3 = get_db_handle();
+        let mut db_mutex: *mut pthread_mutex_t = get_db_mutex();
+        let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+        let mut next: int64_t = time(::core::ptr::null_mut::<time_t>()) as int64_t + 900 as int64_t;
+        pthread_mutex_lock(db_mutex);
+        let mut rc: ::core::ffi::c_int = sqlite3_prepare_v2(
+            db,
+            b"UPDATE storage_deletion_objects SET next_attempt_at=?1,updated_at=strftime('%s','now') WHERE id=?2 AND state<>'completed' AND next_attempt_at=?3\0"
+                .as_ptr() as *const ::core::ffi::c_char,
+            -1 as ::core::ffi::c_int,
+            &raw mut statement,
+            ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+        );
+        if rc == SQLITE_OK {
+            sqlite3_bind_int64(statement, 1 as ::core::ffi::c_int, next as sqlite3_int64);
+            sqlite3_bind_int64(
+                statement,
+                2 as ::core::ffi::c_int,
+                (*heartbeat).id as sqlite3_int64,
+            );
+            sqlite3_bind_int64(
+                statement,
+                3 as ::core::ffi::c_int,
+                (*heartbeat).lease_until as sqlite3_int64,
+            );
+            if sqlite3_step(statement) == SQLITE_DONE
+                && sqlite3_changes(db) == 1 as ::core::ffi::c_int
+            {
+                (*heartbeat).lease_until = next;
+            }
+        }
+        if !statement.is_null() {
+            sqlite3_finalize(statement);
+        }
+        pthread_mutex_unlock(db_mutex);
+    }
+    pthread_mutex_unlock(&raw mut (*heartbeat).mutex);
+    return NULL;
+}
+unsafe extern "C" fn start_deletion_heartbeat(
+    mut heartbeat: *mut deletion_heartbeat_t,
+    mut item: *const deletion_item_t,
+) -> ::core::ffi::c_int {
+    memset(
+        heartbeat as *mut ::core::ffi::c_void,
+        0 as ::core::ffi::c_int,
+        ::core::mem::size_of::<deletion_heartbeat_t>(),
+    );
+    (*heartbeat).id = (*item).id;
+    (*heartbeat).lease_until = (*item).lease_until;
+    if pthread_mutex_init(
+        &raw mut (*heartbeat).mutex,
+        ::core::ptr::null::<pthread_mutexattr_t>(),
+    ) != 0 as ::core::ffi::c_int
+    {
+        return -1 as ::core::ffi::c_int;
+    }
+    if pthread_cond_init(
+        &raw mut (*heartbeat).condition,
+        ::core::ptr::null::<pthread_condattr_t>(),
+    ) != 0 as ::core::ffi::c_int
+    {
+        pthread_mutex_destroy(&raw mut (*heartbeat).mutex);
+        return -1 as ::core::ffi::c_int;
+    }
+    if pthread_create(
+        &raw mut (*heartbeat).thread,
+        ::core::ptr::null::<pthread_attr_t>(),
+        Some(
+            renew_deletion_lease
+                as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> *mut ::core::ffi::c_void,
+        ),
+        heartbeat as *mut ::core::ffi::c_void,
+    ) != 0 as ::core::ffi::c_int
+    {
+        pthread_cond_destroy(&raw mut (*heartbeat).condition);
+        pthread_mutex_destroy(&raw mut (*heartbeat).mutex);
+        return -1 as ::core::ffi::c_int;
+    }
+    (*heartbeat).started = r#true != 0;
+    return 0 as ::core::ffi::c_int;
+}
+unsafe extern "C" fn stop_deletion_heartbeat(
+    mut heartbeat: *mut deletion_heartbeat_t,
+    mut item: *mut deletion_item_t,
+) {
+    if !(*heartbeat).started {
+        return;
+    }
+    pthread_mutex_lock(&raw mut (*heartbeat).mutex);
+    (*heartbeat).stop = r#true != 0;
+    pthread_cond_signal(&raw mut (*heartbeat).condition);
+    pthread_mutex_unlock(&raw mut (*heartbeat).mutex);
+    pthread_join(
+        (*heartbeat).thread,
+        ::core::ptr::null_mut::<*mut ::core::ffi::c_void>(),
+    );
+    (*item).lease_until = (*heartbeat).lease_until;
+    (*heartbeat).started = r#false != 0;
+    pthread_cond_destroy(&raw mut (*heartbeat).condition);
+    pthread_mutex_destroy(&raw mut (*heartbeat).mutex);
+}
 unsafe extern "C" fn execute_id(
     mut db: *mut sqlite3,
     mut sql: *const ::core::ffi::c_char,
@@ -624,7 +841,7 @@ unsafe extern "C" fn execute_id(
     };
 }
 unsafe extern "C" fn process_item(
-    mut item: *const deletion_item_t,
+    mut item: *mut deletion_item_t,
     mut local_only: bool,
     mut removed: *mut uint64_t,
 ) -> ::core::ffi::c_int {
@@ -1438,367 +1655,418 @@ unsafe extern "C" fn process_item(
     ];
     let mut success: bool = r#false != 0;
     let mut file_removed: bool = r#false != 0;
-    if (*item).target[0usize] != 0 {
-        if db_storage_target_get(
-            &raw const (*item).target as *const ::core::ffi::c_char,
-            &raw mut target,
-        )
-        .0 != db_storage_target_result_t::DB_STORAGE_TARGET_OK.0
-        {
-            safe_strcpy(
-                &raw mut error as *mut ::core::ffi::c_char,
-                b"Deletion target is unavailable\0".as_ptr() as *const ::core::ffi::c_char,
-                ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
-                0 as size_t,
-            );
-        } else if strcmp(
-            &raw mut target.target_type as *mut ::core::ffi::c_char,
-            b"s3\0".as_ptr() as *const ::core::ffi::c_char,
-        ) == 0 as ::core::ffi::c_int
-        {
-            if local_only {
-                return 0 as ::core::ffi::c_int;
-            }
-            if storage_s3_probe(&raw mut target, r#false != 0) == 0 as ::core::ffi::c_int {
-                if strcmp(
-                    &raw const (*item).kind as *const ::core::ffi::c_char,
-                    b"abort_upload\0".as_ptr() as *const ::core::ffi::c_char,
-                ) == 0 as ::core::ffi::c_int
-                {
-                    success = (*item).key[0usize] as ::core::ffi::c_int != 0
-                        && (*item).upload_id[0usize] as ::core::ffi::c_int != 0
-                        && storage_s3_abort_upload(
-                            &raw mut target,
-                            &raw const (*item).key as *const ::core::ffi::c_char,
-                            &raw const (*item).upload_id as *const ::core::ffi::c_char,
-                            &raw mut error as *mut ::core::ffi::c_char,
-                        ) == 0 as ::core::ffi::c_int;
-                } else if strcmp(
-                    &raw const (*item).kind as *const ::core::ffi::c_char,
-                    b"verified_source\0".as_ptr() as *const ::core::ffi::c_char,
-                ) == 0 as ::core::ffi::c_int
-                {
-                    success = (*item).source_etag[0usize] as ::core::ffi::c_int != 0
-                        && storage_s3_delete_if_match(
-                            &raw mut target,
-                            &raw const (*item).key as *const ::core::ffi::c_char,
-                            &raw const (*item).source_etag as *const ::core::ffi::c_char,
-                            &raw mut error as *mut ::core::ffi::c_char,
-                        ) == 0 as ::core::ffi::c_int;
-                } else {
-                    success = storage_s3_abort_upload(
-                        &raw mut target,
-                        &raw const (*item).key as *const ::core::ffi::c_char,
-                        &raw const (*item).upload_id as *const ::core::ffi::c_char,
-                        &raw mut error as *mut ::core::ffi::c_char,
-                    ) == 0 as ::core::ffi::c_int
-                        && storage_s3_delete(
-                            &raw mut target,
-                            &raw const (*item).key as *const ::core::ffi::c_char,
-                            &raw mut error as *mut ::core::ffi::c_char,
-                        ) == 0 as ::core::ffi::c_int;
-                }
-            } else {
+    let mut heartbeat: deletion_heartbeat_t = deletion_heartbeat_t {
+        mutex: pthread_mutex_t {
+            __data: __pthread_mutex_s {
+                __lock: 0,
+                __count: 0,
+                __owner: 0,
+                __nusers: 0,
+                __kind: 0,
+                __spins: 0,
+                __glibc_reserved: 0,
+                __list: __pthread_list_t {
+                    __prev: ::core::ptr::null_mut::<__pthread_internal_list>(),
+                    __next: ::core::ptr::null_mut::<__pthread_internal_list>(),
+                },
+            },
+        },
+        condition: pthread_cond_t {
+            __data: __pthread_cond_s {
+                __wseq: __atomic_wide_counter { __value64: 0 },
+                __g1_start: __atomic_wide_counter { __value64: 0 },
+                __g_size: [0; 2],
+                __g1_orig_size: 0,
+                __wrefs: 0,
+                __g_signals: [0; 2],
+                __unused_initialized_1: 0,
+                __unused_initialized_2: 0,
+            },
+        },
+        thread: 0,
+        id: 0,
+        lease_until: 0,
+        stop: false,
+        started: false,
+    };
+    if start_deletion_heartbeat(&raw mut heartbeat, item) != 0 as ::core::ffi::c_int {
+        safe_strcpy(
+            &raw mut error as *mut ::core::ffi::c_char,
+            b"Cannot start deletion lease renewal\0".as_ptr() as *const ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+            0 as size_t,
+        );
+    } else {
+        if (*item).target[0usize] != 0 {
+            if db_storage_target_get(
+                &raw mut (*item).target as *mut ::core::ffi::c_char,
+                &raw mut target,
+            )
+            .0 != db_storage_target_result_t::DB_STORAGE_TARGET_OK.0
+            {
                 safe_strcpy(
                     &raw mut error as *mut ::core::ffi::c_char,
-                    &raw mut target.last_error as *mut ::core::ffi::c_char,
+                    b"Deletion target is unavailable\0".as_ptr() as *const ::core::ffi::c_char,
+                    ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                    0 as size_t,
+                );
+            } else if strcmp(
+                &raw mut target.target_type as *mut ::core::ffi::c_char,
+                b"s3\0".as_ptr() as *const ::core::ffi::c_char,
+            ) == 0 as ::core::ffi::c_int
+            {
+                if local_only {
+                    stop_deletion_heartbeat(&raw mut heartbeat, item);
+                    return 0 as ::core::ffi::c_int;
+                }
+                if storage_s3_probe(&raw mut target, r#false != 0) == 0 as ::core::ffi::c_int {
+                    if strcmp(
+                        &raw mut (*item).kind as *mut ::core::ffi::c_char,
+                        b"abort_upload\0".as_ptr() as *const ::core::ffi::c_char,
+                    ) == 0 as ::core::ffi::c_int
+                    {
+                        success = (*item).key[0usize] as ::core::ffi::c_int != 0
+                            && (*item).upload_id[0usize] as ::core::ffi::c_int != 0
+                            && storage_s3_abort_upload(
+                                &raw mut target,
+                                &raw mut (*item).key as *mut ::core::ffi::c_char,
+                                &raw mut (*item).upload_id as *mut ::core::ffi::c_char,
+                                &raw mut error as *mut ::core::ffi::c_char,
+                            ) == 0 as ::core::ffi::c_int;
+                    } else if strcmp(
+                        &raw mut (*item).kind as *mut ::core::ffi::c_char,
+                        b"verified_source\0".as_ptr() as *const ::core::ffi::c_char,
+                    ) == 0 as ::core::ffi::c_int
+                    {
+                        success = (*item).source_etag[0usize] as ::core::ffi::c_int != 0
+                            && storage_s3_delete_if_match(
+                                &raw mut target,
+                                &raw mut (*item).key as *mut ::core::ffi::c_char,
+                                &raw mut (*item).source_etag as *mut ::core::ffi::c_char,
+                                &raw mut error as *mut ::core::ffi::c_char,
+                            ) == 0 as ::core::ffi::c_int;
+                    } else {
+                        success = storage_s3_abort_upload(
+                            &raw mut target,
+                            &raw mut (*item).key as *mut ::core::ffi::c_char,
+                            &raw mut (*item).upload_id as *mut ::core::ffi::c_char,
+                            &raw mut error as *mut ::core::ffi::c_char,
+                        ) == 0 as ::core::ffi::c_int
+                            && storage_s3_delete(
+                                &raw mut target,
+                                &raw mut (*item).key as *mut ::core::ffi::c_char,
+                                &raw mut error as *mut ::core::ffi::c_char,
+                            ) == 0 as ::core::ffi::c_int;
+                    }
+                } else {
+                    safe_strcpy(
+                        &raw mut error as *mut ::core::ffi::c_char,
+                        &raw mut target.last_error as *mut ::core::ffi::c_char,
+                        ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                        0 as size_t,
+                    );
+                }
+            } else if strcmp(
+                &raw mut (*item).kind as *mut ::core::ffi::c_char,
+                b"abort_upload\0".as_ptr() as *const ::core::ffi::c_char,
+            ) == 0 as ::core::ffi::c_int
+            {
+                safe_strcpy(
+                    &raw mut error as *mut ::core::ffi::c_char,
+                    b"Multipart abort target is not S3\0".as_ptr() as *const ::core::ffi::c_char,
+                    ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                    0 as size_t,
+                );
+            } else if !db_storage_target_mount_guard_active(&raw mut target) {
+                safe_strcpy(
+                    &raw mut error as *mut ::core::ffi::c_char,
+                    b"Deletion target mount is absent\0".as_ptr() as *const ::core::ffi::c_char,
+                    ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                    0 as size_t,
+                );
+            } else if db_storage_target_resolve_path(
+                &raw mut (*item).target as *mut ::core::ffi::c_char,
+                &raw mut (*item).key as *mut ::core::ffi::c_char,
+                &raw mut path as *mut ::core::ffi::c_char,
+            ) != 0 as ::core::ffi::c_int
+            {
+                safe_strcpy(
+                    &raw mut error as *mut ::core::ffi::c_char,
+                    b"Deletion object identity is invalid\0".as_ptr() as *const ::core::ffi::c_char,
                     ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
                     0 as size_t,
                 );
             }
-        } else if strcmp(
-            &raw const (*item).kind as *const ::core::ffi::c_char,
-            b"abort_upload\0".as_ptr() as *const ::core::ffi::c_char,
-        ) == 0 as ::core::ffi::c_int
-        {
+        } else {
             safe_strcpy(
-                &raw mut error as *mut ::core::ffi::c_char,
-                b"Multipart abort target is not S3\0".as_ptr() as *const ::core::ffi::c_char,
-                ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
-                0 as size_t,
-            );
-        } else if !db_storage_target_mount_guard_active(&raw mut target) {
-            safe_strcpy(
-                &raw mut error as *mut ::core::ffi::c_char,
-                b"Deletion target mount is absent\0".as_ptr() as *const ::core::ffi::c_char,
-                ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
-                0 as size_t,
-            );
-        } else if db_storage_target_resolve_path(
-            &raw const (*item).target as *const ::core::ffi::c_char,
-            &raw const (*item).key as *const ::core::ffi::c_char,
-            &raw mut path as *mut ::core::ffi::c_char,
-        ) != 0 as ::core::ffi::c_int
-        {
-            safe_strcpy(
-                &raw mut error as *mut ::core::ffi::c_char,
-                b"Deletion object identity is invalid\0".as_ptr() as *const ::core::ffi::c_char,
-                ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                &raw mut path as *mut ::core::ffi::c_char,
+                &raw mut (*item).path as *mut ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
                 0 as size_t,
             );
         }
-    } else {
-        safe_strcpy(
-            &raw mut path as *mut ::core::ffi::c_char,
-            &raw const (*item).path as *const ::core::ffi::c_char,
-            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-            0 as size_t,
-        );
-    }
-    if path[0usize] != 0 {
-        if strcmp(
-            &raw const (*item).kind as *const ::core::ffi::c_char,
-            b"verified_source\0".as_ptr() as *const ::core::ffi::c_char,
-        ) == 0 as ::core::ffi::c_int
-        {
-            let mut source: storage_migration_job_t = storage_migration_job_t {
-                uuid: [
-                    0 as ::core::ffi::c_char,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                    0,
-                ],
-                recording_id: 0,
-                owner_user_id: 0,
-                operation: [0; 8],
-                source_target_uuid: [0; 37],
-                source_object_key: [0; 512],
-                destination_target_uuid: [0; 37],
-                destination_object_key: [0; 512],
-                state: [0; 24],
-                checksum: [0; 65],
-                bytes_total: 0,
-                bytes_copied: 0,
-                attempt_count: 0,
-                max_attempts: 0,
-                next_attempt_at: 0,
-                last_error: [0; 256],
-                cancel_requested: false,
-                bandwidth_limit_bps: 0,
-                window_start_minute: 0,
-                window_end_minute: 0,
-                revision: 0,
-                created_at: 0,
-                updated_at: 0,
-                started_at: 0,
-                completed_at: 0,
-                source_identity_known: false,
-                source_dev: 0,
-                source_ino: 0,
-                source_ctime_sec: 0,
-                source_ctime_nsec: 0,
-                source_etag: [0; 192],
-                staging_path: [0; 512],
-                staging_dev: 0,
-                staging_ino: 0,
-            };
-            safe_strcpy(
-                &raw mut source.uuid as *mut ::core::ffi::c_char,
-                &raw const (*item).migration_job_uuid as *const ::core::ffi::c_char,
-                ::core::mem::size_of::<[::core::ffi::c_char; 37]>(),
-                0 as size_t,
-            );
-            safe_strcpy(
-                &raw mut source.checksum as *mut ::core::ffi::c_char,
-                &raw const (*item).source_checksum as *const ::core::ffi::c_char,
-                ::core::mem::size_of::<[::core::ffi::c_char; 65]>(),
-                0 as size_t,
-            );
-            source.bytes_total = (*item).size;
-            source.source_identity_known = (*item).source_identity_known;
-            source.source_dev = (*item).source_dev;
-            source.source_ino = (*item).source_ino;
-            source.source_ctime_sec = (*item).source_ctime_sec;
-            source.source_ctime_nsec = (*item).source_ctime_nsec;
-            let mut cleanup: storage_migration_source_cleanup_t =
-                storage_migration_source_cleanup_t {
-                    file_removed: false,
-                    source_restored: false,
-                    restored_ctime_sec: 0,
-                    restored_ctime_nsec: 0,
+        if path[0usize] != 0 {
+            if strcmp(
+                &raw mut (*item).kind as *mut ::core::ffi::c_char,
+                b"verified_source\0".as_ptr() as *const ::core::ffi::c_char,
+            ) == 0 as ::core::ffi::c_int
+            {
+                let mut source: storage_migration_job_t = storage_migration_job_t {
+                    uuid: [
+                        0 as ::core::ffi::c_char,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                        0,
+                    ],
+                    recording_id: 0,
+                    owner_user_id: 0,
+                    operation: [0; 8],
+                    source_target_uuid: [0; 37],
+                    source_object_key: [0; 512],
+                    destination_target_uuid: [0; 37],
+                    destination_object_key: [0; 512],
+                    state: [0; 24],
+                    checksum: [0; 65],
+                    bytes_total: 0,
+                    bytes_copied: 0,
+                    attempt_count: 0,
+                    max_attempts: 0,
+                    next_attempt_at: 0,
+                    last_error: [0; 256],
+                    cancel_requested: false,
+                    bandwidth_limit_bps: 0,
+                    window_start_minute: 0,
+                    window_end_minute: 0,
+                    revision: 0,
+                    created_at: 0,
+                    updated_at: 0,
+                    started_at: 0,
+                    completed_at: 0,
+                    source_identity_known: false,
+                    source_dev: 0,
+                    source_ino: 0,
+                    source_ctime_sec: 0,
+                    source_ctime_nsec: 0,
+                    source_etag: [0; 192],
+                    staging_path: [0; 512],
+                    staging_dev: 0,
+                    staging_ino: 0,
                 };
-            let mut remove_result: ::core::ffi::c_int = storage_migration_remove_verified_source(
-                &raw mut source,
-                None,
-                NULL,
-                &raw mut path as *mut ::core::ffi::c_char,
-                &raw mut error as *mut ::core::ffi::c_char,
-                &raw mut cleanup,
-            );
-            file_removed = cleanup.file_removed;
-            success = remove_result == 0 as ::core::ffi::c_int;
-            if cleanup.source_restored {
-                let mut db: *mut sqlite3 = get_db_handle();
-                let mut mutex: *mut pthread_mutex_t = get_db_mutex();
-                let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-                pthread_mutex_lock(mutex);
-                let mut update_result: ::core::ffi::c_int = sqlite3_prepare_v2(
-                    db,
-                    b"UPDATE storage_deletion_objects SET source_ctime_sec=?1, source_ctime_nsec=?2 WHERE id=?3 AND deletion_uuid=?4 AND state<>'completed' AND next_attempt_at=?5 AND source_ctime_sec=?6 AND source_ctime_nsec=?7\0"
-                        .as_ptr() as *const ::core::ffi::c_char,
-                    -1 as ::core::ffi::c_int,
-                    &raw mut statement,
-                    ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+                safe_strcpy(
+                    &raw mut source.uuid as *mut ::core::ffi::c_char,
+                    &raw mut (*item).migration_job_uuid as *mut ::core::ffi::c_char,
+                    ::core::mem::size_of::<[::core::ffi::c_char; 37]>(),
+                    0 as size_t,
                 );
-                if update_result == SQLITE_OK {
-                    sqlite3_bind_int64(
-                        statement,
-                        1 as ::core::ffi::c_int,
-                        cleanup.restored_ctime_sec as sqlite3_int64,
+                safe_strcpy(
+                    &raw mut source.checksum as *mut ::core::ffi::c_char,
+                    &raw mut (*item).source_checksum as *mut ::core::ffi::c_char,
+                    ::core::mem::size_of::<[::core::ffi::c_char; 65]>(),
+                    0 as size_t,
+                );
+                source.bytes_total = (*item).size;
+                source.source_identity_known = (*item).source_identity_known;
+                source.source_dev = (*item).source_dev;
+                source.source_ino = (*item).source_ino;
+                source.source_ctime_sec = (*item).source_ctime_sec;
+                source.source_ctime_nsec = (*item).source_ctime_nsec;
+                let mut cleanup: storage_migration_source_cleanup_t =
+                    storage_migration_source_cleanup_t {
+                        file_removed: false,
+                        source_restored: false,
+                        restored_ctime_sec: 0,
+                        restored_ctime_nsec: 0,
+                    };
+                let mut remove_result: ::core::ffi::c_int =
+                    storage_migration_remove_verified_source(
+                        &raw mut source,
+                        None,
+                        NULL,
+                        &raw mut path as *mut ::core::ffi::c_char,
+                        &raw mut error as *mut ::core::ffi::c_char,
+                        &raw mut cleanup,
                     );
-                    sqlite3_bind_int64(
-                        statement,
-                        2 as ::core::ffi::c_int,
-                        cleanup.restored_ctime_nsec as sqlite3_int64,
-                    );
-                    sqlite3_bind_int64(
-                        statement,
-                        3 as ::core::ffi::c_int,
-                        (*item).id as sqlite3_int64,
-                    );
-                    sqlite3_bind_text(
-                        statement,
-                        4 as ::core::ffi::c_int,
-                        &raw const (*item).deletion as *const ::core::ffi::c_char,
+                file_removed = cleanup.file_removed;
+                success = remove_result == 0 as ::core::ffi::c_int;
+                if cleanup.source_restored {
+                    stop_deletion_heartbeat(&raw mut heartbeat, item);
+                    let mut db: *mut sqlite3 = get_db_handle();
+                    let mut mutex: *mut pthread_mutex_t = get_db_mutex();
+                    let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+                    pthread_mutex_lock(mutex);
+                    let mut update_result: ::core::ffi::c_int = sqlite3_prepare_v2(
+                        db,
+                        b"UPDATE storage_deletion_objects SET source_ctime_sec=?1, source_ctime_nsec=?2 WHERE id=?3 AND deletion_uuid=?4 AND state<>'completed' AND next_attempt_at=?5 AND source_ctime_sec=?6 AND source_ctime_nsec=?7\0"
+                            .as_ptr() as *const ::core::ffi::c_char,
                         -1 as ::core::ffi::c_int,
-                        ::core::mem::transmute::<
-                            ::libc::intptr_t,
-                            Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
-                        >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
+                        &raw mut statement,
+                        ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
                     );
-                    sqlite3_bind_int64(
-                        statement,
-                        5 as ::core::ffi::c_int,
-                        (*item).lease_until as sqlite3_int64,
-                    );
-                    sqlite3_bind_int64(
-                        statement,
-                        6 as ::core::ffi::c_int,
-                        source.source_ctime_sec as sqlite3_int64,
-                    );
-                    sqlite3_bind_int64(
-                        statement,
-                        7 as ::core::ffi::c_int,
-                        source.source_ctime_nsec as sqlite3_int64,
-                    );
-                    update_result = sqlite3_step(statement);
+                    if update_result == SQLITE_OK {
+                        sqlite3_bind_int64(
+                            statement,
+                            1 as ::core::ffi::c_int,
+                            cleanup.restored_ctime_sec as sqlite3_int64,
+                        );
+                        sqlite3_bind_int64(
+                            statement,
+                            2 as ::core::ffi::c_int,
+                            cleanup.restored_ctime_nsec as sqlite3_int64,
+                        );
+                        sqlite3_bind_int64(
+                            statement,
+                            3 as ::core::ffi::c_int,
+                            (*item).id as sqlite3_int64,
+                        );
+                        sqlite3_bind_text(
+                            statement,
+                            4 as ::core::ffi::c_int,
+                            &raw mut (*item).deletion as *mut ::core::ffi::c_char,
+                            -1 as ::core::ffi::c_int,
+                            ::core::mem::transmute::<
+                                ::libc::intptr_t,
+                                Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
+                            >(
+                                -1 as ::core::ffi::c_int as ::libc::intptr_t
+                            ),
+                        );
+                        sqlite3_bind_int64(
+                            statement,
+                            5 as ::core::ffi::c_int,
+                            (*item).lease_until as sqlite3_int64,
+                        );
+                        sqlite3_bind_int64(
+                            statement,
+                            6 as ::core::ffi::c_int,
+                            source.source_ctime_sec as sqlite3_int64,
+                        );
+                        sqlite3_bind_int64(
+                            statement,
+                            7 as ::core::ffi::c_int,
+                            source.source_ctime_nsec as sqlite3_int64,
+                        );
+                        update_result = sqlite3_step(statement);
+                    }
+                    let mut changed: ::core::ffi::c_int = if update_result == SQLITE_DONE {
+                        sqlite3_changes(db)
+                    } else {
+                        0 as ::core::ffi::c_int
+                    };
+                    if !statement.is_null() {
+                        sqlite3_finalize(statement);
+                    }
+                    pthread_mutex_unlock(mutex);
+                    if changed != 1 as ::core::ffi::c_int {
+                        safe_strcpy(
+                            &raw mut error as *mut ::core::ffi::c_char,
+                            b"Failed to persist refreshed source identity in deletion ledger\0"
+                                .as_ptr() as *const ::core::ffi::c_char,
+                            ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                            0 as size_t,
+                        );
+                        success = r#false != 0;
+                    }
                 }
-                let mut changed: ::core::ffi::c_int = if update_result == SQLITE_DONE {
-                    sqlite3_changes(db)
-                } else {
-                    0 as ::core::ffi::c_int
+            } else {
+                let mut info: stat = stat {
+                    st_dev: 0,
+                    st_ino: 0,
+                    st_nlink: 0,
+                    st_mode: 0,
+                    st_uid: 0,
+                    st_gid: 0,
+                    __pad0: 0,
+                    st_rdev: 0,
+                    st_size: 0,
+                    st_blksize: 0,
+                    st_blocks: 0,
+                    st_atim: timespec {
+                        tv_sec: 0,
+                        tv_nsec: 0,
+                    },
+                    st_mtim: timespec {
+                        tv_sec: 0,
+                        tv_nsec: 0,
+                    },
+                    st_ctim: timespec {
+                        tv_sec: 0,
+                        tv_nsec: 0,
+                    },
+                    __glibc_reserved: [0; 3],
                 };
-                if !statement.is_null() {
-                    sqlite3_finalize(statement);
-                }
-                pthread_mutex_unlock(mutex);
-                if changed != 1 as ::core::ffi::c_int {
+                if lstat(&raw mut path as *mut ::core::ffi::c_char, &raw mut info)
+                    == 0 as ::core::ffi::c_int
+                    && !(info.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t)
+                {
                     safe_strcpy(
                         &raw mut error as *mut ::core::ffi::c_char,
-                        b"Failed to persist refreshed source identity in deletion ledger\0".as_ptr()
+                        b"Deletion object is not a regular file\0".as_ptr()
                             as *const ::core::ffi::c_char,
                         ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
                         0 as size_t,
                     );
-                    success = r#false != 0;
+                } else if unlink(&raw mut path as *mut ::core::ffi::c_char)
+                    == 0 as ::core::ffi::c_int
+                {
+                    file_removed = r#true != 0;
+                    success = file_removed;
+                } else if *__errno_location() == ENOENT {
+                    success = r#true != 0;
+                } else {
+                    let mut unlink_errno: ::core::ffi::c_int = *__errno_location();
+                    let mut unlink_error: [::core::ffi::c_char; 256] = [0; 256];
+                    snprintf(
+                        &raw mut unlink_error as *mut ::core::ffi::c_char,
+                        ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                        b"Cannot remove recording file (errno=%d: %s)\0".as_ptr()
+                            as *const ::core::ffi::c_char,
+                        unlink_errno,
+                        strerror(unlink_errno),
+                    );
+                    safe_strcpy(
+                        &raw mut error as *mut ::core::ffi::c_char,
+                        &raw mut unlink_error as *mut ::core::ffi::c_char,
+                        ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                        0 as size_t,
+                    );
                 }
-            }
-        } else {
-            let mut info: stat = stat {
-                st_dev: 0,
-                st_ino: 0,
-                st_nlink: 0,
-                st_mode: 0,
-                st_uid: 0,
-                st_gid: 0,
-                __pad0: 0,
-                st_rdev: 0,
-                st_size: 0,
-                st_blksize: 0,
-                st_blocks: 0,
-                st_atim: timespec {
-                    tv_sec: 0,
-                    tv_nsec: 0,
-                },
-                st_mtim: timespec {
-                    tv_sec: 0,
-                    tv_nsec: 0,
-                },
-                st_ctim: timespec {
-                    tv_sec: 0,
-                    tv_nsec: 0,
-                },
-                __glibc_reserved: [0; 3],
-            };
-            if lstat(&raw mut path as *mut ::core::ffi::c_char, &raw mut info)
-                == 0 as ::core::ffi::c_int
-                && !(info.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t)
-            {
-                safe_strcpy(
-                    &raw mut error as *mut ::core::ffi::c_char,
-                    b"Deletion object is not a regular file\0".as_ptr()
-                        as *const ::core::ffi::c_char,
-                    ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
-                    0 as size_t,
-                );
-            } else if unlink(&raw mut path as *mut ::core::ffi::c_char) == 0 as ::core::ffi::c_int {
-                file_removed = r#true != 0;
-                success = file_removed;
-            } else if *__errno_location() == ENOENT {
-                success = r#true != 0;
-            } else {
-                let mut unlink_errno: ::core::ffi::c_int = *__errno_location();
-                let mut unlink_error: [::core::ffi::c_char; 256] = [0; 256];
-                snprintf(
-                    &raw mut unlink_error as *mut ::core::ffi::c_char,
-                    ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
-                    b"Cannot remove recording file (errno=%d: %s)\0".as_ptr()
-                        as *const ::core::ffi::c_char,
-                    unlink_errno,
-                    strerror(unlink_errno),
-                );
-                safe_strcpy(
-                    &raw mut error as *mut ::core::ffi::c_char,
-                    &raw mut unlink_error as *mut ::core::ffi::c_char,
-                    ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
-                    0 as size_t,
-                );
             }
         }
     }
+    stop_deletion_heartbeat(&raw mut heartbeat, item);
     let mut db_0: *mut sqlite3 = get_db_handle();
     let mut mutex_0: *mut pthread_mutex_t = get_db_mutex();
     pthread_mutex_lock(mutex_0);
@@ -2993,6 +3261,5 @@ pub unsafe extern "C" fn storage_recording_delete_stale_incomplete(
     );
 }
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
+pub const ETIMEDOUT: ::core::ffi::c_int = 110 as ::core::ffi::c_int;
 pub const ENOENT: ::core::ffi::c_int = 2 as ::core::ffi::c_int;
-pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
-pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;

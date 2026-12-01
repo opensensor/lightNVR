@@ -10991,6 +10991,13 @@ pub unsafe extern "C" fn storage_s3_read_range(
         ::core::ptr::null_mut::<uint64_t>(),
         error,
     );
+    if result == C2Rust_Unnamed::STORAGE_S3_CONFLICT.0 && io.status == 412 as ::core::ffi::c_long {
+        error_set(
+            error,
+            b"Archive source changed while reading range\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        return C2Rust_Unnamed::STORAGE_S3_CONFLICT.0;
+    }
     let mut expected: [::core::ffi::c_char; 128] = [0; 128];
     snprintf(
         &raw mut expected as *mut ::core::ffi::c_char,
