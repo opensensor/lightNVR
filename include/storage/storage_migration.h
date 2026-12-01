@@ -28,7 +28,9 @@ typedef struct {
 } storage_migration_source_cleanup_t;
 
 int storage_migration_remove_verified_source(
-    const storage_migration_job_t *job, const char *source_path,
+    const storage_migration_job_t *job,
+    int (*verify_destination)(const storage_migration_job_t *job, void *ctx),
+    void *verify_destination_ctx, const char *source_path,
     char error[STORAGE_MIGRATION_ERROR_MAX],
     storage_migration_source_cleanup_t *cleanup);
 

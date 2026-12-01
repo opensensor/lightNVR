@@ -36,6 +36,7 @@ static bool fail_source_unlinkat;
 static int quarantine_error, committing_replacement;
 static bool restore_collision, commit_failure_replacement, cancel_after_publication;
 static bool replace_source_after_staging;
+static bool replace_destination_after_source_staging;
 static int replace_source_after_commit;
 static bool remove_source_after_commit;
 static bool stage_source_after_commit;
@@ -210,6 +211,12 @@ long __wrap_syscall(long number, ...) {
         replace_source_after_staging = false;
         put_file(source_path, "new recording at old path");
     }
+    if (result == 0 && replace_destination_after_source_staging &&
+        !strcmp(oldname, "clip.mp4") && !strcmp(newname, "verified")) {
+        replace_destination_after_source_staging = false;
+        TEST_ASSERT_EQUAL_INT(0, rename(destination_path, verified_part));
+        put_file(destination_path, "destination replaced during source cleanup");
+    }
     if (result == 0 && cancel_after_publication && !strcmp(newname, "clip.mp4")) {
         cancel_after_publication = false;
         TEST_ASSERT_EQUAL_INT(0, rename(destination_path, verified_part));
@@ -329,6 +336,7 @@ void setUp(void) {
     remove_source_after_commit = false;
     stage_source_after_commit = false;
     replace_source_after_staging = false;
+    replace_destination_after_source_staging = false;
     fail_source_unlinkat = false;
     existing_bind_injection = 0; private_artifact[0] = 0;
     fail_existing_sync = existing_sync_failed = 0;
@@ -385,7 +393,7 @@ static void test_missing_verified_source_reports_no_removal(void) {
     storage_migration_source_cleanup_t cleanup = {.file_removed = true};
     char error[STORAGE_MIGRATION_ERROR_MAX] = {0};
     TEST_ASSERT_EQUAL_INT(0, storage_migration_remove_verified_source(
-        &job, source_path, error, &cleanup));
+        &job, NULL, NULL, source_path, error, &cleanup));
     TEST_ASSERT_FALSE(cleanup.file_removed);
 }
 static void test_source_replaced_after_commit_is_retained(void) {
@@ -500,6 +508,18 @@ static void test_source_path_reused_during_cleanup_is_preserved(void) {
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
     assert_bytes(source_path, "new recording at old path");
     assert_bytes(destination_path, payload);
+}
+
+static void test_destination_replaced_during_source_cleanup_retains_source(void) {
+    storage_migration_job_t job;
+    create_job(&job, "move");
+    replace_destination_after_source_staging = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(replace_destination_after_source_staging);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    assert_bytes(source_path, payload);
+    assert_bytes(destination_path, "destination replaced during source cleanup");
 }
 
 static void test_source_already_removed_after_commit_completes_cleanup(void) {
@@ -792,6 +812,35 @@ static void test_retry_reclaims_previous_attempt_and_uses_fresh_artifact(void) {
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
 }
+static void test_cancelled_job_reclaims_owned_private_staging_entry(void) {
+    storage_migration_job_t job;
+    uint64_t id = create_job(&job, "move");
+    put_file(temporary_path, payload);
+    struct stat staged;
+    TEST_ASSERT_EQUAL_INT(0, stat(temporary_path, &staged));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_bind_staging(job.uuid, temporary_path,
+                                          (uint64_t)staged.st_dev,
+                                          (uint64_t)staged.st_ino));
+    char private_dir[MAX_PATH_LENGTH], private_file[MAX_PATH_LENGTH];
+    int length = snprintf(private_dir, sizeof(private_dir),
+        "%s/camera/.migration-reclaim-11111111-1111-4111-8111-111111111111",
+        destination_root);
+    TEST_ASSERT_TRUE(length > 0 && (size_t)length < sizeof(private_dir));
+    TEST_ASSERT_EQUAL_INT(0, mkdir(private_dir, 0700));
+    length = snprintf(private_file, sizeof(private_file), "%s/owned", private_dir);
+    TEST_ASSERT_TRUE(length > 0 && (size_t)length < sizeof(private_file));
+    TEST_ASSERT_EQUAL_INT(0, rename(temporary_path, private_file));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_request_cancel(job.uuid, &job));
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("", job.staging_path);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(private_file, F_OK));
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(private_dir, F_OK));
+    assert_source_location(id);
+    assert_bytes(source_path, payload);
+}
 static void test_preexisting_temporary_symlink_and_target_survive(void) {
     storage_migration_job_t job; create_job(&job, "copy");
     TEST_ASSERT_EQUAL_INT(0, ensure_path(temporary_path));
@@ -944,6 +993,7 @@ int main(void) {
     RUN_TEST(test_recording_deletion_retains_unowned_destination);
     RUN_TEST(test_same_bytes_source_replacement_is_retained);
     RUN_TEST(test_source_path_reused_during_cleanup_is_preserved);
+    RUN_TEST(test_destination_replaced_during_source_cleanup_retains_source);
     RUN_TEST(test_source_already_removed_after_commit_completes_cleanup);
     RUN_TEST(test_staged_source_missing_at_path_remains_pending);
     RUN_TEST(test_restored_source_identity_allows_cleanup_retry);
@@ -972,6 +1022,7 @@ int main(void) {
     RUN_TEST(test_preexisting_temporary_is_preserved_while_fresh_attempt_succeeds);
     RUN_TEST(test_preexisting_temporary_survives_failed_job_and_later_cleanup);
     RUN_TEST(test_retry_reclaims_previous_attempt_and_uses_fresh_artifact);
+    RUN_TEST(test_cancelled_job_reclaims_owned_private_staging_entry);
     RUN_TEST(test_preexisting_temporary_symlink_and_target_survive);
     RUN_TEST(test_fresh_attempt_without_legacy_name_keeps_cleanup_pending);
     RUN_TEST(test_quarantine_unsupported_retains_temporary);

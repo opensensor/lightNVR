@@ -307,6 +307,11 @@ static bool publication_still_verified(const migration_publication_t *publicatio
         same_inode(&publication->parent_identity, &parent);
 }
 
+static int verify_cleanup_publication(const storage_migration_job_t *job, void *context) {
+    (void)job;
+    return publication_still_verified((const migration_publication_t *)context) ? 0 : -1;
+}
+
 /* A matching pre-existing destination is not owned by this job, but its
  * identity still has to be held and checked before committing the catalog. */
 static int bind_existing_destination(const storage_migration_job_t *job,
@@ -416,7 +421,63 @@ static int remove_owned_staging(const storage_migration_job_t *job,
     if (parent < 0) { set_error(error, "Cannot inspect staging parent", parent_name); return -1; }
     int fd = openat(parent, leaf, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0 && errno == ENOENT) {
+        int dfd = dup(parent);
+        DIR *dir = dfd >= 0 ? fdopendir(dfd) : NULL;
+        if (!dir) {
+            if (dfd >= 0) close(dfd);
+            close(parent);
+            set_error(error, "Cannot inspect private staging cleanup directories", parent_name);
+            return -1;
+        }
+        bool recovered = false, scan_failed = false;
+        size_t inspected = 0;
+        struct dirent *entry;
+        errno = 0;
+        while ((entry = readdir(dir)) != NULL) {
+            if (strncmp(entry->d_name, ".migration-reclaim-", 19) != 0) continue;
+            if (++inspected > 128) { scan_failed = true; break; }
+            int priv = openat(parent, entry->d_name,
+                              O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+            if (priv < 0) { scan_failed = true; break; }
+            struct stat private_named, private_held, owned, held;
+            bool private_ok = fstatat(parent, entry->d_name, &private_named,
+                                      AT_SYMLINK_NOFOLLOW) == 0 &&
+                fstat(priv, &private_held) == 0 &&
+                same_inode(&private_named, &private_held) &&
+                private_held.st_uid == geteuid() &&
+                (private_held.st_mode & 0777) == 0700;
+            int owned_fd = private_ok ? openat(priv, "owned",
+                O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC) : -1;
+            if (!private_ok) scan_failed = true;
+            if (private_ok && owned_fd < 0 && errno != ENOENT) scan_failed = true;
+            bool owned_ok = owned_fd >= 0 && fstat(owned_fd, &held) == 0 &&
+                fstatat(priv, "owned", &owned, AT_SYMLINK_NOFOLLOW) == 0 &&
+                S_ISREG(held.st_mode) && same_inode(&held, &owned);
+            if (owned_fd >= 0 && !owned_ok) scan_failed = true;
+            if (owned_ok && (uint64_t)held.st_dev == job->staging_dev &&
+                (uint64_t)held.st_ino == job->staging_ino) {
+                recovered = true;
+                if (unlinkat(priv, "owned", 0) != 0 || fsync(priv) != 0 ||
+                    db_storage_migration_clear_staging(job->uuid, job->staging_path,
+                        job->staging_dev, job->staging_ino) != DB_STORAGE_MIGRATION_OK ||
+                    fstatat(parent, entry->d_name, &private_named, AT_SYMLINK_NOFOLLOW) != 0 ||
+                    !same_inode(&private_named, &private_held) ||
+                    unlinkat(parent, entry->d_name, AT_REMOVEDIR) != 0) scan_failed = true;
+            }
+            if (owned_fd >= 0) close(owned_fd);
+            close(priv);
+            if (recovered || scan_failed) break;
+            errno = 0;
+        }
+        if (errno != 0 && !recovered) scan_failed = true;
+        closedir(dir);
         close(parent);
+        if (scan_failed) {
+            safe_strcpy(error, "Private staging cleanup could not be completed",
+                        STORAGE_MIGRATION_ERROR_MAX, 0);
+            return -1;
+        }
+        if (recovered) return 0;
         return db_storage_migration_clear_staging(job->uuid, job->staging_path,
             job->staging_dev, job->staging_ino) == DB_STORAGE_MIGRATION_OK ? 0 : -1;
     }
@@ -891,6 +952,8 @@ static int staged_source_exists(int parent, const char *job_uuid) {
  * recording namespace. Only the entry inside our private directory can be
  * removed; a replacement at the original path is never unlinked. */
 int storage_migration_remove_verified_source(const storage_migration_job_t *job,
+    int (*verify_destination)(const storage_migration_job_t *job, void *ctx),
+    void *verify_destination_ctx,
                                              const char *source_path,
                                              char error[STORAGE_MIGRATION_ERROR_MAX],
                                              storage_migration_source_cleanup_t *cleanup) {
@@ -983,6 +1046,11 @@ int storage_migration_remove_verified_source(const storage_migration_job_t *job,
         fstat(source, &after) != 0 ||
         !same_verified_file(&before, &after)) {
         safe_strcpy(error, "Moved source content changed; retained",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        goto restore;
+    }
+    if (verify_destination && verify_destination(job, verify_destination_ctx) != 0) {
+        safe_strcpy(error, "Destination changed before source removal; retained",
                     STORAGE_MIGRATION_ERROR_MAX, 0);
         goto restore;
     }
@@ -1107,7 +1175,9 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
             db_storage_migration_defer_cleanup(job, "Source retained: source mount or path changed");
             return -1;
         }
-        removed = storage_migration_remove_verified_source(job, source_path, error, NULL);
+        removed = storage_migration_remove_verified_source(job, verify_cleanup_publication,
+                                                            &destination_publication,
+                                                            source_path, error, NULL);
     }
     release_publication(&destination_publication);
     if (removed != 0) {
