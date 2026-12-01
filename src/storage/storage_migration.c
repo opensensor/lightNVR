@@ -1259,6 +1259,13 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
                 db_storage_migration_defer_cleanup(job,
                     "Source retained: committed destination identity changed during source probe");
                 return -1;
+            } else if (destination_is_s3 &&
+                       storage_s3_verify(&destination, job->destination_object_key, job->bytes_total,
+                                         job->checksum, &destination_verify_control, error) != 0) {
+                release_publication(&destination_publication);
+                db_storage_migration_defer_cleanup(
+                    job, "Source retained: committed S3 destination cannot be reverified after source probe");
+                return -1;
             }
             removed = storage_s3_delete_if_match(&source, job->source_object_key,
                                                   job->source_etag, error);
