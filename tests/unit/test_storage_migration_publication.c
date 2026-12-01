@@ -1031,6 +1031,15 @@ static void test_parent_replacement_with_same_file_inode_is_rejected(void) {
     TEST_ASSERT_EQUAL_STRING("failed", job.state);
 }
 
+static int timed_join_thread(pthread_t thread, time_t timeout_seconds) {
+    struct timespec deadline;
+    if (clock_gettime(CLOCK_REALTIME, &deadline) != 0) {
+        return errno;
+    }
+    deadline.tv_sec += timeout_seconds;
+    return pthread_timedjoin_np(thread, NULL, &deadline);
+}
+
 static void test_worker_start_waits_for_shutdown_join(void) {
     TEST_ASSERT_EQUAL_INT(0, storage_migration_worker_start());
     pthread_mutex_lock(&join_gate_mutex);
@@ -1095,8 +1104,10 @@ static void test_worker_start_waits_for_shutdown_join(void) {
     hold_worker_join = false;
     pthread_cond_broadcast(&join_gate_condition);
     pthread_mutex_unlock(&join_gate_mutex);
-    TEST_ASSERT_EQUAL_INT(0, pthread_join(stopper, NULL));
-    TEST_ASSERT_EQUAL_INT(0, pthread_join(starter, NULL));
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, timed_join_thread(stopper, 5),
+                                  "Timed out waiting for stopper thread to exit");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, timed_join_thread(starter, 5),
+                                  "Timed out waiting for starter thread to exit");
     storage_migration_worker_shutdown();
     TEST_ASSERT_TRUE_MESSAGE(starter_waited_for_join,
                              "Starter did not enter the worker condition wait");
