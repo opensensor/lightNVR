@@ -1146,11 +1146,15 @@ static void test_worker_start_waits_for_shutdown_join(void) {
     pthread_mutex_unlock(&join_gate_mutex);
     int stopper_join_result = timed_join_thread(stopper, 5);
     int starter_join_result = timed_join_thread(starter, 5);
+    if (stopper_join_result != 0 || starter_join_result != 0) {
+        /* Shutdown may itself wait on one of these stuck threads. End this
+         * test process promptly so a regression cannot hang the suite. */
+        fprintf(stderr, "Migration worker join failed: stopper=%d starter=%d\n",
+                stopper_join_result, starter_join_result);
+        fflush(stderr);
+        _Exit(EXIT_FAILURE);
+    }
     storage_migration_worker_shutdown();
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, stopper_join_result,
-                                  "Timed out waiting for stopper thread to exit");
-    TEST_ASSERT_EQUAL_INT_MESSAGE(0, starter_join_result,
-                                  "Timed out waiting for starter thread to exit");
     TEST_ASSERT_TRUE_MESSAGE(starter_waited_for_join,
                              "Starter did not enter the worker condition wait");
     TEST_ASSERT_FALSE_MESSAGE(starter_returned_while_join_held,
