@@ -1519,8 +1519,14 @@ static int process_one_exclusive(void) {
         uint64_t source_size_before = 0;
         char source_error[STORAGE_MIGRATION_ERROR_MAX] = {0};
         if (storage_s3_stat_etag(&source_target, job.source_object_key,
-                                 &source_size_before, source_etag_before, source_error) != STORAGE_S3_OK ||
-            (job.source_etag[0] && strcmp(job.source_etag, source_etag_before))) {
+                                 &source_size_before, source_etag_before, source_error) != STORAGE_S3_OK) {
+            db_storage_migration_record_failure(
+                &job,
+                source_error[0] ? source_error : "Failed to stat archive source before migration",
+                true);
+            return 1;
+        }
+        if (job.source_etag[0] && strcmp(job.source_etag, source_etag_before)) {
             db_storage_migration_record_failure(&job, "Archive source identity changed before migration", false);
             return 1;
         }
