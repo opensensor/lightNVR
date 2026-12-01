@@ -48,7 +48,17 @@ static pthread_mutex_t join_gate_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t join_gate_condition = PTHREAD_COND_INITIALIZER;
 static bool hold_worker_join, worker_join_entered;
 static atomic_bool concurrent_start_returned;
+static atomic_bool concurrent_start_waiting;
 static atomic_int concurrent_start_result;
+static _Thread_local bool tracking_concurrent_start;
+
+int __real_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *mutex);
+int __wrap_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *mutex) {
+    /* The starter still owns worker.mutex here. Shutdown cannot clear its
+     * stopping state until pthread_cond_wait atomically releases that mutex. */
+    if (tracking_concurrent_start) atomic_store(&concurrent_start_waiting, true);
+    return __real_pthread_cond_wait(condition, mutex);
+}
 
 int __real_fsync(int fd);
 int __wrap_fsync(int fd) {
@@ -94,7 +104,9 @@ static void *stop_worker_on_thread(void *unused) {
 
 static void *start_worker_on_thread(void *unused) {
     (void)unused;
+    tracking_concurrent_start = true;
     atomic_store(&concurrent_start_result, storage_migration_worker_start());
+    tracking_concurrent_start = false;
     atomic_store(&concurrent_start_returned, true);
     return NULL;
 }
@@ -987,6 +999,7 @@ static void test_worker_start_waits_for_shutdown_join(void) {
     worker_join_entered = false;
     pthread_mutex_unlock(&join_gate_mutex);
     atomic_store(&concurrent_start_returned, false);
+    atomic_store(&concurrent_start_waiting, false);
     atomic_store(&concurrent_start_result, -1);
     pthread_t stopper, starter;
     TEST_ASSERT_EQUAL_INT(0, pthread_create(&stopper, NULL, stop_worker_on_thread, NULL));
@@ -1007,9 +1020,21 @@ static void test_worker_start_waits_for_shutdown_join(void) {
         TEST_FAIL_MESSAGE("Migration shutdown did not reach pthread_join");
     }
     TEST_ASSERT_EQUAL_INT(0, pthread_create(&starter, NULL, start_worker_on_thread, NULL));
-    struct timespec pause = {.tv_nsec = 50000000};
-    nanosleep(&pause, NULL);
-    bool returned_before_join = atomic_load(&concurrent_start_returned);
+    struct timespec wait_start_deadline;
+    clock_gettime(CLOCK_REALTIME, &wait_start_deadline);
+    wait_start_deadline.tv_sec += 5;
+    while (!atomic_load(&concurrent_start_waiting)) {
+        struct timespec now;
+        clock_gettime(CLOCK_REALTIME, &now);
+        if (now.tv_sec > wait_start_deadline.tv_sec ||
+            (now.tv_sec == wait_start_deadline.tv_sec && now.tv_nsec >= wait_start_deadline.tv_nsec)) {
+            break;
+        }
+        struct timespec pause = {.tv_nsec = 1000000};
+        nanosleep(&pause, NULL);
+    }
+    bool starter_waited_for_join = atomic_load(&concurrent_start_waiting);
+    bool starter_returned_while_join_held = atomic_load(&concurrent_start_returned);
     pthread_mutex_lock(&join_gate_mutex);
     hold_worker_join = false;
     pthread_cond_broadcast(&join_gate_condition);
@@ -1017,7 +1042,11 @@ static void test_worker_start_waits_for_shutdown_join(void) {
     TEST_ASSERT_EQUAL_INT(0, pthread_join(stopper, NULL));
     TEST_ASSERT_EQUAL_INT(0, pthread_join(starter, NULL));
     storage_migration_worker_shutdown();
-    TEST_ASSERT_FALSE(returned_before_join);
+    TEST_ASSERT_TRUE_MESSAGE(starter_waited_for_join,
+                             "Starter did not enter the worker condition wait");
+    TEST_ASSERT_FALSE_MESSAGE(starter_returned_while_join_held,
+                              "Starter returned before shutdown joined the previous worker");
+    TEST_ASSERT_TRUE(atomic_load(&concurrent_start_returned));
     TEST_ASSERT_EQUAL_INT(0, atomic_load(&concurrent_start_result));
 }
 int main(void) {
