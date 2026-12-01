@@ -10731,7 +10731,7 @@ unsafe extern "C" fn request(
         } else if (*io).limit != 0 {
             expected_bytes = (*io).limit;
         }
-        if bw > 0 as uint64_t && bw < low_speed_limit as uint64_t {
+        if bw > 0 as uint64_t && bw <= low_speed_limit as uint64_t {
             let mut safe_threshold: uint64_t =
                 bw.wrapping_mul(3 as uint64_t).wrapping_div(4 as uint64_t);
             if safe_threshold < 1 as uint64_t {
@@ -13576,7 +13576,15 @@ pub unsafe extern "C" fn storage_s3_download(
         __glibc_reserved: [0; 3],
     };
     if fstat(descriptor, &raw mut created_st) != 0 as ::core::ffi::c_int {
+        let mut saved_errno: ::core::ffi::c_int = *__errno_location();
         close(descriptor);
+        snprintf(
+            error,
+            STORAGE_TARGET_ERROR_MAX as size_t,
+            b"Cannot stat archive staging file (retained for inspection): %s\0".as_ptr()
+                as *const ::core::ffi::c_char,
+            strerror(saved_errno),
+        );
         return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
     }
     let mut identity_fd: ::core::ffi::c_int =
@@ -13603,34 +13611,34 @@ pub unsafe extern "C" fn storage_s3_download(
         error,
     );
     if result == 0 as ::core::ffi::c_int && fflush(file) != 0 as ::core::ffi::c_int {
-        let mut saved_errno: ::core::ffi::c_int = *__errno_location();
+        let mut saved_errno_0: ::core::ffi::c_int = *__errno_location();
         result = C2Rust_Unnamed::STORAGE_S3_ERROR.0;
         snprintf(
             error,
             STORAGE_TARGET_ERROR_MAX as size_t,
             b"Failed to flush archive staging file: %s\0".as_ptr() as *const ::core::ffi::c_char,
-            strerror(saved_errno),
+            strerror(saved_errno_0),
         );
     }
     if result == 0 as ::core::ffi::c_int && fsync(fileno(file)) != 0 as ::core::ffi::c_int {
-        let mut saved_errno_0: ::core::ffi::c_int = *__errno_location();
+        let mut saved_errno_1: ::core::ffi::c_int = *__errno_location();
         result = C2Rust_Unnamed::STORAGE_S3_ERROR.0;
         snprintf(
             error,
             STORAGE_TARGET_ERROR_MAX as size_t,
             b"Failed to synchronize archive staging file: %s\0".as_ptr()
                 as *const ::core::ffi::c_char,
-            strerror(saved_errno_0),
+            strerror(saved_errno_1),
         );
     }
     if fclose(file) != 0 as ::core::ffi::c_int && result == 0 as ::core::ffi::c_int {
-        let mut saved_errno_1: ::core::ffi::c_int = *__errno_location();
+        let mut saved_errno_2: ::core::ffi::c_int = *__errno_location();
         result = C2Rust_Unnamed::STORAGE_S3_ERROR.0;
         snprintf(
             error,
             STORAGE_TARGET_ERROR_MAX as size_t,
             b"Failed to close archive staging file: %s\0".as_ptr() as *const ::core::ffi::c_char,
-            strerror(saved_errno_1),
+            strerror(saved_errno_2),
         );
     }
     if result == 0 as ::core::ffi::c_int {
