@@ -891,6 +891,8 @@ static int staged_source_exists(int parent, const char *job_uuid) {
  * recording namespace. Only the entry inside our private directory can be
  * removed; a replacement at the original path is never unlinked. */
 int storage_migration_remove_verified_source(const storage_migration_job_t *job,
+    int (*verify_destination)(const storage_migration_job_t *job, void *ctx),
+    void *verify_destination_ctx,
                                              const char *source_path,
                                              char error[STORAGE_MIGRATION_ERROR_MAX],
                                              storage_migration_source_cleanup_t *cleanup) {
@@ -983,6 +985,11 @@ int storage_migration_remove_verified_source(const storage_migration_job_t *job,
         fstat(source, &after) != 0 ||
         !same_verified_file(&before, &after)) {
         safe_strcpy(error, "Moved source content changed; retained",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        goto restore;
+    }
+    if (verify_destination && verify_destination(job, verify_destination_ctx) != 0) {
+        safe_strcpy(error, "Destination changed before source removal; retained",
                     STORAGE_MIGRATION_ERROR_MAX, 0);
         goto restore;
     }
