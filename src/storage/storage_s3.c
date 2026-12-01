@@ -82,6 +82,18 @@ static bool safe_identifier(const char *value, size_t maximum, bool dots) {
     return true;
 }
 
+static bool safe_bucket_identifier(const char *value, size_t maximum) {
+    size_t length = value ? strnlen(value, maximum) : 0;
+    if (!length || length >= maximum) return false;
+    if ((length == 1 && value[0] == '.') ||
+        (length == 2 && value[0] == '.' && value[1] == '.')) return false;
+    for (size_t i = 0; i < length; i++) {
+        unsigned char c = (unsigned char)value[i];
+        if (!(isalnum(c) || c == '-' || c == '_' || c == '.')) return false;
+    }
+    return true;
+}
+
 static bool safe_key(const char *key, bool empty) {
     if (!key || (!empty && !*key) || *key == '/' || strlen(key) >= MAX_PATH_LENGTH) return false;
     const char *segment = key;
@@ -99,7 +111,7 @@ static bool safe_key(const char *key, bool empty) {
 
 bool storage_s3_validate(const storage_target_t *target, char *error, size_t length) {
     const char *message = NULL;
-    if (!target || !safe_identifier(target->bucket, sizeof(target->bucket), true) ||
+    if (!target || !safe_bucket_identifier(target->bucket, sizeof(target->bucket)) ||
         !safe_identifier(target->region, sizeof(target->region), false) ||
         !safe_identifier(target->credential_ref, sizeof(target->credential_ref), false)) {
         message = "S3 bucket, region and credential reference are required identifiers";
