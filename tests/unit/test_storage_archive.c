@@ -367,6 +367,8 @@ void setUp(void) {
     TEST_ASSERT_EQUAL_INT(0, db_storage_target_bootstrap_default(root, source_uuid));
 }
 void tearDown(void) {
+    fail_download_stat_path = NULL;
+    fail_download_fdopen_path = NULL;
     if (saved_archive_cache_mb) {
         TEST_ASSERT_EQUAL_INT(0, setenv("LIGHTNVR_ARCHIVE_CACHE_MB", saved_archive_cache_mb, 1));
         free(saved_archive_cache_mb);
