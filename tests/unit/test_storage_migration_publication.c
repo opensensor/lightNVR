@@ -373,6 +373,55 @@ static void assert_source_location(uint64_t id) {
     TEST_ASSERT_EQUAL_STRING(source_path, recording.file_path);
     assert_bytes(source_path, payload);
 }
+static int modify_source_during_destination_check(const storage_migration_job_t *job, void *unused) {
+    (void)unused;
+    char parent[MAX_PATH_LENGTH], staged[MAX_PATH_LENGTH];
+    safe_strcpy(parent, source_path, sizeof(parent), 0);
+    char *slash = strrchr(parent, '/');
+    TEST_ASSERT_NOT_NULL(slash);
+    *slash = '\0';
+    DIR *directory = opendir(parent);
+    TEST_ASSERT_NOT_NULL(directory);
+    struct dirent *entry;
+    bool found = false;
+    while ((entry = readdir(directory)) != NULL) {
+        if (strncmp(entry->d_name, ".migration-delete-", 18) != 0 ||
+            !strstr(entry->d_name, job->uuid)) continue;
+        int length = snprintf(staged, sizeof(staged), "%s/%s/verified", parent, entry->d_name);
+        TEST_ASSERT_TRUE(length > 0 && (size_t)length < sizeof(staged));
+        struct stat before;
+        TEST_ASSERT_EQUAL_INT(0, stat(staged, &before));
+        TEST_ASSERT_EQUAL_UINT(strlen(payload), strlen("Verified source recording"));
+        put_file(staged, "Verified source recording");
+        struct timespec times[2] = {before.st_atim, before.st_mtim};
+        TEST_ASSERT_EQUAL_INT(0, utimensat(AT_FDCWD, staged, times, 0));
+        found = true;
+        break;
+    }
+    TEST_ASSERT_EQUAL_INT(0, closedir(directory));
+    TEST_ASSERT_TRUE(found);
+    return 0;
+}
+static void test_source_changed_during_destination_check_is_retained(void) {
+    storage_migration_job_t job;
+    create_job(&job, "copy");
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
+    struct stat source_identity;
+    TEST_ASSERT_EQUAL_INT(0, stat(source_path, &source_identity));
+    job.source_identity_known = true;
+    job.source_dev = (uint64_t)source_identity.st_dev;
+    job.source_ino = (uint64_t)source_identity.st_ino;
+    job.source_ctime_sec = source_identity.st_ctim.tv_sec;
+    job.source_ctime_nsec = source_identity.st_ctim.tv_nsec;
+    char error[STORAGE_MIGRATION_ERROR_MAX] = {0};
+    int result = storage_migration_remove_verified_source(
+        &job, modify_source_during_destination_check, NULL, source_path, error, NULL);
+    TEST_ASSERT_EQUAL_INT(-1, result);
+    assert_bytes(source_path, "Verified source recording");
+    assert_bytes(destination_path, payload);
+}
 static void test_normal_move_commits_verified_destination_and_removes_source(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
@@ -1032,6 +1081,7 @@ int main(void) {
     RUN_TEST(test_cancelled_publication_does_not_unlink_substituted_destination);
     RUN_TEST(test_modified_verified_inode_is_rejected);
     RUN_TEST(test_same_length_modified_verified_inode_is_rejected);
+    RUN_TEST(test_source_changed_during_destination_check_is_retained);
     RUN_TEST(test_parent_replacement_with_same_file_inode_is_rejected);
     RUN_TEST(test_worker_start_waits_for_shutdown_join);
     int result = UNITY_END(); shutdown_database(); free(g_config.streams); g_config.streams = NULL;
