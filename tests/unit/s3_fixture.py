@@ -129,7 +129,13 @@ class S3Handler(BaseHTTPRequestHandler):
             metrics.setdefault('completed_part_reuploads', 0)
             metrics.setdefault('last_part_upload_id', '')
             return self.respond(200, json.dumps(metrics).encode())
-        length = int(self.headers.get('Content-Length', '0'))
+        raw_length = self.headers.get('Content-Length', '0')
+        try:
+            length = int(raw_length)
+        except ValueError:
+            return self.respond(400)
+        if length < 0:
+            return self.respond(400)
         if length > 16 * 1024 * 1024:
             return self.respond(413)
         body = self.rfile.read(length) if length else b''
