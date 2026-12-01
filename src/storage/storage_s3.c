@@ -1015,7 +1015,9 @@ static int remove_failed_download(const char *path, int identity_fd,
 
 int storage_s3_download_with_fd(const storage_target_t *target, const char *key, const char *path,
                                 uint64_t expected_size, const char *expected_checksum,
-                                const storage_transfer_control_t *control, int *owned_fd,
+                                const storage_transfer_control_t *control,
+                                storage_s3_staging_created_fn on_created, void *created_context,
+                                int *owned_fd,
                                 char error[STORAGE_TARGET_ERROR_MAX]) {
     if (owned_fd) *owned_fd = -1;
     int descriptor = open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
@@ -1045,6 +1047,16 @@ int storage_s3_download_with_fd(const storage_target_t *target, const char *key,
                      "Cannot duplicate archive staging descriptor: %s",
                      strerror(saved_errno));
         }
+        return STORAGE_S3_ERROR;
+    }
+    if (on_created && on_created(identity_fd, created_context) != 0) {
+        int cleanup_result = remove_failed_download(path, identity_fd, &created_st);
+        close(descriptor);
+        close(identity_fd);
+        if (cleanup_result != 0)
+            error_set(error, "Cannot safely remove archive staging after ownership binding failed");
+        else if (!error[0])
+            error_set(error, "Cannot bind archive staging ownership");
         return STORAGE_S3_ERROR;
     }
     FILE *file = fdopen(descriptor, "wb");
@@ -1114,7 +1126,7 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
                         const storage_transfer_control_t *control,
                         char error[STORAGE_TARGET_ERROR_MAX]) {
     return storage_s3_download_with_fd(target, key, path, expected_size,
-                                       expected_checksum, control, NULL, error);
+                                       expected_checksum, control, NULL, NULL, NULL, error);
 }
 
 int storage_s3_delete(const storage_target_t *target, const char *key,
@@ -1300,7 +1312,8 @@ int storage_s3_upload_if_absent(const storage_target_t *t,const char *k,const ch
 int storage_s3_download(const storage_target_t *t,const char *k,const char *p,uint64_t n,const char *h,const storage_transfer_control_t *c,char e[256]) {
     (void)t;(void)k;(void)p;(void)n;(void)h;(void)c;return unsupported(e);
 }
-int storage_s3_download_with_fd(const storage_target_t *t,const char *k,const char *p,uint64_t n,const char *h,const storage_transfer_control_t *c,int *fd,char e[256]) {
+int storage_s3_download_with_fd(const storage_target_t *t,const char *k,const char *p,uint64_t n,const char *h,const storage_transfer_control_t *c,storage_s3_staging_created_fn cb,void *ctx,int *fd,char e[256]) {
+    (void)cb;(void)ctx;
     if (fd) *fd = -1;
     return storage_s3_download(t,k,p,n,h,c,e);
 }
