@@ -659,6 +659,7 @@ static int copy_and_verify(
         safe_strcpy(error, "Cannot persist staging file ownership",
                     STORAGE_MIGRATION_ERROR_MAX, 0);
         close(destination);
+        close(source);
         return -1;
     }
     safe_strcpy(job->staging_path, temporary_path, sizeof(job->staging_path), 0);
