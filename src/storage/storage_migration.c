@@ -1397,9 +1397,12 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
         result = publish_verified_temporary(temp_fd, &temp_fd_stat, temporary,
                                             path, job, job->bytes_total,
                                             checksum, publication, error);
-    /* Failed and cancelled attempts keep their unique staging name. The
-     * cleanup worker never unlinks an artifact without persisted ownership. */
-    if (result != 0) close(temp_fd);
+    if (result != 0) {
+        /* Ensure failed/cancelled attempts are reclaimed through the owned
+         * staging cleanup path instead of leaving unowned artifacts behind. */
+        storage_deletion_cleanup_owned_staging(temporary, &temp_fd_stat, error);
+        close(temp_fd);
+    }
     return result;
 }
 
