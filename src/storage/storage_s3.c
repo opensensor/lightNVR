@@ -669,13 +669,15 @@ static ezxml_t response_xml(char *body, const char *name) {
     return root;
 }
 
-static int file_section_hash(FILE *file, uint64_t offset, uint64_t bytes, char hash[65]) {
+static int file_section_hash(FILE *file, uint64_t offset, uint64_t bytes,
+                             const storage_transfer_control_t *control, char hash[65]) {
     if (fseeko(file, (off_t)offset, SEEK_SET)) return -1;
     mbedtls_sha256_context context;
     mbedtls_sha256_init(&context);
     int rc = mbedtls_sha256_starts(&context, 0);
     unsigned char buffer[32768], digest[32];
     while (!rc && bytes) {
+        if (control && control->cancelled) { rc = STORAGE_S3_CANCELLED; break; }
         size_t count = bytes > sizeof(buffer) ? sizeof(buffer) : (size_t)bytes;
         if (fread(buffer, 1, count, file) != count) { rc = -1; break; }
         rc = mbedtls_sha256_update(&context, buffer, count);
@@ -684,7 +686,8 @@ static int file_section_hash(FILE *file, uint64_t offset, uint64_t bytes, char h
     if (!rc) rc = mbedtls_sha256_finish(&context, digest);
     mbedtls_sha256_free(&context);
     if (!rc) for (int i = 0; i < 32; i++) snprintf(hash + i*2, 3, "%02x", digest[i]);
-    return rc || fseeko(file, (off_t)offset, SEEK_SET) ? -1 : 0;
+    if (fseeko(file, (off_t)offset, SEEK_SET)) return -1;
+    return rc == STORAGE_S3_CANCELLED ? STORAGE_S3_CANCELLED : (rc ? -1 : 0);
 }
 
 static const char *xml_local_name(ezxml_t node);
