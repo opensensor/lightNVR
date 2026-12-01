@@ -388,6 +388,20 @@ static int request(const storage_target_t *target, const char *key, const char *
         headers = next;
     }
     if (checksum && *checksum) {
+        size_t checksum_len = strlen(checksum);
+        bool checksum_valid = (checksum_len == 64U);
+        for (size_t i = 0; checksum_valid && i < checksum_len; ++i) {
+            if (!isxdigit((unsigned char)checksum[i])) checksum_valid = false;
+        }
+        if (!checksum_valid) {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded);
+            free(url);
+            wipe(&credentials, sizeof(credentials));
+            error_set(error, "Invalid checksum format");
+            return STORAGE_S3_ERROR;
+        }
         snprintf(hash_header, sizeof(hash_header), "x-amz-content-sha256: %s", checksum);
         next = curl_slist_append(headers, hash_header);
         if (!next) {
