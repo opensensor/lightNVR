@@ -964,7 +964,16 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
     if (descriptor < 0) { error_set(error, "Cannot create archive staging file"); return STORAGE_S3_ERROR; }
     struct stat created_st;
     if (fstat(descriptor, &created_st) != 0) {
+        int saved_errno = errno;
         close(descriptor);
+        if (unlink(path) != 0 && errno != ENOENT) {
+            snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                     "Cannot stat archive staging file: %s (cleanup failed: %s)",
+                     strerror(saved_errno), strerror(errno));
+        } else {
+            snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                     "Cannot stat archive staging file: %s", strerror(saved_errno));
+        }
         return STORAGE_S3_ERROR;
     }
     int identity_fd = fcntl(descriptor, F_DUPFD_CLOEXEC, 0);
