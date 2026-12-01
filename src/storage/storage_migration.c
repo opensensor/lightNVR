@@ -694,7 +694,8 @@ static int copy_and_verify(
                   destination_path);
         return -1;
     }
-    int source = open(source_path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int source = open(source_path,
+                      O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (source < 0) {
         set_error(error, "Cannot open source", source_path);
         return -1;
