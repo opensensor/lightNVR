@@ -933,7 +933,7 @@ static int receive_object(const storage_target_t *target, const char *key, FILE 
     mbedtls_sha256_free(&digest);
     if (result == 0) {
         for (int i = 0; i < 32; i++) snprintf(hex + i * 2, 3, "%02x", hash[i]);
-        if (io.bytes != expected_size || (checksum && *checksum && strcmp(hex, checksum))) {
+        if (io.bytes != expected_size || (checksum && *checksum && strcasecmp(hex, checksum))) {
             error_set(error, "Archive content length or SHA-256 verification failed");
             result = STORAGE_S3_CONFLICT;
         }
