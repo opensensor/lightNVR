@@ -963,7 +963,7 @@ static void test_fresh_attempt_without_legacy_name_keeps_cleanup_pending(void) {
     TEST_ASSERT_EQUAL_INT(-1, access(temporary_path, F_OK));
     assert_cleanup_pending(&job, "cancelled");
 }
-static void test_quarantine_unsupported_retains_temporary(void) {
+static void test_quarantine_unsupported_retains_source_and_retries(void) {
     storage_migration_job_t job; create_job(&job, "move");
     quarantine_error = ENOSYS;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
