@@ -494,9 +494,15 @@ static int remove_owned_staging(const storage_migration_job_t *job,
                 recovered = true;
                 if (unlinkat(priv, "owned", 0) != 0) scan_failed = true;
             } else if (private_ok && owned_fd < 0 && errno == ENOENT && !legacy) {
-                /* An earlier attempt may have unlinked owned but failed to
-                 * sync the deletion. Finish that durable cleanup on retry. */
-                recovered = true;
+                /* owned is already absent in this directory; this alone does not
+                 * prove recovery for the recorded staging inode. Clean up this
+                 * empty private directory if possible, but continue scanning. */
+                if (fsync(priv) != 0 || fsync(parent) != 0 ||
+                    fstatat(parent, entry->d_name, &private_named, AT_SYMLINK_NOFOLLOW) != 0 ||
+                    !same_inode(&private_named, &private_held) ||
+                    unlinkat(parent, entry->d_name, AT_REMOVEDIR) != 0 ||
+                    fsync(parent) != 0)
+                    scan_failed = true;
             }
             if (recovered && !scan_failed &&
                 (fsync(priv) != 0 || fsync(parent) != 0 ||
