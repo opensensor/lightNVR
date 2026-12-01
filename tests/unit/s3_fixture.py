@@ -259,11 +259,17 @@ class S3Handler(BaseHTTPRequestHandler):
                         values.append(stored[1])
                     if self.headers.get('If-None-Match') == '*' and identity in self.objects:
                         return self.respond_unlocked(412)
-                    self.objects[identity] = b''.join(values)
+                    completed_body = b''.join(values)
+                    multipart_etag = self._multipart_etag(values)
+                    self.objects[identity] = {
+                        'body': completed_body,
+                        'etag': multipart_etag,
+                    }
                     del self.uploads[upload_id]
                     if bucket == 'multipart-ambiguous':
                         return self.respond_unlocked(503)
-                    return self.respond_unlocked(200, b'<CompleteMultipartUploadResult/>')
+                    return self.respond_unlocked(200, b'<CompleteMultipartUploadResult/>',
+                                                 {'ETag': multipart_etag})
             if self.command == 'PUT':
                 if self.headers.get('If-None-Match') == '*' and identity in self.objects:
                     return self.respond_unlocked(412)
