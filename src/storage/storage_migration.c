@@ -1366,12 +1366,11 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
     if (n < 0 || n >= (int)sizeof(temporary) || ensure_path(temporary)) return -1;
     storage_transfer_control_t control = {.cancelled = transfer_cancelled, .context = job,
                                           .bandwidth_bps = job->bandwidth_limit_bps};
-    int temp_fd = -1;
-    int result = storage_s3_download_with_fd(source, job->source_object_key, temporary,
-                                             job->bytes_total, checksum, &control, &temp_fd, error);
-    /* The downloader owns and cleans its O_EXCL staging file on failure. A
-     * name collision is never ours to unlink. */
-    if (result) return result;
+    int temp_fd = open(temporary, O_CREAT | O_EXCL | O_WRONLY | O_CLOEXEC, 0600);
+    if (temp_fd < 0) {
+        safe_strcpy(error, "Cannot create restore staging file", 256, 0);
+        return -1;
+    }
 
     struct stat temp_fd_stat;
     if (fstat(temp_fd, &temp_fd_stat) != 0 ||
@@ -1380,7 +1379,16 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
             (uint64_t)temp_fd_stat.st_ino) != DB_STORAGE_MIGRATION_OK) {
         safe_strcpy(error, "Cannot persist restore staging ownership", 256, 0);
         close(temp_fd);
+        (void)unlink(temporary);
         return -1;
+    }
+
+    int result = storage_s3_download_with_fd(source, job->source_object_key, temporary,
+                                             job->bytes_total, checksum, &control, &temp_fd, error);
+    if (result) {
+        if (temp_fd >= 0) close(temp_fd);
+        (void)unlink(temporary);
+        return result;
     }
     safe_strcpy(job->staging_path, temporary, sizeof(job->staging_path), 0);
     job->staging_dev = (uint64_t)temp_fd_stat.st_dev;
