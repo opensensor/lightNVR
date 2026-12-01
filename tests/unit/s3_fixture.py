@@ -209,6 +209,21 @@ class S3Handler(BaseHTTPRequestHandler):
                     metrics['last_part_upload_id'] = upload_id
                     # Fail once after a durable first part. Retrying part 1 is
                     # forbidden so a non-resuming implementation cannot pass.
+                    if bucket == 'multipart-retry' and part == 2 and attempt == 1 and 1 not in upload['parts']:
+                        self.lock.release()
+                        try:
+                            for _ in range(50):
+                                threading.Event().wait(0.01)
+                                maybe_upload = self.uploads.get(upload_id)
+                                if maybe_upload is None or maybe_upload['identity'] != identity:
+                                    break
+                                if 1 in maybe_upload['parts']:
+                                    break
+                        finally:
+                            self.lock.acquire()
+                        upload = self.uploads.get(upload_id)
+                        if upload is None or upload['identity'] != identity:
+                            return self.respond_unlocked(404, b'<Error><Code>NoSuchUpload</Code></Error>')
                     first_part_stored = 1 in upload['parts']
                     if bucket == 'multipart-retry' and (
                         (part == 2 and attempt == 1 and first_part_stored) or
