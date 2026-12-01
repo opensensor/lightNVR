@@ -902,7 +902,7 @@ static void test_failed_publication_cleans_staging_before_retry(void) {
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
 }
-static void test_cancelled_job_reclaims_owned_private_staging_entry(void) {
+static void check_cancelled_job_reclaims_owned_private_staging_entry(bool scoped) {
     storage_migration_job_t job;
     uint64_t id = create_job(&job, "move");
     put_file(temporary_path, payload);
@@ -913,9 +913,12 @@ static void test_cancelled_job_reclaims_owned_private_staging_entry(void) {
                                           (uint64_t)staged.st_dev,
                                           (uint64_t)staged.st_ino));
     char private_dir[MAX_PATH_LENGTH], private_file[MAX_PATH_LENGTH];
-    int length = snprintf(private_dir, sizeof(private_dir),
-        "%s/camera/.migration-reclaim-11111111-1111-4111-8111-111111111111",
-        destination_root);
+    const char *nonce = "11111111-1111-4111-8111-111111111111";
+    int length = scoped ?
+        snprintf(private_dir, sizeof(private_dir),
+            "%s/camera/.migration-reclaim-%s-%s", destination_root, job.uuid, nonce) :
+        snprintf(private_dir, sizeof(private_dir),
+            "%s/camera/.migration-reclaim-%s", destination_root, nonce);
     TEST_ASSERT_TRUE(length > 0 && (size_t)length < sizeof(private_dir));
     TEST_ASSERT_EQUAL_INT(0, mkdir(private_dir, 0700));
     length = snprintf(private_file, sizeof(private_file), "%s/owned", private_dir);
@@ -930,6 +933,12 @@ static void test_cancelled_job_reclaims_owned_private_staging_entry(void) {
     TEST_ASSERT_NOT_EQUAL_INT(0, access(private_dir, F_OK));
     assert_source_location(id);
     assert_bytes(source_path, payload);
+}
+static void test_cancelled_job_reclaims_legacy_private_staging_entry(void) {
+    check_cancelled_job_reclaims_owned_private_staging_entry(false);
+}
+static void test_cancelled_job_reclaims_scoped_private_staging_entry(void) {
+    check_cancelled_job_reclaims_owned_private_staging_entry(true);
 }
 static void test_preexisting_temporary_symlink_and_target_survive(void) {
     storage_migration_job_t job; create_job(&job, "copy");
@@ -1138,7 +1147,8 @@ int main(void) {
     RUN_TEST(test_preexisting_temporary_is_preserved_while_fresh_attempt_succeeds);
     RUN_TEST(test_preexisting_temporary_survives_failed_job_and_later_cleanup);
     RUN_TEST(test_failed_publication_cleans_staging_before_retry);
-    RUN_TEST(test_cancelled_job_reclaims_owned_private_staging_entry);
+    RUN_TEST(test_cancelled_job_reclaims_legacy_private_staging_entry);
+    RUN_TEST(test_cancelled_job_reclaims_scoped_private_staging_entry);
     RUN_TEST(test_preexisting_temporary_symlink_and_target_survive);
     RUN_TEST(test_fresh_attempt_without_legacy_name_keeps_cleanup_pending);
     RUN_TEST(test_quarantine_unsupported_retains_temporary);

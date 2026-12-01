@@ -461,7 +461,12 @@ static int remove_owned_staging(const storage_migration_job_t *job,
         struct dirent *entry;
         errno = 0;
         while ((entry = readdir(dir)) != NULL) {
-            if (strncmp(entry->d_name, reclaim_prefix, (size_t)prefix_len) != 0) continue;
+            /* Older private directories contain only the nonce. Keep those
+             * recoverable while skipping new directories for other jobs. */
+            bool legacy = strncmp(entry->d_name, ".migration-reclaim-", 19) == 0 &&
+                          strlen(entry->d_name) == 19 + LIGHTNVR_UUID_STRING_SIZE - 1;
+            if (!legacy && strncmp(entry->d_name, reclaim_prefix,
+                                   (size_t)prefix_len) != 0) continue;
             if (++inspected > 128) { scan_failed = true; break; }
             int priv = openat(parent, entry->d_name,
                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
@@ -522,7 +527,8 @@ static int remove_owned_staging(const storage_migration_job_t *job,
     }
     char private_name[96], nonce[LIGHTNVR_UUID_STRING_SIZE];
     if (lightnvr_uuid_generate_v4(nonce) != 0 ||
-        snprintf(private_name, sizeof(private_name), ".migration-reclaim-%s", nonce) >= (int)sizeof(private_name) ||
+        snprintf(private_name, sizeof(private_name), ".migration-reclaim-%s-%s",
+                 job->uuid, nonce) >= (int)sizeof(private_name) ||
         mkdirat(parent, private_name, 0700) != 0) {
         set_error(error, "Cannot create private staging cleanup directory", parent_name);
         close(fd); close(parent); return -1;
