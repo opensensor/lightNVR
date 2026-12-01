@@ -691,7 +691,10 @@ static int file_section_hash(FILE *file, uint64_t offset, uint64_t bytes,
     int rc = mbedtls_sha256_starts(&context, 0);
     unsigned char buffer[32768], digest[32];
     while (!rc && bytes) {
-        if (control && control->cancelled) { rc = STORAGE_S3_CANCELLED; break; }
+        if (control && control->cancelled && control->cancelled(control->context)) {
+            rc = STORAGE_S3_CANCELLED;
+            break;
+        }
         size_t count = bytes > sizeof(buffer) ? sizeof(buffer) : (size_t)bytes;
         if (fread(buffer, 1, count, file) != count) { rc = -1; break; }
         rc = mbedtls_sha256_update(&context, buffer, count);
@@ -774,7 +777,13 @@ static int multipart_upload(const storage_target_t *target, const char *key, FIL
         uint64_t length = bytes - offset < chunk ? bytes - offset : chunk;
         char hash_hex[65];
         char *query = upload_query(id, completed + 1, false);
-        if (!query || file_section_hash(file, offset, length, hash_hex)) { free(query); result = -1; break; }
+        int hash_result = query ? file_section_hash(file, offset, length, control, hash_hex) : -1;
+        if (hash_result) {
+            free(query);
+            result = hash_result;
+            if (result == STORAGE_S3_CANCELLED) error_set(error, "Archive operation cancelled");
+            break;
+        }
         s3_io_t io = {.limit = S3_REPLY_LIMIT, .control = control};
         result = request(target, key, query, "PUT", file, length, hash_hex, &io, NULL, error);
         free(query);
@@ -814,10 +823,15 @@ static int multipart_upload(const storage_target_t *target, const char *key, FIL
             memset(body, 0, S3_REPLY_LIMIT);
             s3_io_t io = {.body = body, .limit = S3_REPLY_LIMIT-1, .control = control,
                           .if_none_match = if_absent};
-            if (!result && query && length > 0 && !file_section_hash(manifest, 0, (uint64_t)length, hash_hex))
+            int hash_result = (!result && query && length > 0) ?
+                file_section_hash(manifest, 0, (uint64_t)length, control, hash_hex) : -1;
+            if (!result && hash_result == 0)
                 result = request(target, key, query, "POST", manifest, (uint64_t)length,
                                  hash_hex, &io, NULL, error);
-            else result = -1;
+            else if (!result) {
+                result = hash_result;
+                if (result == STORAGE_S3_CANCELLED) error_set(error, "Archive operation cancelled");
+            }
             // Completion may lose the upload, including an Error inside HTTP 200.
             bool missing_upload = result == STORAGE_S3_MISSING;
             bool conditional_conflict = io.status == 409;
