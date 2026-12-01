@@ -1591,6 +1591,7 @@ unsafe extern "C" fn bind_existing_destination(
                         as *const ::core::ffi::c_char,
                     destination_path,
                 );
+                result = -1 as ::core::ffi::c_int;
             } else if fsync(parent) != 0 as ::core::ffi::c_int {
                 set_error(
                     error,
@@ -1598,6 +1599,7 @@ unsafe extern "C" fn bind_existing_destination(
                         as *const ::core::ffi::c_char,
                     parent_name,
                 );
+                result = -1 as ::core::ffi::c_int;
             } else {
                 (*publication).fd = fd;
                 (*publication).parent = parent;

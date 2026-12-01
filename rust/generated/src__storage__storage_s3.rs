@@ -159,7 +159,6 @@ unsafe extern "C" {
         __buf: *mut ::core::ffi::c_void,
         __nbytes: size_t,
     ) -> ssize_t;
-    unsafe fn dup(__fd: ::core::ffi::c_int) -> ::core::ffi::c_int;
     unsafe fn geteuid() -> __uid_t;
     unsafe fn unlinkat(
         __fd: ::core::ffi::c_int,
@@ -261,6 +260,7 @@ unsafe extern "C" {
     ) -> *mut ::core::ffi::c_char;
     unsafe fn strlen(__s: *const ::core::ffi::c_char) -> size_t;
     unsafe fn strnlen(__string: *const ::core::ffi::c_char, __maxlen: size_t) -> size_t;
+    unsafe fn strerror(__errnum: ::core::ffi::c_int) -> *mut ::core::ffi::c_char;
     unsafe fn strncasecmp(
         __s1: *const ::core::ffi::c_char,
         __s2: *const ::core::ffi::c_char,
@@ -10652,9 +10652,12 @@ unsafe extern "C" fn request(
             expected_bytes = (*io).limit;
         }
         if bw > 0 as uint64_t && bw < low_speed_limit as uint64_t {
-            low_speed_limit = bw as ::core::ffi::c_long;
-            if low_speed_limit < 1 as ::core::ffi::c_long {
-                low_speed_limit = 1 as ::core::ffi::c_long;
+            let mut safe_threshold: uint64_t =
+                bw.wrapping_mul(3 as uint64_t).wrapping_div(4 as uint64_t);
+            if safe_threshold < 1 as uint64_t {
+                low_speed_limit = 0 as ::core::ffi::c_long;
+            } else {
+                low_speed_limit = safe_threshold as ::core::ffi::c_long;
             }
         }
         if bw > 0 as uint64_t && expected_bytes > 0 as uint64_t {
@@ -13468,7 +13471,8 @@ pub unsafe extern "C" fn storage_s3_download(
         close(descriptor);
         return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
     }
-    let mut identity_fd: ::core::ffi::c_int = dup(descriptor);
+    let mut identity_fd: ::core::ffi::c_int =
+        fcntl(descriptor, F_DUPFD_CLOEXEC, 0 as ::core::ffi::c_int);
     if identity_fd < 0 as ::core::ffi::c_int {
         remove_failed_download(path, descriptor, &raw mut created_st);
         close(descriptor);
@@ -13490,11 +13494,36 @@ pub unsafe extern "C" fn storage_s3_download(
         control,
         error,
     );
-    if result == 0 as ::core::ffi::c_int && (fflush(file) != 0 || fsync(fileno(file)) != 0) {
+    if result == 0 as ::core::ffi::c_int && fflush(file) != 0 as ::core::ffi::c_int {
+        let mut saved_errno: ::core::ffi::c_int = *__errno_location();
         result = C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+        snprintf(
+            error,
+            STORAGE_TARGET_ERROR_MAX as size_t,
+            b"Failed to flush archive staging file: %s\0".as_ptr() as *const ::core::ffi::c_char,
+            strerror(saved_errno),
+        );
     }
-    if fclose(file) != 0 && result == 0 as ::core::ffi::c_int {
+    if result == 0 as ::core::ffi::c_int && fsync(fileno(file)) != 0 as ::core::ffi::c_int {
+        let mut saved_errno_0: ::core::ffi::c_int = *__errno_location();
         result = C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+        snprintf(
+            error,
+            STORAGE_TARGET_ERROR_MAX as size_t,
+            b"Failed to synchronize archive staging file: %s\0".as_ptr()
+                as *const ::core::ffi::c_char,
+            strerror(saved_errno_0),
+        );
+    }
+    if fclose(file) != 0 as ::core::ffi::c_int && result == 0 as ::core::ffi::c_int {
+        let mut saved_errno_1: ::core::ffi::c_int = *__errno_location();
+        result = C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+        snprintf(
+            error,
+            STORAGE_TARGET_ERROR_MAX as size_t,
+            b"Failed to close archive staging file: %s\0".as_ptr() as *const ::core::ffi::c_char,
+            strerror(saved_errno_1),
+        );
     }
     if result == 0 as ::core::ffi::c_int {
         let mut downloaded_st: stat = stat {
