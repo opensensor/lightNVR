@@ -319,16 +319,22 @@ static int request(const storage_target_t *target, const char *key, const char *
         }
         *write = 0;
     }
-    char url[4 * MAX_PATH_LENGTH + 512];
     char endpoint[MAX_PATH_LENGTH];
     safe_strcpy(endpoint, target->endpoint, sizeof(endpoint), 0);
     size_t endpoint_length = strlen(endpoint);
     while (endpoint_length && endpoint[endpoint_length - 1] == '/') endpoint[--endpoint_length] = 0;
-    int length = snprintf(url, sizeof(url), "%s/%s%s%s%s%s", endpoint, target->bucket,
-                         key ? "/" : "", encoded ? encoded : "", query ? "?" : "", query ? query : "");
-    if (!curl || !encoded || length < 0 || (size_t)length >= sizeof(url)) {
+    size_t encoded_length = encoded ? strlen(encoded) : 0;
+    size_t query_length = query ? strlen(query) : 0;
+    size_t url_needed = strlen(endpoint) + 1 + strlen(target->bucket) +
+                       (key ? 1 : 0) + encoded_length +
+                       (query ? 1 : 0) + query_length + 1;
+    char *url = malloc(url_needed);
+    int length = url ? snprintf(url, url_needed, "%s/%s%s%s%s%s", endpoint, target->bucket,
+                                key ? "/" : "", encoded ? encoded : "", query ? "?" : "", query ? query : "") : -1;
+    if (!curl || !encoded || !url || length < 0 || (size_t)length >= url_needed) {
         if (curl) curl_easy_cleanup(curl);
         curl_free(encoded);
+        free(url);
         wipe(&credentials, sizeof(credentials));
         error_set(error, "Cannot construct archive request");
         return STORAGE_S3_ERROR;
