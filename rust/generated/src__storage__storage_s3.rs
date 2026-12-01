@@ -13799,11 +13799,23 @@ pub unsafe extern "C" fn storage_s3_download_with_fd(
     } else if remove_failed_download(path, identity_fd, &raw mut created_st)
         != 0 as ::core::ffi::c_int
     {
-        error_set(
-            error,
-            b"Archive staging file could not be safely removed\0".as_ptr()
-                as *const ::core::ffi::c_char,
-        );
+        if *error.offset(0isize) as ::core::ffi::c_int != '\0' as ::core::ffi::c_int {
+            let mut combined_error: [::core::ffi::c_char; 256] = [0; 256];
+            snprintf(
+                &raw mut combined_error as *mut ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                b"%s; additionally, archive staging file could not be safely removed\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                error,
+            );
+            error_set(error, &raw mut combined_error as *mut ::core::ffi::c_char);
+        } else {
+            error_set(
+                error,
+                b"Archive staging file could not be safely removed\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+            );
+        }
     }
     if result == 0 as ::core::ffi::c_int && !owned_fd.is_null() {
         *owned_fd = identity_fd;
