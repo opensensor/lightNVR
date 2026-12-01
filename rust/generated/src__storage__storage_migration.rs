@@ -2246,7 +2246,24 @@ unsafe extern "C" fn remove_owned_staging(
                         && *__errno_location() == ENOENT
                         && !legacy
                     {
-                        recovered = r#true != 0;
+                        if fsync(r#priv) != 0 as ::core::ffi::c_int
+                            || fsync(parent) != 0 as ::core::ffi::c_int
+                            || fstatat(
+                                parent,
+                                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                                &raw mut private_named,
+                                AT_SYMLINK_NOFOLLOW,
+                            ) != 0 as ::core::ffi::c_int
+                            || !same_inode(&raw mut private_named, &raw mut private_held)
+                            || unlinkat(
+                                parent,
+                                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                                AT_REMOVEDIR,
+                            ) != 0 as ::core::ffi::c_int
+                            || fsync(parent) != 0 as ::core::ffi::c_int
+                        {
+                            scan_failed = r#true != 0;
+                        }
                     }
                     if recovered as ::core::ffi::c_int != 0
                         && !scan_failed
