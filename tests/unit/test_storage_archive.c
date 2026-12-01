@@ -1699,7 +1699,7 @@ static void test_archive_source_verify_failure_remains_retryable(void) {
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
     TEST_ASSERT_EQUAL_STRING(target.uuid, metadata.storage_target_uuid);
 
-    TEST_ASSERT_EQUAL_INT(0, db_execute("UPDATE storage_migration_jobs SET retry_after_ms = 0 WHERE uuid = ?", "s", restore.uuid));
+    sql("UPDATE storage_migration_jobs SET next_attempt_at=0;");
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
         db_storage_migration_get(restore.uuid, &restore));
@@ -1707,12 +1707,12 @@ static void test_archive_source_verify_failure_remains_retryable(void) {
 
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
     TEST_ASSERT_EQUAL_STRING(source_uuid, metadata.storage_target_uuid);
-    char path[512];
-    TEST_ASSERT_TRUE(recording_path(path, sizeof(path), source_path, id, true));
-    char *restored = slurp_file(path);
+    FILE *restored = fopen(metadata.file_path, "rb");
     TEST_ASSERT_NOT_NULL(restored);
-    TEST_ASSERT_EQUAL_STRING(payload, restored);
-    free(restored);
+    char bytes[128] = {0};
+    TEST_ASSERT_EQUAL_size_t(strlen(payload), fread(bytes, 1, sizeof(bytes) - 1, restored));
+    TEST_ASSERT_EQUAL_STRING(payload, bytes);
+    TEST_ASSERT_EQUAL_INT(0, fclose(restored));
 }
 
 static void test_archive_source_verify_cancel_preserves_source(void) {
