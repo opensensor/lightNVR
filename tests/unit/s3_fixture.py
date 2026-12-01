@@ -149,7 +149,7 @@ class S3Handler(BaseHTTPRequestHandler):
         if path.startswith('/'):
             path = path[1:]
         bucket, _, key = path.partition('/')
-        anonymous_public = bucket == 'public' and self.command == 'GET' and not self.headers.get('Authorization')
+        anonymous_public = bucket == 'public' and self.command in ('GET', 'HEAD') and not self.headers.get('Authorization')
         if not self.authorized(body) and not anonymous_public:
             return self.respond(403)
         if not key:
