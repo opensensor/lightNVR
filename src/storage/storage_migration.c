@@ -1595,15 +1595,34 @@ static int process_one_exclusive(void) {
             .bandwidth_bps = job.bandwidth_limit_bps,
         };
         if (storage_s3_stat_etag(&source_target, job.source_object_key,
-                                 &source_size_after, source_etag_after, error) != STORAGE_S3_OK ||
-            strcmp(source_etag_before, source_etag_after) ||
-            storage_s3_verify(&source_target, job.source_object_key,
-                              job.bytes_total, checksum, &control, error) != STORAGE_S3_OK ||
-            db_storage_migration_bind_source_etag(job.uuid, source_etag_before,
-                                                  &job) != DB_STORAGE_MIGRATION_OK) {
+                                 &source_size_after, source_etag_after, error) != STORAGE_S3_OK) {
+            safe_strcpy(error, "Failed to re-check archive source identity after migration",
+                        sizeof(error), 0);
+            copied = -1;
+        } else if (source_size_after != job.bytes_total ||
+                   strcmp(source_etag_before, source_etag_after)) {
             safe_strcpy(error, "Archive source identity/content changed during migration",
                         sizeof(error), 0);
             copied = -2;
+        } else {
+            int verify_result = storage_s3_verify(&source_target, job.source_object_key,
+                                                  job.bytes_total, checksum, &control, error);
+            if (verify_result != STORAGE_S3_OK) {
+                if (migration_cancel_requested(&job)) {
+                    safe_strcpy(error, "Migration cancelled during archive source verification",
+                                sizeof(error), 0);
+                    copied = -3;
+                } else {
+                    safe_strcpy(error, "Archive source verification failed; will retry",
+                                sizeof(error), 0);
+                    copied = -1;
+                }
+            } else if (db_storage_migration_bind_source_etag(job.uuid, source_etag_before,
+                                                              &job) != DB_STORAGE_MIGRATION_OK) {
+                safe_strcpy(error, "Failed to persist archive source identity binding",
+                            sizeof(error), 0);
+                copied = -1;
+            }
         }
     }
     if (copied != 0) {
