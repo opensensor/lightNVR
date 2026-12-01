@@ -382,9 +382,15 @@ static int request(const storage_target_t *target, const char *key, const char *
         }
 
         if (bw > 0 && bw < (uint64_t)low_speed_limit) {
-            low_speed_limit = (long)bw;
-            if (low_speed_limit < 1L) {
-                low_speed_limit = 1L;
+            /* Keep low-speed threshold below the configured bandwidth cap.
+             * Using the cap itself can cause false low-speed timeouts on
+             * healthy throttled transfers due to normal jitter/overhead.
+             */
+            uint64_t safe_threshold = (bw * 3U) / 4U; /* 75% of cap */
+            if (safe_threshold < 1U) {
+                low_speed_limit = 0L; /* disable low-speed check for tiny caps */
+            } else {
+                low_speed_limit = (long)safe_threshold;
             }
         }
 
