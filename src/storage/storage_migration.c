@@ -416,9 +416,51 @@ static int remove_owned_staging(const storage_migration_job_t *job,
     safe_strcpy(parent_path, job->staging_path, sizeof(parent_path), 0);
     char *parent_name = dirname(parent_path);
     const char *leaf = strrchr(job->staging_path, '/');
-    leaf = leaf ? leaf + 1 : job->staging_path;
-    int parent = open(parent_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
-    if (parent < 0) { set_error(error, "Cannot inspect staging parent", parent_name); return -1; }
+        bool recovered = false;
+        int dfd = dup(parent);
+        if (dfd >= 0) {
+            DIR *dir = fdopendir(dfd);
+            if (dir != NULL) {
+                struct dirent *entry = NULL;
+                while ((entry = readdir(dir)) != NULL) {
+                    if (entry->d_name[0] == '\0' ||
+                        strcmp(entry->d_name, ".") == 0 ||
+                        strcmp(entry->d_name, "..") == 0) {
+                        continue;
+                    }
+                    if (strncmp(entry->d_name, ".migration-reclaim-", 19) != 0) {
+                        continue;
+                    }
+
+                    int priv = openat(parent, entry->d_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+                    if (priv < 0) continue;
+
+                    struct stat owned_st;
+                    if (fstatat(priv, "owned", &owned_st, AT_SYMLINK_NOFOLLOW) == 0 &&
+                        S_ISREG(owned_st.st_mode) &&
+                        (uint64_t)owned_st.st_dev == job->staging_dev &&
+                        (uint64_t)owned_st.st_ino == job->staging_ino) {
+                        fd = openat(priv, "owned", O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
+                        close(priv);
+                        if (fd >= 0) {
+                            recovered = true;
+                            break;
+                        }
+                    } else {
+                        close(priv);
+                    }
+                }
+                closedir(dir);
+            } else {
+                close(dfd);
+            }
+        }
+
+        if (!recovered) {
+            close(parent);
+            return db_storage_migration_clear_staging(job->uuid, job->staging_path,
+                job->staging_dev, job->staging_ino) == DB_STORAGE_MIGRATION_OK ? 0 : -1;
+        }
     int fd = openat(parent, leaf, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
     if (fd < 0 && errno == ENOENT) {
         int dfd = dup(parent);
