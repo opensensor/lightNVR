@@ -432,6 +432,7 @@ static int request(const storage_target_t *target, const char *key, const char *
     curl_easy_cleanup(curl);
     curl_slist_free_all(headers);
     curl_free(encoded);
+    free(url);
     wipe(&credentials, sizeof(credentials));
     wipe(token_header, sizeof(token_header));
     if (code == CURLE_ABORTED_BY_CALLBACK) {
@@ -909,12 +910,17 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
         return STORAGE_S3_ERROR;
     }
     int result = receive_object(target, key, file, expected_size, expected_checksum, control, error);
-    bool replaced = false;
     if (result == 0 && (fflush(file) || fsync(fileno(file)))) result = STORAGE_S3_ERROR;
     if (fclose(file) && result == 0) result = STORAGE_S3_ERROR;
     if (result == 0) {
-        if (remove_failed_download(path, identity_fd, &created_st) != 0) {
-            replaced = true;
+        struct stat downloaded_st, path_st;
+        if (fstat(identity_fd, &downloaded_st) != 0 ||
+            lstat(path, &path_st) != 0 ||
+            downloaded_st.st_dev != created_st.st_dev ||
+            downloaded_st.st_ino != created_st.st_ino ||
+            path_st.st_dev != created_st.st_dev ||
+            path_st.st_ino != created_st.st_ino ||
+            !S_ISREG(path_st.st_mode)) {
             result = STORAGE_S3_ERROR;
             error_set(error, "Archive staging file was replaced during transfer");
         }
@@ -922,7 +928,6 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
         error_set(error, "Archive staging file could not be safely removed");
     }
     close(identity_fd);
-    (void)replaced;
     return result;
 }
 
