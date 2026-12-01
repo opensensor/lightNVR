@@ -13,7 +13,7 @@ import tempfile
 import threading
 import uuid
 import xml.etree.ElementTree as ET
-from urllib.parse import quote, unquote, urlsplit
+from urllib.parse import parse_qsl, quote, unquote, urlsplit
 
 
 class S3Handler(BaseHTTPRequestHandler):
