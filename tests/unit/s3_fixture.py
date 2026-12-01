@@ -209,7 +209,11 @@ class S3Handler(BaseHTTPRequestHandler):
                     metrics['last_part_upload_id'] = upload_id
                     # Fail once after a durable first part. Retrying part 1 is
                     # forbidden so a non-resuming implementation cannot pass.
-                    if bucket == 'multipart-retry' and ((part == 2 and attempt == 1) or (part == 1 and attempt > 1)):
+                    first_part_stored = 1 in upload['parts']
+                    if bucket == 'multipart-retry' and (
+                        (part == 2 and attempt == 1 and first_part_stored) or
+                        (part == 1 and attempt > 1)
+                    ):
                         return self.respond_unlocked(503)
                     etag = '"' + hashlib.md5(body).hexdigest() + '"'
                     upload['parts'][part] = (etag, body)
@@ -323,7 +327,8 @@ class S3Handler(BaseHTTPRequestHandler):
         if condition and condition != etag:
             return self.respond(412)
         if bucket == 'corrupt' and '/recordings/' in key and self.command == 'GET':
-            value = b'!' + value[1:]
+            if value:
+                value = bytes([value[0] ^ 0x01]) + value[1:]
         requested_range = self.headers.get('Range')
         if requested_range:
             match = re.fullmatch(r'bytes=(\d+)-(\d+)', requested_range)
