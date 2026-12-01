@@ -261,6 +261,10 @@ unsafe extern "C" {
     unsafe fn strlen(__s: *const ::core::ffi::c_char) -> size_t;
     unsafe fn strnlen(__string: *const ::core::ffi::c_char, __maxlen: size_t) -> size_t;
     unsafe fn strerror(__errnum: ::core::ffi::c_int) -> *mut ::core::ffi::c_char;
+    unsafe fn strcasecmp(
+        __s1: *const ::core::ffi::c_char,
+        __s2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
     unsafe fn strncasecmp(
         __s1: *const ::core::ffi::c_char,
         __s2: *const ::core::ffi::c_char,
@@ -13358,7 +13362,7 @@ unsafe extern "C" fn receive_object(
         if io.bytes != expected_size
             || !checksum.is_null()
                 && *checksum as ::core::ffi::c_int != 0
-                && strcmp(&raw mut hex as *mut ::core::ffi::c_char, checksum) != 0
+                && strcasecmp(&raw mut hex as *mut ::core::ffi::c_char, checksum) != 0
         {
             error_set(
                 error,
