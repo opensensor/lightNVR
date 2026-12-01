@@ -2,6 +2,7 @@
 """Local S3 protocol fixture: validates SigV4 and injects deterministic failures."""
 import hashlib
 import hmac
+import json
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 import os
 from pathlib import Path
@@ -19,6 +20,7 @@ class S3Handler(BaseHTTPRequestHandler):
     objects = {}
     uploads = {}
     part_attempts = {}
+    multipart_metrics = {}
     failed_deletions = set()
     expired_completions = set()
     expired_parts = set()
@@ -100,6 +102,15 @@ class S3Handler(BaseHTTPRequestHandler):
         return hmac.compare_digest(expected, match[4])
 
     def handle_request(self):
+        if self.command == 'GET' and self.path.startswith('/__fixture_stats?'):
+            bucket = dict(parse_qsl(urlsplit(self.path).query)).get('bucket', '')
+            with self.lock:
+                metrics = dict(self.multipart_metrics.get(bucket, {}))
+            metrics.setdefault('init_calls', 0)
+            metrics.setdefault('part_uploads', 0)
+            metrics.setdefault('completed_part_reuploads', 0)
+            metrics.setdefault('last_part_upload_id', '')
+            return self.respond(200, json.dumps(metrics).encode())
         length = int(self.headers.get('Content-Length', '0'))
         if length > 16 * 1024 * 1024:
             return self.respond(413)
@@ -135,6 +146,8 @@ class S3Handler(BaseHTTPRequestHandler):
         query = dict(parse_qsl(url.query, keep_blank_values=True))
         with self.lock:
             if 'uploads' in query and self.command == 'POST':
+                metrics = self.multipart_metrics.setdefault(bucket, {})
+                metrics['init_calls'] = metrics.get('init_calls', 0) + 1
                 upload_id = str(uuid.uuid4())
                 self.uploads[upload_id] = {'identity': identity, 'parts': {}}
                 if bucket == 'multipart-retry':
@@ -171,6 +184,11 @@ class S3Handler(BaseHTTPRequestHandler):
                         return self.respond_unlocked(404, b'<Error><Code>NoSuchUpload</Code></Error>')
                     attempt = self.part_attempts.get((identity, part), 0) + 1
                     self.part_attempts[identity, part] = attempt
+                    metrics = self.multipart_metrics.setdefault(bucket, {})
+                    metrics['part_uploads'] = metrics.get('part_uploads', 0) + 1
+                    if part == 1 and attempt > 1:
+                        metrics['completed_part_reuploads'] = metrics.get('completed_part_reuploads', 0) + 1
+                    metrics['last_part_upload_id'] = upload_id
                     # Fail once after a durable first part. Retrying part 1 is
                     # forbidden so a non-resuming implementation cannot pass.
                     if bucket == 'multipart-retry' and ((part == 2 and attempt == 1) or (part == 1 and attempt > 1)):

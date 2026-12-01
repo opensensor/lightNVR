@@ -13,6 +13,7 @@
 #include <unistd.h>
 #include <sys/socket.h>
 #include <netinet/in.h>
+#include <curl/curl.h>
 #include <mbedtls/sha256.h>
 #include "web/libuv_connection.h"
 #include "web/recording_archive.h"
@@ -910,6 +911,68 @@ static void test_unsafe_bucket_configuration_rejected(void) {
 
 /* Run the resume half in a new image so no inherited mutex or library state
  * can make a forked child look like a successful process restart. */
+typedef struct {
+    unsigned long init_calls;
+    unsigned long part_uploads;
+    unsigned long completed_part_reuploads;
+    char last_part_upload_id[256];
+} multipart_fixture_stats_t;
+
+typedef struct { char data[512]; size_t used; } fixture_stats_response_t;
+static size_t fixture_stats_write(char *data, size_t size, size_t count, void *context) {
+    fixture_stats_response_t *response = context;
+    size_t bytes = size * count;
+    if (bytes >= sizeof(response->data) - response->used) return 0;
+    memcpy(response->data + response->used, data, bytes);
+    response->used += bytes;
+    response->data[response->used] = '\0';
+    return bytes;
+}
+
+static bool fixture_s3_stats(multipart_fixture_stats_t *stats) {
+    const char *endpoint = getenv("LIGHTNVR_TEST_S3_ENDPOINT");
+    if (!endpoint) return false;
+    char url[512];
+    int length = snprintf(url, sizeof(url), "%s/__fixture_stats?bucket=multipart-retry", endpoint);
+    if (length <= 0 || (size_t)length >= sizeof(url)) return false;
+    CURL *curl = curl_easy_init();
+    if (!curl) return false;
+    fixture_stats_response_t response = {{0}, 0};
+    curl_easy_setopt(curl, CURLOPT_URL, url);
+    curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, fixture_stats_write);
+    curl_easy_setopt(curl, CURLOPT_WRITEDATA, &response);
+    curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L);
+    CURLcode result = curl_easy_perform(curl);
+    long status = 0;
+    curl_easy_getinfo(curl, CURLINFO_RESPONSE_CODE, &status);
+    curl_easy_cleanup(curl);
+    if (result != CURLE_OK || status != 200) {
+        fprintf(stderr, "Fixture stats request failed: curl=%d HTTP=%ld\n", (int)result, status);
+        return false;
+    }
+    cJSON *json = cJSON_Parse(response.data);
+    if (!json) {
+        fprintf(stderr, "Fixture stats response invalid: %s\n", response.data);
+        return false;
+    }
+    cJSON *init = cJSON_GetObjectItemCaseSensitive(json, "init_calls");
+    cJSON *parts = cJSON_GetObjectItemCaseSensitive(json, "part_uploads");
+    cJSON *reuploads = cJSON_GetObjectItemCaseSensitive(json, "completed_part_reuploads");
+    cJSON *last = cJSON_GetObjectItemCaseSensitive(json, "last_part_upload_id");
+    bool valid = cJSON_IsNumber(init) && cJSON_IsNumber(parts) &&
+        cJSON_IsNumber(reuploads) && cJSON_IsString(last);
+    if (valid) {
+        stats->init_calls = (unsigned long)init->valuedouble;
+        stats->part_uploads = (unsigned long)parts->valuedouble;
+        stats->completed_part_reuploads = (unsigned long)reuploads->valuedouble;
+        safe_strcpy(stats->last_part_upload_id, last->valuestring,
+                    sizeof(stats->last_part_upload_id), 0);
+    }
+    cJSON_Delete(json);
+    if (!valid) fprintf(stderr, "Fixture stats fields missing: %s\n", response.data);
+    return valid;
+}
+
 static int multipart_resume_helper(char **args) {
     const char *catalog = args[2], *fixture_root = args[3];
     const char *recording_path = args[4], *job_uuid = args[5];
@@ -928,10 +991,8 @@ static int multipart_resume_helper(char **args) {
         return 4;
 
     /* Snapshot fixture-side multipart behavior before resume processing. */
-    unsigned long init_calls_before = fixture_s3_multipart_init_calls();
-    unsigned long part_uploads_before = fixture_s3_upload_part_calls();
-    unsigned long completed_part_reuploads_before =
-        fixture_s3_reuploaded_completed_part_calls();
+    multipart_fixture_stats_t before, after;
+    if (!fixture_s3_stats(&before)) return 12;
 
     if (storage_migration_process_one() != 1) return 5;
     storage_migration_job_t resumed_job;
@@ -940,11 +1001,13 @@ static int multipart_resume_helper(char **args) {
         return 6;
 
     /* Resume must not start a new multipart upload or resend already-finished parts. */
-    if (fixture_s3_multipart_init_calls() != init_calls_before) return 12;
-    if (fixture_s3_reuploaded_completed_part_calls() != completed_part_reuploads_before) return 13;
+    if (!fixture_s3_stats(&after)) return 13;
+    if (after.init_calls != before.init_calls) return 14;
+    if (after.completed_part_reuploads != before.completed_part_reuploads) return 15;
+    if (after.part_uploads <= before.part_uploads) return 16;
 
     /* During resume, requests must continue using the original upload id. */
-    if (!fixture_s3_last_upload_part_used_upload_id(prior_upload_id)) return 14;
+    if (strcmp(after.last_part_upload_id, prior_upload_id) != 0) return 17;
 
     snprintf(query, sizeof(query),
              "SELECT upload_id FROM storage_migration_jobs WHERE uuid='%s';", job_uuid);
