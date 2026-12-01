@@ -1363,8 +1363,10 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
     pthread_mutex_unlock(mutex);
     if (strlen(checksum) != 64) { safe_strcpy(error, "Archive source identity changed or has no checksum", 256, 0); return -2; }
     struct stat info;
-    if (lstat(path, &info) == 0)
+    if (lstat(path, &info) == 0) {
+        if (remove_owned_staging(job, error) != 0) return -1;
         return bind_existing_destination(job, path, job->bytes_total, checksum, publication, error);
+    }
     if (errno != ENOENT) return -1;
     if (destination->available_bytes <= destination->reserve_bytes ||
         job->bytes_total > destination->available_bytes - destination->reserve_bytes) {
