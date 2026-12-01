@@ -923,17 +923,20 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
     if (result == 0 && fflush(file) != 0) {
         int saved_errno = errno;
         result = STORAGE_S3_ERROR;
-        error_set(error, "Failed to flush archive staging file: %s", strerror(saved_errno));
+        snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                 "Failed to flush archive staging file: %s", strerror(saved_errno));
     }
     if (result == 0 && fsync(fileno(file)) != 0) {
         int saved_errno = errno;
         result = STORAGE_S3_ERROR;
-        error_set(error, "Failed to synchronize archive staging file: %s", strerror(saved_errno));
+        snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                 "Failed to synchronize archive staging file: %s", strerror(saved_errno));
     }
     if (fclose(file) != 0 && result == 0) {
         int saved_errno = errno;
         result = STORAGE_S3_ERROR;
-        error_set(error, "Failed to close archive staging file: %s", strerror(saved_errno));
+        snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                 "Failed to close archive staging file: %s", strerror(saved_errno));
     }
     if (result == 0) {
         struct stat downloaded_st, path_st;
