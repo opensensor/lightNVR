@@ -326,7 +326,10 @@ class S3Handler(BaseHTTPRequestHandler):
                     current_etag = current['etag']
                 else:
                     current_etag = self._singlepart_etag(current)
-                if condition and current_etag is not None and condition != current_etag:
+                if condition == '*':
+                    if current_etag is None:
+                        return self.respond_unlocked(412)
+                elif condition and current_etag is not None and condition != current_etag:
                     return self.respond_unlocked(412)
                 self.objects.pop(identity, None)
                 return self.respond_unlocked(204)
@@ -344,7 +347,7 @@ class S3Handler(BaseHTTPRequestHandler):
             value = entry
             etag = self._singlepart_etag(value)
         condition = self.headers.get('If-Match')
-        if condition and condition != etag:
+        if condition and condition != '*' and condition != etag:
             return self.respond(412)
         if bucket == 'corrupt' and '/recordings/' in key and self.command == 'GET':
             if value:
