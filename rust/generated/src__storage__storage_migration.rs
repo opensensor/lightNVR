@@ -5655,6 +5655,15 @@ unsafe extern "C" fn finish_cleanup(
             );
             removed = -1 as ::core::ffi::c_int;
         } else if storage_s3_probe(&raw mut source, r#false != 0) == 0 as ::core::ffi::c_int {
+            if !destination_is_s3 && !publication_still_verified(&raw mut destination_publication) {
+                release_publication(&raw mut destination_publication);
+                db_storage_migration_defer_cleanup(
+                    job,
+                    b"Source retained: committed destination identity changed during source probe\0"
+                        .as_ptr() as *const ::core::ffi::c_char,
+                );
+                return -1 as ::core::ffi::c_int;
+            }
             removed = storage_s3_delete_if_match(
                 &raw mut source,
                 &raw mut (*job).source_object_key as *mut ::core::ffi::c_char,
