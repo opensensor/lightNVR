@@ -292,7 +292,7 @@ unsafe extern "C" {
         etag: *mut ::core::ffi::c_char,
         error: *mut ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
-    unsafe fn storage_s3_upload(
+    unsafe fn storage_s3_upload_if_absent(
         target: *const storage_target_t,
         key: *const ::core::ffi::c_char,
         path: *const ::core::ffi::c_char,
@@ -3117,6 +3117,7 @@ unsafe extern "C" fn copy_and_verify(
             0 as size_t,
         );
         close(destination);
+        close(source);
         return -1 as ::core::ffi::c_int;
     }
     safe_strcpy(
@@ -9004,7 +9005,7 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
                 copied = -1 as ::core::ffi::c_int;
             }
             if copied == 0 && found == C2Rust_Unnamed_1::STORAGE_S3_MISSING.0 {
-                copied = storage_s3_upload(
+                copied = storage_s3_upload_if_absent(
                     &raw mut destination_target,
                     &raw mut job.destination_object_key as *mut ::core::ffi::c_char,
                     &raw mut source_path as *mut ::core::ffi::c_char,
