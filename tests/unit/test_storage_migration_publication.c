@@ -40,6 +40,7 @@ static int replace_source_after_commit;
 static bool remove_source_after_commit;
 static bool stage_source_after_commit;
 static int existing_bind_injection;
+static int fail_existing_sync, existing_sync_failed;
 static char private_artifact[MAX_PATH_LENGTH], active_job[LIGHTNVR_UUID_STRING_SIZE];
 static char relocated_parent[256];
 static pthread_mutex_t join_gate_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -47,6 +48,29 @@ static pthread_cond_t join_gate_condition = PTHREAD_COND_INITIALIZER;
 static bool hold_worker_join, worker_join_entered;
 static atomic_bool concurrent_start_returned;
 static atomic_int concurrent_start_result;
+
+int __real_fsync(int fd);
+int __wrap_fsync(int fd) {
+    if (fail_existing_sync) {
+        char descriptor_path[64], path[MAX_PATH_LENGTH], parent[MAX_PATH_LENGTH];
+        snprintf(descriptor_path, sizeof(descriptor_path), "/proc/self/fd/%d", fd);
+        ssize_t length = readlink(descriptor_path, path, sizeof(path) - 1);
+        if (length > 0) {
+            path[length] = '\0';
+            safe_strcpy(parent, destination_path, sizeof(parent), 0);
+            char *slash = strrchr(parent, '/');
+            if (slash) *slash = '\0';
+            if ((fail_existing_sync == 1 && !strcmp(path, destination_path)) ||
+                (fail_existing_sync == 2 && !strcmp(path, parent))) {
+                fail_existing_sync = 0;
+                existing_sync_failed = 1;
+                errno = EIO;
+                return -1;
+            }
+        }
+    }
+    return __real_fsync(fd);
+}
 
 int __real_pthread_join(pthread_t thread, void **value);
 int __wrap_pthread_join(pthread_t thread, void **value) {
@@ -307,6 +331,7 @@ void setUp(void) {
     replace_source_after_staging = false;
     fail_source_unlinkat = false;
     existing_bind_injection = 0; private_artifact[0] = 0;
+    fail_existing_sync = existing_sync_failed = 0;
     unlink(sentinel); unlink(verified_part); put_file(sentinel, "sentinel unchanged");
     configure_targets();
 }
@@ -578,6 +603,25 @@ static void test_matching_existing_destination_commits_without_replacing_it(void
     recording_metadata_t recording;
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &recording));
     TEST_ASSERT_EQUAL_STRING(destination_uuid, recording.storage_target_uuid);
+}
+static void assert_existing_destination_sync_failure_is_retryable(int which) {
+    storage_migration_job_t job;
+    uint64_t id = create_job(&job, "move");
+    put_file(destination_path, payload);
+    fail_existing_sync = which;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_TRUE(existing_sync_failed);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    assert_source_location(id);
+    assert_bytes(source_path, payload);
+    assert_bytes(destination_path, payload);
+}
+static void test_existing_destination_file_sync_failure_is_retryable(void) {
+    assert_existing_destination_sync_failure_is_retryable(1);
+}
+static void test_existing_destination_parent_sync_failure_is_retryable(void) {
+    assert_existing_destination_sync_failure_is_retryable(2);
 }
 static void test_matching_existing_destination_substitution_blocks_commit(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
@@ -908,6 +952,8 @@ int main(void) {
     RUN_TEST(test_symlink_destination_appearing_after_check_is_retained);
     RUN_TEST(test_existing_collision_survives_later_abandoned_cleanup);
     RUN_TEST(test_matching_existing_destination_commits_without_replacing_it);
+    RUN_TEST(test_existing_destination_file_sync_failure_is_retryable);
+    RUN_TEST(test_existing_destination_parent_sync_failure_is_retryable);
     RUN_TEST(test_matching_existing_destination_substitution_blocks_commit);
     RUN_TEST(test_matching_destination_replaced_with_symlink_during_bind);
     RUN_TEST(test_matching_destination_mutated_during_bind);
