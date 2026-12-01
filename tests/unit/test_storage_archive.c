@@ -7,6 +7,7 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <ctype.h>
 #include <sys/stat.h>
 #include <sys/wait.h>
 #include <time.h>
@@ -2318,6 +2319,11 @@ static void test_s3_nested_keys_preserve_slashes_and_escape_literal_percent(void
     const char *key = "folder with spaces/literal%2F-plus+question?.mp4";
     TEST_ASSERT_EQUAL_INT(0, storage_s3_upload(&target, key, source_path, checksum, NULL, error));
     TEST_ASSERT_EQUAL_INT(0, storage_s3_verify(&target, key, strlen(payload), checksum, NULL, error));
+    char uppercase_checksum[65];
+    for (size_t i = 0; i < sizeof(checksum); i++)
+        uppercase_checksum[i] = (char)toupper((unsigned char)checksum[i]);
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_verify(&target, key, strlen(payload), uppercase_checksum, NULL, error));
     uint64_t bytes;
     TEST_ASSERT_EQUAL_INT(STORAGE_S3_MISSING, storage_s3_stat(&target,
         "folder with spaces/literal/-plus+question?.mp4", &bytes, error));
