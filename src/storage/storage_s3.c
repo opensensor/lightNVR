@@ -976,15 +976,35 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
     }
     int identity_fd = fcntl(descriptor, F_DUPFD_CLOEXEC, 0);
     if (identity_fd < 0) {
-        (void)remove_failed_download(path, descriptor, &created_st);
+        int saved_errno = errno;
+        int cleanup_result = remove_failed_download(path, descriptor, &created_st);
         close(descriptor);
+        if (cleanup_result != 0) {
+            snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                     "Cannot duplicate archive staging descriptor: %s; staging file retained",
+                     strerror(saved_errno));
+        } else {
+            snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                     "Cannot duplicate archive staging descriptor: %s",
+                     strerror(saved_errno));
+        }
         return STORAGE_S3_ERROR;
     }
     FILE *file = fdopen(descriptor, "wb");
     if (!file) {
+        int saved_errno = errno;
         close(descriptor);
-        remove_failed_download(path, identity_fd, &created_st);
+        int cleanup_result = remove_failed_download(path, identity_fd, &created_st);
         close(identity_fd);
+        if (cleanup_result != 0) {
+            snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                     "Cannot open archive staging stream: %s; staging file retained",
+                     strerror(saved_errno));
+        } else {
+            snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                     "Cannot open archive staging stream: %s",
+                     strerror(saved_errno));
+        }
         return STORAGE_S3_ERROR;
     }
     int result = receive_object(target, key, file, expected_size, expected_checksum, control, error);
