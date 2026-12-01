@@ -486,16 +486,27 @@ static int remove_owned_staging(const storage_migration_job_t *job,
                 fstatat(priv, "owned", &owned, AT_SYMLINK_NOFOLLOW) == 0 &&
                 S_ISREG(held.st_mode) && same_inode(&held, &owned);
             if (owned_fd >= 0 && !owned_ok) scan_failed = true;
+            if (!legacy && owned_ok &&
+                ((uint64_t)held.st_dev != job->staging_dev ||
+                 (uint64_t)held.st_ino != job->staging_ino)) scan_failed = true;
             if (owned_ok && (uint64_t)held.st_dev == job->staging_dev &&
                 (uint64_t)held.st_ino == job->staging_ino) {
                 recovered = true;
-                if (unlinkat(priv, "owned", 0) != 0 || fsync(priv) != 0 ||
-                    db_storage_migration_clear_staging(job->uuid, job->staging_path,
-                        job->staging_dev, job->staging_ino) != DB_STORAGE_MIGRATION_OK ||
-                    fstatat(parent, entry->d_name, &private_named, AT_SYMLINK_NOFOLLOW) != 0 ||
-                    !same_inode(&private_named, &private_held) ||
-                    unlinkat(parent, entry->d_name, AT_REMOVEDIR) != 0) scan_failed = true;
+                if (unlinkat(priv, "owned", 0) != 0) scan_failed = true;
+            } else if (private_ok && owned_fd < 0 && errno == ENOENT && !legacy) {
+                /* An earlier attempt may have unlinked owned but failed to
+                 * sync the deletion. Finish that durable cleanup on retry. */
+                recovered = true;
             }
+            if (recovered && !scan_failed &&
+                (fsync(priv) != 0 || fsync(parent) != 0 ||
+                 fstatat(parent, entry->d_name, &private_named, AT_SYMLINK_NOFOLLOW) != 0 ||
+                 !same_inode(&private_named, &private_held) ||
+                 unlinkat(parent, entry->d_name, AT_REMOVEDIR) != 0 ||
+                 fsync(parent) != 0 ||
+                 db_storage_migration_clear_staging(job->uuid, job->staging_path,
+                     job->staging_dev, job->staging_ino) != DB_STORAGE_MIGRATION_OK))
+                scan_failed = true;
             if (owned_fd >= 0) close(owned_fd);
             close(priv);
             if (recovered || scan_failed) break;
@@ -503,15 +514,18 @@ static int remove_owned_staging(const storage_migration_job_t *job,
         }
         if (errno != 0 && !recovered) scan_failed = true;
         closedir(dir);
-        close(parent);
         if (scan_failed) {
+            close(parent);
             safe_strcpy(error, "Private staging cleanup could not be completed",
                         STORAGE_MIGRATION_ERROR_MAX, 0);
             return -1;
         }
-        if (recovered) return 0;
-        return db_storage_migration_clear_staging(job->uuid, job->staging_path,
-            job->staging_dev, job->staging_ino) == DB_STORAGE_MIGRATION_OK ? 0 : -1;
+        if (recovered) { close(parent); return 0; }
+        int clear_result = fsync(parent) == 0 &&
+            db_storage_migration_clear_staging(job->uuid, job->staging_path,
+                job->staging_dev, job->staging_ino) == DB_STORAGE_MIGRATION_OK ? 0 : -1;
+        close(parent);
+        return clear_result;
     }
     struct stat held, named;
     if (fd < 0 || fstat(fd, &held) != 0 || !S_ISREG(held.st_mode) ||
@@ -556,25 +570,24 @@ static int remove_owned_staging(const storage_migration_job_t *job,
             (uint64_t)named.st_ino == job->staging_ino &&
             same_inode(&held, &named) &&
             unlinkat(private_fd, "owned", 0) == 0) {
+            moved = false;
             if (fsync(private_fd) == 0 && fsync(parent) == 0) {
-                int cleared = db_storage_migration_clear_staging(job->uuid, job->staging_path,
-                    job->staging_dev, job->staging_ino);
-                if (cleared == DB_STORAGE_MIGRATION_OK) {
-                    moved = false;
-                    result = 0;
-                }
+                result = 0;
             }
         }
     }
     if (moved && move_migration_noreplace(private_fd, "owned", parent, leaf) == 0) {
-        if (fsync(private_fd) == 0 && fsync(parent) == 0)
-            moved = false;
+        moved = false;
+        if (fsync(private_fd) != 0 || fsync(parent) != 0) result = -1;
     }
     if (moved) safe_strcpy(error, "Staging cleanup artifact retained in private directory",
                            STORAGE_MIGRATION_ERROR_MAX, 0);
     if (!moved && (fstatat(parent, private_name, &private_opened, AT_SYMLINK_NOFOLLOW) != 0 ||
                    !same_inode(&private_identity, &private_opened) ||
-                   unlinkat(parent, private_name, AT_REMOVEDIR) != 0)) result = -1;
+                   unlinkat(parent, private_name, AT_REMOVEDIR) != 0 ||
+                   fsync(parent) != 0)) result = -1;
+    if (result == 0 && db_storage_migration_clear_staging(job->uuid, job->staging_path,
+        job->staging_dev, job->staging_ino) != DB_STORAGE_MIGRATION_OK) result = -1;
     if (private_fd >= 0) close(private_fd);
     close(fd); close(parent);
     return result;

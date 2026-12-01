@@ -42,6 +42,7 @@ static bool remove_source_after_commit;
 static bool stage_source_after_commit;
 static int existing_bind_injection;
 static int fail_existing_sync, existing_sync_failed;
+static bool fail_staging_directory_sync, staging_directory_sync_failed;
 static char private_artifact[MAX_PATH_LENGTH], active_job[LIGHTNVR_UUID_STRING_SIZE];
 static char relocated_parent[256];
 static pthread_mutex_t join_gate_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -62,6 +63,20 @@ int __wrap_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *mutex) 
 
 int __real_fsync(int fd);
 int __wrap_fsync(int fd) {
+    if (fail_staging_directory_sync) {
+        char descriptor_path[64], path[MAX_PATH_LENGTH];
+        snprintf(descriptor_path, sizeof(descriptor_path), "/proc/self/fd/%d", fd);
+        ssize_t length = readlink(descriptor_path, path, sizeof(path) - 1);
+        if (length > 0) {
+            path[length] = '\0';
+            if (strstr(path, "/.migration-reclaim-") != NULL) {
+                fail_staging_directory_sync = false;
+                staging_directory_sync_failed = true;
+                errno = EIO;
+                return -1;
+            }
+        }
+    }
     if (fail_existing_sync) {
         char descriptor_path[64], path[MAX_PATH_LENGTH], parent[MAX_PATH_LENGTH];
         snprintf(descriptor_path, sizeof(descriptor_path), "/proc/self/fd/%d", fd);
@@ -941,6 +956,31 @@ static void test_cancelled_job_reclaims_legacy_private_staging_entry(void) {
 static void test_cancelled_job_reclaims_scoped_private_staging_entry(void) {
     check_cancelled_job_reclaims_owned_private_staging_entry(true);
 }
+static void test_staging_cleanup_retries_after_directory_sync_failure(void) {
+    storage_migration_job_t job;
+    uint64_t id = create_job(&job, "move");
+    put_file(temporary_path, payload);
+    struct stat staged;
+    TEST_ASSERT_EQUAL_INT(0, stat(temporary_path, &staged));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_bind_staging(job.uuid, temporary_path,
+            (uint64_t)staged.st_dev, (uint64_t)staged.st_ino));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_request_cancel(job.uuid, &job));
+    fail_staging_directory_sync = true;
+    staging_directory_sync_failed = false;
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
+    TEST_ASSERT_TRUE(staging_directory_sync_failed);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING(temporary_path, job.staging_path);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET next_attempt_at=0;", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("", job.staging_path);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
+    assert_source_location(id);
+}
 static void test_preexisting_temporary_symlink_and_target_survive(void) {
     storage_migration_job_t job; create_job(&job, "copy");
     TEST_ASSERT_EQUAL_INT(0, ensure_path(temporary_path));
@@ -1158,6 +1198,7 @@ int main(void) {
     RUN_TEST(test_failed_publication_cleans_staging_before_retry);
     RUN_TEST(test_cancelled_job_reclaims_legacy_private_staging_entry);
     RUN_TEST(test_cancelled_job_reclaims_scoped_private_staging_entry);
+    RUN_TEST(test_staging_cleanup_retries_after_directory_sync_failure);
     RUN_TEST(test_preexisting_temporary_symlink_and_target_survive);
     RUN_TEST(test_fresh_attempt_without_legacy_name_keeps_cleanup_pending);
     RUN_TEST(test_quarantine_unsupported_retains_temporary);
