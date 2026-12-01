@@ -515,7 +515,8 @@ static int request(const storage_target_t *target, const char *key, const char *
 
 int storage_s3_read_range(const storage_target_t *target, const char *key,
                           uint64_t offset, size_t length, uint64_t total_size,
-                          void *buffer, const storage_transfer_control_t *control,
+                          const char *expected_etag, void *buffer,
+                          const storage_transfer_control_t *control,
                           char error[STORAGE_TARGET_ERROR_MAX]) {
     if (!length) {
         error_set(error, "Requested range length must be greater than zero");
@@ -534,6 +535,17 @@ int storage_s3_read_range(const storage_target_t *target, const char *key,
         return -1;
     }
     s3_io_t io = {.data = buffer, .limit = length, .control = control};
+    if (expected_etag && expected_etag[0]) {
+        if (strchr(expected_etag, '\r') || strchr(expected_etag, '\n')) {
+            error_set(error, "Expected ETag contains an unsafe character");
+            return STORAGE_S3_ERROR;
+        }
+        int n = snprintf(io.if_match, sizeof(io.if_match), "%s", expected_etag);
+        if (n < 0 || (size_t)n >= sizeof(io.if_match)) {
+            error_set(error, "Expected ETag is too long");
+            return -1;
+        }
+    }
     snprintf(io.range, sizeof(io.range), "%llu-%llu", (unsigned long long)offset,
              (unsigned long long)(offset + length - 1));
     int result = request(target, key, NULL, "GET", NULL, 0, NULL, &io, NULL, error);
@@ -1257,7 +1269,7 @@ int storage_s3_abort_upload(const storage_target_t *t,const char *k,const char *
 int storage_s3_upload_status(const storage_target_t *t,const char *k,const char *id,char e[256]) {
     (void)t;(void)k;(void)id;return unsupported(e);
 }
-int storage_s3_read_range(const storage_target_t *t,const char *k,uint64_t o,size_t n,uint64_t total,void *b,const storage_transfer_control_t *c,char e[256]) {
-    (void)t;(void)k;(void)o;(void)n;(void)total;(void)b;(void)c;return unsupported(e);
+int storage_s3_read_range(const storage_target_t *t,const char *k,uint64_t o,size_t n,uint64_t total,const char *etag,void *b,const storage_transfer_control_t *c,char e[256]) {
+    (void)t;(void)k;(void)o;(void)n;(void)total;(void)etag;(void)b;(void)c;return unsupported(e);
 }
 #endif

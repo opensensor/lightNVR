@@ -80,8 +80,16 @@ unsafe extern "C" {
         offset: uint64_t,
         length: size_t,
         total_size: uint64_t,
+        expected_etag: *const ::core::ffi::c_char,
         buffer: *mut ::core::ffi::c_void,
         control: *const storage_transfer_control_t,
+        error: *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+    unsafe fn storage_s3_stat_etag(
+        target: *const storage_target_t,
+        key: *const ::core::ffi::c_char,
+        size: *mut uint64_t,
+        etag: *mut ::core::ffi::c_char,
         error: *mut ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
     unsafe fn strcmp(
@@ -782,6 +790,7 @@ pub struct archive_stream_t {
     pub remaining: uint64_t,
     pub length: size_t,
     pub result: ::core::ffi::c_int,
+    pub etag: [::core::ffi::c_char; 192],
     pub error: [::core::ffi::c_char; 256],
     pub headers: [::core::ffi::c_char; 1024],
     pub header_length: size_t,
@@ -852,6 +861,16 @@ impl C2Rust_Unnamed_14 {
     pub const STORAGE_SOURCE_ERROR: Self = Self(-1);
     pub const STORAGE_SOURCE_MISSING: Self = Self(-2);
     pub const STORAGE_SOURCE_DELETING: Self = Self(-3);
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct C2Rust_Unnamed_15(pub ::core::ffi::c_int);
+impl C2Rust_Unnamed_15 {
+    pub const STORAGE_S3_OK: Self = Self(0);
+    pub const STORAGE_S3_ERROR: Self = Self(-1);
+    pub const STORAGE_S3_MISSING: Self = Self(-2);
+    pub const STORAGE_S3_CANCELLED: Self = Self(-3);
+    pub const STORAGE_S3_CONFLICT: Self = Self(-4);
 }
 pub const SIZE_MAX: ::core::ffi::c_ulong = 18446744073709551615 as ::core::ffi::c_ulong;
 pub const ARCHIVE_CHUNK: ::core::ffi::c_uint =
@@ -984,12 +1003,36 @@ unsafe extern "C" fn archive_read(mut work: *mut uv_work_t) {
             bandwidth_bps: (*stream).source.target.migration_bandwidth_bps,
             job_uuid: ::core::ptr::null::<::core::ffi::c_char>(),
         };
+        if (*stream).etag[0usize] == 0 {
+            let mut object_size: uint64_t = 0 as uint64_t;
+            (*stream).result = storage_s3_stat_etag(
+                &raw mut (*stream).source.target,
+                &raw mut (*stream).source.key as *mut ::core::ffi::c_char,
+                &raw mut object_size,
+                &raw mut (*stream).etag as *mut ::core::ffi::c_char,
+                &raw mut (*stream).error as *mut ::core::ffi::c_char,
+            );
+            if (*stream).result != C2Rust_Unnamed_15::STORAGE_S3_OK.0 {
+                return;
+            }
+            if object_size != (*stream).source.size {
+                snprintf(
+                    &raw mut (*stream).error as *mut ::core::ffi::c_char,
+                    ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                    b"Archive source size changed while streaming\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                );
+                (*stream).result = C2Rust_Unnamed_15::STORAGE_S3_CONFLICT.0;
+                return;
+            }
+        }
         (*stream).result = storage_s3_read_range(
             &raw mut (*stream).source.target,
             &raw mut (*stream).source.key as *mut ::core::ffi::c_char,
             (*stream).offset,
             (*stream).length,
             (*stream).source.size,
+            &raw mut (*stream).etag as *mut ::core::ffi::c_char,
             (*stream).buffer as *mut ::core::ffi::c_void,
             &raw mut control,
             &raw mut (*stream).error as *mut ::core::ffi::c_char,

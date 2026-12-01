@@ -10919,6 +10919,7 @@ pub unsafe extern "C" fn storage_s3_read_range(
     mut offset: uint64_t,
     mut length: size_t,
     mut total_size: uint64_t,
+    mut expected_etag: *const ::core::ffi::c_char,
     mut buffer: *mut ::core::ffi::c_void,
     mut control: *const storage_transfer_control_t,
     mut error: *mut ::core::ffi::c_char,
@@ -10970,6 +10971,33 @@ pub unsafe extern "C" fn storage_s3_read_range(
         data: buffer as *mut ::core::ffi::c_uchar,
         anonymous: false,
     };
+    if !expected_etag.is_null() && *expected_etag.offset(0isize) as ::core::ffi::c_int != 0 {
+        if !strchr(expected_etag, '\r' as ::core::ffi::c_int).is_null()
+            || !strchr(expected_etag, '\n' as ::core::ffi::c_int).is_null()
+        {
+            error_set(
+                error,
+                b"Expected ETag contains an unsafe character\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+            );
+            return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+        }
+        let mut n: ::core::ffi::c_int = snprintf(
+            &raw mut io.if_match as *mut ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 192]>(),
+            b"%s\0".as_ptr() as *const ::core::ffi::c_char,
+            expected_etag,
+        );
+        if n < 0 as ::core::ffi::c_int
+            || n as size_t >= ::core::mem::size_of::<[::core::ffi::c_char; 192]>()
+        {
+            error_set(
+                error,
+                b"Expected ETag is too long\0".as_ptr() as *const ::core::ffi::c_char,
+            );
+            return -1 as ::core::ffi::c_int;
+        }
+    }
     snprintf(
         &raw mut io.range as *mut ::core::ffi::c_char,
         ::core::mem::size_of::<[::core::ffi::c_char; 64]>(),
