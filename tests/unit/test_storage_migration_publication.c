@@ -767,8 +767,8 @@ static void publication_failure(int error) {
     TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
     TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
 }
-static void test_unsupported_atomic_publication_retains_temporary(void) { publication_failure(ENOSYS); }
-static void test_unsupported_filesystem_publication_retains_temporary(void) { publication_failure(EINVAL); }
+static void test_unsupported_atomic_publication_retains_source_and_cleans_staging(void) { publication_failure(ENOSYS); }
+static void test_unsupported_filesystem_publication_retains_source_and_cleans_staging(void) { publication_failure(EINVAL); }
 static void test_publication_io_failure_retains_source_and_temporary(void) { publication_failure(EIO); }
 static void test_collision_cleanup_failure_never_overwrites_competing_destination(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
