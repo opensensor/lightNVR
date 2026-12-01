@@ -624,6 +624,10 @@ static int multipart_upload(const storage_target_t *target, const char *key, FIL
                             char error[256]) {
     char id[1024] = {0};
     cJSON *checkpoint = NULL;
+    if (!checksum || !*checksum) {
+        snprintf(error, 256, "multipart upload requires checksum");
+        return -1;
+    }
     if (upload_checkpoint(control->job_uuid, id, &checkpoint, false)) return -1;
     cJSON *parts = cJSON_GetObjectItemCaseSensitive(checkpoint, "parts");
     const cJSON *hash = cJSON_GetObjectItemCaseSensitive(checkpoint, "checksum");
