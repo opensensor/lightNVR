@@ -2066,6 +2066,70 @@ static void test_cancelled_download_preserves_replacement_staging_path(void) {
     TEST_ASSERT_EQUAL_INT(0, unlink(displaced));
 }
 
+static void test_s3_destination_appearing_after_head_is_not_overwritten(void) {
+    uint64_t id = recording(false);
+    storage_target_t target = archive_target("put-race", true);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&target));
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(id, target.uuid, 0, &job));
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
+    const char *competitor = "concurrent destination";
+    unsigned char digest[32];
+    char checksum[65], error[256] = {0};
+    TEST_ASSERT_EQUAL_INT(0, mbedtls_sha256((const unsigned char *)competitor,
+                                             strlen(competitor), digest, 0));
+    for (int i = 0; i < 32; i++) snprintf(checksum + i * 2, 3, "%02x", digest[i]);
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_verify(&target, job.destination_object_key,
+                          strlen(competitor), checksum, NULL, error));
+}
+
+static void test_conditional_multipart_completion_preserves_existing_object(void) {
+    uint64_t id = recording(false);
+    storage_target_t target = archive_target("multipart-condition", true);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&target));
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(id, target.uuid, 0, &job));
+    unsigned char digest[32];
+    char original_checksum[65], large_checksum[65], error[256] = {0};
+    TEST_ASSERT_EQUAL_INT(0, mbedtls_sha256((const unsigned char *)payload,
+                                             strlen(payload), digest, 0));
+    for (int i = 0; i < 32; i++)
+        snprintf(original_checksum + i * 2, 3, "%02x", digest[i]);
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_upload(&target, job.destination_object_key, source_path,
+                          original_checksum, NULL, error));
+
+    FILE *file = fopen(source_path, "wb");
+    TEST_ASSERT_NOT_NULL(file);
+    unsigned char block[65536] = {0};
+    mbedtls_sha256_context hash;
+    mbedtls_sha256_init(&hash);
+    TEST_ASSERT_EQUAL_INT(0, mbedtls_sha256_starts(&hash, 0));
+    for (int i = 0; i < 144; i++) {
+        TEST_ASSERT_EQUAL_size_t(sizeof(block), fwrite(block, 1, sizeof(block), file));
+        TEST_ASSERT_EQUAL_INT(0, mbedtls_sha256_update(&hash, block, sizeof(block)));
+    }
+    TEST_ASSERT_EQUAL_INT(0, fclose(file));
+    TEST_ASSERT_EQUAL_INT(0, mbedtls_sha256_finish(&hash, digest));
+    mbedtls_sha256_free(&hash);
+    for (int i = 0; i < 32; i++)
+        snprintf(large_checksum + i * 2, 3, "%02x", digest[i]);
+    storage_transfer_control_t control = {.job_uuid = job.uuid};
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_CONFLICT,
+        storage_s3_upload_if_absent(&target, job.destination_object_key,
+                                    source_path, large_checksum, &control, error));
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_verify(&target, job.destination_object_key,
+                          strlen(payload), original_checksum, NULL, error));
+}
+
 static void test_s3_single_put_rejects_oversized_source_without_job(void) {
     storage_target_t target = archive_target("key-encoding", true);
     char path[512], error[STORAGE_TARGET_ERROR_MAX] = {0};
@@ -2914,6 +2978,8 @@ int main(int argc, char **argv) {
     RUN_TEST(test_lifecycle_attestation_cannot_override_provider_checks);
     RUN_TEST(test_s3_nested_keys_preserve_slashes_and_escape_literal_percent);
     RUN_TEST(test_cancelled_download_preserves_replacement_staging_path);
+    RUN_TEST(test_s3_destination_appearing_after_head_is_not_overwritten);
+    RUN_TEST(test_conditional_multipart_completion_preserves_existing_object);
     RUN_TEST(test_s3_single_put_rejects_oversized_source_without_job);
     RUN_TEST(test_batch_export_waits_for_verified_archive_source);
     RUN_TEST(test_legacy_age_cleanup_honors_archive_retention_override);

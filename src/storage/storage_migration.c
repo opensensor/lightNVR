@@ -363,12 +363,10 @@ static int bind_existing_destination(const storage_migration_job_t *job,
     }
     if (fsync(fd) != 0) {
         set_error(error, "Cannot sync existing destination file", destination_path);
-        result = -2;
         goto done;
     }
     if (fsync(parent) != 0) {
         set_error(error, "Cannot sync existing destination parent", parent_name);
-        result = -2;
         goto done;
     }
     publication->fd = fd;
@@ -1436,9 +1434,6 @@ static int process_one_exclusive(void) {
             if (!copied && found == STORAGE_S3_MISSING) {
                 copied = storage_s3_upload_if_absent(&destination_target, job.destination_object_key,
                                                      source_path, checksum, &control, error);
-                if (copied == STORAGE_S3_PRECONDITION_FAILED) {
-                    copied = STORAGE_S3_CONFLICT;
-                }
             }
         }
         if (copied == 0) {

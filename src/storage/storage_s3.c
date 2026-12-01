@@ -56,6 +56,7 @@ typedef struct {
     long status;
     char etag[192];
     char if_match[192];
+    bool if_none_match;
     char range[64];
     char content_range[128];
     unsigned char *data;
@@ -341,6 +342,7 @@ static int request(const storage_target_t *target, const char *key, const char *
         snprintf(condition, sizeof(condition), "If-Match: %s", io->if_match);
         headers = curl_slist_append(headers, condition);
     }
+    if (io->if_none_match) headers = curl_slist_append(headers, "If-None-Match: *");
     if (checksum && *checksum) {
         snprintf(hash_header, sizeof(hash_header), "x-amz-content-sha256: %s", checksum);
         headers = curl_slist_append(headers, hash_header);
@@ -611,7 +613,8 @@ static ezxml_t ezxml_child_local(ezxml_t node, const char *local) {
 
 static int multipart_upload(const storage_target_t *target, const char *key, FILE *file,
                             uint64_t bytes, const char *checksum,
-                            const storage_transfer_control_t *control, char error[256]) {
+                            const storage_transfer_control_t *control, bool if_absent,
+                            char error[256]) {
     char id[1024] = {0};
     cJSON *checkpoint = NULL;
     if (upload_checkpoint(control->job_uuid, id, &checkpoint, false)) return -1;
@@ -701,7 +704,8 @@ static int multipart_upload(const storage_target_t *target, const char *key, FIL
             char hash_hex[65];
             char *query = upload_query(id, 0, false);
             memset(body, 0, S3_REPLY_LIMIT);
-            s3_io_t io = {.body = body, .limit = S3_REPLY_LIMIT-1, .control = control};
+            s3_io_t io = {.body = body, .limit = S3_REPLY_LIMIT-1, .control = control,
+                          .if_none_match = if_absent};
             if (!result && query && length > 0 && !file_section_hash(manifest, 0, (uint64_t)length, hash_hex))
                 result = request(target, key, query, "POST", manifest, (uint64_t)length, hash_hex, &io, NULL, error);
             else result = -1;
@@ -738,9 +742,9 @@ static int multipart_upload(const storage_target_t *target, const char *key, FIL
     return result;
 }
 
-int storage_s3_upload(const storage_target_t *target, const char *key, const char *path,
-                      const char *checksum, const storage_transfer_control_t *control,
-                      char error[STORAGE_TARGET_ERROR_MAX]) {
+static int upload_object(const storage_target_t *target, const char *key, const char *path,
+                         const char *checksum, const storage_transfer_control_t *control,
+                         bool if_absent, char error[STORAGE_TARGET_ERROR_MAX]) {
     int descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     struct stat status;
     if (descriptor < 0 || fstat(descriptor, &status) || !S_ISREG(status.st_mode) || status.st_size < 0) {
@@ -756,12 +760,27 @@ int storage_s3_upload(const storage_target_t *target, const char *key, const cha
         error_set(error, "Archive is larger than 5 GiB; a job UUID is required for multipart upload");
         return STORAGE_S3_ERROR;
     }
-    s3_io_t io = {.limit = S3_REPLY_LIMIT, .control = control};
+    s3_io_t io = {.limit = S3_REPLY_LIMIT, .control = control,
+                  .if_none_match = if_absent};
     int result = can_multipart && (uint64_t)status.st_size >= S3_PART_BYTES
-        ? multipart_upload(target, key, file, (uint64_t)status.st_size, checksum, control, error)
+        ? multipart_upload(target, key, file, (uint64_t)status.st_size, checksum,
+                           control, if_absent, error)
         : request(target, key, NULL, "PUT", file, (uint64_t)status.st_size, checksum, &io, NULL, error);
     fclose(file);
     return result;
+}
+
+int storage_s3_upload(const storage_target_t *target, const char *key, const char *path,
+                      const char *checksum, const storage_transfer_control_t *control,
+                      char error[STORAGE_TARGET_ERROR_MAX]) {
+    return upload_object(target, key, path, checksum, control, false, error);
+}
+
+int storage_s3_upload_if_absent(const storage_target_t *target, const char *key,
+                                const char *path, const char *checksum,
+                                const storage_transfer_control_t *control,
+                                char error[STORAGE_TARGET_ERROR_MAX]) {
+    return upload_object(target, key, path, checksum, control, true, error);
 }
 
 static int receive_object(const storage_target_t *target, const char *key, FILE *file,
@@ -1063,6 +1082,9 @@ int storage_s3_stat_etag(const storage_target_t *t,const char *k,uint64_t *n,cha
     (void)t;(void)k;(void)n;(void)h;return unsupported(e);
 }
 int storage_s3_upload(const storage_target_t *t,const char *k,const char *p,const char *h,const storage_transfer_control_t *c,char e[256]) {
+    (void)t;(void)k;(void)p;(void)h;(void)c;return unsupported(e);
+}
+int storage_s3_upload_if_absent(const storage_target_t *t,const char *k,const char *p,const char *h,const storage_transfer_control_t *c,char e[256]) {
     (void)t;(void)k;(void)p;(void)h;(void)c;return unsupported(e);
 }
 int storage_s3_download(const storage_target_t *t,const char *k,const char *p,uint64_t n,const char *h,const storage_transfer_control_t *c,char e[256]) {

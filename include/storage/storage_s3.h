@@ -42,6 +42,11 @@ int storage_s3_upload(const storage_target_t *target, const char *key,
                       const char *path, const char *checksum,
                       const storage_transfer_control_t *control,
                       char error[STORAGE_TARGET_ERROR_MAX]);
+/* Atomically reject an upload when the destination key already exists. */
+int storage_s3_upload_if_absent(const storage_target_t *target, const char *key,
+                                const char *path, const char *checksum,
+                                const storage_transfer_control_t *control,
+                                char error[STORAGE_TARGET_ERROR_MAX]);
 int storage_s3_download(const storage_target_t *target, const char *key,
                         const char *path, uint64_t expected_size,
                         const char *expected_checksum,
