@@ -53,6 +53,22 @@ static char *saved_storage_read_only;
 static char isolated_attestation_dir[512];
 static const char *fail_download_stat_path;
 static const char *fail_download_fdopen_path;
+static bool fail_final_s3_cleanup_verify;
+static int s3_cleanup_verify_calls;
+int __real_storage_s3_verify(const storage_target_t *, const char *, uint64_t,
+                             const char *, const storage_transfer_control_t *, char *);
+int __wrap_storage_s3_verify(const storage_target_t *target, const char *key,
+                             uint64_t size, const char *checksum,
+                             const storage_transfer_control_t *control, char *error) {
+    if (fail_final_s3_cleanup_verify && !strcmp(target->bucket, "cleanup-reverify")) {
+        s3_cleanup_verify_calls++;
+        if (s3_cleanup_verify_calls == 2) {
+            snprintf(error, STORAGE_TARGET_ERROR_MAX, "Injected final S3 verification failure");
+            return -1;
+        }
+    }
+    return __real_storage_s3_verify(target, key, size, checksum, control, error);
+}
 FILE *__real_fdopen(int, const char *);
 FILE *__wrap_fdopen(int descriptor, const char *mode) {
     if (fail_download_fdopen_path) {
@@ -1523,6 +1539,28 @@ static void test_multipart_conditional_conflict_restarts_upload(void) {
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
     TEST_ASSERT_NOT_EQUAL_INT(0, access(source_path, F_OK));
+}
+
+static void test_final_s3_cleanup_verify_failure_retains_source(void) {
+    uint64_t id = recording(false);
+    storage_target_t target = archive_target("cleanup-reverify", true);
+    char query[256];
+    snprintf(query, sizeof(query),
+        "INSERT INTO storage_read_leases(recording_id,expires_at) VALUES(%llu,strftime('%%s','now')+3600);",
+        (unsigned long long)id);
+    sql(query);
+    storage_migration_job_t job = move_recording(id, &target);
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
+    sql("DELETE FROM storage_read_leases;UPDATE storage_migration_jobs SET next_attempt_at=0;");
+    s3_cleanup_verify_calls = 0;
+    fail_final_s3_cleanup_verify = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    fail_final_s3_cleanup_verify = false;
+    TEST_ASSERT_EQUAL_INT(2, s3_cleanup_verify_calls);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
 }
 
 static void test_archive_restore_without_retrieval_cache(void) {
@@ -3297,6 +3335,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_destination_loss_preserves_cleanup_source);
     RUN_TEST(test_archive_range_proxy_and_disconnect);
     RUN_TEST(test_retention_after_archive_and_indefinite_override);
+    RUN_TEST(test_final_s3_cleanup_verify_failure_retains_source);
     RUN_TEST(test_archive_restore_without_retrieval_cache);
     RUN_TEST(test_restore_staging_replacement_is_preserved);
     RUN_TEST(test_replaced_s3_source_survives_migration_and_recording_cleanup);

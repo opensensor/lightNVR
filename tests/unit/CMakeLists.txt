@@ -342,7 +342,8 @@ if(ENABLE_S3_ARCHIVE)
     add_layer2_test(test_storage_archive CI_UNIT)
     target_link_options(test_storage_archive PRIVATE "-Wl,--wrap=uv_timer_start"
         "-Wl,--wrap=db_open_readonly_connection" "-Wl,--wrap=fstat"
-        "-Wl,--wrap=db_storage_migration_bind_staging" "-Wl,--wrap=fdopen")
+        "-Wl,--wrap=db_storage_migration_bind_staging" "-Wl,--wrap=fdopen"
+        "-Wl,--wrap=storage_s3_verify")
 endif()
 add_layer2_test(test_db_detections CI_UNIT CI_SANITIZER)
 target_link_options(test_db_detections PRIVATE -Wl,--wrap=sqlite3_step)

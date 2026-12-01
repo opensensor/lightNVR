@@ -321,6 +321,15 @@ static int verify_cleanup_publication(const storage_migration_job_t *job, void *
     return publication_still_verified((const migration_publication_t *)context) ? 0 : -1;
 }
 
+static int verify_cleanup_s3_destination(const storage_migration_job_t *job, void *context) {
+    storage_target_t *target = context;
+    storage_transfer_control_t control = {.cancelled = transfer_cancelled, .context = (void *)job,
+                                          .bandwidth_bps = job->bandwidth_limit_bps};
+    char error[STORAGE_TARGET_ERROR_MAX] = {0};
+    return storage_s3_verify(target, job->destination_object_key, job->bytes_total,
+                             job->checksum, &control, error);
+}
+
 /* A matching pre-existing destination is not owned by this job, but its
  * identity still has to be held and checked before committing the catalog. */
 static int bind_existing_destination(const storage_migration_job_t *job,
@@ -1146,14 +1155,16 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
     storage_target_t destination, source;
     char error[STORAGE_MIGRATION_ERROR_MAX] = {0};
     migration_publication_t destination_publication = {.fd = -1, .parent = -1};
+    storage_transfer_control_t destination_verify_control = {.cancelled = transfer_cancelled, .context = job,
+                                                             .bandwidth_bps = job->bandwidth_limit_bps};
+    bool destination_is_s3 = false;
     int verified = -1;
     if (destination_retained(job) == 1 &&
         storage_target_probe_and_publish(job->destination_target_uuid, false, &destination) == DB_STORAGE_TARGET_OK) {
         if (!strcmp(destination.target_type, "s3")) {
-            storage_transfer_control_t control = {.cancelled = transfer_cancelled, .context = job,
-                                                  .bandwidth_bps = job->bandwidth_limit_bps};
+            destination_is_s3 = true;
             verified = storage_s3_verify(&destination, job->destination_object_key, job->bytes_total,
-                                          job->checksum, &control, error);
+                                         job->checksum, &destination_verify_control, error);
         } else if (verify_destination_file_bound(job, &destination,
                                                  &destination_publication, error) == 0) {
             verified = 0;
@@ -1190,9 +1201,11 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
             db_storage_migration_defer_cleanup(job, "Source retained: source mount or path changed");
             return -1;
         }
-        removed = storage_migration_remove_verified_source(job, verify_cleanup_publication,
-                                                            &destination_publication,
-                                                            source_path, error, NULL);
+        removed = storage_migration_remove_verified_source(
+            job,
+            destination_is_s3 ? verify_cleanup_s3_destination : verify_cleanup_publication,
+            destination_is_s3 ? (void *)&destination : (void *)&destination_publication,
+            source_path, error, NULL);
     }
     release_publication(&destination_publication);
     if (removed != 0) {
@@ -1372,7 +1385,6 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
     /* The downloader owns and cleans its O_EXCL staging file on failure. A
      * name collision is never ours to unlink. */
     if (result) return result;
-
     struct stat temp_fd_stat;
     if (fstat(temp_fd, &temp_fd_stat) != 0 ||
         db_storage_migration_bind_staging(job->uuid, temporary,
