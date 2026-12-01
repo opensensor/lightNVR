@@ -1460,6 +1460,8 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
         close(temp_fd);
         return -1;
     }
+    /* Persist ownership immediately once the O_EXCL-created staging file is
+     * available via fd/path, so restart cleanup can identify this file. */
     if (db_storage_migration_bind_staging(job->uuid, temporary,
             (uint64_t)temp_fd_stat.st_dev,
             (uint64_t)temp_fd_stat.st_ino) != DB_STORAGE_MIGRATION_OK) {
