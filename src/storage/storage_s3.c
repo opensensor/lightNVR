@@ -1265,7 +1265,7 @@ int storage_s3_abort_upload(const storage_target_t *t,const char *k,const char *
 int storage_s3_upload_status(const storage_target_t *t,const char *k,const char *id,char e[256]) {
     (void)t;(void)k;(void)id;return unsupported(e);
 }
-int storage_s3_read_range(const storage_target_t *t,const char *k,uint64_t o,size_t n,uint64_t total,void *b,const storage_transfer_control_t *c,char e[256]) {
-    (void)t;(void)k;(void)o;(void)n;(void)total;(void)b;(void)c;return unsupported(e);
+int storage_s3_read_range(const storage_target_t *t,const char *k,uint64_t o,size_t n,uint64_t total,const char *etag,void *b,const storage_transfer_control_t *c,char e[256]) {
+    (void)t;(void)k;(void)o;(void)n;(void)total;(void)etag;(void)b;(void)c;return unsupported(e);
 }
 #endif

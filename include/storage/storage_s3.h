@@ -31,7 +31,8 @@ bool storage_s3_validate(const storage_target_t *target, char *error, size_t len
 int storage_s3_probe(storage_target_t *target, bool write_test);
 int storage_s3_read_range(const storage_target_t *target, const char *key,
                           uint64_t offset, size_t length, uint64_t total_size,
-                          void *buffer, const storage_transfer_control_t *control,
+                          const char *expected_etag, void *buffer,
+                          const storage_transfer_control_t *control,
                           char error[STORAGE_TARGET_ERROR_MAX]);
 int storage_s3_stat(const storage_target_t *target, const char *key,
                     uint64_t *size, char error[STORAGE_TARGET_ERROR_MAX]);

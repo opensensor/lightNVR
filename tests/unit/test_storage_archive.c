@@ -2257,6 +2257,40 @@ static void test_s3_nested_keys_preserve_slashes_and_escape_literal_percent(void
         storage_s3_delete_if_match(&target, key, etag, error));
 }
 
+static void test_range_read_rejects_replaced_archive_object(void) {
+    storage_target_t target = archive_target("key-encoding", true);
+    char path[512], error[STORAGE_TARGET_ERROR_MAX] = {0};
+    snprintf(path, sizeof(path), "%s/range-identity.bin", root);
+    FILE *file = fopen(path, "wb");
+    TEST_ASSERT_NOT_NULL(file);
+    TEST_ASSERT_EQUAL_size_t(8, fwrite("ABCDEFGH", 1, 8, file));
+    TEST_ASSERT_EQUAL_INT(0, fclose(file));
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_upload(&target, "range-identity", path, NULL, NULL, error));
+    uint64_t size = 0;
+    char old_etag[192] = {0}, new_etag[192] = {0};
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_stat_etag(&target, "range-identity", &size, old_etag, error));
+    TEST_ASSERT_EQUAL_UINT64(8, size);
+    file = fopen(path, "wb");
+    TEST_ASSERT_NOT_NULL(file);
+    TEST_ASSERT_EQUAL_size_t(8, fwrite("abcdefgh", 1, 8, file));
+    TEST_ASSERT_EQUAL_INT(0, fclose(file));
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_upload(&target, "range-identity", path, NULL, NULL, error));
+    char bytes[9] = {0};
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_CONFLICT,
+        storage_s3_read_range(&target, "range-identity", 0, 8, 8,
+                              old_etag, bytes, NULL, error));
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_stat_etag(&target, "range-identity", &size, new_etag, error));
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_read_range(&target, "range-identity", 0, 8, 8,
+                              new_etag, bytes, NULL, error));
+    TEST_ASSERT_EQUAL_STRING("abcdefgh", bytes);
+    TEST_ASSERT_EQUAL_INT(0, unlink(path));
+}
+
 typedef struct {
     const char *path;
     const char *displaced;
@@ -3283,6 +3317,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_failed_download_stat_retains_unverified_staging_entry);
     RUN_TEST(test_failed_download_stream_cleans_owned_staging_entry);
     RUN_TEST(test_s3_nested_keys_preserve_slashes_and_escape_literal_percent);
+    RUN_TEST(test_range_read_rejects_replaced_archive_object);
     RUN_TEST(test_cancelled_download_preserves_replacement_staging_path);
     RUN_TEST(test_successful_download_rejects_replaced_staging_path);
     RUN_TEST(test_s3_destination_appearing_after_head_is_not_overwritten);

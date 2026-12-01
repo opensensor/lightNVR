@@ -33,6 +33,7 @@ typedef struct {
     uint64_t offset, remaining;
     size_t length;
     int result;
+    char etag[192];
     char error[256], headers[1024];
     size_t header_length;
     unsigned char *buffer;
@@ -129,8 +130,21 @@ static void archive_read(uv_work_t *work) {
     if (!archive_cancelled(stream) && storage_source_renew_lease(stream->source.recording_id)) {
         storage_transfer_control_t control = {.cancelled = archive_cancelled, .context = stream,
             .bandwidth_bps = stream->source.target.migration_bandwidth_bps};
+        if (!stream->etag[0]) {
+            uint64_t object_size = 0;
+            stream->result = storage_s3_stat_etag(&stream->source.target, stream->source.key,
+                                                  &object_size, stream->etag, stream->error);
+            if (stream->result != STORAGE_S3_OK) return;
+            if (object_size != stream->source.size) {
+                snprintf(stream->error, sizeof(stream->error),
+                         "Archive source size changed while streaming");
+                stream->result = STORAGE_S3_CONFLICT;
+                return;
+            }
+        }
         stream->result = storage_s3_read_range(&stream->source.target, stream->source.key,
-            stream->offset, stream->length, stream->source.size, stream->buffer, &control, stream->error);
+            stream->offset, stream->length, stream->source.size, stream->etag,
+            stream->buffer, &control, stream->error);
     }
 }
 
