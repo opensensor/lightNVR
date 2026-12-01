@@ -345,15 +345,33 @@ class S3Handler(BaseHTTPRequestHandler):
                 value = bytes([value[0] ^ 0x01]) + value[1:]
         requested_range = self.headers.get('Range')
         if requested_range:
-            match = re.fullmatch(r'bytes=(\d+)-(\d+)', requested_range)
-            if not match:
+            total_length = len(value)
+            bounded = re.fullmatch(r'bytes=(\d+)-(\d+)', requested_range)
+            open_ended = re.fullmatch(r'bytes=(\d+)-', requested_range)
+            suffix = re.fullmatch(r'bytes=-(\d+)', requested_range)
+            if bounded:
+                start, end = map(int, bounded.groups())
+                if start > end or start >= total_length:
+                    return self.respond(416)
+                end = min(end, total_length - 1)
+            elif open_ended:
+                start = int(open_ended.group(1))
+                if start >= total_length:
+                    return self.respond(416)
+                end = total_length - 1
+            elif suffix:
+                suffix_length = int(suffix.group(1))
+                if suffix_length <= 0 or total_length == 0:
+                    return self.respond(416)
+                if suffix_length >= total_length:
+                    start = 0
+                else:
+                    start = total_length - suffix_length
+                end = total_length - 1
+            else:
                 return self.respond(416)
-            start, end = map(int, match.groups())
-            if start > end or start >= len(value):
-                return self.respond(416)
-            end = min(end, len(value) - 1)
             return self.respond(206, value[start:end+1], {
-                'Content-Range': f'bytes {start}-{end}/{len(value)}', 'ETag': etag})
+                'Content-Range': f'bytes {start}-{end}/{total_length}', 'ETag': etag})
         return self.respond(200, value, {'ETag': etag})
 
     do_GET = handle_request
