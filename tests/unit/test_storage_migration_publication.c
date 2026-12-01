@@ -132,10 +132,33 @@ static void put_file(const char *path, const char *bytes) {
     size_t length = fwrite(bytes, 1, strlen(bytes), file); int closed = fclose(file);
     TEST_ASSERT_EQUAL_UINT(strlen(bytes), length); TEST_ASSERT_EQUAL_INT(0, closed);
 }
+static bool is_destination_open_parent(int parent, const char *name) {
+    const char *base = strrchr(destination_path, '/');
+    if (!base) return false;
+    base++;
+    if (strcmp(name, base) != 0) return false;
+
+    char expected_dir[MAX_PATH_LENGTH];
+    size_t dir_len = (size_t)(base - destination_path - 1);
+    if (dir_len >= sizeof(expected_dir)) return false;
+    memcpy(expected_dir, destination_path, dir_len);
+    expected_dir[dir_len] = '\0';
+
+    char link_path[64];
+    int written = snprintf(link_path, sizeof(link_path), "/proc/self/fd/%d", parent);
+    if (written <= 0 || (size_t)written >= sizeof(link_path)) return false;
+
+    char actual_dir[MAX_PATH_LENGTH];
+    ssize_t n = readlink(link_path, actual_dir, sizeof(actual_dir) - 1);
+    if (n < 0) return false;
+    actual_dir[n] = '\0';
+
+    return strcmp(actual_dir, expected_dir) == 0;
+}
 int __real_openat(int, const char *, int, ...);
 int __wrap_openat(int parent, const char *name, int flags, ...) {
     if ((existing_bind_injection == 1 || existing_bind_injection == 2) &&
-        !strcmp(name, "clip.mp4")) {
+        is_destination_open_parent(parent, name)) {
         int kind = existing_bind_injection;
         existing_bind_injection = 0;
         if (kind == 1) {
