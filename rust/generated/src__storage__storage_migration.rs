@@ -4718,6 +4718,20 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                                                 STORAGE_MIGRATION_ERROR_MAX as size_t,
                                                 0 as size_t,
                                             );
+                                        } else if fstat(source, &raw mut after)
+                                            != 0 as ::core::ffi::c_int
+                                            || !same_verified_file_unchanged(
+                                                &raw mut named,
+                                                &raw mut after,
+                                            )
+                                        {
+                                            safe_strcpy(
+                                                error,
+                                                b"Moved source changed after destination verification; retained\0"
+                                                    .as_ptr() as *const ::core::ffi::c_char,
+                                                STORAGE_MIGRATION_ERROR_MAX as size_t,
+                                                0 as size_t,
+                                            );
                                         } else if unlinkat(
                                             private_fd,
                                             b"verified\0".as_ptr() as *const ::core::ffi::c_char,
@@ -7339,6 +7353,9 @@ unsafe extern "C" fn restore_to_filesystem(
         __glibc_reserved: [0; 3],
     };
     if lstat(path, &raw mut info) == 0 as ::core::ffi::c_int {
+        if remove_owned_staging(job, error) != 0 as ::core::ffi::c_int {
+            return -1 as ::core::ffi::c_int;
+        }
         return bind_existing_destination(
             job,
             path,
