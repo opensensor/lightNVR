@@ -1269,6 +1269,25 @@ unsafe extern "C" fn safe_identifier(
     }
     return r#true != 0;
 }
+unsafe extern "C" fn safe_bucket_identifier(
+    mut value: *const ::core::ffi::c_char,
+    mut maximum: size_t,
+) -> bool {
+    let mut length: size_t = if !value.is_null() {
+        strnlen(value, maximum)
+    } else {
+        0 as size_t
+    };
+    if length == 1 as size_t
+        && *value.offset(0isize) as ::core::ffi::c_int == '.' as ::core::ffi::c_int
+        || length == 2 as size_t
+            && *value.offset(0isize) as ::core::ffi::c_int == '.' as ::core::ffi::c_int
+            && *value.offset(1isize) as ::core::ffi::c_int == '.' as ::core::ffi::c_int
+    {
+        return r#false != 0;
+    }
+    return safe_identifier(value, maximum, r#true != 0);
+}
 unsafe extern "C" fn safe_key(mut key: *const ::core::ffi::c_char, mut empty: bool) -> bool {
     if key.is_null()
         || !empty && *key == 0
@@ -1317,10 +1336,9 @@ pub unsafe extern "C" fn storage_s3_validate(
 ) -> bool {
     let mut message: *const ::core::ffi::c_char = ::core::ptr::null::<::core::ffi::c_char>();
     if target.is_null()
-        || !safe_identifier(
+        || !safe_bucket_identifier(
             &raw const (*target).bucket as *const ::core::ffi::c_char,
             ::core::mem::size_of::<[::core::ffi::c_char; 128]>(),
-            r#true != 0,
         )
         || !safe_identifier(
             &raw const (*target).region as *const ::core::ffi::c_char,
