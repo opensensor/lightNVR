@@ -1355,6 +1355,27 @@ static void test_ambiguous_multipart_completion_recovers(void) {
     TEST_ASSERT_EQUAL_UINT64(expected_checksum, actual_checksum);
 }
 
+static void test_multipart_conditional_conflict_restarts_upload(void) {
+    uint64_t id = recording(false);
+    FILE *file = fopen(source_path, "wb");
+    TEST_ASSERT_NOT_NULL(file);
+    unsigned char block[65536] = {0};
+    for (int i = 0; i < 144; i++)
+        TEST_ASSERT_EQUAL_size_t(sizeof(block), fwrite(block, 1, sizeof(block), file));
+    TEST_ASSERT_EQUAL_INT(0, fclose(file));
+    sql("UPDATE recordings SET size_bytes=9437184;");
+    storage_target_t target = archive_target("multipart-conflict", true);
+    storage_migration_job_t job = move_recording(id, &target);
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_EQUAL_INT(0, scalar("SELECT count(*) FROM storage_migration_jobs WHERE upload_id<>'';"));
+    TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
+    sql("UPDATE storage_migration_jobs SET next_attempt_at=0;");
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(source_path, F_OK));
+}
+
 static void test_archive_restore_without_retrieval_cache(void) {
     uint64_t id = recording(true);
     storage_target_t target = archive_target("restore", true);
@@ -3021,6 +3042,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_retrieval_wait_does_not_exhaust_migration_attempts);
     RUN_TEST(test_cache_preserves_shared_target_reserve);
     RUN_TEST(test_ambiguous_multipart_completion_recovers);
+    RUN_TEST(test_multipart_conditional_conflict_restarts_upload);
     RUN_TEST(test_archive_admin_summary_retry_and_permissions);
     RUN_TEST(test_recording_status_follows_archive_and_retrieval_lifecycle);
     RUN_TEST(test_archive_http_rejects_invalid_ranges_and_bounds_concurrency);
