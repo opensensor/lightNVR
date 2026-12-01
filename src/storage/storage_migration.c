@@ -891,6 +891,8 @@ static int copy_and_verify(
     if (remove_owned_staging(job, error) != 0) {
         release_publication(publication);
         return -1;
+    int (*verify_destination)(const storage_migration_job_t *job, void *ctx),
+    void *verify_destination_ctx,
     }
     job->staging_path[0] = '\0';
     safe_strcpy(checksum, source_checksum,
@@ -986,6 +988,11 @@ int storage_migration_remove_verified_source(const storage_migration_job_t *job,
                 "Source retained in private cleanup directory; manual verification required" :
                 "Cannot inspect private source cleanup directories",
                 STORAGE_MIGRATION_ERROR_MAX, 0);
+    if (verify_destination && verify_destination(job, verify_destination_ctx) != 0) {
+        safe_strcpy(error, "Destination changed before source removal; retained",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        goto restore;
+    }
             goto done;
         }
         set_error(error, "Cannot open source", source_path);
