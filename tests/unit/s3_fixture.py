@@ -323,7 +323,8 @@ class S3Handler(BaseHTTPRequestHandler):
         if condition and condition != etag:
             return self.respond(412)
         if bucket == 'corrupt' and '/recordings/' in key and self.command == 'GET':
-            value = b'!' + value[1:]
+            if value:
+                value = bytes([value[0] ^ 0x01]) + value[1:]
         requested_range = self.headers.get('Range')
         if requested_range:
             match = re.fullmatch(r'bytes=(\d+)-(\d+)', requested_range)
