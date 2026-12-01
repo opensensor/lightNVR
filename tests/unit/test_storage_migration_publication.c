@@ -858,12 +858,14 @@ static void test_preexisting_temporary_survives_failed_job_and_later_cleanup(voi
     assert_bytes(destination_path, "unowned final cleanup sentinel");
     assert_source_location(id); assert_cleanup_pending(&job, "failed");
 }
-static void test_retry_reclaims_previous_attempt_and_uses_fresh_artifact(void) {
+static void test_failed_publication_cleans_staging_before_retry(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     publication_error = EIO;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     assert_source_location(id);
     TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("", job.staging_path);
     publication_error = 0;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
         "UPDATE storage_migration_jobs SET next_attempt_at=0;", NULL, NULL, NULL));
@@ -1019,7 +1021,16 @@ static void test_worker_start_waits_for_shutdown_join(void) {
         pthread_join(stopper, NULL);
         TEST_FAIL_MESSAGE("Migration shutdown did not reach pthread_join");
     }
-    TEST_ASSERT_EQUAL_INT(0, pthread_create(&starter, NULL, start_worker_on_thread, NULL));
+    int starter_create_result = pthread_create(&starter, NULL, start_worker_on_thread, NULL);
+    if (starter_create_result != 0) {
+        pthread_mutex_lock(&join_gate_mutex);
+        hold_worker_join = false;
+        pthread_cond_broadcast(&join_gate_condition);
+        pthread_mutex_unlock(&join_gate_mutex);
+        pthread_join(stopper, NULL);
+        storage_migration_worker_shutdown();
+        TEST_ASSERT_EQUAL_INT(0, starter_create_result);
+    }
     struct timespec wait_start_deadline;
     clock_gettime(CLOCK_REALTIME, &wait_start_deadline);
     wait_start_deadline.tv_sec += 5;
@@ -1099,7 +1110,7 @@ int main(void) {
     RUN_TEST(test_destination_inspection_error_keeps_cleanup_pending);
     RUN_TEST(test_preexisting_temporary_is_preserved_while_fresh_attempt_succeeds);
     RUN_TEST(test_preexisting_temporary_survives_failed_job_and_later_cleanup);
-    RUN_TEST(test_retry_reclaims_previous_attempt_and_uses_fresh_artifact);
+    RUN_TEST(test_failed_publication_cleans_staging_before_retry);
     RUN_TEST(test_cancelled_job_reclaims_owned_private_staging_entry);
     RUN_TEST(test_preexisting_temporary_symlink_and_target_survive);
     RUN_TEST(test_fresh_attempt_without_legacy_name_keeps_cleanup_pending);
