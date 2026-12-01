@@ -1238,6 +1238,25 @@ unsafe extern "C" fn wipe(mut pointer: *mut ::core::ffi::c_void, mut length: siz
         ::core::ptr::write_volatile(c2rust_fresh4, 0 as ::core::ffi::c_uchar);
     }
 }
+unsafe extern "C" fn valid_sha256_hex(mut checksum: *const ::core::ffi::c_char) -> bool {
+    if checksum.is_null() || strlen(checksum) != 64 as size_t {
+        return r#false != 0;
+    }
+    let mut i: size_t = 0 as size_t;
+    while i < 64 as size_t {
+        if *(*__ctype_b_loc()).offset(
+            *checksum.offset(i as isize) as ::core::ffi::c_uchar as ::core::ffi::c_int as isize
+        ) as ::core::ffi::c_int
+            & C2Rust_Unnamed_0::_ISxdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
+                as ::core::ffi::c_int
+            == 0
+        {
+            return r#false != 0;
+        }
+        i = i.wrapping_add(1);
+    }
+    return r#true != 0;
+}
 unsafe extern "C" fn safe_identifier(
     mut value: *const ::core::ffi::c_char,
     mut maximum: size_t,
@@ -10654,22 +10673,7 @@ unsafe extern "C" fn request(
         headers = next;
     }
     if !checksum.is_null() && *checksum as ::core::ffi::c_int != 0 {
-        let mut checksum_len: size_t = strlen(checksum);
-        let mut checksum_valid: bool = checksum_len == 64 as size_t;
-        let mut i: size_t = 0 as size_t;
-        while checksum_valid as ::core::ffi::c_int != 0 && i < checksum_len {
-            if *(*__ctype_b_loc()).offset(
-                *checksum.offset(i as isize) as ::core::ffi::c_uchar as ::core::ffi::c_int as isize
-            ) as ::core::ffi::c_int
-                & C2Rust_Unnamed_0::_ISxdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
-                    as ::core::ffi::c_int
-                == 0
-            {
-                checksum_valid = r#false != 0;
-            }
-            i = i.wrapping_add(1);
-        }
-        if !checksum_valid {
+        if !valid_sha256_hex(checksum) {
             curl_slist_free_all(headers);
             curl_easy_cleanup(curl);
             curl_free(encoded as *mut ::core::ffi::c_void);
@@ -12610,6 +12614,14 @@ unsafe extern "C" fn multipart_upload(
             error,
             256 as size_t,
             b"multipart upload requires checksum\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        return -1 as ::core::ffi::c_int;
+    }
+    if !valid_sha256_hex(checksum) {
+        snprintf(
+            error,
+            256 as size_t,
+            b"invalid checksum format\0".as_ptr() as *const ::core::ffi::c_char,
         );
         return -1 as ::core::ffi::c_int;
     }
