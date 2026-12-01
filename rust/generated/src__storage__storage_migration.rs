@@ -618,13 +618,23 @@ pub struct storage_migration_source_cleanup_t {
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
+pub struct storage_transfer_control_t {
+    pub cancelled: storage_transfer_cancel_fn,
+    pub context: *mut ::core::ffi::c_void,
+    pub bandwidth_bps: uint64_t,
+    pub job_uuid: *const ::core::ffi::c_char,
+}
+pub type storage_transfer_cancel_fn =
+    Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> bool>;
+pub type atomic_bool = bool;
+#[derive(Copy, Clone)]
+#[repr(C)]
 pub struct mbedtls_sha256_context {
     pub private_buffer: [::core::ffi::c_uchar; 64],
     pub private_total: [uint32_t; 2],
     pub private_state: [uint32_t; 8],
     pub private_is224: ::core::ffi::c_int,
 }
-pub type atomic_bool = bool;
 pub type DIR = __dirstream;
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -635,16 +645,6 @@ pub struct dirent {
     pub d_type: ::core::ffi::c_uchar,
     pub d_name: [::core::ffi::c_char; 256],
 }
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct storage_transfer_control_t {
-    pub cancelled: storage_transfer_cancel_fn,
-    pub context: *mut ::core::ffi::c_void,
-    pub bandwidth_bps: uint64_t,
-    pub job_uuid: *const ::core::ffi::c_char,
-}
-pub type storage_transfer_cancel_fn =
-    Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> bool>;
 pub type sqlite3_destructor_type = Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>;
 pub type sqlite3_int64 = sqlite_int64;
 pub type sqlite_int64 = ::core::ffi::c_longlong;
@@ -1377,6 +1377,286 @@ unsafe extern "C" fn verify_cleanup_publication(
     } else {
         -1 as ::core::ffi::c_int
     };
+}
+unsafe extern "C" fn verify_cleanup_s3_destination(
+    mut job: *const storage_migration_job_t,
+    mut context: *mut ::core::ffi::c_void,
+) -> ::core::ffi::c_int {
+    let mut target: *mut storage_target_t = context as *mut storage_target_t;
+    let mut control: storage_transfer_control_t = storage_transfer_control_t {
+        cancelled: Some(
+            transfer_cancelled as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> bool,
+        ),
+        context: job as *mut ::core::ffi::c_void,
+        bandwidth_bps: (*job).bandwidth_limit_bps,
+        job_uuid: ::core::ptr::null::<::core::ffi::c_char>(),
+    };
+    let mut error: [::core::ffi::c_char; 256] = [
+        0 as ::core::ffi::c_char,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    return storage_s3_verify(
+        target,
+        &raw const (*job).destination_object_key as *const ::core::ffi::c_char,
+        (*job).bytes_total,
+        &raw const (*job).checksum as *const ::core::ffi::c_char,
+        &raw mut control,
+        &raw mut error as *mut ::core::ffi::c_char,
+    );
 }
 unsafe extern "C" fn bind_existing_destination(
     mut job: *const storage_migration_job_t,
@@ -5080,6 +5360,15 @@ unsafe extern "C" fn finish_cleanup(
         parent_path: [0; 512],
         leaf: [0; 512],
     };
+    let mut destination_verify_control: storage_transfer_control_t = storage_transfer_control_t {
+        cancelled: Some(
+            transfer_cancelled as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> bool,
+        ),
+        context: job as *mut ::core::ffi::c_void,
+        bandwidth_bps: (*job).bandwidth_limit_bps,
+        job_uuid: ::core::ptr::null::<::core::ffi::c_char>(),
+    };
+    let mut destination_is_s3: bool = r#false != 0;
     let mut verified: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
     if destination_retained(job) == 1 as ::core::ffi::c_int
         && storage_target_probe_and_publish(
@@ -5094,20 +5383,13 @@ unsafe extern "C" fn finish_cleanup(
             b"s3\0".as_ptr() as *const ::core::ffi::c_char,
         ) == 0
         {
-            let mut control: storage_transfer_control_t = storage_transfer_control_t {
-                cancelled: Some(
-                    transfer_cancelled as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> bool,
-                ),
-                context: job as *mut ::core::ffi::c_void,
-                bandwidth_bps: (*job).bandwidth_limit_bps,
-                job_uuid: ::core::ptr::null::<::core::ffi::c_char>(),
-            };
+            destination_is_s3 = r#true != 0;
             verified = storage_s3_verify(
                 &raw mut destination,
                 &raw mut (*job).destination_object_key as *mut ::core::ffi::c_char,
                 (*job).bytes_total,
                 &raw mut (*job).checksum as *mut ::core::ffi::c_char,
-                &raw mut control,
+                &raw mut destination_verify_control,
                 &raw mut error as *mut ::core::ffi::c_char,
             );
         } else if verify_destination_file_bound(
@@ -5192,14 +5474,28 @@ unsafe extern "C" fn finish_cleanup(
         }
         removed = storage_migration_remove_verified_source(
             job,
-            Some(
-                verify_cleanup_publication
-                    as unsafe extern "C" fn(
-                        *const storage_migration_job_t,
-                        *mut ::core::ffi::c_void,
-                    ) -> ::core::ffi::c_int,
-            ),
-            &raw mut destination_publication as *mut ::core::ffi::c_void,
+            if destination_is_s3 as ::core::ffi::c_int != 0 {
+                Some(
+                    verify_cleanup_s3_destination
+                        as unsafe extern "C" fn(
+                            *const storage_migration_job_t,
+                            *mut ::core::ffi::c_void,
+                        ) -> ::core::ffi::c_int,
+                )
+            } else {
+                Some(
+                    verify_cleanup_publication
+                        as unsafe extern "C" fn(
+                            *const storage_migration_job_t,
+                            *mut ::core::ffi::c_void,
+                        ) -> ::core::ffi::c_int,
+                )
+            },
+            if destination_is_s3 as ::core::ffi::c_int != 0 {
+                &raw mut destination as *mut ::core::ffi::c_void
+            } else {
+                &raw mut destination_publication as *mut ::core::ffi::c_void
+            },
             source_path,
             &raw mut error as *mut ::core::ffi::c_char,
             ::core::ptr::null_mut::<storage_migration_source_cleanup_t>(),
