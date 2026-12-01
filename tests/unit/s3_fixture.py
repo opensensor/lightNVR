@@ -13,7 +13,7 @@ import tempfile
 import threading
 import uuid
 import xml.etree.ElementTree as ET
-from urllib.parse import parse_qsl, quote, unquote, urlsplit
+from urllib.parse import quote, unquote, urlsplit
 
 
 class S3Handler(BaseHTTPRequestHandler):
@@ -94,9 +94,17 @@ class S3Handler(BaseHTTPRequestHandler):
         if payload_hash != 'UNSIGNED-PAYLOAD' and payload_hash != hashlib.sha256(body).hexdigest():
             return False
         url = urlsplit(self.path)
+        raw_query_pairs = []
+        if url.query:
+            for item in url.query.split('&'):
+                if '=' in item:
+                    key, value = item.split('=', 1)
+                else:
+                    key, value = item, ''
+                raw_query_pairs.append((unquote(key), unquote(value)))
         encoded_query_pairs = [
             (quote(k, safe="~"), quote(v, safe="~"))
-            for k, v in parse_qsl(url.query, keep_blank_values=True)
+            for k, v in raw_query_pairs
         ]
         query = '&'.join(f'{k}={v}' for k, v in sorted(encoded_query_pairs))
         canonical_headers = ''.join(f'{key}:{" ".join(self.headers.get(key, "").split())}\n'
