@@ -221,6 +221,9 @@ class S3Handler(BaseHTTPRequestHandler):
                                 return self.respond_unlocked(404, b'<Error><Code>NoSuchUpload</Code></Error>')
                             if 1 in upload['parts']:
                                 break
+                        if 1 not in upload['parts']:
+                            return self.respond_unlocked(
+                                500, b'<Error><Code>InternalError</Code><Message>part 1 did not arrive before retry gate</Message></Error>')
                     first_part_stored = 1 in upload['parts']
                     if bucket == 'multipart-retry' and (
                         (part == 2 and attempt == 1 and first_part_stored) or
