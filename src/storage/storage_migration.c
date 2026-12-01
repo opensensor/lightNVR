@@ -1357,6 +1357,7 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
         job->bytes_total > destination->available_bytes - destination->reserve_bytes) {
         safe_strcpy(error, "Restore would exceed destination free-space reserve", 256, 0); return -1;
     }
+    if (remove_owned_staging(job, error) != 0) return -1;
     char temporary[MAX_PATH_LENGTH];
     char attempt_uuid[LIGHTNVR_UUID_STRING_SIZE];
     if (lightnvr_uuid_generate_v4(attempt_uuid) != 0) return -1;
