@@ -267,10 +267,23 @@ void test_cancelled_interrupted_copy_is_reclaimed(void) {
     storage_migration_job_t job;
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
         db_storage_migration_create(recording_id, destination_uuid, 0, &job));
-    char sql[256];
+
+    char partial_path[MAX_PATH_LENGTH];
+    snprintf(partial_path, sizeof(partial_path), "%s/.staging-%s.partial", destination_path, job.uuid);
+    write_payload(partial_path, "partial payload");
+
+    struct stat partial_stat;
+    TEST_ASSERT_EQUAL_INT(0, stat(partial_path, &partial_stat));
+
+    char sql[1024];
     snprintf(sql, sizeof(sql),
         "UPDATE storage_migration_jobs SET state='copying',cancel_requested=1,"
-        "attempt_count=max_attempts WHERE uuid='%s';", job.uuid);
+        "attempt_count=max_attempts,staging_path='%s',staging_device=%llu,staging_inode=%llu "
+        "WHERE uuid='%s';",
+        partial_path,
+        (unsigned long long) partial_stat.st_dev,
+        (unsigned long long) partial_stat.st_ino,
+        job.uuid);
     TEST_ASSERT_EQUAL_INT(SQLITE_OK,
         sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
     storage_migration_job_t claimed;
@@ -282,6 +295,10 @@ void test_cancelled_interrupted_copy_is_reclaimed(void) {
         db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("cancelled", job.state);
     TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
+    TEST_ASSERT_NOT_EQUAL(0, access(partial_path, F_OK));
+    TEST_ASSERT_TRUE(job.staging_path[0] == '\0');
+    TEST_ASSERT_EQUAL_UINT64(0, job.staging_device);
+    TEST_ASSERT_EQUAL_UINT64(0, job.staging_inode);
 }
 
 void test_active_transfer_is_not_claimed_again(void) {
