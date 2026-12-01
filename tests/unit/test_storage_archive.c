@@ -2296,6 +2296,11 @@ static void test_failed_download_stat_retains_unverified_staging_entry(void) {
     TEST_ASSERT_EQUAL_INT(0, unlink(staging));
 }
 
+void tearDown(void) {
+    fail_download_stat_path = NULL;
+    fail_download_fdopen_path = NULL;
+}
+
 static void test_failed_download_stream_cleans_owned_staging_entry(void) {
     storage_target_t target = archive_target("key-encoding", true);
     char staging[512], error[STORAGE_TARGET_ERROR_MAX] = {0};
