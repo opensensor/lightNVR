@@ -1019,7 +1019,16 @@ static void test_worker_start_waits_for_shutdown_join(void) {
         pthread_join(stopper, NULL);
         TEST_FAIL_MESSAGE("Migration shutdown did not reach pthread_join");
     }
-    TEST_ASSERT_EQUAL_INT(0, pthread_create(&starter, NULL, start_worker_on_thread, NULL));
+    int starter_create_result = pthread_create(&starter, NULL, start_worker_on_thread, NULL);
+    if (starter_create_result != 0) {
+        pthread_mutex_lock(&join_gate_mutex);
+        hold_worker_join = false;
+        pthread_cond_broadcast(&join_gate_condition);
+        pthread_mutex_unlock(&join_gate_mutex);
+        pthread_join(stopper, NULL);
+        storage_migration_worker_shutdown();
+        TEST_ASSERT_EQUAL_INT(0, starter_create_result);
+    }
     struct timespec wait_start_deadline;
     clock_gettime(CLOCK_REALTIME, &wait_start_deadline);
     wait_start_deadline.tv_sec += 5;
