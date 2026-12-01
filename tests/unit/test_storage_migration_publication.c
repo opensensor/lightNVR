@@ -858,35 +858,19 @@ static void test_preexisting_temporary_survives_failed_job_and_later_cleanup(voi
     assert_bytes(destination_path, "unowned final cleanup sentinel");
     assert_source_location(id); assert_cleanup_pending(&job, "failed");
 }
-static void test_retry_reclaims_previous_attempt_and_uses_fresh_artifact(void) {
+static void test_failed_publication_cleans_staging_before_retry(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
-    char previous_artifact_path[MAX_PATH_LENGTH];
-    char retry_artifact_path[MAX_PATH_LENGTH];
-    char previous_artifact_dir[MAX_PATH_LENGTH];
-    char retry_artifact_dir[MAX_PATH_LENGTH];
     publication_error = EIO;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     assert_source_location(id);
-    TEST_ASSERT_EQUAL_INT(0, access(temporary_path, F_OK));
-    TEST_ASSERT_NOT_NULL(strncpy(previous_artifact_path, temporary_path, sizeof(previous_artifact_path)));
-    previous_artifact_path[sizeof(previous_artifact_path) - 1] = '\0';
-    TEST_ASSERT_NOT_NULL(strncpy(previous_artifact_dir, previous_artifact_path, sizeof(previous_artifact_dir)));
-    previous_artifact_dir[sizeof(previous_artifact_dir) - 1] = '\0';
-    TEST_ASSERT_NOT_NULL(dirname(previous_artifact_dir));
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("", job.staging_path);
     publication_error = 0;
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
         "UPDATE storage_migration_jobs SET next_attempt_at=0;", NULL, NULL, NULL));
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
-    TEST_ASSERT_EQUAL_INT(0, access(temporary_path, F_OK));
-    TEST_ASSERT_NOT_NULL(strncpy(retry_artifact_path, temporary_path, sizeof(retry_artifact_path)));
-    retry_artifact_path[sizeof(retry_artifact_path) - 1] = '\0';
-    TEST_ASSERT_NOT_EQUAL(0, strcmp(previous_artifact_path, retry_artifact_path));
-    TEST_ASSERT_NOT_EQUAL_INT(0, access(previous_artifact_path, F_OK));
-    TEST_ASSERT_NOT_NULL(strncpy(retry_artifact_dir, retry_artifact_path, sizeof(retry_artifact_dir)));
-    retry_artifact_dir[sizeof(retry_artifact_dir) - 1] = '\0';
-    TEST_ASSERT_NOT_NULL(dirname(retry_artifact_dir));
-    TEST_ASSERT_NOT_EQUAL(0, strcmp(previous_artifact_dir, retry_artifact_dir));
-    TEST_ASSERT_NOT_EQUAL_INT(0, access(previous_artifact_dir, F_OK));
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
     assert_bytes(destination_path, payload);
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
@@ -1126,7 +1110,7 @@ int main(void) {
     RUN_TEST(test_destination_inspection_error_keeps_cleanup_pending);
     RUN_TEST(test_preexisting_temporary_is_preserved_while_fresh_attempt_succeeds);
     RUN_TEST(test_preexisting_temporary_survives_failed_job_and_later_cleanup);
-    RUN_TEST(test_retry_reclaims_previous_attempt_and_uses_fresh_artifact);
+    RUN_TEST(test_failed_publication_cleans_staging_before_retry);
     RUN_TEST(test_cancelled_job_reclaims_owned_private_staging_entry);
     RUN_TEST(test_preexisting_temporary_symlink_and_target_survive);
     RUN_TEST(test_fresh_attempt_without_legacy_name_keeps_cleanup_pending);
