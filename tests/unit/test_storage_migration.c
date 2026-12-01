@@ -28,6 +28,8 @@ static char source_uuid[LIGHTNVR_UUID_STRING_SIZE];
 static char destination_uuid[LIGHTNVR_UUID_STRING_SIZE];
 static char source_path[MAX_PATH_LENGTH];
 static char destination_path[MAX_PATH_LENGTH];
+static int worker_lock_fd = -1;
+static char worker_lock_path[MAX_PATH_LENGTH];
 
 static void write_payload(const char *path, const char *payload) {
     TEST_ASSERT_EQUAL_INT(0, ensure_path(path));
@@ -348,17 +350,18 @@ void test_worker_lock_prevents_concurrent_recovery(void) {
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
         db_storage_migration_create(recording_id, destination_uuid, 0, &job));
     const char *db_path = sqlite3_db_filename(get_db_handle(), "main");
-    char lock_path[MAX_PATH_LENGTH];
-    int n = snprintf(lock_path, sizeof(lock_path), "%s.migration-worker.lock", db_path);
-    TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof(lock_path));
-    int lock_fd = open(lock_path, O_RDWR | O_CREAT, 0600);
-    TEST_ASSERT_TRUE(lock_fd >= 0);
-    TEST_ASSERT_EQUAL_INT(0, flock(lock_fd, LOCK_EX | LOCK_NB));
+    int n = snprintf(worker_lock_path, sizeof(worker_lock_path), "%s.migration-worker.lock", db_path);
+    TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof(worker_lock_path));
+    worker_lock_fd = open(worker_lock_path, O_RDWR | O_CREAT, 0600);
+    TEST_ASSERT_TRUE(worker_lock_fd >= 0);
+    TEST_ASSERT_EQUAL_INT(0, flock(worker_lock_fd, LOCK_EX | LOCK_NB));
     TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("queued", job.state);
-    TEST_ASSERT_EQUAL_INT(0, flock(lock_fd, LOCK_UN));
-    TEST_ASSERT_EQUAL_INT(0, close(lock_fd));
+    TEST_ASSERT_EQUAL_INT(0, flock(worker_lock_fd, LOCK_UN));
+    TEST_ASSERT_EQUAL_INT(0, close(worker_lock_fd));
+    worker_lock_fd = -1;
+    worker_lock_path[0] = '\0';
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
