@@ -689,6 +689,7 @@ static int publish_verified_temporary(int descriptor, const struct stat *verifie
         if (hash_result == 0)
             safe_strcpy(error, "Published destination changed during final verification",
                         STORAGE_MIGRATION_ERROR_MAX, 0);
+        result = hash_result == -3 ? -3 : -1;
         goto finish;
     }
     publication->fd = descriptor;
