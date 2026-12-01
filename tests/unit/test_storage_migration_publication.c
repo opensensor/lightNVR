@@ -179,7 +179,10 @@ int __wrap_openat(int parent, const char *name, int flags, ...) {
 }
 int __real_fstatat(int, const char *, struct stat *, int);
 int __wrap_fstatat(int parent, const char *name, struct stat *info, int flags) {
-    if (existing_bind_injection == 3 && !strcmp(name, "clip.mp4")) {
+    if (existing_bind_injection == 3 &&
+        injected &&
+        is_destination_open_parent(parent, name) &&
+        !strcmp(name, "clip.mp4")) {
         existing_bind_injection = 0;
         TEST_ASSERT_EQUAL_INT(0, rename(destination_path, verified_part));
         put_file(destination_path, "changed after binding");
