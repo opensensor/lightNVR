@@ -2013,6 +2013,59 @@ static void test_s3_nested_keys_preserve_slashes_and_escape_literal_percent(void
         storage_s3_delete_if_match(&target, key, etag, error));
 }
 
+typedef struct {
+    const char *path;
+    const char *displaced;
+    bool replaced;
+    bool failed;
+} download_replacement_t;
+
+static bool replace_download_before_cancel(void *context) {
+    download_replacement_t *replacement = context;
+    if (!replacement->replaced) {
+        replacement->replaced = true;
+        if (rename(replacement->path, replacement->displaced) != 0) {
+            replacement->failed = true;
+        } else {
+            FILE *file = fopen(replacement->path, "wb");
+            if (!file) replacement->failed = true;
+            else {
+                if (fputs("replacement sentinel", file) < 0) replacement->failed = true;
+                if (fclose(file) != 0) replacement->failed = true;
+            }
+        }
+    }
+    return true;
+}
+
+static void test_cancelled_download_preserves_replacement_staging_path(void) {
+    uint64_t id = recording(false);
+    storage_target_t target = archive_target("download-replacement", true);
+    storage_migration_job_t job = move_recording(id, &target);
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
+    char path[MAX_PATH_LENGTH], displaced[MAX_PATH_LENGTH], error[256] = {0};
+    snprintf(path, sizeof(path), "%s/download.part", root);
+    snprintf(displaced, sizeof(displaced), "%s/original-download.part", root);
+    download_replacement_t replacement = {.path = path, .displaced = displaced};
+    storage_transfer_control_t control = {
+        .cancelled = replace_download_before_cancel, .context = &replacement,
+    };
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_CANCELLED,
+        storage_s3_download(&target, job.destination_object_key, path,
+                            strlen(payload), job.checksum, &control, error));
+    TEST_ASSERT_TRUE(replacement.replaced);
+    TEST_ASSERT_FALSE(replacement.failed);
+    FILE *file = fopen(path, "rb");
+    TEST_ASSERT_NOT_NULL(file);
+    char contents[32] = {0};
+    TEST_ASSERT_EQUAL_size_t(strlen("replacement sentinel"),
+        fread(contents, 1, sizeof(contents), file));
+    TEST_ASSERT_EQUAL_STRING("replacement sentinel", contents);
+    TEST_ASSERT_EQUAL_INT(0, fclose(file));
+    TEST_ASSERT_EQUAL_INT(0, unlink(path));
+    TEST_ASSERT_EQUAL_INT(0, unlink(displaced));
+}
+
 static void test_s3_single_put_rejects_oversized_source_without_job(void) {
     storage_target_t target = archive_target("key-encoding", true);
     char path[512], error[STORAGE_TARGET_ERROR_MAX] = {0};
@@ -2860,6 +2913,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_lifecycle_attestation_rejects_stale_mismatched_and_unsafe_files);
     RUN_TEST(test_lifecycle_attestation_cannot_override_provider_checks);
     RUN_TEST(test_s3_nested_keys_preserve_slashes_and_escape_literal_percent);
+    RUN_TEST(test_cancelled_download_preserves_replacement_staging_path);
     RUN_TEST(test_s3_single_put_rejects_oversized_source_without_job);
     RUN_TEST(test_batch_export_waits_for_verified_archive_source);
     RUN_TEST(test_legacy_age_cleanup_honors_archive_retention_override);
