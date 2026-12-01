@@ -51,6 +51,24 @@ static char *saved_archive_cache_mb;
 static char *saved_archive_credentials_dir;
 static char *saved_storage_read_only;
 static char isolated_attestation_dir[512];
+static const char *fail_download_stat_path;
+int __real_fstat(int, struct stat *);
+int __wrap_fstat(int descriptor, struct stat *status) {
+    if (fail_download_stat_path) {
+        char link[64], path[512];
+        snprintf(link, sizeof(link), "/proc/self/fd/%d", descriptor);
+        ssize_t length = readlink(link, path, sizeof(path) - 1);
+        if (length > 0) {
+            path[length] = '\0';
+            if (!strcmp(path, fail_download_stat_path)) {
+                fail_download_stat_path = NULL;
+                errno = EIO;
+                return -1;
+            }
+        }
+    }
+    return __real_fstat(descriptor, status);
+}
 
 static int remove_fixture_entry(const char *path, const struct stat *statbuf,
                                 int typeflag, struct FTW *ftwbuf) {
@@ -2103,6 +2121,21 @@ static void test_lifecycle_attestation_rejects_stale_mismatched_and_unsafe_files
     TEST_ASSERT_NOT_EQUAL_INT(0, symlinked);
 }
 
+static void test_failed_download_stat_retains_unverified_staging_entry(void) {
+    storage_target_t target = archive_target("key-encoding", true);
+    char staging[512], error[STORAGE_TARGET_ERROR_MAX] = {0};
+    snprintf(staging, sizeof(staging), "%s/stat-failure-stage.bin", root);
+    fail_download_stat_path = staging;
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_ERROR,
+        storage_s3_download(&target, "not-requested", staging, 0, NULL, NULL, error));
+    TEST_ASSERT_NULL(fail_download_stat_path);
+    TEST_ASSERT_NOT_NULL(strstr(error, "retained for inspection"));
+    struct stat status;
+    TEST_ASSERT_EQUAL_INT(0, stat(staging, &status));
+    TEST_ASSERT_EQUAL_INT64(0, status.st_size);
+    TEST_ASSERT_EQUAL_INT(0, unlink(staging));
+}
+
 static void test_s3_nested_keys_preserve_slashes_and_escape_literal_percent(void) {
     storage_target_t target = archive_target("key-encoding", true);
     char checksum[65], error[256];
@@ -3148,6 +3181,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_scoped_credentials_use_fresh_operator_lifecycle_inspection);
     RUN_TEST(test_lifecycle_attestation_rejects_stale_mismatched_and_unsafe_files);
     RUN_TEST(test_lifecycle_attestation_cannot_override_provider_checks);
+    RUN_TEST(test_failed_download_stat_retains_unverified_staging_entry);
     RUN_TEST(test_s3_nested_keys_preserve_slashes_and_escape_literal_percent);
     RUN_TEST(test_cancelled_download_preserves_replacement_staging_path);
     RUN_TEST(test_successful_download_rejects_replaced_staging_path);
