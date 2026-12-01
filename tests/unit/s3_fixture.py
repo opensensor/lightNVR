@@ -86,7 +86,7 @@ class S3Handler(BaseHTTPRequestHandler):
             return False
         if len(set(signed_headers)) != len(signed_headers):
             return False
-        if 'host' not in signed_headers:
+        if 'host' not in signed_headers or 'x-amz-date' not in signed_headers:
             return False
         if any(header not in self.headers for header in signed_headers):
             return False
