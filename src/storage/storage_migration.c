@@ -1254,6 +1254,12 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
                         sizeof(error), 0);
             removed = -1;
         } else if (storage_s3_probe(&source, false) == 0) {
+            if (!destination_is_s3 && !publication_still_verified(&destination_publication)) {
+                release_publication(&destination_publication);
+                db_storage_migration_defer_cleanup(job,
+                    "Source retained: committed destination identity changed during source probe");
+                return -1;
+            }
             removed = storage_s3_delete_if_match(&source, job->source_object_key,
                                                   job->source_etag, error);
         } else {
