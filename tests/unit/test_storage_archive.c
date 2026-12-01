@@ -1422,7 +1422,11 @@ static void test_replaced_s3_source_survives_migration_and_recording_cleanup(voi
     TEST_ASSERT_EQUAL_INT(1, storage_recording_delete(id, "unit", NULL));
     TEST_ASSERT_EQUAL_INT(1, scalar("SELECT count(*) FROM storage_deletion_objects "
                                     "WHERE deletion_kind='verified_source' AND source_etag<>'';"));
-    for (int i = 0; i < 4; i++) storage_deletion_process_one();
+    int deletion_work_count = 0;
+    for (int i = 0; i < 4; i++) {
+        deletion_work_count += storage_deletion_process_one();
+    }
+    TEST_ASSERT_GREATER_THAN_INT(0, deletion_work_count);
     TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
         storage_s3_verify(&target, restore.source_object_key, strlen(replacement),
                           checksum, NULL, error));
