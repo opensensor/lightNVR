@@ -300,13 +300,14 @@ unsafe extern "C" {
         control: *const storage_transfer_control_t,
         error: *mut ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
-    unsafe fn storage_s3_download(
+    unsafe fn storage_s3_download_with_fd(
         target: *const storage_target_t,
         key: *const ::core::ffi::c_char,
         path: *const ::core::ffi::c_char,
         expected_size: uint64_t,
         expected_checksum: *const ::core::ffi::c_char,
         control: *const storage_transfer_control_t,
+        owned_fd: *mut ::core::ffi::c_int,
         error: *mut ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
     unsafe fn storage_s3_verify(
@@ -7069,6 +7070,9 @@ unsafe extern "C" fn restore_to_filesystem(
         );
         return -1 as ::core::ffi::c_int;
     }
+    if remove_owned_staging(job, error) != 0 as ::core::ffi::c_int {
+        return -1 as ::core::ffi::c_int;
+    }
     let mut temporary: [::core::ffi::c_char; 512] = [0; 512];
     let mut attempt_uuid: [::core::ffi::c_char; 37] = [0; 37];
     if lightnvr_uuid_generate_v4(&raw mut attempt_uuid as *mut ::core::ffi::c_char)
@@ -7098,24 +7102,19 @@ unsafe extern "C" fn restore_to_filesystem(
         bandwidth_bps: (*job).bandwidth_limit_bps,
         job_uuid: ::core::ptr::null::<::core::ffi::c_char>(),
     };
-    let mut result: ::core::ffi::c_int = storage_s3_download(
+    let mut temp_fd: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
+    let mut result: ::core::ffi::c_int = storage_s3_download_with_fd(
         source,
         &raw mut (*job).source_object_key as *mut ::core::ffi::c_char,
         &raw mut temporary as *mut ::core::ffi::c_char,
         (*job).bytes_total,
         checksum,
         &raw mut control,
+        &raw mut temp_fd,
         error,
     );
     if result != 0 {
         return result;
-    }
-    let mut temp_fd: ::core::ffi::c_int = open(
-        &raw mut temporary as *mut ::core::ffi::c_char,
-        O_RDONLY | O_CLOEXEC | O_NOFOLLOW,
-    );
-    if temp_fd < 0 as ::core::ffi::c_int {
-        return -1 as ::core::ffi::c_int;
     }
     let mut temp_fd_stat: stat = stat {
         st_dev: 0,
@@ -7143,17 +7142,14 @@ unsafe extern "C" fn restore_to_filesystem(
         },
         __glibc_reserved: [0; 3],
     };
-    if fstat(temp_fd, &raw mut temp_fd_stat) != 0 as ::core::ffi::c_int {
-        close(temp_fd);
-        return -1 as ::core::ffi::c_int;
-    }
-    if db_storage_migration_bind_staging(
-        &raw mut (*job).uuid as *mut ::core::ffi::c_char,
-        &raw mut temporary as *mut ::core::ffi::c_char,
-        temp_fd_stat.st_dev as uint64_t,
-        temp_fd_stat.st_ino as uint64_t,
-    )
-    .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+    if fstat(temp_fd, &raw mut temp_fd_stat) != 0 as ::core::ffi::c_int
+        || db_storage_migration_bind_staging(
+            &raw mut (*job).uuid as *mut ::core::ffi::c_char,
+            &raw mut temporary as *mut ::core::ffi::c_char,
+            temp_fd_stat.st_dev as uint64_t,
+            temp_fd_stat.st_ino as uint64_t,
+        )
+        .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
     {
         safe_strcpy(
             error,

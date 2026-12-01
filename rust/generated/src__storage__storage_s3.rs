@@ -1118,7 +1118,7 @@ pub const ENOENT: ::core::ffi::c_int = 2 as ::core::ffi::c_int;
 pub const EINVAL: ::core::ffi::c_int = 22 as ::core::ffi::c_int;
 pub const __S_IFMT: ::core::ffi::c_int = 0o170000 as ::core::ffi::c_int;
 pub const O_RDONLY: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-pub const O_WRONLY: ::core::ffi::c_int = 0o1 as ::core::ffi::c_int;
+pub const O_RDWR: ::core::ffi::c_int = 0o2 as ::core::ffi::c_int;
 pub const O_CREAT: ::core::ffi::c_int = 0o100 as ::core::ffi::c_int;
 pub const O_EXCL: ::core::ffi::c_int = 0o200 as ::core::ffi::c_int;
 pub const O_NONBLOCK: ::core::ffi::c_int = 0o4000 as ::core::ffi::c_int;
@@ -13528,18 +13528,22 @@ unsafe extern "C" fn remove_failed_download(
     return result;
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn storage_s3_download(
+pub unsafe extern "C" fn storage_s3_download_with_fd(
     mut target: *const storage_target_t,
     mut key: *const ::core::ffi::c_char,
     mut path: *const ::core::ffi::c_char,
     mut expected_size: uint64_t,
     mut expected_checksum: *const ::core::ffi::c_char,
     mut control: *const storage_transfer_control_t,
+    mut owned_fd: *mut ::core::ffi::c_int,
     mut error: *mut ::core::ffi::c_char,
 ) -> ::core::ffi::c_int {
+    if !owned_fd.is_null() {
+        *owned_fd = -1 as ::core::ffi::c_int;
+    }
     let mut descriptor: ::core::ffi::c_int = open(
         path,
-        O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,
+        O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW,
         0o600 as ::core::ffi::c_int,
     );
     if descriptor < 0 as ::core::ffi::c_int {
@@ -13755,8 +13759,33 @@ pub unsafe extern "C" fn storage_s3_download(
                 as *const ::core::ffi::c_char,
         );
     }
-    close(identity_fd);
+    if result == 0 as ::core::ffi::c_int && !owned_fd.is_null() {
+        *owned_fd = identity_fd;
+    } else {
+        close(identity_fd);
+    }
     return result;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn storage_s3_download(
+    mut target: *const storage_target_t,
+    mut key: *const ::core::ffi::c_char,
+    mut path: *const ::core::ffi::c_char,
+    mut expected_size: uint64_t,
+    mut expected_checksum: *const ::core::ffi::c_char,
+    mut control: *const storage_transfer_control_t,
+    mut error: *mut ::core::ffi::c_char,
+) -> ::core::ffi::c_int {
+    return storage_s3_download_with_fd(
+        target,
+        key,
+        path,
+        expected_size,
+        expected_checksum,
+        control,
+        ::core::ptr::null_mut::<::core::ffi::c_int>(),
+        error,
+    );
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn storage_s3_delete(

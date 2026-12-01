@@ -1357,6 +1357,7 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
         job->bytes_total > destination->available_bytes - destination->reserve_bytes) {
         safe_strcpy(error, "Restore would exceed destination free-space reserve", 256, 0); return -1;
     }
+    if (remove_owned_staging(job, error) != 0) return -1;
     char temporary[MAX_PATH_LENGTH];
     char attempt_uuid[LIGHTNVR_UUID_STRING_SIZE];
     if (lightnvr_uuid_generate_v4(attempt_uuid) != 0) return -1;
@@ -1365,19 +1366,16 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
     if (n < 0 || n >= (int)sizeof(temporary) || ensure_path(temporary)) return -1;
     storage_transfer_control_t control = {.cancelled = transfer_cancelled, .context = job,
                                           .bandwidth_bps = job->bandwidth_limit_bps};
-    int result = storage_s3_download(source, job->source_object_key, temporary, job->bytes_total, checksum, &control, error);
+    int temp_fd = -1;
+    int result = storage_s3_download_with_fd(source, job->source_object_key, temporary,
+                                             job->bytes_total, checksum, &control, &temp_fd, error);
     /* The downloader owns and cleans its O_EXCL staging file on failure. A
      * name collision is never ours to unlink. */
     if (result) return result;
 
-    int temp_fd = open(temporary, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
-    if (temp_fd < 0) return -1;
     struct stat temp_fd_stat;
-    if (fstat(temp_fd, &temp_fd_stat) != 0) {
-        close(temp_fd);
-        return -1;
-    }
-    if (db_storage_migration_bind_staging(job->uuid, temporary,
+    if (fstat(temp_fd, &temp_fd_stat) != 0 ||
+        db_storage_migration_bind_staging(job->uuid, temporary,
             (uint64_t)temp_fd_stat.st_dev,
             (uint64_t)temp_fd_stat.st_ino) != DB_STORAGE_MIGRATION_OK) {
         safe_strcpy(error, "Cannot persist restore staging ownership", 256, 0);

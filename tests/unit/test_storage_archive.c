@@ -88,11 +88,28 @@ int __wrap_fstat(int descriptor, struct stat *status) {
     return __real_fstat(descriptor, status);
 }
 static int staging_bind_count;
+static bool replace_restore_staging_on_bind;
+static char replaced_restore_staging[512];
+static char displaced_restore_staging[512];
 db_storage_migration_result_t __real_db_storage_migration_bind_staging(
     const char *, const char *, uint64_t, uint64_t);
 db_storage_migration_result_t __wrap_db_storage_migration_bind_staging(
     const char *uuid, const char *path, uint64_t dev, uint64_t ino) {
     staging_bind_count++;
+    if (replace_restore_staging_on_bind) {
+        replace_restore_staging_on_bind = false;
+        TEST_ASSERT_TRUE(strlen(path) < sizeof(replaced_restore_staging));
+        snprintf(replaced_restore_staging, sizeof(replaced_restore_staging), "%s", path);
+        int n = snprintf(displaced_restore_staging, sizeof(displaced_restore_staging),
+                         "%s.displaced", path);
+        TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof(displaced_restore_staging));
+        TEST_ASSERT_EQUAL_INT(0, rename(path, displaced_restore_staging));
+        FILE *replacement = fopen(path, "wb");
+        TEST_ASSERT_NOT_NULL(replacement);
+        const char *marker = "unowned restore staging replacement";
+        TEST_ASSERT_EQUAL_size_t(strlen(marker), fwrite(marker, 1, strlen(marker), replacement));
+        TEST_ASSERT_EQUAL_INT(0, fclose(replacement));
+    }
     return __real_db_storage_migration_bind_staging(uuid, path, dev, ino);
 }
 
@@ -1531,6 +1548,33 @@ static void test_archive_restore_without_retrieval_cache(void) {
     char error[256];
     TEST_ASSERT_EQUAL_INT(STORAGE_S3_MISSING, storage_s3_stat(&target, archived.destination_object_key, &size, error));
     unlink(metadata.file_path);
+}
+
+static void test_restore_staging_replacement_is_preserved(void) {
+    uint64_t id = recording(true);
+    storage_target_t target = archive_target("restore-replacement", true);
+    storage_migration_job_t archived = move_recording(id, &target);
+    TEST_ASSERT_EQUAL_STRING("completed", archived.state);
+    storage_migration_job_t restore;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(id, source_uuid, 0, &restore));
+    replace_restore_staging_on_bind = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(replace_restore_staging_on_bind);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(restore.uuid, &restore));
+    TEST_ASSERT_NOT_EQUAL_INT(0, strcmp("completed", restore.state));
+    recording_metadata_t metadata;
+    TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
+    TEST_ASSERT_EQUAL_STRING(target.uuid, metadata.storage_target_uuid);
+    FILE *replacement = fopen(replaced_restore_staging, "rb");
+    TEST_ASSERT_NOT_NULL(replacement);
+    char bytes[64] = {0};
+    size_t length = fread(bytes, 1, sizeof(bytes) - 1, replacement);
+    TEST_ASSERT_EQUAL_INT(0, fclose(replacement));
+    TEST_ASSERT_EQUAL_size_t(strlen("unowned restore staging replacement"), length);
+    TEST_ASSERT_EQUAL_STRING("unowned restore staging replacement", bytes);
+    TEST_ASSERT_EQUAL_INT(0, unlink(replaced_restore_staging));
+    TEST_ASSERT_EQUAL_INT(0, unlink(displaced_restore_staging));
 }
 
 static void test_replaced_s3_source_survives_migration_and_recording_cleanup(void) {
@@ -3217,6 +3261,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_archive_range_proxy_and_disconnect);
     RUN_TEST(test_retention_after_archive_and_indefinite_override);
     RUN_TEST(test_archive_restore_without_retrieval_cache);
+    RUN_TEST(test_restore_staging_replacement_is_preserved);
     RUN_TEST(test_replaced_s3_source_survives_migration_and_recording_cleanup);
     RUN_TEST(test_policy_expiry_rechecks_override);
     RUN_TEST(test_retrieval_wait_does_not_exhaust_migration_attempts);
