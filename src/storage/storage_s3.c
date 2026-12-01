@@ -536,6 +536,10 @@ int storage_s3_read_range(const storage_target_t *target, const char *key,
     }
     s3_io_t io = {.data = buffer, .limit = length, .control = control};
     if (expected_etag && expected_etag[0]) {
+        if (strchr(expected_etag, '\r') || strchr(expected_etag, '\n')) {
+            error_set(error, "Expected ETag contains an unsafe character");
+            return STORAGE_S3_ERROR;
+        }
         int n = snprintf(io.if_match, sizeof(io.if_match), "%s", expected_etag);
         if (n < 0 || (size_t)n >= sizeof(io.if_match)) {
             error_set(error, "Expected ETag is too long");

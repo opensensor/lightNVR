@@ -2279,6 +2279,9 @@ static void test_range_read_rejects_replaced_archive_object(void) {
     TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
         storage_s3_upload(&target, "range-identity", path, NULL, NULL, error));
     char bytes[9] = {0};
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_ERROR,
+        storage_s3_read_range(&target, "range-identity", 0, 8, 8,
+                              "\"bad\"\r\nX-Injected: yes", bytes, NULL, error));
     TEST_ASSERT_EQUAL_INT(STORAGE_S3_CONFLICT,
         storage_s3_read_range(&target, "range-identity", 0, 8, 8,
                               old_etag, bytes, NULL, error));
