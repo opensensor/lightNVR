@@ -209,6 +209,10 @@ pub struct storage_migration_job_t {
     pub source_ino: uint64_t,
     pub source_ctime_sec: int64_t,
     pub source_ctime_nsec: int64_t,
+    pub source_etag: [::core::ffi::c_char; 192],
+    pub staging_path: [::core::ffi::c_char; 512],
+    pub staging_dev: uint64_t,
+    pub staging_ino: uint64_t,
 }
 pub type uint64_t = u64;
 #[derive(Copy, Clone)]
@@ -835,6 +839,10 @@ unsafe extern "C" fn lifecycle_schedule(mut max_jobs: ::core::ffi::c_int) -> ::c
                 source_ino: 0,
                 source_ctime_sec: 0,
                 source_ctime_nsec: 0,
+                source_etag: [0; 192],
+                staging_path: [0; 512],
+                staging_dev: 0,
+                staging_ino: 0,
             };
             let mut created: db_storage_migration_result_t = db_storage_migration_create_operation(
                 (*candidate_0).recording_id,

@@ -114,6 +114,12 @@ unsafe extern "C" {
         key: *const ::core::ffi::c_char,
         error: *mut ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
+    unsafe fn storage_s3_delete_if_match(
+        target: *const storage_target_t,
+        key: *const ::core::ffi::c_char,
+        etag: *const ::core::ffi::c_char,
+        error: *mut ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
     unsafe fn safe_strcpy(
         dest: *mut ::core::ffi::c_char,
         src: *const ::core::ffi::c_char,
@@ -201,6 +207,7 @@ pub struct deletion_item_t {
     pub kind: [::core::ffi::c_char; 24],
     pub migration_job_uuid: [::core::ffi::c_char; 37],
     pub source_checksum: [::core::ffi::c_char; 65],
+    pub source_etag: [::core::ffi::c_char; 192],
     pub source_identity_known: bool,
     pub source_dev: uint64_t,
     pub source_ino: uint64_t,
@@ -261,6 +268,10 @@ pub struct storage_migration_job_t {
     pub source_ino: uint64_t,
     pub source_ctime_sec: int64_t,
     pub source_ctime_nsec: int64_t,
+    pub source_etag: [::core::ffi::c_char; 192],
+    pub staging_path: [::core::ffi::c_char; 512],
+    pub staging_dev: uint64_t,
+    pub staging_ino: uint64_t,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -1455,6 +1466,18 @@ unsafe extern "C" fn process_item(
                             &raw const (*item).upload_id as *const ::core::ffi::c_char,
                             &raw mut error as *mut ::core::ffi::c_char,
                         ) == 0 as ::core::ffi::c_int;
+                } else if strcmp(
+                    &raw const (*item).kind as *const ::core::ffi::c_char,
+                    b"verified_source\0".as_ptr() as *const ::core::ffi::c_char,
+                ) == 0 as ::core::ffi::c_int
+                {
+                    success = (*item).source_etag[0usize] as ::core::ffi::c_int != 0
+                        && storage_s3_delete_if_match(
+                            &raw mut target,
+                            &raw const (*item).key as *const ::core::ffi::c_char,
+                            &raw const (*item).source_etag as *const ::core::ffi::c_char,
+                            &raw mut error as *mut ::core::ffi::c_char,
+                        ) == 0 as ::core::ffi::c_int;
                 } else {
                     success = storage_s3_abort_upload(
                         &raw mut target,
@@ -1590,6 +1613,10 @@ unsafe extern "C" fn process_item(
                 source_ino: 0,
                 source_ctime_sec: 0,
                 source_ctime_nsec: 0,
+                source_etag: [0; 192],
+                staging_path: [0; 512],
+                staging_dev: 0,
+                staging_ino: 0,
             };
             safe_strcpy(
                 &raw mut source.uuid as *mut ::core::ffi::c_char,
@@ -1943,9 +1970,9 @@ unsafe extern "C" fn process_due(
     mut local_only: bool,
     mut removed: *mut uint64_t,
 ) -> ::core::ffi::c_int {
-    static mut scoped: *const ::core::ffi::c_char = b"SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id,o.deletion_kind,o.migration_job_uuid,o.source_checksum,o.source_identity_known,o.source_dev,o.source_ino,o.source_ctime_sec,o.source_ctime_nsec FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.deletion_uuid=?1 AND o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now') AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_read_leases l ON l.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND l.expires_at>strftime('%s','now')) AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_retrieval_jobs j ON j.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND j.state='fetching') ORDER BY o.id LIMIT ?3;\0"
+    static mut scoped: *const ::core::ffi::c_char = b"SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id,o.deletion_kind,o.migration_job_uuid,o.source_checksum,o.source_identity_known,o.source_dev,o.source_ino,o.source_ctime_sec,o.source_ctime_nsec,o.source_etag FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.deletion_uuid=?1 AND o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now') AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_read_leases l ON l.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND l.expires_at>strftime('%s','now')) AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_retrieval_jobs j ON j.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND j.state='fetching') ORDER BY o.id LIMIT ?3;\0"
         .as_ptr() as *const ::core::ffi::c_char;
-    static mut sweep: *const ::core::ffi::c_char = b"SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id,o.deletion_kind,o.migration_job_uuid,o.source_checksum,o.source_identity_known,o.source_dev,o.source_ino,o.source_ctime_sec,o.source_ctime_nsec FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now') AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_read_leases l ON l.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND l.expires_at>strftime('%s','now')) AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_retrieval_jobs j ON j.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND j.state='fetching') ORDER BY o.next_attempt_at,o.id LIMIT ?3;\0"
+    static mut sweep: *const ::core::ffi::c_char = b"SELECT o.id,o.deletion_uuid,COALESCE(o.target_uuid,''),o.object_key,o.file_path,o.size_bytes,o.upload_id,o.deletion_kind,o.migration_job_uuid,o.source_checksum,o.source_identity_known,o.source_dev,o.source_ino,o.source_ctime_sec,o.source_ctime_nsec,o.source_etag FROM storage_deletion_objects o LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.state<>'completed' AND o.next_attempt_at<=strftime('%s','now') AND (?2=0 OR COALESCE(t.target_type,'filesystem')='filesystem') AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_read_leases l ON l.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND l.expires_at>strftime('%s','now')) AND NOT EXISTS(SELECT 1 FROM storage_deletions d JOIN storage_retrieval_jobs j ON j.recording_id=d.recording_id WHERE d.uuid=o.deletion_uuid AND j.state='fetching') ORDER BY o.next_attempt_at,o.id LIMIT ?3;\0"
         .as_ptr() as *const ::core::ffi::c_char;
     static mut last_sweep: time_t = 0;
     let mut db: *mut sqlite3 = get_db_handle();
@@ -1964,6 +1991,7 @@ unsafe extern "C" fn process_due(
         kind: [0; 24],
         migration_job_uuid: [0; 37],
         source_checksum: [0; 65],
+        source_etag: [0; 192],
         source_identity_known: false,
         source_dev: 0,
         source_ino: 0,
@@ -2095,6 +2123,13 @@ unsafe extern "C" fn process_due(
                 sqlite3_column_int64(statement, 13 as ::core::ffi::c_int) as int64_t;
             (*item).source_ctime_nsec =
                 sqlite3_column_int64(statement, 14 as ::core::ffi::c_int) as int64_t;
+            safe_strcpy(
+                &raw mut (*item).source_etag as *mut ::core::ffi::c_char,
+                sqlite3_column_text(statement, 15 as ::core::ffi::c_int)
+                    as *const ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 192]>(),
+                0 as size_t,
+            );
             (*item).claimed = 0 as ::core::ffi::c_int;
         }
         if count == 32 as ::core::ffi::c_int {
@@ -2783,7 +2818,7 @@ unsafe extern "C" fn recording_delete(
             .as_ptr() as *const ::core::ffi::c_char,
         b"INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,size_bytes) SELECT ?2,target_uuid,object_key,size_bytes FROM storage_recording_copies WHERE recording_id=?1;\0"
             .as_ptr() as *const ::core::ffi::c_char,
-        b"INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,size_bytes,deletion_kind,migration_job_uuid,source_checksum,source_identity_known,source_dev,source_ino,source_ctime_sec,source_ctime_nsec) SELECT ?2,j.source_target_uuid,j.source_object_key,j.bytes_total,CASE WHEN t.target_type='filesystem' THEN 'verified_source' ELSE 'ordinary' END,j.uuid,j.checksum,j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec FROM storage_migration_jobs j JOIN storage_targets t ON t.uuid=j.source_target_uuid WHERE j.recording_id=?1 AND j.state='cleanup_pending';\0"
+        b"INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,size_bytes,deletion_kind,migration_job_uuid,source_checksum,source_identity_known,source_dev,source_ino,source_ctime_sec,source_ctime_nsec,source_etag) SELECT ?2,j.source_target_uuid,j.source_object_key,j.bytes_total,'verified_source',j.uuid,j.checksum,j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec,j.source_etag FROM storage_migration_jobs j JOIN storage_targets t ON t.uuid=j.source_target_uuid WHERE j.recording_id=?1 AND j.state='cleanup_pending';\0"
             .as_ptr() as *const ::core::ffi::c_char,
         b"INSERT INTO storage_deletion_objects(deletion_uuid,target_uuid,object_key,upload_id,deletion_kind) SELECT ?2,j.destination_target_uuid,j.destination_object_key,j.upload_id,'abort_upload' FROM storage_migration_jobs j JOIN storage_targets t ON t.uuid=j.destination_target_uuid WHERE j.recording_id=?1 AND j.state NOT IN('completed','cleanup_pending') AND t.target_type='s3' AND j.upload_id<>'';\0"
             .as_ptr() as *const ::core::ffi::c_char,

@@ -1468,7 +1468,23 @@ static mut migration_0099_down: [::core::ffi::c_char; 528] = unsafe {
         *b"ALTER TABLE storage_deletion_objects DROP COLUMN source_ctime_nsec;\nALTER TABLE storage_deletion_objects DROP COLUMN source_ctime_sec;\nALTER TABLE storage_deletion_objects DROP COLUMN source_ino;\nALTER TABLE storage_deletion_objects DROP COLUMN source_dev;\nALTER TABLE storage_deletion_objects DROP COLUMN source_identity_known;\nALTER TABLE storage_deletion_objects DROP COLUMN source_checksum;\nALTER TABLE storage_deletion_objects DROP COLUMN migration_job_uuid;\nALTER TABLE storage_deletion_objects DROP COLUMN deletion_kind;\0",
     )
 };
-static mut embedded_migrations_data: [migration_t; 99] = unsafe {
+static mut migration_0100_up: [::core::ffi::c_char; 427] = unsafe {
+    ::core::mem::transmute::<
+        [u8; 427],
+        [::core::ffi::c_char; 427],
+    >(
+        *b"ALTER TABLE storage_migration_jobs ADD COLUMN source_etag TEXT NOT NULL DEFAULT '';\nALTER TABLE storage_migration_jobs ADD COLUMN staging_path TEXT NOT NULL DEFAULT '';\nALTER TABLE storage_migration_jobs ADD COLUMN staging_dev INTEGER NOT NULL DEFAULT 0;\nALTER TABLE storage_migration_jobs ADD COLUMN staging_ino INTEGER NOT NULL DEFAULT 0;\nALTER TABLE storage_deletion_objects ADD COLUMN source_etag TEXT NOT NULL DEFAULT '';\0",
+    )
+};
+static mut migration_0100_down: [::core::ffi::c_char; 303] = unsafe {
+    ::core::mem::transmute::<
+        [u8; 303],
+        [::core::ffi::c_char; 303],
+    >(
+        *b"ALTER TABLE storage_deletion_objects DROP COLUMN source_etag;\nALTER TABLE storage_migration_jobs DROP COLUMN staging_ino;\nALTER TABLE storage_migration_jobs DROP COLUMN staging_dev;\nALTER TABLE storage_migration_jobs DROP COLUMN staging_path;\nALTER TABLE storage_migration_jobs DROP COLUMN source_etag;\0",
+    )
+};
+static mut embedded_migrations_data: [migration_t; 100] = unsafe {
     [
         migration_t {
             version: ::core::mem::transmute::<
@@ -3153,9 +3169,26 @@ static mut embedded_migrations_data: [migration_t; 99] = unsafe {
             status: migrate_status_t::MIGRATE_STATUS_PENDING,
             is_embedded: r#true != 0,
         },
+        migration_t {
+            version: ::core::mem::transmute::<
+                [u8; 32],
+                [::core::ffi::c_char; 32],
+            >(*b"0100\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"),
+            description: ::core::mem::transmute::<
+                [u8; 256],
+                [::core::ffi::c_char; 256],
+            >(
+                *b"storage_migration_source_etag\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+            filepath: [0; 512],
+            sql_up: &raw const migration_0100_up as *const ::core::ffi::c_char,
+            sql_down: &raw const migration_0100_down as *const ::core::ffi::c_char,
+            status: migrate_status_t::MIGRATE_STATUS_PENDING,
+            is_embedded: r#true != 0,
+        },
     ]
 };
-pub const EMBEDDED_MIGRATIONS_COUNT: ::core::ffi::c_int = 99 as ::core::ffi::c_int;
+pub const EMBEDDED_MIGRATIONS_COUNT: ::core::ffi::c_int = 100 as ::core::ffi::c_int;
 pub const LOG_COMPONENT: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const _log_stream_name: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const DEFAULT_MIGRATIONS_DIR: [::core::ffi::c_char; 31] = unsafe {

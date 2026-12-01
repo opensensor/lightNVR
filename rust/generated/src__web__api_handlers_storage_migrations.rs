@@ -275,6 +275,10 @@ pub struct storage_migration_job_t {
     pub source_ino: uint64_t,
     pub source_ctime_sec: int64_t,
     pub source_ctime_nsec: int64_t,
+    pub source_etag: [::core::ffi::c_char; 192],
+    pub staging_path: [::core::ffi::c_char; 512],
+    pub staging_dev: uint64_t,
+    pub staging_ino: uint64_t,
 }
 pub type cJSON_bool = ::core::ffi::c_int;
 #[derive(Copy, Clone)]
@@ -971,6 +975,10 @@ pub unsafe extern "C" fn handle_post_storage_migration(
         source_ino: 0,
         source_ctime_sec: 0,
         source_ctime_nsec: 0,
+        source_etag: [0; 192],
+        staging_path: [0; 512],
+        staging_dev: 0,
+        staging_ino: 0,
     };
     let mut result: db_storage_migration_result_t = db_storage_migration_create_operation(
         recording_id,
@@ -1091,6 +1099,10 @@ pub unsafe extern "C" fn handle_get_storage_migration(
         source_ino: 0,
         source_ctime_sec: 0,
         source_ctime_nsec: 0,
+        source_etag: [0; 192],
+        staging_path: [0; 512],
+        staging_dev: 0,
+        staging_ino: 0,
     };
     let mut result: db_storage_migration_result_t =
         db_storage_migration_get(&raw mut uuid as *mut ::core::ffi::c_char, &raw mut job);
@@ -1162,6 +1174,10 @@ unsafe extern "C" fn handle_job_action(
         source_ino: 0,
         source_ctime_sec: 0,
         source_ctime_nsec: 0,
+        source_etag: [0; 192],
+        staging_path: [0; 512],
+        staging_dev: 0,
+        staging_ino: 0,
     };
     let mut result: db_storage_migration_result_t =
         db_storage_migration_result_t(if retry as ::core::ffi::c_int != 0 {

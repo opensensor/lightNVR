@@ -141,15 +141,32 @@ unsafe extern "C" {
         output: *mut ::core::ffi::c_uchar,
     ) -> ::core::ffi::c_int;
     unsafe fn fstat(__fd: ::core::ffi::c_int, __buf: *mut stat) -> ::core::ffi::c_int;
+    unsafe fn fstatat(
+        __fd: ::core::ffi::c_int,
+        __file: *const ::core::ffi::c_char,
+        __buf: *mut stat,
+        __flag: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
+    unsafe fn mkdirat(
+        __fd: ::core::ffi::c_int,
+        __path: *const ::core::ffi::c_char,
+        __mode: __mode_t,
+    ) -> ::core::ffi::c_int;
     unsafe fn close(__fd: ::core::ffi::c_int) -> ::core::ffi::c_int;
     unsafe fn read(
         __fd: ::core::ffi::c_int,
         __buf: *mut ::core::ffi::c_void,
         __nbytes: size_t,
     ) -> ssize_t;
+    unsafe fn dup(__fd: ::core::ffi::c_int) -> ::core::ffi::c_int;
     unsafe fn geteuid() -> __uid_t;
-    unsafe fn unlink(__name: *const ::core::ffi::c_char) -> ::core::ffi::c_int;
+    unsafe fn unlinkat(
+        __fd: ::core::ffi::c_int,
+        __name: *const ::core::ffi::c_char,
+        __flag: ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     unsafe fn fsync(__fd: ::core::ffi::c_int) -> ::core::ffi::c_int;
+    unsafe fn syscall(__sysno: ::core::ffi::c_long, ...) -> ::core::ffi::c_long;
     unsafe fn safe_strcpy(
         dest: *mut ::core::ffi::c_char,
         src: *const ::core::ffi::c_char,
@@ -184,6 +201,13 @@ unsafe extern "C" {
     unsafe fn pthread_mutex_unlock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn get_db_handle() -> *mut sqlite3;
     unsafe fn get_db_mutex() -> *mut pthread_mutex_t;
+    unsafe fn _log_message_ctx(
+        level: log_level_t,
+        component: *const ::core::ffi::c_char,
+        stream: *const ::core::ffi::c_char,
+        format: *const ::core::ffi::c_char,
+        ...
+    );
     unsafe fn memcpy(
         __dest: *mut ::core::ffi::c_void,
         __src: *const ::core::ffi::c_void,
@@ -204,6 +228,10 @@ unsafe extern "C" {
         __c: ::core::ffi::c_int,
         __n: size_t,
     ) -> *mut ::core::ffi::c_void;
+    unsafe fn strcpy(
+        __dest: *mut ::core::ffi::c_char,
+        __src: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char;
     unsafe fn strcmp(
         __s1: *const ::core::ffi::c_char,
         __s2: *const ::core::ffi::c_char,
@@ -465,6 +493,7 @@ pub struct s3_io_t {
     pub control: *const storage_transfer_control_t,
     pub status: ::core::ffi::c_long,
     pub etag: [::core::ffi::c_char; 192],
+    pub if_match: [::core::ffi::c_char; 192],
     pub range: [::core::ffi::c_char; 64],
     pub content_range: [::core::ffi::c_char; 128],
     pub data: *mut ::core::ffi::c_uchar,
@@ -1054,6 +1083,15 @@ pub struct ezxml {
 pub type sqlite3_destructor_type = Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>;
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
+pub struct log_level_t(pub ::core::ffi::c_uint);
+impl log_level_t {
+    pub const LOG_LEVEL_ERROR: Self = Self(0);
+    pub const LOG_LEVEL_WARN: Self = Self(1);
+    pub const LOG_LEVEL_INFO: Self = Self(2);
+    pub const LOG_LEVEL_DEBUG: Self = Self(3);
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
 pub struct C2Rust_Unnamed_0(pub ::core::ffi::c_uint);
 impl C2Rust_Unnamed_0 {
     pub const _ISupper: Self = Self(256);
@@ -1074,6 +1112,7 @@ pub const SIZE_MAX: ::core::ffi::c_ulong = 18446744073709551615 as ::core::ffi::
 pub const MAX_PATH_LENGTH: ::core::ffi::c_int = 512 as ::core::ffi::c_int;
 pub const STORAGE_TARGET_ERROR_MAX: ::core::ffi::c_int = 256 as ::core::ffi::c_int;
 pub const __O_CLOEXEC: ::core::ffi::c_int = 0o2000000 as ::core::ffi::c_int;
+pub const ENOENT: ::core::ffi::c_int = 2 as ::core::ffi::c_int;
 pub const EINVAL: ::core::ffi::c_int = 22 as ::core::ffi::c_int;
 pub const __S_IFMT: ::core::ffi::c_int = 0o170000 as ::core::ffi::c_int;
 pub const O_RDONLY: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
@@ -1083,11 +1122,15 @@ pub const O_EXCL: ::core::ffi::c_int = 0o200 as ::core::ffi::c_int;
 pub const O_NONBLOCK: ::core::ffi::c_int = 0o4000 as ::core::ffi::c_int;
 pub const __O_DIRECTORY: ::core::ffi::c_int = 0o200000 as ::core::ffi::c_int;
 pub const __O_NOFOLLOW: ::core::ffi::c_int = 0o400000 as ::core::ffi::c_int;
+pub const __NR_renameat2: ::core::ffi::c_int = 316 as ::core::ffi::c_int;
 pub const O_DIRECTORY: ::core::ffi::c_int = __O_DIRECTORY;
 pub const O_NOFOLLOW: ::core::ffi::c_int = __O_NOFOLLOW;
 pub const O_CLOEXEC: ::core::ffi::c_int = __O_CLOEXEC;
 pub const F_DUPFD_CLOEXEC: ::core::ffi::c_int = 1030 as ::core::ffi::c_int;
+pub const SYS_renameat2: ::core::ffi::c_int = __NR_renameat2;
 pub const SEEK_SET: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+pub const AT_SYMLINK_NOFOLLOW: ::core::ffi::c_int = 0x100 as ::core::ffi::c_int;
+pub const AT_REMOVEDIR: ::core::ffi::c_int = 0x200 as ::core::ffi::c_int;
 #[inline]
 unsafe extern "C" fn safe_path_open_directory_at(
     mut parent: ::core::ffi::c_int,
@@ -1158,6 +1201,8 @@ unsafe extern "C" fn safe_path_open_directory_at(
 pub const SQLITE_OK: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const SQLITE_ROW: ::core::ffi::c_int = 100 as ::core::ffi::c_int;
 pub const SQLITE_DONE: ::core::ffi::c_int = 101 as ::core::ffi::c_int;
+pub const LOG_COMPONENT: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
+pub const _log_stream_name: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const S3_REPLY_LIMIT: ::core::ffi::c_uint =
     (128 as ::core::ffi::c_uint).wrapping_mul(1024 as ::core::ffi::c_uint);
 pub const S3_SECRET_LIMIT: ::core::ffi::c_int = 8192 as ::core::ffi::c_int;
@@ -10486,6 +10531,16 @@ unsafe extern "C" fn request(
     );
     let mut headers: *mut curl_slist = ::core::ptr::null_mut::<curl_slist>();
     headers = curl_slist_append(headers, b"Expect:\0".as_ptr() as *const ::core::ffi::c_char);
+    if *(&raw mut (*io).if_match as *mut ::core::ffi::c_char) != 0 {
+        let mut condition: [::core::ffi::c_char; 203] = [0; 203];
+        snprintf(
+            &raw mut condition as *mut ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 203]>(),
+            b"If-Match: %s\0".as_ptr() as *const ::core::ffi::c_char,
+            &raw mut (*io).if_match as *mut ::core::ffi::c_char,
+        );
+        headers = curl_slist_append(headers, &raw mut condition as *mut ::core::ffi::c_char);
+    }
     if !checksum.is_null() && *checksum as ::core::ffi::c_int != 0 {
         snprintf(
             &raw mut hash_header as *mut ::core::ffi::c_char,
@@ -10782,6 +10837,7 @@ pub unsafe extern "C" fn storage_s3_read_range(
         control: control,
         status: 0,
         etag: [0; 192],
+        if_match: [0; 192],
         range: [0; 64],
         content_range: [0; 128],
         data: buffer as *mut ::core::ffi::c_uchar,
@@ -10854,6 +10910,7 @@ pub unsafe extern "C" fn storage_s3_stat(
         control: ::core::ptr::null::<storage_transfer_control_t>(),
         status: 0,
         etag: [0; 192],
+        if_match: [0; 192],
         range: [0; 64],
         content_range: [0; 128],
         data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
@@ -10871,6 +10928,60 @@ pub unsafe extern "C" fn storage_s3_stat(
         size,
         error,
     );
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn storage_s3_stat_etag(
+    mut target: *const storage_target_t,
+    mut key: *const ::core::ffi::c_char,
+    mut size: *mut uint64_t,
+    mut etag: *mut ::core::ffi::c_char,
+    mut error: *mut ::core::ffi::c_char,
+) -> ::core::ffi::c_int {
+    let mut io: s3_io_t = s3_io_t {
+        body: ::core::ptr::null_mut::<::core::ffi::c_char>(),
+        length: 0,
+        file: ::core::ptr::null_mut::<FILE>(),
+        digest: ::core::ptr::null_mut::<mbedtls_sha256_context>(),
+        bytes: 0,
+        limit: S3_REPLY_LIMIT as uint64_t,
+        limit_exceeded: false,
+        control: ::core::ptr::null::<storage_transfer_control_t>(),
+        status: 0,
+        etag: [0; 192],
+        if_match: [0; 192],
+        range: [0; 64],
+        content_range: [0; 128],
+        data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
+        anonymous: false,
+    };
+    let mut result: ::core::ffi::c_int = request(
+        target,
+        key,
+        ::core::ptr::null::<::core::ffi::c_char>(),
+        b"HEAD\0".as_ptr() as *const ::core::ffi::c_char,
+        ::core::ptr::null_mut::<FILE>(),
+        0 as uint64_t,
+        ::core::ptr::null::<::core::ffi::c_char>(),
+        &raw mut io,
+        size,
+        error,
+    );
+    if result == C2Rust_Unnamed::STORAGE_S3_OK.0 && io.etag[0usize] == 0 {
+        error_set(
+            error,
+            b"Archive source has no ETag validator\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+    }
+    if result == C2Rust_Unnamed::STORAGE_S3_OK.0 {
+        safe_strcpy(
+            etag,
+            &raw mut io.etag as *mut ::core::ffi::c_char,
+            192 as size_t,
+            0 as size_t,
+        );
+    }
+    return result;
 }
 pub const S3_PART_BYTES: ::core::ffi::c_ulonglong = (8 as ::core::ffi::c_ulonglong)
     .wrapping_mul(1024 as ::core::ffi::c_ulonglong)
@@ -11038,6 +11149,7 @@ pub unsafe extern "C" fn storage_s3_abort_upload(
         control: ::core::ptr::null::<storage_transfer_control_t>(),
         status: 0,
         etag: [0; 192],
+        if_match: [0; 192],
         range: [0; 64],
         content_range: [0; 128],
         data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
@@ -11088,6 +11200,7 @@ pub unsafe extern "C" fn storage_s3_upload_status(
         control: ::core::ptr::null::<storage_transfer_control_t>(),
         status: 0,
         etag: [0; 192],
+        if_match: [0; 192],
         range: [0; 64],
         content_range: [0; 128],
         data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
@@ -12374,6 +12487,7 @@ unsafe extern "C" fn multipart_upload(
             control: control,
             status: 0,
             etag: [0; 192],
+            if_match: [0; 192],
             range: [0; 64],
             content_range: [0; 128],
             data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
@@ -12476,6 +12590,7 @@ unsafe extern "C" fn multipart_upload(
                 control: control,
                 status: 0,
                 etag: [0; 192],
+                if_match: [0; 192],
                 range: [0; 64],
                 content_range: [0; 128],
                 data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
@@ -12619,6 +12734,7 @@ unsafe extern "C" fn multipart_upload(
                 control: control,
                 status: 0,
                 etag: [0; 192],
+                if_match: [0; 192],
                 range: [0; 64],
                 content_range: [0; 128],
                 data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
@@ -12816,6 +12932,7 @@ pub unsafe extern "C" fn storage_s3_upload(
         control: control,
         status: 0,
         etag: [0; 192],
+        if_match: [0; 192],
         range: [0; 64],
         content_range: [0; 128],
         data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
@@ -12881,6 +12998,7 @@ unsafe extern "C" fn receive_object(
         control: control,
         status: 0,
         etag: [0; 192],
+        if_match: [0; 192],
         range: [0; 64],
         content_range: [0; 128],
         data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
@@ -12952,6 +13070,267 @@ pub unsafe extern "C" fn storage_s3_verify(
         error,
     );
 }
+unsafe extern "C" fn remove_failed_download(
+    mut path: *const ::core::ffi::c_char,
+    mut identity_fd: ::core::ffi::c_int,
+    mut created: *const stat,
+) -> ::core::ffi::c_int {
+    let mut slash: *const ::core::ffi::c_char = strrchr(path, '/' as ::core::ffi::c_int);
+    let mut leaf: *const ::core::ffi::c_char = if !slash.is_null() {
+        slash.offset(1 as ::core::ffi::c_int as isize)
+    } else {
+        path
+    };
+    let mut parent_path: [::core::ffi::c_char; 512] = [0; 512];
+    let mut parent_len: size_t = if !slash.is_null() {
+        slash.offset_from(path) as size_t
+    } else {
+        0 as size_t
+    };
+    if *leaf == 0 || parent_len >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>() {
+        return -1 as ::core::ffi::c_int;
+    }
+    if slash.is_null() {
+        strcpy(
+            &raw mut parent_path as *mut ::core::ffi::c_char,
+            b".\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+    } else if parent_len == 0 {
+        strcpy(
+            &raw mut parent_path as *mut ::core::ffi::c_char,
+            b"/\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+    } else {
+        memcpy(
+            &raw mut parent_path as *mut ::core::ffi::c_char as *mut ::core::ffi::c_void,
+            path as *const ::core::ffi::c_void,
+            parent_len,
+        );
+        parent_path[parent_len] = '\0' as ::core::ffi::c_char;
+    }
+    let mut parent: ::core::ffi::c_int = open(
+        &raw mut parent_path as *mut ::core::ffi::c_char,
+        O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC,
+    );
+    if parent < 0 as ::core::ffi::c_int {
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut current: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    let mut held: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    if fstatat(parent, leaf, &raw mut current, AT_SYMLINK_NOFOLLOW) != 0 as ::core::ffi::c_int {
+        let mut missing: ::core::ffi::c_int = (*__errno_location() == ENOENT) as ::core::ffi::c_int;
+        close(parent);
+        return if missing != 0 {
+            0 as ::core::ffi::c_int
+        } else {
+            -1 as ::core::ffi::c_int
+        };
+    }
+    let mut nonce: [::core::ffi::c_char; 37] = [0; 37];
+    let mut private_name: [::core::ffi::c_char; 80] = [0; 80];
+    if lightnvr_uuid_generate_v4(&raw mut nonce as *mut ::core::ffi::c_char)
+        != 0 as ::core::ffi::c_int
+        || snprintf(
+            &raw mut private_name as *mut ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 80]>(),
+            b".s3-download-cleanup-%s\0".as_ptr() as *const ::core::ffi::c_char,
+            &raw mut nonce as *mut ::core::ffi::c_char,
+        ) >= ::core::mem::size_of::<[::core::ffi::c_char; 80]>() as ::core::ffi::c_int
+        || mkdirat(
+            parent,
+            &raw mut private_name as *mut ::core::ffi::c_char,
+            0o700 as __mode_t,
+        ) != 0 as ::core::ffi::c_int
+    {
+        close(parent);
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut private_identity: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    let mut private_fd: ::core::ffi::c_int = openat(
+        parent,
+        &raw mut private_name as *mut ::core::ffi::c_char,
+        O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC,
+    );
+    if private_fd < 0 as ::core::ffi::c_int
+        || fstat(private_fd, &raw mut private_identity) != 0 as ::core::ffi::c_int
+        || !(private_identity.st_mode & __S_IFMT as __mode_t == 0o40000 as __mode_t)
+        || private_identity.st_uid != geteuid()
+        || private_identity.st_mode & 0o777 as __mode_t != 0o700 as __mode_t
+        || fstatat(
+            parent,
+            &raw mut private_name as *mut ::core::ffi::c_char,
+            &raw mut current,
+            AT_SYMLINK_NOFOLLOW,
+        ) != 0 as ::core::ffi::c_int
+        || current.st_dev != private_identity.st_dev
+        || current.st_ino != private_identity.st_ino
+    {
+        if private_fd >= 0 as ::core::ffi::c_int {
+            close(private_fd);
+        }
+        close(parent);
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut result: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
+    let mut moved: bool = r#false != 0;
+    if syscall(
+        SYS_renameat2 as ::core::ffi::c_long,
+        parent,
+        leaf,
+        private_fd,
+        b"owned\0".as_ptr() as *const ::core::ffi::c_char,
+        1 as ::core::ffi::c_uint,
+    ) == 0 as ::core::ffi::c_long
+    {
+        moved = r#true != 0;
+        if fstat(identity_fd, &raw mut held) == 0 as ::core::ffi::c_int
+            && fstatat(
+                private_fd,
+                b"owned\0".as_ptr() as *const ::core::ffi::c_char,
+                &raw mut current,
+                AT_SYMLINK_NOFOLLOW,
+            ) == 0 as ::core::ffi::c_int
+            && current.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t
+            && held.st_dev == (*created).st_dev
+            && held.st_ino == (*created).st_ino
+            && current.st_dev == (*created).st_dev
+            && current.st_ino == (*created).st_ino
+            && unlinkat(
+                private_fd,
+                b"owned\0".as_ptr() as *const ::core::ffi::c_char,
+                0 as ::core::ffi::c_int,
+            ) == 0 as ::core::ffi::c_int
+        {
+            moved = r#false != 0;
+            result = if fsync(private_fd) == 0 as ::core::ffi::c_int
+                && fsync(parent) == 0 as ::core::ffi::c_int
+            {
+                0 as ::core::ffi::c_int
+            } else {
+                -1 as ::core::ffi::c_int
+            };
+        }
+    } else if *__errno_location() == ENOENT {
+        result = 0 as ::core::ffi::c_int;
+    }
+    if moved as ::core::ffi::c_int != 0
+        && syscall(
+            SYS_renameat2 as ::core::ffi::c_long,
+            private_fd,
+            b"owned\0".as_ptr() as *const ::core::ffi::c_char,
+            parent,
+            leaf,
+            1 as ::core::ffi::c_uint,
+        ) == 0 as ::core::ffi::c_long
+    {
+        moved = r#false != 0;
+    }
+    if !moved
+        && fstatat(
+            parent,
+            &raw mut private_name as *mut ::core::ffi::c_char,
+            &raw mut current,
+            AT_SYMLINK_NOFOLLOW,
+        ) == 0 as ::core::ffi::c_int
+        && current.st_dev == private_identity.st_dev
+        && current.st_ino == private_identity.st_ino
+    {
+        unlinkat(
+            parent,
+            &raw mut private_name as *mut ::core::ffi::c_char,
+            AT_REMOVEDIR,
+        );
+    }
+    if moved {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_WARN,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Archive staging entry retained in private cleanup directory: %s/%s\0".as_ptr()
+                as *const ::core::ffi::c_char,
+            &raw mut parent_path as *mut ::core::ffi::c_char,
+            &raw mut private_name as *mut ::core::ffi::c_char,
+        );
+    }
+    close(private_fd);
+    close(parent);
+    return result;
+}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn storage_s3_download(
     mut target: *const storage_target_t,
@@ -12974,10 +13353,46 @@ pub unsafe extern "C" fn storage_s3_download(
         );
         return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
     }
+    let mut created_st: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
+    if fstat(descriptor, &raw mut created_st) != 0 as ::core::ffi::c_int {
+        close(descriptor);
+        return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+    }
+    let mut identity_fd: ::core::ffi::c_int = dup(descriptor);
+    if identity_fd < 0 as ::core::ffi::c_int {
+        close(descriptor);
+        return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+    }
     let mut file: *mut FILE = fdopen(descriptor, b"wb\0".as_ptr() as *const ::core::ffi::c_char);
     if file.is_null() {
         close(descriptor);
-        unlink(path);
+        remove_failed_download(path, identity_fd, &raw mut created_st);
+        close(identity_fd);
         return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
     }
     let mut result: ::core::ffi::c_int = receive_object(
@@ -12995,9 +13410,16 @@ pub unsafe extern "C" fn storage_s3_download(
     if fclose(file) != 0 && result == 0 as ::core::ffi::c_int {
         result = C2Rust_Unnamed::STORAGE_S3_ERROR.0;
     }
-    if result != 0 as ::core::ffi::c_int {
-        unlink(path);
+    if result != 0 as ::core::ffi::c_int
+        && remove_failed_download(path, identity_fd, &raw mut created_st) != 0 as ::core::ffi::c_int
+    {
+        error_set(
+            error,
+            b"Archive staging file could not be safely removed\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
     }
+    close(identity_fd);
     return result;
 }
 #[unsafe(no_mangle)]
@@ -13017,6 +13439,7 @@ pub unsafe extern "C" fn storage_s3_delete(
         control: ::core::ptr::null::<storage_transfer_control_t>(),
         status: 0,
         etag: [0; 192],
+        if_match: [0; 192],
         range: [0; 64],
         content_range: [0; 128],
         data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
@@ -13049,6 +13472,66 @@ pub unsafe extern "C" fn storage_s3_delete(
         );
     }
     return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn storage_s3_delete_if_match(
+    mut target: *const storage_target_t,
+    mut key: *const ::core::ffi::c_char,
+    mut etag: *const ::core::ffi::c_char,
+    mut error: *mut ::core::ffi::c_char,
+) -> ::core::ffi::c_int {
+    if etag.is_null()
+        || *etag == 0
+        || strlen(etag) >= 192 as size_t
+        || !strchr(etag, '\r' as ::core::ffi::c_int).is_null()
+        || !strchr(etag, '\n' as ::core::ffi::c_int).is_null()
+    {
+        error_set(
+            error,
+            b"Missing or unsafe archive source validator\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+    }
+    let mut io: s3_io_t = s3_io_t {
+        body: ::core::ptr::null_mut::<::core::ffi::c_char>(),
+        length: 0,
+        file: ::core::ptr::null_mut::<FILE>(),
+        digest: ::core::ptr::null_mut::<mbedtls_sha256_context>(),
+        bytes: 0,
+        limit: S3_REPLY_LIMIT as uint64_t,
+        limit_exceeded: false,
+        control: ::core::ptr::null::<storage_transfer_control_t>(),
+        status: 0,
+        etag: [0; 192],
+        if_match: [0; 192],
+        range: [0; 64],
+        content_range: [0; 128],
+        data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
+        anonymous: false,
+    };
+    safe_strcpy(
+        &raw mut io.if_match as *mut ::core::ffi::c_char,
+        etag,
+        ::core::mem::size_of::<[::core::ffi::c_char; 192]>(),
+        0 as size_t,
+    );
+    let mut result: ::core::ffi::c_int = request(
+        target,
+        key,
+        ::core::ptr::null::<::core::ffi::c_char>(),
+        b"DELETE\0".as_ptr() as *const ::core::ffi::c_char,
+        ::core::ptr::null_mut::<FILE>(),
+        0 as uint64_t,
+        ::core::ptr::null::<::core::ffi::c_char>(),
+        &raw mut io,
+        ::core::ptr::null_mut::<uint64_t>(),
+        error,
+    );
+    return if result == C2Rust_Unnamed::STORAGE_S3_MISSING.0 {
+        C2Rust_Unnamed::STORAGE_S3_OK.0
+    } else {
+        result
+    };
 }
 unsafe extern "C" fn empty_configuration(
     mut body: *mut ::core::ffi::c_char,
@@ -13505,6 +13988,7 @@ pub unsafe extern "C" fn storage_s3_probe(
         control: ::core::ptr::null::<storage_transfer_control_t>(),
         status: 0,
         etag: [0; 192],
+        if_match: [0; 192],
         range: [0; 64],
         content_range: [0; 128],
         data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
@@ -13606,6 +14090,7 @@ pub unsafe extern "C" fn storage_s3_probe(
                 control: ::core::ptr::null::<storage_transfer_control_t>(),
                 status: 0,
                 etag: [0; 192],
+                if_match: [0; 192],
                 range: [0; 64],
                 content_range: [0; 128],
                 data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
@@ -13648,6 +14133,7 @@ pub unsafe extern "C" fn storage_s3_probe(
                     control: ::core::ptr::null::<storage_transfer_control_t>(),
                     status: 0,
                     etag: [0; 192],
+                    if_match: [0; 192],
                     range: [0; 64],
                     content_range: [0; 128],
                     data: ::core::ptr::null_mut::<::core::ffi::c_uchar>(),
