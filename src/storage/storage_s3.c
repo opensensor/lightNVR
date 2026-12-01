@@ -537,9 +537,9 @@ int storage_s3_read_range(const storage_target_t *target, const char *key,
     snprintf(io.range, sizeof(io.range), "%llu-%llu", (unsigned long long)offset,
              (unsigned long long)(offset + length - 1));
     int result = request(target, key, NULL, "GET", NULL, 0, NULL, &io, NULL, error);
-    if (!result && io.status == 412) {
+    if (result == STORAGE_S3_CONFLICT && io.status == 412) {
         error_set(error, "Archive source changed while reading range");
-        return -1;
+        return STORAGE_S3_CONFLICT;
     }
     char expected[128];
     snprintf(expected, sizeof(expected), "bytes %llu-%llu/%llu", (unsigned long long)offset,
