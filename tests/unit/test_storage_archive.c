@@ -56,12 +56,26 @@ static const char *fail_download_stat_path;
 static const char *fail_download_fdopen_path;
 static bool fail_final_s3_cleanup_verify;
 static bool fail_restore_source_verify;
+static bool cancel_restore_source_verify;
 static int s3_cleanup_verify_calls;
 int __real_storage_s3_verify(const storage_target_t *, const char *, uint64_t,
                              const char *, const storage_transfer_control_t *, char *);
 int __wrap_storage_s3_verify(const storage_target_t *target, const char *key,
                              uint64_t size, const char *checksum,
                              const storage_transfer_control_t *control, char *error) {
+    if (cancel_restore_source_verify &&
+        !strcmp(target->bucket, "source-verify-cancel")) {
+        cancel_restore_source_verify = false;
+        storage_migration_job_t job;
+        TEST_ASSERT_NOT_NULL(control);
+        TEST_ASSERT_NOT_NULL(control->context);
+        const storage_migration_job_t *active = control->context;
+        TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+            db_storage_migration_request_cancel(active->uuid, &job));
+        snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                 "Injected archive source verification cancellation");
+        return STORAGE_S3_CANCELLED;
+    }
     if (fail_restore_source_verify &&
         !strcmp(target->bucket, "source-verify-retry")) {
         fail_restore_source_verify = false;
@@ -353,6 +367,7 @@ static uint64_t recording(bool protect) {
 
 void setUp(void) {
     fail_restore_source_verify = false;
+    cancel_restore_source_verify = false;
     isolated_attestation_dir[0] = '\0';
     const char *archive_cache_mb = getenv("LIGHTNVR_ARCHIVE_CACHE_MB");
     saved_archive_cache_mb = archive_cache_mb ? strdup(archive_cache_mb) : NULL;
@@ -1680,6 +1695,25 @@ static void test_archive_source_verify_failure_remains_retryable(void) {
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
         db_storage_migration_get(restore.uuid, &restore));
     TEST_ASSERT_EQUAL_STRING("retry_wait", restore.state);
+    recording_metadata_t metadata;
+    TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
+    TEST_ASSERT_EQUAL_STRING(target.uuid, metadata.storage_target_uuid);
+}
+
+static void test_archive_source_verify_cancel_preserves_source(void) {
+    uint64_t id = recording(true);
+    storage_target_t target = archive_target("source-verify-cancel", true);
+    storage_migration_job_t archived = move_recording(id, &target);
+    TEST_ASSERT_EQUAL_STRING("completed", archived.state);
+    storage_migration_job_t restore;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(id, source_uuid, 0, &restore));
+    cancel_restore_source_verify = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(cancel_restore_source_verify);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(restore.uuid, &restore));
+    TEST_ASSERT_EQUAL_STRING("cancelled", restore.state);
     recording_metadata_t metadata;
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
     TEST_ASSERT_EQUAL_STRING(target.uuid, metadata.storage_target_uuid);
@@ -3474,6 +3508,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_archive_restore_cancelled_after_download_keeps_source);
     RUN_TEST(test_archive_restore_bind_failure_cleans_owned_staging);
     RUN_TEST(test_archive_source_verify_failure_remains_retryable);
+    RUN_TEST(test_archive_source_verify_cancel_preserves_source);
     RUN_TEST(test_restore_staging_replacement_is_preserved);
     RUN_TEST(test_replaced_s3_source_survives_migration_and_recording_cleanup);
     RUN_TEST(test_policy_expiry_rechecks_override);
