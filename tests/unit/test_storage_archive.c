@@ -2808,7 +2808,8 @@ static void test_stalled_archive_writes_renew_lease_until_completion(void) {
             nanosleep(&pause, NULL);
         }
         if (!drained && uv_loop_alive(&loop)) {
-            TEST_FAIL_MESSAGE("Timed out draining loop after stalled archive setup failure");
+            fprintf(stderr, "Timed out draining loop after stalled archive setup failure\n");
+            abort();
         }
         TEST_ASSERT_EQUAL_INT(0, uv_loop_close(&loop));
         TEST_FAIL_MESSAGE("Failed to establish stalled archive connections");
