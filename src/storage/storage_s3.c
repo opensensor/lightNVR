@@ -797,12 +797,34 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
                         char error[STORAGE_TARGET_ERROR_MAX]) {
     int descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (descriptor < 0) { error_set(error, "Cannot create archive staging file"); return STORAGE_S3_ERROR; }
+    struct stat created_st;
+    if (fstat(descriptor, &created_st) != 0) {
+        close(descriptor);
+        unlink(path);
+        return STORAGE_S3_ERROR;
+    }
     FILE *file = fdopen(descriptor, "wb");
-    if (!file) { close(descriptor); unlink(path); return STORAGE_S3_ERROR; }
+    if (!file) {
+        close(descriptor);
+        struct stat current_st;
+        if (lstat(path, &current_st) == 0 &&
+            current_st.st_dev == created_st.st_dev &&
+            current_st.st_ino == created_st.st_ino) {
+            unlink(path);
+        }
+        return STORAGE_S3_ERROR;
+    }
     int result = receive_object(target, key, file, expected_size, expected_checksum, control, error);
     if (result == 0 && (fflush(file) || fsync(fileno(file)))) result = STORAGE_S3_ERROR;
     if (fclose(file) && result == 0) result = STORAGE_S3_ERROR;
-    if (result != 0) unlink(path);
+    if (result != 0) {
+        struct stat current_st;
+        if (lstat(path, &current_st) == 0 &&
+            current_st.st_dev == created_st.st_dev &&
+            current_st.st_ino == created_st.st_ino) {
+            unlink(path);
+        }
+    }
     return result;
 }
 
