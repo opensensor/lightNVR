@@ -114,7 +114,8 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
             source.source_ctime_sec = item->source_ctime_sec;
             source.source_ctime_nsec = item->source_ctime_nsec;
             storage_migration_source_cleanup_t cleanup;
-            int remove_result = storage_migration_remove_verified_source(&source, path, error,
+            int remove_result = storage_migration_remove_verified_source(&source, NULL, NULL,
+                                                                         path, error,
                                                                          &cleanup);
             file_removed = cleanup.file_removed;
             success = remove_result == 0;
