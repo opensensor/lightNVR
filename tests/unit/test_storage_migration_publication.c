@@ -38,16 +38,6 @@ static int quarantine_error, committing_replacement;
 static bool restore_collision, commit_failure_replacement, cancel_after_publication;
 static bool replace_source_after_staging;
 
-static void join_thread_or_terminate(pthread_t thread, const char *context) {
-    struct timespec deadline;
-    clock_gettime(CLOCK_REALTIME, &deadline);
-    deadline.tv_sec += 5;
-    int join_result = pthread_timedjoin_np(thread, NULL, &deadline);
-    if (join_result != 0) {
-        fprintf(stderr, "Fatal: timed out waiting for thread join in %s (error %d)\n", context, join_result);
-        _exit(1);
-    }
-}
 static bool replace_destination_after_source_staging;
 static int replace_source_after_commit;
 static bool remove_source_after_commit;
@@ -1207,6 +1197,16 @@ static int timed_join_thread(pthread_t thread, time_t timeout_seconds) {
     }
     deadline.tv_sec += timeout_seconds;
     return pthread_timedjoin_np(thread, NULL, &deadline);
+}
+
+static void join_thread_or_terminate(pthread_t thread, const char *context) {
+    int join_result = timed_join_thread(thread, 5);
+    if (join_result != 0) {
+        fprintf(stderr, "Migration worker join failed in %s (error %d)\n",
+                context, join_result);
+        fflush(stderr);
+        _Exit(EXIT_FAILURE);
+    }
 }
 
 static void test_worker_start_waits_for_shutdown_join(void) {
