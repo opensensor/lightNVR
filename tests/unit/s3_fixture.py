@@ -226,12 +226,16 @@ class S3Handler(BaseHTTPRequestHandler):
                         if stored is None or stored[0] != etag_text:
                             return self.respond_unlocked(200, b'<Error><Code>InvalidPart</Code></Error>')
                         values.append(stored[1])
+                    if self.headers.get('If-None-Match') == '*' and identity in self.objects:
+                        return self.respond_unlocked(412)
                     self.objects[identity] = b''.join(values)
                     del self.uploads[upload_id]
                     if bucket == 'multipart-ambiguous':
                         return self.respond_unlocked(503)
                     return self.respond_unlocked(200, b'<CompleteMultipartUploadResult/>')
             if self.command == 'PUT':
+                if self.headers.get('If-None-Match') == '*' and identity in self.objects:
+                    return self.respond_unlocked(412)
                 self.objects[identity] = body
                 return self.respond_unlocked(200, headers={
                     'ETag': '"' + hashlib.md5(body).hexdigest() + '"'})
@@ -246,6 +250,9 @@ class S3Handler(BaseHTTPRequestHandler):
                 self.objects.pop(identity, None)
                 return self.respond_unlocked(204)
             value = self.objects.get(identity)
+            if bucket == 'put-race' and self.command == 'HEAD' and '/recordings/' in key and value is None:
+                self.objects[identity] = b'concurrent destination'
+                return self.respond_unlocked(404)
         if value is None:
             return self.respond(404)
         if bucket == 'corrupt' and '/recordings/' in key and self.command == 'GET':
