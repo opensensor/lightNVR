@@ -2290,8 +2290,8 @@ static void test_batch_export_waits_for_verified_archive_source(void) {
             json = batch_status_noassert(path, &status_code);
             cJSON *status = json ? cJSON_GetObjectItemCaseSensitive(json, "status") : NULL;
             if (status_code == 200 && cJSON_IsString(status)) {
-                terminal = strcmp(status->valuestring, "pending") != 0 &&
-                           strcmp(status->valuestring, "running") != 0;
+                terminal = !strcmp(status->valuestring, "complete") ||
+                           !strcmp(status->valuestring, "error");
             }
             cJSON_Delete(json);
             if (terminal) break;
