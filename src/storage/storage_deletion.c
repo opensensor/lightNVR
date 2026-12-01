@@ -308,6 +308,7 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
     pthread_mutex_unlock(mutex);
     for (int i = 0; i < count; i++) {
         sqlite3_stmt *claim_stmt = NULL;
+        sqlite3_stmt *renew_stmt = NULL;
         static const char *const claim_sql =
             "UPDATE storage_deletion_objects SET next_attempt_at=?3,"
             "updated_at=strftime('%s','now') "
@@ -316,6 +317,10 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
             " AND EXISTS (SELECT 1 FROM storage_deletion_objects o "
             "LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.id=?1"
             DELETION_DUE_FILTER ");";
+        static const char *const renew_sql =
+            "UPDATE storage_deletion_objects SET next_attempt_at=?2,"
+            "updated_at=strftime('%s','now') "
+            "WHERE id=?1 AND state<>'completed';";
         pthread_mutex_lock(mutex);
         if (sqlite3_prepare_v2(db, claim_sql, -1, &claim_stmt, NULL) == SQLITE_OK) {
             sqlite3_bind_int64(claim_stmt, 1, items[i].id);
@@ -331,6 +336,15 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
         pthread_mutex_unlock(mutex);
         if (!items[i].claimed) continue;
         process_item(&items[i], local_only, removed);
+        pthread_mutex_lock(mutex);
+        if (sqlite3_prepare_v2(db, renew_sql, -1, &renew_stmt, NULL) == SQLITE_OK) {
+            items[i].lease_until = (int64_t)time(NULL) + 900;
+            sqlite3_bind_int64(renew_stmt, 1, items[i].id);
+            sqlite3_bind_int64(renew_stmt, 2, items[i].lease_until);
+            (void)sqlite3_step(renew_stmt);
+        }
+        if (renew_stmt) sqlite3_finalize(renew_stmt);
+        pthread_mutex_unlock(mutex);
     }
     pthread_mutex_lock(mutex);
     if (deletion_uuid) {
