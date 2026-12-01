@@ -1406,7 +1406,11 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
     job->staging_dev = (uint64_t)temp_fd_stat.st_dev;
     job->staging_ino = (uint64_t)temp_fd_stat.st_ino;
 
-    if (transfer_cancelled(job)) result = -3;
+    if (job->cancel_requested) {
+        result = -3;
+    } else if (stop_requested()) {
+        result = -1;
+    }
     if (!result) {
         struct stat temp_fd_stat_after;
         uint64_t verified_bytes = 0;
