@@ -1359,6 +1359,19 @@ unsafe extern "C" fn publication_still_verified(
             as ::core::ffi::c_int
             != 0;
 }
+unsafe extern "C" fn verify_cleanup_publication(
+    mut job: *const storage_migration_job_t,
+    mut context: *mut ::core::ffi::c_void,
+) -> ::core::ffi::c_int {
+    return if publication_still_verified(context as *const migration_publication_t)
+        as ::core::ffi::c_int
+        != 0
+    {
+        0 as ::core::ffi::c_int
+    } else {
+        -1 as ::core::ffi::c_int
+    };
+}
 unsafe extern "C" fn bind_existing_destination(
     mut job: *const storage_migration_job_t,
     mut destination_path: *const ::core::ffi::c_char,
@@ -1692,7 +1705,270 @@ unsafe extern "C" fn remove_owned_staging(
     let mut fd: ::core::ffi::c_int =
         openat(parent, leaf, O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
     if fd < 0 as ::core::ffi::c_int && *__errno_location() == ENOENT {
+        let mut dfd: ::core::ffi::c_int = dup(parent);
+        let mut dir: *mut DIR = if dfd >= 0 as ::core::ffi::c_int {
+            fdopendir(dfd)
+        } else {
+            ::core::ptr::null_mut::<DIR>()
+        };
+        if dir.is_null() {
+            if dfd >= 0 as ::core::ffi::c_int {
+                close(dfd);
+            }
+            close(parent);
+            set_error(
+                error,
+                b"Cannot inspect private staging cleanup directories\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                parent_name,
+            );
+            return -1 as ::core::ffi::c_int;
+        }
+        let mut recovered: bool = r#false != 0;
+        let mut scan_failed: bool = r#false != 0;
+        let mut inspected: size_t = 0 as size_t;
+        let mut entry: *mut dirent = ::core::ptr::null_mut::<dirent>();
+        *__errno_location() = 0 as ::core::ffi::c_int;
+        loop {
+            entry = readdir(dir);
+            if entry.is_null() {
+                break;
+            }
+            if strncmp(
+                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                b".migration-reclaim-\0".as_ptr() as *const ::core::ffi::c_char,
+                19 as size_t,
+            ) != 0 as ::core::ffi::c_int
+            {
+                continue;
+            }
+            inspected = inspected.wrapping_add(1);
+            if inspected > 128 as size_t {
+                scan_failed = r#true != 0;
+                break;
+            } else {
+                let mut r#priv: ::core::ffi::c_int = openat(
+                    parent,
+                    &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC,
+                );
+                if r#priv < 0 as ::core::ffi::c_int {
+                    scan_failed = r#true != 0;
+                    break;
+                } else {
+                    let mut private_named: stat = stat {
+                        st_dev: 0,
+                        st_ino: 0,
+                        st_nlink: 0,
+                        st_mode: 0,
+                        st_uid: 0,
+                        st_gid: 0,
+                        __pad0: 0,
+                        st_rdev: 0,
+                        st_size: 0,
+                        st_blksize: 0,
+                        st_blocks: 0,
+                        st_atim: timespec {
+                            tv_sec: 0,
+                            tv_nsec: 0,
+                        },
+                        st_mtim: timespec {
+                            tv_sec: 0,
+                            tv_nsec: 0,
+                        },
+                        st_ctim: timespec {
+                            tv_sec: 0,
+                            tv_nsec: 0,
+                        },
+                        __glibc_reserved: [0; 3],
+                    };
+                    let mut private_held: stat = stat {
+                        st_dev: 0,
+                        st_ino: 0,
+                        st_nlink: 0,
+                        st_mode: 0,
+                        st_uid: 0,
+                        st_gid: 0,
+                        __pad0: 0,
+                        st_rdev: 0,
+                        st_size: 0,
+                        st_blksize: 0,
+                        st_blocks: 0,
+                        st_atim: timespec {
+                            tv_sec: 0,
+                            tv_nsec: 0,
+                        },
+                        st_mtim: timespec {
+                            tv_sec: 0,
+                            tv_nsec: 0,
+                        },
+                        st_ctim: timespec {
+                            tv_sec: 0,
+                            tv_nsec: 0,
+                        },
+                        __glibc_reserved: [0; 3],
+                    };
+                    let mut owned: stat = stat {
+                        st_dev: 0,
+                        st_ino: 0,
+                        st_nlink: 0,
+                        st_mode: 0,
+                        st_uid: 0,
+                        st_gid: 0,
+                        __pad0: 0,
+                        st_rdev: 0,
+                        st_size: 0,
+                        st_blksize: 0,
+                        st_blocks: 0,
+                        st_atim: timespec {
+                            tv_sec: 0,
+                            tv_nsec: 0,
+                        },
+                        st_mtim: timespec {
+                            tv_sec: 0,
+                            tv_nsec: 0,
+                        },
+                        st_ctim: timespec {
+                            tv_sec: 0,
+                            tv_nsec: 0,
+                        },
+                        __glibc_reserved: [0; 3],
+                    };
+                    let mut held: stat = stat {
+                        st_dev: 0,
+                        st_ino: 0,
+                        st_nlink: 0,
+                        st_mode: 0,
+                        st_uid: 0,
+                        st_gid: 0,
+                        __pad0: 0,
+                        st_rdev: 0,
+                        st_size: 0,
+                        st_blksize: 0,
+                        st_blocks: 0,
+                        st_atim: timespec {
+                            tv_sec: 0,
+                            tv_nsec: 0,
+                        },
+                        st_mtim: timespec {
+                            tv_sec: 0,
+                            tv_nsec: 0,
+                        },
+                        st_ctim: timespec {
+                            tv_sec: 0,
+                            tv_nsec: 0,
+                        },
+                        __glibc_reserved: [0; 3],
+                    };
+                    let mut private_ok: bool = fstatat(
+                        parent,
+                        &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                        &raw mut private_named,
+                        AT_SYMLINK_NOFOLLOW,
+                    ) == 0 as ::core::ffi::c_int
+                        && fstat(r#priv, &raw mut private_held) == 0 as ::core::ffi::c_int
+                        && same_inode(&raw mut private_named, &raw mut private_held)
+                            as ::core::ffi::c_int
+                            != 0
+                        && private_held.st_uid == geteuid()
+                        && private_held.st_mode & 0o777 as __mode_t == 0o700 as __mode_t;
+                    let mut owned_fd: ::core::ffi::c_int = if private_ok as ::core::ffi::c_int != 0
+                    {
+                        openat(
+                            r#priv,
+                            b"owned\0".as_ptr() as *const ::core::ffi::c_char,
+                            O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC,
+                        )
+                    } else {
+                        -1 as ::core::ffi::c_int
+                    };
+                    if !private_ok {
+                        scan_failed = r#true != 0;
+                    }
+                    if private_ok as ::core::ffi::c_int != 0
+                        && owned_fd < 0 as ::core::ffi::c_int
+                        && *__errno_location() != ENOENT
+                    {
+                        scan_failed = r#true != 0;
+                    }
+                    let mut owned_ok: bool = owned_fd >= 0 as ::core::ffi::c_int
+                        && fstat(owned_fd, &raw mut held) == 0 as ::core::ffi::c_int
+                        && fstatat(
+                            r#priv,
+                            b"owned\0".as_ptr() as *const ::core::ffi::c_char,
+                            &raw mut owned,
+                            AT_SYMLINK_NOFOLLOW,
+                        ) == 0 as ::core::ffi::c_int
+                        && held.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t
+                        && same_inode(&raw mut held, &raw mut owned) as ::core::ffi::c_int != 0;
+                    if owned_fd >= 0 as ::core::ffi::c_int && !owned_ok {
+                        scan_failed = r#true != 0;
+                    }
+                    if owned_ok as ::core::ffi::c_int != 0
+                        && held.st_dev as uint64_t == (*job).staging_dev
+                        && held.st_ino as uint64_t == (*job).staging_ino
+                    {
+                        recovered = r#true != 0;
+                        if unlinkat(
+                            r#priv,
+                            b"owned\0".as_ptr() as *const ::core::ffi::c_char,
+                            0 as ::core::ffi::c_int,
+                        ) != 0 as ::core::ffi::c_int
+                            || fsync(r#priv) != 0 as ::core::ffi::c_int
+                            || db_storage_migration_clear_staging(
+                                &raw const (*job).uuid as *const ::core::ffi::c_char,
+                                &raw const (*job).staging_path as *const ::core::ffi::c_char,
+                                (*job).staging_dev,
+                                (*job).staging_ino,
+                            )
+                            .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+                            || fstatat(
+                                parent,
+                                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                                &raw mut private_named,
+                                AT_SYMLINK_NOFOLLOW,
+                            ) != 0 as ::core::ffi::c_int
+                            || !same_inode(&raw mut private_named, &raw mut private_held)
+                            || unlinkat(
+                                parent,
+                                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                                AT_REMOVEDIR,
+                            ) != 0 as ::core::ffi::c_int
+                        {
+                            scan_failed = r#true != 0;
+                        }
+                    }
+                    if owned_fd >= 0 as ::core::ffi::c_int {
+                        close(owned_fd);
+                    }
+                    close(r#priv);
+                    if recovered as ::core::ffi::c_int != 0
+                        || scan_failed as ::core::ffi::c_int != 0
+                    {
+                        break;
+                    }
+                    *__errno_location() = 0 as ::core::ffi::c_int;
+                }
+            }
+        }
+        if *__errno_location() != 0 as ::core::ffi::c_int && !recovered {
+            scan_failed = r#true != 0;
+        }
+        closedir(dir);
         close(parent);
+        if scan_failed {
+            safe_strcpy(
+                error,
+                b"Private staging cleanup could not be completed\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                STORAGE_MIGRATION_ERROR_MAX as size_t,
+                0 as size_t,
+            );
+            return -1 as ::core::ffi::c_int;
+        }
+        if recovered {
+            return 0 as ::core::ffi::c_int;
+        }
         return if db_storage_migration_clear_staging(
             &raw const (*job).uuid as *const ::core::ffi::c_char,
             &raw const (*job).staging_path as *const ::core::ffi::c_char,
@@ -1706,7 +1982,7 @@ unsafe extern "C" fn remove_owned_staging(
             -1 as ::core::ffi::c_int
         };
     }
-    let mut held: stat = stat {
+    let mut held_0: stat = stat {
         st_dev: 0,
         st_ino: 0,
         st_nlink: 0,
@@ -1759,12 +2035,12 @@ unsafe extern "C" fn remove_owned_staging(
         __glibc_reserved: [0; 3],
     };
     if fd < 0 as ::core::ffi::c_int
-        || fstat(fd, &raw mut held) != 0 as ::core::ffi::c_int
-        || !(held.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t)
-        || held.st_dev as uint64_t != (*job).staging_dev
-        || held.st_ino as uint64_t != (*job).staging_ino
+        || fstat(fd, &raw mut held_0) != 0 as ::core::ffi::c_int
+        || !(held_0.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t)
+        || held_0.st_dev as uint64_t != (*job).staging_dev
+        || held_0.st_ino as uint64_t != (*job).staging_ino
         || fstatat(parent, leaf, &raw mut named, AT_SYMLINK_NOFOLLOW) != 0 as ::core::ffi::c_int
-        || !same_inode(&raw mut held, &raw mut named)
+        || !same_inode(&raw mut held_0, &raw mut named)
     {
         safe_strcpy(
             error,
@@ -1903,11 +2179,11 @@ unsafe extern "C" fn remove_owned_staging(
             &raw mut named,
             AT_SYMLINK_NOFOLLOW,
         ) == 0 as ::core::ffi::c_int
-            && fstat(fd, &raw mut held) == 0 as ::core::ffi::c_int
+            && fstat(fd, &raw mut held_0) == 0 as ::core::ffi::c_int
             && named.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t
             && named.st_dev as uint64_t == (*job).staging_dev
             && named.st_ino as uint64_t == (*job).staging_ino
-            && same_inode(&raw mut held, &raw mut named) as ::core::ffi::c_int != 0
+            && same_inode(&raw mut held_0, &raw mut named) as ::core::ffi::c_int != 0
             && unlinkat(
                 private_fd,
                 b"owned\0".as_ptr() as *const ::core::ffi::c_char,
@@ -3676,6 +3952,13 @@ unsafe extern "C" fn staged_source_exists(
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn storage_migration_remove_verified_source(
     mut job: *const storage_migration_job_t,
+    mut verify_destination: Option<
+        unsafe extern "C" fn(
+            *const storage_migration_job_t,
+            *mut ::core::ffi::c_void,
+        ) -> ::core::ffi::c_int,
+    >,
+    mut verify_destination_ctx: *mut ::core::ffi::c_void,
     mut source_path: *const ::core::ffi::c_char,
     mut error: *mut ::core::ffi::c_char,
     mut cleanup: *mut storage_migration_source_cleanup_t,
@@ -4052,6 +4335,20 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                                                 error,
                                                 b"Moved source content changed; retained\0".as_ptr()
                                                     as *const ::core::ffi::c_char,
+                                                STORAGE_MIGRATION_ERROR_MAX as size_t,
+                                                0 as size_t,
+                                            );
+                                        } else if verify_destination.is_some()
+                                            && verify_destination
+                                                .expect("non-null function pointer")(
+                                                job,
+                                                verify_destination_ctx,
+                                            ) != 0 as ::core::ffi::c_int
+                                        {
+                                            safe_strcpy(
+                                                error,
+                                                b"Destination changed before source removal; retained\0"
+                                                    .as_ptr() as *const ::core::ffi::c_char,
                                                 STORAGE_MIGRATION_ERROR_MAX as size_t,
                                                 0 as size_t,
                                             );
@@ -4809,6 +5106,14 @@ unsafe extern "C" fn finish_cleanup(
         }
         removed = storage_migration_remove_verified_source(
             job,
+            Some(
+                verify_cleanup_publication
+                    as unsafe extern "C" fn(
+                        *const storage_migration_job_t,
+                        *mut ::core::ffi::c_void,
+                    ) -> ::core::ffi::c_int,
+            ),
+            &raw mut destination_publication as *mut ::core::ffi::c_void,
             source_path,
             &raw mut error as *mut ::core::ffi::c_char,
             ::core::ptr::null_mut::<storage_migration_source_cleanup_t>(),

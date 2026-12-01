@@ -95,6 +95,13 @@ unsafe extern "C" {
     unsafe fn get_db_mutex() -> *mut pthread_mutex_t;
     unsafe fn storage_migration_remove_verified_source(
         job: *const storage_migration_job_t,
+        verify_destination: Option<
+            unsafe extern "C" fn(
+                *const storage_migration_job_t,
+                *mut ::core::ffi::c_void,
+            ) -> ::core::ffi::c_int,
+        >,
+        verify_destination_ctx: *mut ::core::ffi::c_void,
         source_path: *const ::core::ffi::c_char,
         error: *mut ::core::ffi::c_char,
         cleanup: *mut storage_migration_source_cleanup_t,
@@ -1645,6 +1652,8 @@ unsafe extern "C" fn process_item(
                 };
             let mut remove_result: ::core::ffi::c_int = storage_migration_remove_verified_source(
                 &raw mut source,
+                None,
+                NULL,
                 &raw mut path as *mut ::core::ffi::c_char,
                 &raw mut error as *mut ::core::ffi::c_char,
                 &raw mut cleanup,

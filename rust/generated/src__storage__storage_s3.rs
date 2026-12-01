@@ -10570,7 +10570,23 @@ unsafe extern "C" fn request(
         &raw const (*target).region as *const ::core::ffi::c_char,
     );
     let mut headers: *mut curl_slist = ::core::ptr::null_mut::<curl_slist>();
-    headers = curl_slist_append(headers, b"Expect:\0".as_ptr() as *const ::core::ffi::c_char);
+    let mut next: *mut curl_slist =
+        curl_slist_append(headers, b"Expect:\0".as_ptr() as *const ::core::ffi::c_char);
+    if next.is_null() {
+        curl_easy_cleanup(curl);
+        curl_free(encoded as *mut ::core::ffi::c_void);
+        free(url as *mut ::core::ffi::c_void);
+        wipe(
+            &raw mut credentials as *mut ::core::ffi::c_void,
+            ::core::mem::size_of::<s3_credentials_t>(),
+        );
+        error_set(
+            error,
+            b"Cannot construct archive request\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+    }
+    headers = next;
     if *(&raw mut (*io).if_match as *mut ::core::ffi::c_char) != 0 {
         let mut condition: [::core::ffi::c_char; 203] = [0; 203];
         snprintf(
@@ -10579,13 +10595,45 @@ unsafe extern "C" fn request(
             b"If-Match: %s\0".as_ptr() as *const ::core::ffi::c_char,
             &raw mut (*io).if_match as *mut ::core::ffi::c_char,
         );
-        headers = curl_slist_append(headers, &raw mut condition as *mut ::core::ffi::c_char);
+        next = curl_slist_append(headers, &raw mut condition as *mut ::core::ffi::c_char);
+        if next.is_null() {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded as *mut ::core::ffi::c_void);
+            free(url as *mut ::core::ffi::c_void);
+            wipe(
+                &raw mut credentials as *mut ::core::ffi::c_void,
+                ::core::mem::size_of::<s3_credentials_t>(),
+            );
+            error_set(
+                error,
+                b"Cannot construct archive request\0".as_ptr() as *const ::core::ffi::c_char,
+            );
+            return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+        }
+        headers = next;
     }
     if (*io).if_none_match {
-        headers = curl_slist_append(
+        next = curl_slist_append(
             headers,
             b"If-None-Match: *\0".as_ptr() as *const ::core::ffi::c_char,
         );
+        if next.is_null() {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded as *mut ::core::ffi::c_void);
+            free(url as *mut ::core::ffi::c_void);
+            wipe(
+                &raw mut credentials as *mut ::core::ffi::c_void,
+                ::core::mem::size_of::<s3_credentials_t>(),
+            );
+            error_set(
+                error,
+                b"Cannot construct archive request\0".as_ptr() as *const ::core::ffi::c_char,
+            );
+            return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+        }
+        headers = next;
     }
     if !checksum.is_null() && *checksum as ::core::ffi::c_int != 0 {
         snprintf(
@@ -10594,7 +10642,23 @@ unsafe extern "C" fn request(
             b"x-amz-content-sha256: %s\0".as_ptr() as *const ::core::ffi::c_char,
             checksum,
         );
-        headers = curl_slist_append(headers, &raw mut hash_header as *mut ::core::ffi::c_char);
+        next = curl_slist_append(headers, &raw mut hash_header as *mut ::core::ffi::c_char);
+        if next.is_null() {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded as *mut ::core::ffi::c_void);
+            free(url as *mut ::core::ffi::c_void);
+            wipe(
+                &raw mut credentials as *mut ::core::ffi::c_void,
+                ::core::mem::size_of::<s3_credentials_t>(),
+            );
+            error_set(
+                error,
+                b"Cannot construct archive request\0".as_ptr() as *const ::core::ffi::c_char,
+            );
+            return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+        }
+        headers = next;
     }
     if *(&raw mut credentials.token as *mut ::core::ffi::c_char) != 0 {
         snprintf(
@@ -10603,7 +10667,23 @@ unsafe extern "C" fn request(
             b"x-amz-security-token: %s\0".as_ptr() as *const ::core::ffi::c_char,
             &raw mut credentials.token as *mut ::core::ffi::c_char,
         );
-        headers = curl_slist_append(headers, &raw mut token_header as *mut ::core::ffi::c_char);
+        next = curl_slist_append(headers, &raw mut token_header as *mut ::core::ffi::c_char);
+        if next.is_null() {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded as *mut ::core::ffi::c_void);
+            free(url as *mut ::core::ffi::c_void);
+            wipe(
+                &raw mut credentials as *mut ::core::ffi::c_void,
+                ::core::mem::size_of::<s3_credentials_t>(),
+            );
+            error_set(
+                error,
+                b"Cannot construct archive request\0".as_ptr() as *const ::core::ffi::c_char,
+            );
+            return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+        }
+        headers = next;
     }
     curl_easy_setopt(curl, CURLoption::CURLOPT_URL, url);
     if !(*io).anonymous {
@@ -12829,6 +12909,7 @@ unsafe extern "C" fn multipart_upload(
                 result = -1 as ::core::ffi::c_int;
             }
             let mut missing_upload: bool = result == C2Rust_Unnamed::STORAGE_S3_MISSING.0;
+            let mut conditional_conflict: bool = io_1.status == 409 as ::core::ffi::c_long;
             let mut failure_body: *mut ::core::ffi::c_char = strdup(body);
             let mut failure: ezxml_t = if !failure_body.is_null() {
                 response_xml(
@@ -12839,22 +12920,30 @@ unsafe extern "C" fn multipart_upload(
                 ::core::ptr::null_mut::<ezxml>()
             };
             if !failure.is_null() {
-                if strcmp(
-                    if !ezxml_child_local(failure, b"Code\0".as_ptr() as *const ::core::ffi::c_char)
-                        .is_null()
-                    {
-                        (*ezxml_child_local(
-                            failure,
-                            b"Code\0".as_ptr() as *const ::core::ffi::c_char,
-                        ))
+                let mut code: *const ::core::ffi::c_char = if !ezxml_child_local(
+                    failure,
+                    b"Code\0".as_ptr() as *const ::core::ffi::c_char,
+                )
+                .is_null()
+                {
+                    (*ezxml_child_local(failure, b"Code\0".as_ptr() as *const ::core::ffi::c_char))
                         .txt
-                    } else {
-                        b"\0".as_ptr() as *const ::core::ffi::c_char
-                    },
+                } else {
+                    b"\0".as_ptr() as *const ::core::ffi::c_char
+                };
+                if strcmp(
+                    code,
                     b"NoSuchUpload\0".as_ptr() as *const ::core::ffi::c_char,
                 ) == 0
                 {
                     missing_upload = r#true != 0;
+                }
+                if strcmp(
+                    code,
+                    b"ConditionalRequestConflict\0".as_ptr() as *const ::core::ffi::c_char,
+                ) == 0
+                {
+                    conditional_conflict = r#true != 0;
                 }
                 ezxml_free(failure);
             }
@@ -12870,7 +12959,19 @@ unsafe extern "C" fn multipart_upload(
             if result == 0 as ::core::ffi::c_int && root_0.is_null() {
                 result = -1 as ::core::ffi::c_int;
             }
-            if missing_upload {
+            if conditional_conflict as ::core::ffi::c_int != 0
+                && !missing_upload
+                && storage_s3_abort_upload(
+                    target,
+                    key,
+                    &raw mut id as *mut ::core::ffi::c_char,
+                    error,
+                ) != C2Rust_Unnamed::STORAGE_S3_OK.0
+            {
+                result = C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+            } else if missing_upload as ::core::ffi::c_int != 0
+                || conditional_conflict as ::core::ffi::c_int != 0
+            {
                 id[0usize] = 0 as ::core::ffi::c_char;
                 cJSON_DeleteItemFromObjectCaseSensitive(
                     checkpoint,

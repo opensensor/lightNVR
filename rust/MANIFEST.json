@@ -577,9 +577,9 @@
     },
     {
       "c": "src/storage/storage_deletion.c",
-      "c_sha256": "a965a92b4731b16e60a62a0e3b4bf5a43ff6943a5b27f8b6d493d6f59a26d544",
+      "c_sha256": "50e23508c92aeccce181b2555c9e79ee9e0c397a46a15abfcb6ef1d4f5a808e9",
       "rust": "generated/src__storage__storage_deletion.rs",
-      "rust_sha256": "c72d2a4741c868144eb0c7d2245bbad7332bd5518ad2a833513a2fe9dc10bf6b",
+      "rust_sha256": "88430381e9205bffff380635a308e4436308d88b0a842583ef87f0b8db79c6e2",
       "adapted": false
     },
     {
@@ -605,9 +605,9 @@
     },
     {
       "c": "src/storage/storage_migration.c",
-      "c_sha256": "04ea36dfe1a82ece04f1f7c6ae88cfc4c1be315d7bd152734ccf9b6f64ff518d",
+      "c_sha256": "f30c1e525eff49e957a3dc6201f262366dc4a954459af52f5f2ee8e3183e7008",
       "rust": "generated/src__storage__storage_migration.rs",
-      "rust_sha256": "441ecdd8612b16c9987071eb2422ead98dc41e50acb9ba0d2ef042ca212dfcdf",
+      "rust_sha256": "07df1fe413e62d949a6c84529cffe0dc62200323573597271b52d008b8312d2f",
       "adapted": true
     },
     {
@@ -619,9 +619,9 @@
     },
     {
       "c": "src/storage/storage_s3.c",
-      "c_sha256": "c8c04fd405c56d25162f94a4a0d7912f2977e4416a0a9bffb0e7f179a872187e",
+      "c_sha256": "1e36fdc608b4a911efaa07dedb5f257cdbb4a663a034d189040dc692051c79e0",
       "rust": "generated/src__storage__storage_s3.rs",
-      "rust_sha256": "f94bd83006f262bbb88901bbc26560e57bc2a949bc4870320485d6781f6f3d27",
+      "rust_sha256": "7e2515b72009c4dc12656f5b32300da7ff8b8f5ac7b65a9a67ce4d359bd7f6b6",
       "adapted": false
     },
     {
