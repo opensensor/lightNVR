@@ -2679,11 +2679,27 @@ static void test_storage_workers_do_not_rollback_an_unowned_transaction(void) {
     bool reconcile_preserved = !sqlite3_get_autocommit(get_db_handle());
     storage_deletion_process_one();
     bool deletion_preserved = !sqlite3_get_autocommit(get_db_handle());
-    int lease_preserved = scalar("SELECT count(*) FROM storage_read_leases;");
-    sql("ROLLBACK;");
+    int lease_preserved = -1;
+    bool lease_query_ok = false;
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(get_db_handle(),
+                           "SELECT count(*) FROM storage_read_leases;",
+                           -1, &stmt, NULL) == SQLITE_OK) {
+        if (sqlite3_step(stmt) == SQLITE_ROW) {
+            lease_preserved = sqlite3_column_int(stmt, 0);
+            lease_query_ok = true;
+        }
+    }
+    if (stmt != NULL) sqlite3_finalize(stmt);
+
+    if (!sqlite3_get_autocommit(get_db_handle())) {
+        (void)sqlite3_exec(get_db_handle(), "ROLLBACK;", NULL, NULL, NULL);
+    }
+
     TEST_ASSERT_EQUAL_INT(-1, reconciled);
     TEST_ASSERT_TRUE(reconcile_preserved);
     TEST_ASSERT_TRUE(deletion_preserved);
+    TEST_ASSERT_TRUE(lease_query_ok);
     TEST_ASSERT_EQUAL_INT(1, lease_preserved);
 }
 
