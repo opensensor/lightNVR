@@ -767,9 +767,9 @@ static void publication_failure(int error) {
     TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
     TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
 }
-static void test_unsupported_atomic_publication_retains_temporary(void) { publication_failure(ENOSYS); }
-static void test_unsupported_filesystem_publication_retains_temporary(void) { publication_failure(EINVAL); }
-static void test_publication_io_failure_retains_source_and_temporary(void) { publication_failure(EIO); }
+static void test_unsupported_atomic_publication_retains_source_and_cleans_staging(void) { publication_failure(ENOSYS); }
+static void test_unsupported_filesystem_publication_retains_source_and_cleans_staging(void) { publication_failure(EINVAL); }
+static void test_publication_io_failure_retains_source_and_cleans_staging(void) { publication_failure(EIO); }
 static void test_collision_cleanup_failure_never_overwrites_competing_destination(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     replacement_kind = 1; armed = fail_part_unlinkat = true;
@@ -1099,9 +1099,9 @@ int main(void) {
     RUN_TEST(test_matching_destination_replaced_after_hash);
     RUN_TEST(test_unverified_temporary_replacement_is_not_committed);
     RUN_TEST(test_unavailable_registered_source_preserves_metadata_and_bytes);
-    RUN_TEST(test_unsupported_atomic_publication_retains_temporary);
-    RUN_TEST(test_unsupported_filesystem_publication_retains_temporary);
-    RUN_TEST(test_publication_io_failure_retains_source_and_temporary);
+    RUN_TEST(test_unsupported_atomic_publication_retains_source_and_cleans_staging);
+    RUN_TEST(test_unsupported_filesystem_publication_retains_source_and_cleans_staging);
+    RUN_TEST(test_publication_io_failure_retains_source_and_cleans_staging);
     RUN_TEST(test_collision_cleanup_failure_never_overwrites_competing_destination);
     RUN_TEST(test_abandoned_cleanup_retains_unowned_symlink);
     RUN_TEST(test_cancelled_job_retains_unowned_final_destination);
