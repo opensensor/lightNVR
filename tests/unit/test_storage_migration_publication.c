@@ -1350,7 +1350,7 @@ int main(void) {
     RUN_TEST(test_staging_cleanup_retries_after_directory_sync_failure);
     RUN_TEST(test_preexisting_temporary_symlink_and_target_survive);
     RUN_TEST(test_fresh_attempt_without_legacy_name_keeps_cleanup_pending);
-    RUN_TEST(test_quarantine_unsupported_retains_temporary);
+    RUN_TEST(test_quarantine_unsupported_retains_source_and_removes_temporary);
     RUN_TEST(test_post_publication_substitution_is_rejected_before_commit);
     RUN_TEST(test_restore_collision_retains_private_entry_and_cleanup_debt);
     RUN_TEST(test_failed_commit_does_not_unlink_substituted_destination);
