@@ -3600,7 +3600,8 @@ unsafe extern "C" fn copy_and_verify(
         );
         return -1 as ::core::ffi::c_int;
     }
-    let mut source: ::core::ffi::c_int = open(source_path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    let mut source: ::core::ffi::c_int =
+        open(source_path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if source < 0 as ::core::ffi::c_int {
         set_error(
             error,
@@ -7482,8 +7483,22 @@ unsafe extern "C" fn restore_to_filesystem(
     );
     (*job).staging_dev = temp_fd_stat.st_dev as uint64_t;
     (*job).staging_ino = temp_fd_stat.st_ino as uint64_t;
-    if transfer_cancelled(job as *mut ::core::ffi::c_void) {
+    if migration_cancel_requested(job) {
+        safe_strcpy(
+            error,
+            b"Cancelled by operator\0".as_ptr() as *const ::core::ffi::c_char,
+            STORAGE_MIGRATION_ERROR_MAX as size_t,
+            0 as size_t,
+        );
         result = -3 as ::core::ffi::c_int;
+    } else if ::core::sync::atomic::AtomicBool::from_ptr(&raw mut stop_requested).load(::core::sync::atomic::Ordering::SeqCst) {
+        safe_strcpy(
+            error,
+            b"Migration worker is shutting down\0".as_ptr() as *const ::core::ffi::c_char,
+            STORAGE_MIGRATION_ERROR_MAX as size_t,
+            0 as size_t,
+        );
+        result = -1 as ::core::ffi::c_int;
     }
     if result == 0 {
         let mut temp_fd_stat_after: stat = stat {

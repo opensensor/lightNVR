@@ -694,7 +694,8 @@ static int copy_and_verify(
                   destination_path);
         return -1;
     }
-    int source = open(source_path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW);
+    int source = open(source_path,
+                      O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (source < 0) {
         set_error(error, "Cannot open source", source_path);
         return -1;
@@ -1406,7 +1407,13 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
     job->staging_dev = (uint64_t)temp_fd_stat.st_dev;
     job->staging_ino = (uint64_t)temp_fd_stat.st_ino;
 
-    if (transfer_cancelled(job)) result = -3;
+    if (migration_cancel_requested(job)) {
+        safe_strcpy(error, "Cancelled by operator", STORAGE_MIGRATION_ERROR_MAX, 0);
+        result = -3;
+    } else if (atomic_load(&stop_requested)) {
+        safe_strcpy(error, "Migration worker is shutting down", STORAGE_MIGRATION_ERROR_MAX, 0);
+        result = -1;
+    }
     if (!result) {
         struct stat temp_fd_stat_after;
         uint64_t verified_bytes = 0;
