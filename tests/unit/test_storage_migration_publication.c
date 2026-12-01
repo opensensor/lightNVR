@@ -433,6 +433,7 @@ void setUp(void) {
     fail_existing_sync = existing_sync_failed = 0;
     mutate_published_after_sync = published_mutated = false;
     fail_missing_source_parent_sync = missing_source_sync_failed = false;
+    fail_staging_directory_sync = staging_directory_sync_failed = false;
     unlink(sentinel); unlink(verified_part); put_file(sentinel, "sentinel unchanged");
     configure_targets();
 }
@@ -1112,7 +1113,7 @@ static void test_fresh_attempt_without_legacy_name_keeps_cleanup_pending(void) {
     TEST_ASSERT_EQUAL_INT(-1, access(temporary_path, F_OK));
     assert_cleanup_pending(&job, "cancelled");
 }
-static void test_quarantine_unsupported_retains_temporary(void) {
+static void test_quarantine_unsupported_retains_source_and_removes_temporary(void) {
     storage_migration_job_t job; create_job(&job, "move");
     quarantine_error = ENOSYS;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
@@ -1349,7 +1350,7 @@ int main(void) {
     RUN_TEST(test_staging_cleanup_retries_after_directory_sync_failure);
     RUN_TEST(test_preexisting_temporary_symlink_and_target_survive);
     RUN_TEST(test_fresh_attempt_without_legacy_name_keeps_cleanup_pending);
-    RUN_TEST(test_quarantine_unsupported_retains_temporary);
+    RUN_TEST(test_quarantine_unsupported_retains_source_and_removes_temporary);
     RUN_TEST(test_post_publication_substitution_is_rejected_before_commit);
     RUN_TEST(test_restore_collision_retains_private_entry_and_cleanup_debt);
     RUN_TEST(test_failed_commit_does_not_unlink_substituted_destination);
