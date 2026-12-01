@@ -2221,6 +2221,13 @@ unsafe extern "C" fn remove_owned_staging(
                     if owned_fd >= 0 as ::core::ffi::c_int && !owned_ok {
                         scan_failed = r#true != 0;
                     }
+                    if !legacy
+                        && owned_ok as ::core::ffi::c_int != 0
+                        && (held.st_dev as uint64_t != (*job).staging_dev
+                            || held.st_ino as uint64_t != (*job).staging_ino)
+                    {
+                        scan_failed = r#true != 0;
+                    }
                     if owned_ok as ::core::ffi::c_int != 0
                         && held.st_dev as uint64_t == (*job).staging_dev
                         && held.st_ino as uint64_t == (*job).staging_ino
@@ -2231,14 +2238,20 @@ unsafe extern "C" fn remove_owned_staging(
                             b"owned\0".as_ptr() as *const ::core::ffi::c_char,
                             0 as ::core::ffi::c_int,
                         ) != 0 as ::core::ffi::c_int
-                            || fsync(r#priv) != 0 as ::core::ffi::c_int
-                            || db_storage_migration_clear_staging(
-                                &raw const (*job).uuid as *const ::core::ffi::c_char,
-                                &raw const (*job).staging_path as *const ::core::ffi::c_char,
-                                (*job).staging_dev,
-                                (*job).staging_ino,
-                            )
-                            .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+                        {
+                            scan_failed = r#true != 0;
+                        }
+                    } else if private_ok as ::core::ffi::c_int != 0
+                        && owned_fd < 0 as ::core::ffi::c_int
+                        && *__errno_location() == ENOENT
+                        && !legacy
+                    {
+                        recovered = r#true != 0;
+                    }
+                    if recovered as ::core::ffi::c_int != 0
+                        && !scan_failed
+                        && (fsync(r#priv) != 0 as ::core::ffi::c_int
+                            || fsync(parent) != 0 as ::core::ffi::c_int
                             || fstatat(
                                 parent,
                                 &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
@@ -2251,9 +2264,16 @@ unsafe extern "C" fn remove_owned_staging(
                                 &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
                                 AT_REMOVEDIR,
                             ) != 0 as ::core::ffi::c_int
-                        {
-                            scan_failed = r#true != 0;
-                        }
+                            || fsync(parent) != 0 as ::core::ffi::c_int
+                            || db_storage_migration_clear_staging(
+                                &raw const (*job).uuid as *const ::core::ffi::c_char,
+                                &raw const (*job).staging_path as *const ::core::ffi::c_char,
+                                (*job).staging_dev,
+                                (*job).staging_ino,
+                            )
+                            .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0)
+                    {
+                        scan_failed = r#true != 0;
                     }
                     if owned_fd >= 0 as ::core::ffi::c_int {
                         close(owned_fd);
@@ -2272,8 +2292,8 @@ unsafe extern "C" fn remove_owned_staging(
             scan_failed = r#true != 0;
         }
         closedir(dir);
-        close(parent);
         if scan_failed {
+            close(parent);
             safe_strcpy(
                 error,
                 b"Private staging cleanup could not be completed\0".as_ptr()
@@ -2284,20 +2304,24 @@ unsafe extern "C" fn remove_owned_staging(
             return -1 as ::core::ffi::c_int;
         }
         if recovered {
+            close(parent);
             return 0 as ::core::ffi::c_int;
         }
-        return if db_storage_migration_clear_staging(
-            &raw const (*job).uuid as *const ::core::ffi::c_char,
-            &raw const (*job).staging_path as *const ::core::ffi::c_char,
-            (*job).staging_dev,
-            (*job).staging_ino,
-        )
-        .0 == db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+        let mut clear_result: ::core::ffi::c_int = if fsync(parent) == 0 as ::core::ffi::c_int
+            && db_storage_migration_clear_staging(
+                &raw const (*job).uuid as *const ::core::ffi::c_char,
+                &raw const (*job).staging_path as *const ::core::ffi::c_char,
+                (*job).staging_dev,
+                (*job).staging_ino,
+            )
+            .0 == db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
         {
             0 as ::core::ffi::c_int
         } else {
             -1 as ::core::ffi::c_int
         };
+        close(parent);
+        return clear_result;
     }
     let mut held_0: stat = stat {
         st_dev: 0,
@@ -2509,21 +2533,11 @@ unsafe extern "C" fn remove_owned_staging(
             ) == 0 as ::core::ffi::c_int
         {
             moved = r#false != 0;
-            let mut synced: ::core::ffi::c_int = fsync(private_fd);
-            let mut cleared: ::core::ffi::c_int = db_storage_migration_clear_staging(
-                &raw const (*job).uuid as *const ::core::ffi::c_char,
-                &raw const (*job).staging_path as *const ::core::ffi::c_char,
-                (*job).staging_dev,
-                (*job).staging_ino,
-            )
-            .0;
-            result = if synced == 0 as ::core::ffi::c_int
-                && cleared == db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+            if fsync(private_fd) == 0 as ::core::ffi::c_int
+                && fsync(parent) == 0 as ::core::ffi::c_int
             {
-                0 as ::core::ffi::c_int
-            } else {
-                -1 as ::core::ffi::c_int
-            };
+                result = 0 as ::core::ffi::c_int;
+            }
         }
     }
     if moved as ::core::ffi::c_int != 0
@@ -2535,6 +2549,10 @@ unsafe extern "C" fn remove_owned_staging(
         ) == 0 as ::core::ffi::c_int
     {
         moved = r#false != 0;
+        if fsync(private_fd) != 0 as ::core::ffi::c_int || fsync(parent) != 0 as ::core::ffi::c_int
+        {
+            result = -1 as ::core::ffi::c_int;
+        }
     }
     if moved {
         safe_strcpy(
@@ -2557,7 +2575,19 @@ unsafe extern "C" fn remove_owned_staging(
                 parent,
                 &raw mut private_name as *mut ::core::ffi::c_char,
                 AT_REMOVEDIR,
-            ) != 0 as ::core::ffi::c_int)
+            ) != 0 as ::core::ffi::c_int
+            || fsync(parent) != 0 as ::core::ffi::c_int)
+    {
+        result = -1 as ::core::ffi::c_int;
+    }
+    if result == 0 as ::core::ffi::c_int
+        && db_storage_migration_clear_staging(
+            &raw const (*job).uuid as *const ::core::ffi::c_char,
+            &raw const (*job).staging_path as *const ::core::ffi::c_char,
+            (*job).staging_dev,
+            (*job).staging_ino,
+        )
+        .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
     {
         result = -1 as ::core::ffi::c_int;
     }
@@ -9598,11 +9628,24 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
             &raw mut source_etag_before as *mut ::core::ffi::c_char,
             &raw mut source_error as *mut ::core::ffi::c_char,
         ) != C2Rust_Unnamed_1::STORAGE_S3_OK.0
-            || job.source_etag[0usize] as ::core::ffi::c_int != 0
-                && strcmp(
-                    &raw mut job.source_etag as *mut ::core::ffi::c_char,
-                    &raw mut source_etag_before as *mut ::core::ffi::c_char,
-                ) != 0
+        {
+            db_storage_migration_record_failure(
+                &raw mut job,
+                if source_error[0usize] as ::core::ffi::c_int != 0 {
+                    &raw mut source_error as *mut ::core::ffi::c_char
+                } else {
+                    b"Failed to stat archive source before migration\0".as_ptr()
+                        as *const ::core::ffi::c_char
+                },
+                r#true != 0,
+            );
+            return 1 as ::core::ffi::c_int;
+        }
+        if job.source_etag[0usize] as ::core::ffi::c_int != 0
+            && strcmp(
+                &raw mut job.source_etag as *mut ::core::ffi::c_char,
+                &raw mut source_etag_before as *mut ::core::ffi::c_char,
+            ) != 0
         {
             db_storage_migration_record_failure(
                 &raw mut job,
