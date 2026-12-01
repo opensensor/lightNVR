@@ -619,9 +619,9 @@
     },
     {
       "c": "src/storage/storage_s3.c",
-      "c_sha256": "7b022d045da0544ca8d49dea02130ca2efea235016b1d945ee8e4e20a0b47828",
+      "c_sha256": "52dd2a4c2e303506d64e0af2251c85f60eda79998a5a0d78f989106d349b973e",
       "rust": "generated/src__storage__storage_s3.rs",
-      "rust_sha256": "98ee2277cba529a9eda5d45983c92a22a68c2291956172dbdb808f6318c98e27",
+      "rust_sha256": "1a127394c93468d57a7b9911dc1f508285866fe9138d6e299d7e22be7cc7ca62",
       "adapted": false
     },
     {

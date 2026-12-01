@@ -12423,6 +12423,14 @@ unsafe extern "C" fn multipart_upload(
         0,
     ];
     let mut checkpoint: *mut cJSON = ::core::ptr::null_mut::<cJSON>();
+    if checksum.is_null() || *checksum == 0 {
+        snprintf(
+            error,
+            256 as size_t,
+            b"multipart upload requires checksum\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        return -1 as ::core::ffi::c_int;
+    }
     if upload_checkpoint(
         (*control).job_uuid,
         &raw mut id as *mut ::core::ffi::c_char,
