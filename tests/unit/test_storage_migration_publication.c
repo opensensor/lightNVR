@@ -37,6 +37,17 @@ static bool fail_source_unlinkat;
 static int quarantine_error, committing_replacement;
 static bool restore_collision, commit_failure_replacement, cancel_after_publication;
 static bool replace_source_after_staging;
+
+static void join_thread_or_terminate(pthread_t thread, const char *context) {
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_sec += 5;
+    int join_result = pthread_timedjoin_np(thread, NULL, &deadline);
+    if (join_result != 0) {
+        fprintf(stderr, "Fatal: timed out waiting for thread join in %s (error %d)\n", context, join_result);
+        _exit(1);
+    }
+}
 static bool replace_destination_after_source_staging;
 static int replace_source_after_commit;
 static bool remove_source_after_commit;
@@ -1230,7 +1241,7 @@ static void test_worker_start_waits_for_shutdown_join(void) {
         hold_worker_join = false;
         pthread_cond_broadcast(&join_gate_condition);
         pthread_mutex_unlock(&join_gate_mutex);
-        pthread_join(stopper, NULL);
+        join_thread_or_terminate(stopper, "shutdown timeout cleanup");
         TEST_FAIL_MESSAGE("Migration shutdown did not reach pthread_join");
     }
     int starter_create_result = pthread_create(&starter, NULL, start_worker_on_thread, NULL);
@@ -1239,7 +1250,7 @@ static void test_worker_start_waits_for_shutdown_join(void) {
         hold_worker_join = false;
         pthread_cond_broadcast(&join_gate_condition);
         pthread_mutex_unlock(&join_gate_mutex);
-        pthread_join(stopper, NULL);
+        join_thread_or_terminate(stopper, "starter creation failure cleanup");
         storage_migration_worker_shutdown();
         TEST_ASSERT_EQUAL_INT(0, starter_create_result);
     }
