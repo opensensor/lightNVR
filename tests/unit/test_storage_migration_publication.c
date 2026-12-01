@@ -433,6 +433,7 @@ void setUp(void) {
     fail_existing_sync = existing_sync_failed = 0;
     mutate_published_after_sync = published_mutated = false;
     fail_missing_source_parent_sync = missing_source_sync_failed = false;
+    fail_staging_directory_sync = staging_directory_sync_failed = false;
     unlink(sentinel); unlink(verified_part); put_file(sentinel, "sentinel unchanged");
     configure_targets();
 }
