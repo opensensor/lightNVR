@@ -556,15 +556,20 @@ static int remove_owned_staging(const storage_migration_job_t *job,
             (uint64_t)named.st_ino == job->staging_ino &&
             same_inode(&held, &named) &&
             unlinkat(private_fd, "owned", 0) == 0) {
-            moved = false;
-            int synced = fsync(private_fd);
-            int cleared = db_storage_migration_clear_staging(job->uuid, job->staging_path,
-                job->staging_dev, job->staging_ino);
-            result = synced == 0 && cleared == DB_STORAGE_MIGRATION_OK ? 0 : -1;
+            if (fsync(private_fd) == 0 && fsync(parent) == 0) {
+                int cleared = db_storage_migration_clear_staging(job->uuid, job->staging_path,
+                    job->staging_dev, job->staging_ino);
+                if (cleared == DB_STORAGE_MIGRATION_OK) {
+                    moved = false;
+                    result = 0;
+                }
+            }
         }
     }
-    if (moved && move_migration_noreplace(private_fd, "owned", parent, leaf) == 0)
-        moved = false;
+    if (moved && move_migration_noreplace(private_fd, "owned", parent, leaf) == 0) {
+        if (fsync(private_fd) == 0 && fsync(parent) == 0)
+            moved = false;
+    }
     if (moved) safe_strcpy(error, "Staging cleanup artifact retained in private directory",
                            STORAGE_MIGRATION_ERROR_MAX, 0);
     if (!moved && (fstatat(parent, private_name, &private_opened, AT_SYMLINK_NOFOLLOW) != 0 ||
