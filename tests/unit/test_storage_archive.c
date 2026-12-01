@@ -1650,7 +1650,19 @@ static void test_archive_http_rejects_invalid_ranges_and_bounds_concurrency(void
             invalid_stream_null[i] = (conn->archive_stream == NULL);
             libuv_connection_close(conn);
         }
-        uv_run(&loop, UV_RUN_DEFAULT);
+        {
+            const uint64_t drain_timeout_ns = 5ULL * 1000ULL * 1000ULL * 1000ULL;  // 5s
+            const uint64_t drain_deadline = uv_hrtime() + drain_timeout_ns;
+            while (uv_loop_alive(&loop)) {
+                uv_run(&loop, UV_RUN_NOWAIT);
+                if (uv_loop_alive(&loop) && uv_hrtime() >= drain_deadline) {
+                    fprintf(stderr, "FATAL: timed out draining invalid-range connection; aborting before fixture teardown\n");
+                    abort();
+                }
+                struct timespec pause = {.tv_nsec = 1000000};
+                nanosleep(&pause, NULL);
+            }
+        }
     }
     // Repeat after cancellation to verify that closed streams release capacity.
     int pass_conn_created[2][3] = {{0}};
