@@ -367,6 +367,8 @@ void setUp(void) {
     TEST_ASSERT_EQUAL_INT(0, db_storage_target_bootstrap_default(root, source_uuid));
 }
 void tearDown(void) {
+    fail_download_stat_path = NULL;
+    fail_download_fdopen_path = NULL;
     if (saved_archive_cache_mb) {
         TEST_ASSERT_EQUAL_INT(0, setenv("LIGHTNVR_ARCHIVE_CACHE_MB", saved_archive_cache_mb, 1));
         free(saved_archive_cache_mb);
@@ -2294,11 +2296,6 @@ static void test_failed_download_stat_retains_unverified_staging_entry(void) {
     TEST_ASSERT_EQUAL_INT(0, stat(staging, &status));
     TEST_ASSERT_EQUAL_INT64(0, status.st_size);
     TEST_ASSERT_EQUAL_INT(0, unlink(staging));
-}
-
-void tearDown(void) {
-    fail_download_stat_path = NULL;
-    fail_download_fdopen_path = NULL;
 }
 
 static void test_failed_download_stream_cleans_owned_staging_entry(void) {
