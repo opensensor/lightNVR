@@ -672,10 +672,24 @@ static int publish_verified_temporary(int descriptor, const struct stat *verifie
         set_error(error, "Cannot sync published destination directory", destination);
         goto finish;
     }
+    struct stat published_before_hash;
+    if (fstat(descriptor, &published_before_hash) != 0) {
+        set_error(error, "Cannot snapshot published destination before final verification", destination);
+        goto finish;
+    }
+    hash_result = sha256_descriptor(descriptor, temporary, &published_size, job,
+                                    published_checksum, error);
     struct stat published_identity;
-    if (fstat(descriptor, &published_identity) != 0 ||
+    if (hash_result != 0 ||
+        published_size != expected_size ||
+        strcmp(published_checksum, expected_checksum) != 0 ||
+        fstat(descriptor, &published_identity) != 0 ||
+        !same_verified_file_unchanged(&published_before_hash, &published_identity) ||
         !same_verified_file(verified, &published_identity)) {
-        safe_strcpy(error, "Published destination identity changed", STORAGE_MIGRATION_ERROR_MAX, 0);
+        if (hash_result == 0)
+            safe_strcpy(error, "Published destination changed during final verification",
+                        STORAGE_MIGRATION_ERROR_MAX, 0);
+        result = hash_result == -3 ? -3 : -1;
         goto finish;
     }
     publication->fd = descriptor;
@@ -1045,7 +1059,14 @@ int storage_migration_remove_verified_source(const storage_migration_job_t *job,
     if (source < 0) {
         if (errno == ENOENT) {
             int staged = staged_source_exists(parent, job->uuid);
-            if (staged == 0) { result = 0; goto done; }
+            if (staged == 0) {
+                if (fsync(parent) != 0) {
+                    set_error(error, "Cannot sync source parent directory", parent_name);
+                    goto done;
+                }
+                result = 0;
+                goto done;
+            }
             safe_strcpy(error, staged > 0 ?
                 "Source retained in private cleanup directory; manual verification required" :
                 "Cannot inspect private source cleanup directories",

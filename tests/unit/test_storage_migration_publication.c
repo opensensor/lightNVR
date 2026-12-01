@@ -27,6 +27,7 @@
 
 static char root[128], source_root[256], destination_root[256], db_path[256];
 static char source_path[MAX_PATH_LENGTH], destination_path[MAX_PATH_LENGTH];
+static const char payload[] = "verified source recording";
 static char temporary_path[MAX_PATH_LENGTH], sentinel[256], verified_part[256];
 static char source_uuid[LIGHTNVR_UUID_STRING_SIZE], destination_uuid[LIGHTNVR_UUID_STRING_SIZE];
 static bool armed, injected;
@@ -42,6 +43,8 @@ static bool remove_source_after_commit;
 static bool stage_source_after_commit;
 static int existing_bind_injection;
 static int fail_existing_sync, existing_sync_failed;
+static bool mutate_published_after_sync, published_mutated;
+static bool fail_missing_source_parent_sync, missing_source_sync_failed;
 static bool fail_staging_directory_sync, staging_directory_sync_failed;
 static char private_artifact[MAX_PATH_LENGTH], active_job[LIGHTNVR_UUID_STRING_SIZE];
 static char relocated_parent[256];
@@ -63,6 +66,43 @@ int __wrap_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *mutex) 
 
 int __real_fsync(int fd);
 int __wrap_fsync(int fd) {
+    if (mutate_published_after_sync || fail_missing_source_parent_sync) {
+        char descriptor_path[64], path[MAX_PATH_LENGTH], parent[MAX_PATH_LENGTH];
+        snprintf(descriptor_path, sizeof(descriptor_path), "/proc/self/fd/%d", fd);
+        ssize_t length = readlink(descriptor_path, path, sizeof(path) - 1);
+        if (length > 0) {
+            path[length] = '\0';
+            safe_strcpy(parent, source_path, sizeof(parent), 0);
+            char *slash = strrchr(parent, '/');
+            if (slash) *slash = '\0';
+            if (fail_missing_source_parent_sync && !strcmp(path, parent) &&
+                access(source_path, F_OK) != 0) {
+                fail_missing_source_parent_sync = false;
+                missing_source_sync_failed = true;
+                errno = EIO;
+                return -1;
+            }
+            safe_strcpy(parent, destination_path, sizeof(parent), 0);
+            slash = strrchr(parent, '/');
+            if (slash) *slash = '\0';
+            if (mutate_published_after_sync && !strcmp(path, parent) &&
+                access(destination_path, F_OK) == 0) {
+                int result = __real_fsync(fd);
+                if (result == 0) {
+                    char changed[sizeof(payload)];
+                    memset(changed, 'X', sizeof(changed) - 1);
+                    int file = open(destination_path, O_WRONLY | O_TRUNC | O_NOFOLLOW);
+                    if (file >= 0) {
+                        published_mutated = write(file, changed, sizeof(changed) - 1) ==
+                            (ssize_t)(sizeof(changed) - 1);
+                        close(file);
+                    }
+                    mutate_published_after_sync = false;
+                }
+                return result;
+            }
+        }
+    }
     if (fail_staging_directory_sync) {
         char descriptor_path[64], path[MAX_PATH_LENGTH];
         snprintf(descriptor_path, sizeof(descriptor_path), "/proc/self/fd/%d", fd);
@@ -140,7 +180,6 @@ int __wrap_unlinkat(int parent, const char *name, int flags) {
     }
     return __real_unlinkat(parent, name, flags);
 }
-static const char payload[] = "verified source recording";
 static void put_file(const char *path, const char *bytes) {
     TEST_ASSERT_EQUAL_INT(0, ensure_path(path));
     FILE *file = fopen(path, "w"); TEST_ASSERT_NOT_NULL(file);
@@ -391,6 +430,8 @@ void setUp(void) {
     fail_source_unlinkat = false;
     existing_bind_injection = 0; private_artifact[0] = 0;
     fail_existing_sync = existing_sync_failed = 0;
+    mutate_published_after_sync = published_mutated = false;
+    fail_missing_source_parent_sync = missing_source_sync_failed = false;
     unlink(sentinel); unlink(verified_part); put_file(sentinel, "sentinel unchanged");
     configure_targets();
 }
@@ -632,6 +673,23 @@ static void test_source_already_removed_after_commit_completes_cleanup(void) {
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
     TEST_ASSERT_NOT_EQUAL_INT(0, access(source_path, F_OK));
     assert_bytes(destination_path, payload);
+}
+static void test_missing_source_cleanup_retries_parent_sync_failure(void) {
+    storage_migration_job_t job;
+    create_job(&job, "move");
+    remove_source_after_commit = true;
+    fail_missing_source_parent_sync = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_TRUE(missing_source_sync_failed);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(source_path, F_OK));
+    assert_bytes(destination_path, payload);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET next_attempt_at=0;", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
 }
 
 static void test_staged_source_missing_at_path_remains_pending(void) {
@@ -1112,6 +1170,16 @@ static void test_same_length_modified_verified_inode_is_rejected(void) {
     assert_source_location(id); TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
     TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
 }
+static void test_published_content_mutation_blocks_catalog_commit(void) {
+    storage_migration_job_t job; uint64_t id = create_job(&job, "move");
+    mutate_published_after_sync = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_TRUE(published_mutated);
+    assert_source_location(id);
+    assert_bytes(source_path, payload);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_TRUE(strcmp(job.state, "completed") != 0);
+}
 static void test_parent_replacement_with_same_file_inode_is_rejected(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     committing_replacement = 2;
@@ -1236,6 +1304,7 @@ int main(void) {
     RUN_TEST(test_source_path_reused_during_cleanup_is_preserved);
     RUN_TEST(test_destination_replaced_during_source_cleanup_retains_source);
     RUN_TEST(test_source_already_removed_after_commit_completes_cleanup);
+    RUN_TEST(test_missing_source_cleanup_retries_parent_sync_failure);
     RUN_TEST(test_staged_source_missing_at_path_remains_pending);
     RUN_TEST(test_restored_source_identity_allows_cleanup_retry);
     RUN_TEST(test_normal_copy_keeps_source_and_verified_replica);
@@ -1276,6 +1345,7 @@ int main(void) {
     RUN_TEST(test_cancelled_publication_does_not_unlink_substituted_destination);
     RUN_TEST(test_modified_verified_inode_is_rejected);
     RUN_TEST(test_same_length_modified_verified_inode_is_rejected);
+    RUN_TEST(test_published_content_mutation_blocks_catalog_commit);
     RUN_TEST(test_source_changed_during_destination_check_is_retained);
     RUN_TEST(test_parent_replacement_with_same_file_inode_is_rejected);
     RUN_TEST(test_worker_start_waits_for_shutdown_join);

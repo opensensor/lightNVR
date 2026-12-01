@@ -2655,6 +2655,32 @@ unsafe extern "C" fn publish_verified_temporary(
         __glibc_reserved: [0; 3],
     };
     let mut hash_result: ::core::ffi::c_int = 0;
+    let mut published_before_hash: stat = stat {
+        st_dev: 0,
+        st_ino: 0,
+        st_nlink: 0,
+        st_mode: 0,
+        st_uid: 0,
+        st_gid: 0,
+        __pad0: 0,
+        st_rdev: 0,
+        st_size: 0,
+        st_blksize: 0,
+        st_blocks: 0,
+        st_atim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_mtim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        st_ctim: timespec {
+            tv_sec: 0,
+            tv_nsec: 0,
+        },
+        __glibc_reserved: [0; 3],
+    };
     let mut published_identity: stat = stat {
         st_dev: 0,
         st_ino: 0,
@@ -3493,7 +3519,7 @@ unsafe extern "C" fn publish_verified_temporary(
                                         );
                                         break '_finish;
                                     } else {
-                                        published_identity = stat {
+                                        published_before_hash = stat {
                                             st_dev: 0,
                                             st_ino: 0,
                                             st_nlink: 0,
@@ -3519,44 +3545,114 @@ unsafe extern "C" fn publish_verified_temporary(
                                             },
                                             __glibc_reserved: [0; 3],
                                         };
-                                        if fstat(descriptor, &raw mut published_identity)
+                                        if fstat(descriptor, &raw mut published_before_hash)
                                             != 0 as ::core::ffi::c_int
-                                            || !same_verified_file(
-                                                verified,
-                                                &raw mut published_identity,
-                                            )
                                         {
-                                            safe_strcpy(
+                                            set_error(
                                                 error,
-                                                b"Published destination identity changed\0".as_ptr()
-                                                    as *const ::core::ffi::c_char,
-                                                STORAGE_MIGRATION_ERROR_MAX as size_t,
-                                                0 as size_t,
+                                                b"Cannot snapshot published destination before final verification\0"
+                                                    .as_ptr() as *const ::core::ffi::c_char,
+                                                destination,
                                             );
                                             break '_finish;
                                         } else {
-                                            (*publication).fd = descriptor;
-                                            (*publication).parent = parent;
-                                            (*publication).identity = published_identity;
-                                            (*publication).parent_identity = parent_identity;
-                                            safe_strcpy(
-                                                &raw mut (*publication).parent_path
+                                            hash_result = sha256_descriptor(
+                                                descriptor,
+                                                temporary,
+                                                &raw mut published_size,
+                                                job,
+                                                &raw mut published_checksum
                                                     as *mut ::core::ffi::c_char,
-                                                parent_name,
-                                                ::core::mem::size_of::<[::core::ffi::c_char; 512]>(
-                                                ),
-                                                0 as size_t,
+                                                error,
                                             );
-                                            safe_strcpy(
-                                                &raw mut (*publication).leaf
-                                                    as *mut ::core::ffi::c_char,
-                                                destination_leaf,
-                                                ::core::mem::size_of::<[::core::ffi::c_char; 512]>(
-                                                ),
-                                                0 as size_t,
-                                            );
-                                            result = 0 as ::core::ffi::c_int;
-                                            break '_finish;
+                                            published_identity = stat {
+                                                st_dev: 0,
+                                                st_ino: 0,
+                                                st_nlink: 0,
+                                                st_mode: 0,
+                                                st_uid: 0,
+                                                st_gid: 0,
+                                                __pad0: 0,
+                                                st_rdev: 0,
+                                                st_size: 0,
+                                                st_blksize: 0,
+                                                st_blocks: 0,
+                                                st_atim: timespec {
+                                                    tv_sec: 0,
+                                                    tv_nsec: 0,
+                                                },
+                                                st_mtim: timespec {
+                                                    tv_sec: 0,
+                                                    tv_nsec: 0,
+                                                },
+                                                st_ctim: timespec {
+                                                    tv_sec: 0,
+                                                    tv_nsec: 0,
+                                                },
+                                                __glibc_reserved: [0; 3],
+                                            };
+                                            if hash_result != 0 as ::core::ffi::c_int
+                                                || published_size != expected_size
+                                                || strcmp(
+                                                    &raw mut published_checksum
+                                                        as *mut ::core::ffi::c_char,
+                                                    expected_checksum,
+                                                ) != 0 as ::core::ffi::c_int
+                                                || fstat(descriptor, &raw mut published_identity)
+                                                    != 0 as ::core::ffi::c_int
+                                                || !same_verified_file_unchanged(
+                                                    &raw mut published_before_hash,
+                                                    &raw mut published_identity,
+                                                )
+                                                || !same_verified_file(
+                                                    verified,
+                                                    &raw mut published_identity,
+                                                )
+                                            {
+                                                if hash_result == 0 as ::core::ffi::c_int {
+                                                    safe_strcpy(
+                                                        error,
+                                                        b"Published destination changed during final verification\0"
+                                                            .as_ptr() as *const ::core::ffi::c_char,
+                                                        STORAGE_MIGRATION_ERROR_MAX as size_t,
+                                                        0 as size_t,
+                                                    );
+                                                }
+                                                result = if hash_result == -3 as ::core::ffi::c_int
+                                                {
+                                                    -3 as ::core::ffi::c_int
+                                                } else {
+                                                    -1 as ::core::ffi::c_int
+                                                };
+                                                break '_finish;
+                                            } else {
+                                                (*publication).fd = descriptor;
+                                                (*publication).parent = parent;
+                                                (*publication).identity = published_identity;
+                                                (*publication).parent_identity = parent_identity;
+                                                safe_strcpy(
+                                                    &raw mut (*publication).parent_path
+                                                        as *mut ::core::ffi::c_char,
+                                                    parent_name,
+                                                    ::core::mem::size_of::<
+                                                        [::core::ffi::c_char; 512],
+                                                    >(
+                                                    ),
+                                                    0 as size_t,
+                                                );
+                                                safe_strcpy(
+                                                    &raw mut (*publication).leaf
+                                                        as *mut ::core::ffi::c_char,
+                                                    destination_leaf,
+                                                    ::core::mem::size_of::<
+                                                        [::core::ffi::c_char; 512],
+                                                    >(
+                                                    ),
+                                                    0 as size_t,
+                                                );
+                                                result = 0 as ::core::ffi::c_int;
+                                                break '_finish;
+                                            }
                                         }
                                     }
                                 }
@@ -4621,7 +4717,16 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                         &raw const (*job).uuid as *const ::core::ffi::c_char,
                     );
                     if staged == 0 as ::core::ffi::c_int {
-                        result = 0 as ::core::ffi::c_int;
+                        if fsync(parent) != 0 as ::core::ffi::c_int {
+                            set_error(
+                                error,
+                                b"Cannot sync source parent directory\0".as_ptr()
+                                    as *const ::core::ffi::c_char,
+                                parent_name,
+                            );
+                        } else {
+                            result = 0 as ::core::ffi::c_int;
+                        }
                     } else {
                         safe_strcpy(
                             error,
