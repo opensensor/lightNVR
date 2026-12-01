@@ -341,7 +341,7 @@ target_link_options(test_storage_deletion_ledger PRIVATE -Wl,--wrap=access)
 if(ENABLE_S3_ARCHIVE)
     add_layer2_test(test_storage_archive CI_UNIT)
     target_link_options(test_storage_archive PRIVATE "-Wl,--wrap=uv_timer_start"
-        "-Wl,--wrap=db_open_readonly_connection")
+        "-Wl,--wrap=db_open_readonly_connection" "-Wl,--wrap=fstat")
 endif()
 add_layer2_test(test_db_detections CI_UNIT CI_SANITIZER)
 target_link_options(test_db_detections PRIVATE -Wl,--wrap=sqlite3_step)
