@@ -900,7 +900,7 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
         close(descriptor);
         return STORAGE_S3_ERROR;
     }
-    int identity_fd = dup(descriptor);
+    int identity_fd = fcntl(descriptor, F_DUPFD_CLOEXEC, 0);
     if (identity_fd < 0) {
         (void)remove_failed_download(path, descriptor, &created_st);
         close(descriptor);
