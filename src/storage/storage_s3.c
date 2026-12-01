@@ -382,9 +382,15 @@ static int request(const storage_target_t *target, const char *key, const char *
         }
 
         if (bw > 0 && bw < (uint64_t)low_speed_limit) {
-            low_speed_limit = (long)bw;
-            if (low_speed_limit < 1L) {
-                low_speed_limit = 1L;
+            /* Keep low-speed threshold below the configured bandwidth cap.
+             * Using the cap itself can cause false low-speed timeouts on
+             * healthy throttled transfers due to normal jitter/overhead.
+             */
+            uint64_t safe_threshold = (bw * 3U) / 4U; /* 75% of cap */
+            if (safe_threshold < 1U) {
+                low_speed_limit = 0L; /* disable low-speed check for tiny caps */
+            } else {
+                low_speed_limit = (long)safe_threshold;
             }
         }
 
@@ -900,7 +906,7 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
         close(descriptor);
         return STORAGE_S3_ERROR;
     }
-    int identity_fd = dup(descriptor);
+    int identity_fd = fcntl(descriptor, F_DUPFD_CLOEXEC, 0);
     if (identity_fd < 0) {
         (void)remove_failed_download(path, descriptor, &created_st);
         close(descriptor);
@@ -914,8 +920,24 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
         return STORAGE_S3_ERROR;
     }
     int result = receive_object(target, key, file, expected_size, expected_checksum, control, error);
-    if (result == 0 && (fflush(file) || fsync(fileno(file)))) result = STORAGE_S3_ERROR;
-    if (fclose(file) && result == 0) result = STORAGE_S3_ERROR;
+    if (result == 0 && fflush(file) != 0) {
+        int saved_errno = errno;
+        result = STORAGE_S3_ERROR;
+        snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                 "Failed to flush archive staging file: %s", strerror(saved_errno));
+    }
+    if (result == 0 && fsync(fileno(file)) != 0) {
+        int saved_errno = errno;
+        result = STORAGE_S3_ERROR;
+        snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                 "Failed to synchronize archive staging file: %s", strerror(saved_errno));
+    }
+    if (fclose(file) != 0 && result == 0) {
+        int saved_errno = errno;
+        result = STORAGE_S3_ERROR;
+        snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                 "Failed to close archive staging file: %s", strerror(saved_errno));
+    }
     if (result == 0) {
         struct stat downloaded_st, path_st;
         if (fstat(identity_fd, &downloaded_st) != 0 ||
