@@ -342,20 +342,71 @@ static int request(const storage_target_t *target, const char *key, const char *
     char signature[128], hash_header[120], token_header[4200];
     snprintf(signature, sizeof(signature), "aws:amz:%s:s3", target->region);
     struct curl_slist *headers = NULL;
-    headers = curl_slist_append(headers, "Expect:");
+    struct curl_slist *next = curl_slist_append(headers, "Expect:");
+    if (!next) {
+        curl_easy_cleanup(curl);
+        curl_free(encoded);
+        free(url);
+        wipe(&credentials, sizeof(credentials));
+        error_set(error, "Cannot construct archive request");
+        return STORAGE_S3_ERROR;
+    }
+    headers = next;
     if (*io->if_match) {
         char condition[sizeof(io->if_match) + sizeof("If-Match: ")];
         snprintf(condition, sizeof(condition), "If-Match: %s", io->if_match);
-        headers = curl_slist_append(headers, condition);
+        next = curl_slist_append(headers, condition);
+        if (!next) {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded);
+            free(url);
+            wipe(&credentials, sizeof(credentials));
+            error_set(error, "Cannot construct archive request");
+            return STORAGE_S3_ERROR;
+        }
+        headers = next;
     }
-    if (io->if_none_match) headers = curl_slist_append(headers, "If-None-Match: *");
+    if (io->if_none_match) {
+        next = curl_slist_append(headers, "If-None-Match: *");
+        if (!next) {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded);
+            free(url);
+            wipe(&credentials, sizeof(credentials));
+            error_set(error, "Cannot construct archive request");
+            return STORAGE_S3_ERROR;
+        }
+        headers = next;
+    }
     if (checksum && *checksum) {
         snprintf(hash_header, sizeof(hash_header), "x-amz-content-sha256: %s", checksum);
-        headers = curl_slist_append(headers, hash_header);
+        next = curl_slist_append(headers, hash_header);
+        if (!next) {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded);
+            free(url);
+            wipe(&credentials, sizeof(credentials));
+            error_set(error, "Cannot construct archive request");
+            return STORAGE_S3_ERROR;
+        }
+        headers = next;
     }
     if (*credentials.token) {
         snprintf(token_header, sizeof(token_header), "x-amz-security-token: %s", credentials.token);
-        headers = curl_slist_append(headers, token_header);
+        next = curl_slist_append(headers, token_header);
+        if (!next) {
+            curl_slist_free_all(headers);
+            curl_easy_cleanup(curl);
+            curl_free(encoded);
+            free(url);
+            wipe(&credentials, sizeof(credentials));
+            error_set(error, "Cannot construct archive request");
+            return STORAGE_S3_ERROR;
+        }
+        headers = next;
     }
     curl_easy_setopt(curl, CURLOPT_URL, url);
     if (!io->anonymous) {
