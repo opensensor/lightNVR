@@ -217,6 +217,7 @@ class S3Handler(BaseHTTPRequestHandler):
                 if self.command == 'POST':
                     if bucket == 'multipart-conflict' and identity not in self.expired_completions:
                         self.expired_completions.add(identity)
+                        del self.uploads[upload_id]
                         return self.respond_unlocked(409,
                             b'<Error><Code>ConditionalRequestConflict</Code></Error>')
                     if bucket in ('multipart-expired', 'multipart-expired-200') and identity not in self.expired_completions:
