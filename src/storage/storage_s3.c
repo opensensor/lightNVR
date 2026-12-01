@@ -1059,7 +1059,13 @@ int storage_s3_download_with_fd(const storage_target_t *target, const char *key,
             error_set(error, "Archive staging file was replaced during transfer");
         }
     } else if (remove_failed_download(path, identity_fd, &created_st) != 0) {
-        error_set(error, "Archive staging file could not be safely removed");
+        if (error[0] != '\0') {
+            char combined_error[STORAGE_TARGET_ERROR_MAX];
+            snprintf(combined_error, sizeof(combined_error), "%s; additionally, archive staging file could not be safely removed", error);
+            error_set(error, combined_error);
+        } else {
+            error_set(error, "Archive staging file could not be safely removed");
+        }
     }
     if (result == 0 && owned_fd) *owned_fd = identity_fd;
     else close(identity_fd);
