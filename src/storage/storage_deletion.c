@@ -57,6 +57,79 @@ typedef struct {
     int64_t lease_until;
 } deletion_item_t;
 
+typedef struct {
+    pthread_mutex_t mutex;
+    pthread_cond_t condition;
+    pthread_t thread;
+    int64_t id;
+    int64_t lease_until;
+    bool stop;
+    bool started;
+} deletion_heartbeat_t;
+
+static void *renew_deletion_lease(void *argument) {
+    deletion_heartbeat_t *heartbeat = argument;
+    pthread_mutex_lock(&heartbeat->mutex);
+    while (!heartbeat->stop) {
+        struct timespec wake;
+        clock_gettime(CLOCK_REALTIME, &wake);
+        wake.tv_sec += 60;
+        if (pthread_cond_timedwait(&heartbeat->condition, &heartbeat->mutex, &wake) != ETIMEDOUT)
+            continue;
+        sqlite3 *db = get_db_handle();
+        pthread_mutex_t *db_mutex = get_db_mutex();
+        sqlite3_stmt *statement = NULL;
+        int64_t next = (int64_t)time(NULL) + 900;
+        pthread_mutex_lock(db_mutex);
+        int rc = sqlite3_prepare_v2(db,
+            "UPDATE storage_deletion_objects SET next_attempt_at=?1,updated_at=strftime('%s','now') "
+            "WHERE id=?2 AND state<>'completed' AND next_attempt_at=?3",
+            -1, &statement, NULL);
+        if (rc == SQLITE_OK) {
+            sqlite3_bind_int64(statement, 1, next);
+            sqlite3_bind_int64(statement, 2, heartbeat->id);
+            sqlite3_bind_int64(statement, 3, heartbeat->lease_until);
+            if (sqlite3_step(statement) == SQLITE_DONE && sqlite3_changes(db) == 1)
+                heartbeat->lease_until = next;
+        }
+        if (statement) sqlite3_finalize(statement);
+        pthread_mutex_unlock(db_mutex);
+    }
+    pthread_mutex_unlock(&heartbeat->mutex);
+    return NULL;
+}
+
+static int start_deletion_heartbeat(deletion_heartbeat_t *heartbeat, const deletion_item_t *item) {
+    memset(heartbeat, 0, sizeof(*heartbeat));
+    heartbeat->id = item->id;
+    heartbeat->lease_until = item->lease_until;
+    if (pthread_mutex_init(&heartbeat->mutex, NULL) != 0) return -1;
+    if (pthread_cond_init(&heartbeat->condition, NULL) != 0) {
+        pthread_mutex_destroy(&heartbeat->mutex);
+        return -1;
+    }
+    if (pthread_create(&heartbeat->thread, NULL, renew_deletion_lease, heartbeat) != 0) {
+        pthread_cond_destroy(&heartbeat->condition);
+        pthread_mutex_destroy(&heartbeat->mutex);
+        return -1;
+    }
+    heartbeat->started = true;
+    return 0;
+}
+
+static void stop_deletion_heartbeat(deletion_heartbeat_t *heartbeat, deletion_item_t *item) {
+    if (!heartbeat->started) return;
+    pthread_mutex_lock(&heartbeat->mutex);
+    heartbeat->stop = true;
+    pthread_cond_signal(&heartbeat->condition);
+    pthread_mutex_unlock(&heartbeat->mutex);
+    pthread_join(heartbeat->thread, NULL);
+    item->lease_until = heartbeat->lease_until;
+    heartbeat->started = false;
+    pthread_cond_destroy(&heartbeat->condition);
+    pthread_mutex_destroy(&heartbeat->mutex);
+}
+
 static int execute_id(sqlite3 *db, const char *sql, uint64_t id, const char *uuid) {
     sqlite3_stmt *statement = NULL;
     int result = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);
@@ -69,15 +142,23 @@ static int execute_id(sqlite3 *db, const char *sql, uint64_t id, const char *uui
     return result == SQLITE_DONE ? 0 : -1;
 }
 
-static int process_item(const deletion_item_t *item, bool local_only, uint64_t *removed) {
+static int process_item(deletion_item_t *item, bool local_only, uint64_t *removed) {
     storage_target_t target;
     char path[MAX_PATH_LENGTH] = {0}, error[STORAGE_TARGET_ERROR_MAX] = {0};
     bool success = false, file_removed = false;
+    deletion_heartbeat_t heartbeat;
+    if (start_deletion_heartbeat(&heartbeat, item) != 0) {
+        safe_strcpy(error, "Cannot start deletion lease renewal", sizeof(error), 0);
+        goto persist;
+    }
     if (item->target[0]) {
         if (db_storage_target_get(item->target, &target) != DB_STORAGE_TARGET_OK) {
             safe_strcpy(error, "Deletion target is unavailable", sizeof(error), 0);
         } else if (strcmp(target.target_type, "s3") == 0) {
-            if (local_only) return 0;
+            if (local_only) {
+                stop_deletion_heartbeat(&heartbeat, item);
+                return 0;
+            }
             /* Do not interpret a missing bucket or configuration drift as an
              * authoritative missing object. Reads/deletes remain allowed for
              * disabled targets so disablement cannot strand their inventory. */
@@ -120,6 +201,7 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
             file_removed = cleanup.file_removed;
             success = remove_result == 0;
             if (cleanup.source_restored) {
+                stop_deletion_heartbeat(&heartbeat, item);
                 sqlite3 *db = get_db_handle();
                 pthread_mutex_t *mutex = get_db_mutex();
                 sqlite3_stmt *statement = NULL;
@@ -166,6 +248,8 @@ static int process_item(const deletion_item_t *item, bool local_only, uint64_t *
             }
         }
     }
+persist:
+    stop_deletion_heartbeat(&heartbeat, item);
     sqlite3 *db = get_db_handle();
     pthread_mutex_t *mutex = get_db_mutex();
     pthread_mutex_lock(mutex);
@@ -308,7 +392,6 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
     pthread_mutex_unlock(mutex);
     for (int i = 0; i < count; i++) {
         sqlite3_stmt *claim_stmt = NULL;
-        sqlite3_stmt *renew_stmt = NULL;
         static const char *const claim_sql =
             "UPDATE storage_deletion_objects SET next_attempt_at=?3,"
             "updated_at=strftime('%s','now') "
@@ -317,10 +400,6 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
             " AND EXISTS (SELECT 1 FROM storage_deletion_objects o "
             "LEFT JOIN storage_targets t ON t.uuid=o.target_uuid WHERE o.id=?1"
             DELETION_DUE_FILTER ");";
-        static const char *const renew_sql =
-            "UPDATE storage_deletion_objects SET next_attempt_at=?2,"
-            "updated_at=strftime('%s','now') "
-            "WHERE id=?1 AND state<>'completed';";
         pthread_mutex_lock(mutex);
         if (sqlite3_prepare_v2(db, claim_sql, -1, &claim_stmt, NULL) == SQLITE_OK) {
             sqlite3_bind_int64(claim_stmt, 1, items[i].id);
@@ -336,15 +415,6 @@ static int process_due(const char *deletion_uuid, bool local_only, uint64_t *rem
         pthread_mutex_unlock(mutex);
         if (!items[i].claimed) continue;
         process_item(&items[i], local_only, removed);
-        pthread_mutex_lock(mutex);
-        if (sqlite3_prepare_v2(db, renew_sql, -1, &renew_stmt, NULL) == SQLITE_OK) {
-            items[i].lease_until = (int64_t)time(NULL) + 900;
-            sqlite3_bind_int64(renew_stmt, 1, items[i].id);
-            sqlite3_bind_int64(renew_stmt, 2, items[i].lease_until);
-            (void)sqlite3_step(renew_stmt);
-        }
-        if (renew_stmt) sqlite3_finalize(renew_stmt);
-        pthread_mutex_unlock(mutex);
     }
     pthread_mutex_lock(mutex);
     if (deletion_uuid) {
