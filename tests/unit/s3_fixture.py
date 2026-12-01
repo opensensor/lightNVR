@@ -94,9 +94,17 @@ class S3Handler(BaseHTTPRequestHandler):
         if payload_hash != 'UNSIGNED-PAYLOAD' and payload_hash != hashlib.sha256(body).hexdigest():
             return False
         url = urlsplit(self.path)
+        raw_query_pairs = []
+        if url.query:
+            for item in url.query.split('&'):
+                if '=' in item:
+                    key, value = item.split('=', 1)
+                else:
+                    key, value = item, ''
+                raw_query_pairs.append((unquote(key), unquote(value)))
         encoded_query_pairs = [
             (quote(k, safe="~"), quote(v, safe="~"))
-            for k, v in parse_qsl(url.query, keep_blank_values=True)
+            for k, v in raw_query_pairs
         ]
         query = '&'.join(f'{k}={v}' for k, v in sorted(encoded_query_pairs))
         canonical_headers = ''.join(f'{key}:{" ".join(self.headers.get(key, "").split())}\n'
@@ -125,6 +133,7 @@ class S3Handler(BaseHTTPRequestHandler):
             return self.respond(413)
         body = self.rfile.read(length) if length else b''
         url = urlsplit(self.path)
+        query_params = dict(parse_qsl(url.query, keep_blank_values=True))
         # S3 canonical paths preserve key separators. Spaces rejects signatures
         # using encoded separators even though the decoded object key matches.
         if '%2F' in url.path.upper():
@@ -137,10 +146,10 @@ class S3Handler(BaseHTTPRequestHandler):
         if not self.authorized(body) and not anonymous_public:
             return self.respond(403)
         if not key:
-            if url.query == 'versioning':
+            if 'versioning' in query_params:
                 value = b'<Status>Enabled</Status>' if bucket == 'versioned' else b''
                 return self.respond(200, b'<VersioningConfiguration>' + value + b'</VersioningConfiguration>')
-            if url.query == 'lifecycle':
+            if 'lifecycle' in query_params:
                 if bucket == 'scoped-lifecycle':
                     return self.respond(403)
                 if bucket == 'lifecycle-unavailable':
@@ -152,7 +161,7 @@ class S3Handler(BaseHTTPRequestHandler):
                 return self.respond(404)
             return self.respond(200)
         identity = (bucket, key)
-        query = dict(parse_qsl(url.query, keep_blank_values=True))
+        query = query_params
         with self.lock:
             if 'uploads' in query and self.command == 'POST':
                 metrics = self.multipart_metrics.setdefault(bucket, {})
