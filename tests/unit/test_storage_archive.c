@@ -69,6 +69,14 @@ int __wrap_fstat(int descriptor, struct stat *status) {
     }
     return __real_fstat(descriptor, status);
 }
+static int staging_bind_count;
+db_storage_migration_result_t __real_db_storage_migration_bind_staging(
+    const char *, const char *, uint64_t, uint64_t);
+db_storage_migration_result_t __wrap_db_storage_migration_bind_staging(
+    const char *uuid, const char *path, uint64_t dev, uint64_t ino) {
+    staging_bind_count++;
+    return __real_db_storage_migration_bind_staging(uuid, path, dev, ino);
+}
 
 static int remove_fixture_entry(const char *path, const struct stat *statbuf,
                                 int typeflag, struct FTW *ftwbuf) {
@@ -1490,9 +1498,12 @@ static void test_archive_restore_without_retrieval_cache(void) {
     TEST_ASSERT_EQUAL_INT(0, setenv("LIGHTNVR_ARCHIVE_CACHE_MB", "0", 1));
     storage_migration_job_t restore;
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_create(id, source_uuid, 0, &restore));
+    staging_bind_count = 0;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(1, staging_bind_count);
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(restore.uuid, &restore));
     TEST_ASSERT_EQUAL_STRING("completed", restore.state);
+    TEST_ASSERT_EQUAL_STRING("", restore.staging_path);
     recording_metadata_t metadata;
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
     TEST_ASSERT_TRUE(metadata.protected);

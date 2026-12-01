@@ -1377,6 +1377,16 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
         close(temp_fd);
         return -1;
     }
+    if (db_storage_migration_bind_staging(job->uuid, temporary,
+            (uint64_t)temp_fd_stat.st_dev,
+            (uint64_t)temp_fd_stat.st_ino) != DB_STORAGE_MIGRATION_OK) {
+        safe_strcpy(error, "Cannot persist restore staging ownership", 256, 0);
+        close(temp_fd);
+        return -1;
+    }
+    safe_strcpy(job->staging_path, temporary, sizeof(job->staging_path), 0);
+    job->staging_dev = (uint64_t)temp_fd_stat.st_dev;
+    job->staging_ino = (uint64_t)temp_fd_stat.st_ino;
 
     if (transfer_cancelled(job)) result = -3;
     if (!result) {
@@ -1398,10 +1408,14 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
                                             path, job, job->bytes_total,
                                             checksum, publication, error);
     if (result != 0) {
-        /* Ensure failed/cancelled attempts are reclaimed through the owned
-         * staging cleanup path instead of leaving unowned artifacts behind. */
-        storage_deletion_cleanup_owned_staging(temporary, &temp_fd_stat, error);
         close(temp_fd);
+        /* The recorded inode is reclaimed through the identity-checked path.
+         * A replacement at the pathname is retained. */
+        (void)remove_owned_staging(job, error);
+    } else if (db_storage_migration_clear_staging(job->uuid, temporary,
+                   job->staging_dev, job->staging_ino) != DB_STORAGE_MIGRATION_OK) {
+        safe_strcpy(error, "Cannot clear published restore staging ownership", 256, 0);
+        result = -1;
     }
     return result;
 }
