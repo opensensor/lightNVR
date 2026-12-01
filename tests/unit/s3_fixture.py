@@ -25,6 +25,7 @@ class S3Handler(BaseHTTPRequestHandler):
     expired_completions = set()
     expired_parts = set()
     lock = threading.Lock()
+    part_ready = threading.Condition(lock)
 
     @staticmethod
     def _singlepart_etag(data):
@@ -86,7 +87,7 @@ class S3Handler(BaseHTTPRequestHandler):
             return False
         if len(set(signed_headers)) != len(signed_headers):
             return False
-        if 'host' not in signed_headers:
+        if 'host' not in signed_headers or 'x-amz-date' not in signed_headers:
             return False
         if any(header not in self.headers for header in signed_headers):
             return False
@@ -210,17 +211,16 @@ class S3Handler(BaseHTTPRequestHandler):
                     # Fail once after a durable first part. Retrying part 1 is
                     # forbidden so a non-resuming implementation cannot pass.
                     if bucket == 'multipart-retry' and part == 2 and attempt == 1 and 1 not in upload['parts']:
-                        for _ in range(50):
-                            self.lock.release()
-                            try:
-                                threading.Event().wait(0.01)
-                            finally:
-                                self.lock.acquire()
-                            upload = self.uploads.get(upload_id)
-                            if upload is None or upload['identity'] != identity:
-                                return self.respond_unlocked(404, b'<Error><Code>NoSuchUpload</Code></Error>')
-                            if 1 in upload['parts']:
-                                break
+                        self.part_ready.wait_for(
+                            lambda: upload_id not in self.uploads or 1 in self.uploads[upload_id]['parts'],
+                            timeout=5,
+                        )
+                        upload = self.uploads.get(upload_id)
+                        if upload is None or upload['identity'] != identity:
+                            return self.respond_unlocked(404, b'<Error><Code>NoSuchUpload</Code></Error>')
+                        if 1 not in upload['parts']:
+                            return self.respond_unlocked(
+                                500, b'<Error><Code>InternalError</Code><Message>part 1 did not arrive before retry gate</Message></Error>')
                     first_part_stored = 1 in upload['parts']
                     if bucket == 'multipart-retry' and (
                         (part == 2 and attempt == 1 and first_part_stored) or
@@ -229,6 +229,8 @@ class S3Handler(BaseHTTPRequestHandler):
                         return self.respond_unlocked(503)
                     etag = '"' + hashlib.md5(body).hexdigest() + '"'
                     upload['parts'][part] = (etag, body)
+                    if part == 1:
+                        self.part_ready.notify_all()
                     return self.respond_unlocked(200, headers={'ETag': etag})
                 if self.command == 'POST':
                     if bucket == 'multipart-conflict' and identity not in self.expired_completions:
