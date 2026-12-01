@@ -728,16 +728,19 @@ static int multipart_upload(const storage_target_t *target, const char *key, FIL
             else result = -1;
             // Completion may lose the upload, including an Error inside HTTP 200.
             bool missing_upload = result == STORAGE_S3_MISSING;
+            bool conditional_conflict = io.status == 409;
             char *failure_body = strdup(body);
             ezxml_t failure = failure_body ? response_xml(failure_body, "Error") : NULL;
             if (failure) {
-                if (!strcmp(ezxml_txt(ezxml_child_local(failure, "Code")), "NoSuchUpload")) missing_upload = true;
+                const char *code = ezxml_txt(ezxml_child_local(failure, "Code"));
+                if (!strcmp(code, "NoSuchUpload")) missing_upload = true;
+                if (!strcmp(code, "ConditionalRequestConflict")) conditional_conflict = true;
                 ezxml_free(failure);
             }
             free(failure_body);
             ezxml_t root = result == 0 ? response_xml(body, "CompleteMultipartUploadResult") : NULL;
             if (result == 0 && !root) result = -1;
-            if (missing_upload) {
+            if (missing_upload || conditional_conflict) {
                 id[0] = 0;
                 cJSON_DeleteItemFromObjectCaseSensitive(checkpoint, "parts");
                 cJSON_AddArrayToObject(checkpoint, "parts");
