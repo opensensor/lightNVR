@@ -305,6 +305,9 @@ class S3Handler(BaseHTTPRequestHandler):
         else:
             value = entry
             etag = self._singlepart_etag(value)
+        condition = self.headers.get('If-Match')
+        if condition and condition != etag:
+            return self.respond(412)
         if bucket == 'corrupt' and '/recordings/' in key and self.command == 'GET':
             value = b'!' + value[1:]
         requested_range = self.headers.get('Range')
