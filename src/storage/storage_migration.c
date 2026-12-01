@@ -452,9 +452,7 @@ static int remove_owned_staging(const storage_migration_job_t *job,
         struct dirent *entry;
         errno = 0;
         while ((entry = readdir(dir)) != NULL) {
-            bool is_reclaim = strncmp(entry->d_name, ".migration-reclaim-", 19) == 0;
-            bool is_publish = strncmp(entry->d_name, ".migration-publish-", 19) == 0;
-            if (!is_reclaim && !is_publish) continue;
+            if (strncmp(entry->d_name, ".migration-reclaim-", 19) != 0) continue;
             if (++inspected > 128) { scan_failed = true; break; }
             int priv = openat(parent, entry->d_name,
                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
