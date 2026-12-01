@@ -926,11 +926,26 @@ static int multipart_resume_helper(char **args) {
         strcmp(prior_upload_id, upload_id_after) != 0) return 3;
     if (sql_noassert("UPDATE storage_migration_jobs SET next_attempt_at=0;") != SQLITE_OK)
         return 4;
+
+    /* Snapshot fixture-side multipart behavior before resume processing. */
+    unsigned long init_calls_before = fixture_s3_multipart_init_calls();
+    unsigned long part_uploads_before = fixture_s3_upload_part_calls();
+    unsigned long completed_part_reuploads_before =
+        fixture_s3_reuploaded_completed_part_calls();
+
     if (storage_migration_process_one() != 1) return 5;
     storage_migration_job_t resumed_job;
     if (db_storage_migration_get(job_uuid, &resumed_job) != DB_STORAGE_MIGRATION_OK ||
         strcmp(resumed_job.state, "completed") != 0)
         return 6;
+
+    /* Resume must not start a new multipart upload or resend already-finished parts. */
+    if (fixture_s3_multipart_init_calls() != init_calls_before) return 12;
+    if (fixture_s3_reuploaded_completed_part_calls() != completed_part_reuploads_before) return 13;
+
+    /* During resume, requests must continue using the original upload id. */
+    if (!fixture_s3_last_upload_part_used_upload_id(prior_upload_id)) return 14;
+
     snprintf(query, sizeof(query),
              "SELECT upload_id FROM storage_migration_jobs WHERE uuid='%s';", job_uuid);
     char completed_upload_id[256] = {0};
