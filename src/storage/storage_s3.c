@@ -899,11 +899,20 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
         return STORAGE_S3_ERROR;
     }
     int result = receive_object(target, key, file, expected_size, expected_checksum, control, error);
+    bool replaced = false;
     if (result == 0 && (fflush(file) || fsync(fileno(file)))) result = STORAGE_S3_ERROR;
     if (fclose(file) && result == 0) result = STORAGE_S3_ERROR;
-    if (result != 0 && remove_failed_download(path, identity_fd, &created_st) != 0)
+    if (result == 0) {
+        if (remove_failed_download(path, identity_fd, &created_st) != 0) {
+            replaced = true;
+            result = STORAGE_S3_ERROR;
+            error_set(error, "Archive staging file was replaced during transfer");
+        }
+    } else if (remove_failed_download(path, identity_fd, &created_st) != 0) {
         error_set(error, "Archive staging file could not be safely removed");
+    }
     close(identity_fd);
+    (void)replaced;
     return result;
 }
 
