@@ -779,8 +779,8 @@ static int multipart_upload(const storage_target_t *target, const char *key, FIL
             s3_io_t io = {.body = body, .limit = S3_REPLY_LIMIT-1, .control = control,
                           .if_none_match = if_absent};
             if (!result && query && length > 0 && !file_section_hash(manifest, 0, (uint64_t)length, hash_hex))
-                result = request_complete_multipart(target, key, query, "POST", manifest, (uint64_t)length,
-                                                  hash_hex, &io, NULL, error);
+                result = request(target, key, query, "POST", manifest, (uint64_t)length,
+                                 hash_hex, &io, NULL, error);
             else result = -1;
             // Completion may lose the upload, including an Error inside HTTP 200.
             bool missing_upload = result == STORAGE_S3_MISSING;
@@ -967,14 +967,11 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
     if (fstat(descriptor, &created_st) != 0) {
         int saved_errno = errno;
         close(descriptor);
-        if (unlink(path) != 0 && errno != ENOENT) {
-            snprintf(error, STORAGE_TARGET_ERROR_MAX,
-                     "Cannot stat archive staging file: %s (cleanup failed: %s)",
-                     strerror(saved_errno), strerror(errno));
-        } else {
-            snprintf(error, STORAGE_TARGET_ERROR_MAX,
-                     "Cannot stat archive staging file: %s", strerror(saved_errno));
-        }
+        /* Without descriptor identity, pathname cleanup could delete a
+         * replacement placed by another writer. Retain the staging entry. */
+        snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                 "Cannot stat archive staging file (retained for inspection): %s",
+                 strerror(saved_errno));
         return STORAGE_S3_ERROR;
     }
     int identity_fd = fcntl(descriptor, F_DUPFD_CLOEXEC, 0);
