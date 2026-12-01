@@ -319,16 +319,22 @@ static int request(const storage_target_t *target, const char *key, const char *
         }
         *write = 0;
     }
-    char url[4 * MAX_PATH_LENGTH + 512];
     char endpoint[MAX_PATH_LENGTH];
     safe_strcpy(endpoint, target->endpoint, sizeof(endpoint), 0);
     size_t endpoint_length = strlen(endpoint);
     while (endpoint_length && endpoint[endpoint_length - 1] == '/') endpoint[--endpoint_length] = 0;
-    int length = snprintf(url, sizeof(url), "%s/%s%s%s%s%s", endpoint, target->bucket,
-                         key ? "/" : "", encoded ? encoded : "", query ? "?" : "", query ? query : "");
-    if (!curl || !encoded || length < 0 || (size_t)length >= sizeof(url)) {
+    size_t encoded_length = encoded ? strlen(encoded) : 0;
+    size_t query_length = query ? strlen(query) : 0;
+    size_t url_needed = strlen(endpoint) + 1 + strlen(target->bucket) +
+                       (key ? 1 : 0) + encoded_length +
+                       (query ? 1 : 0) + query_length + 1;
+    char *url = malloc(url_needed);
+    int length = url ? snprintf(url, url_needed, "%s/%s%s%s%s%s", endpoint, target->bucket,
+                                key ? "/" : "", encoded ? encoded : "", query ? "?" : "", query ? query : "") : -1;
+    if (!curl || !encoded || !url || length < 0 || (size_t)length >= url_needed) {
         if (curl) curl_easy_cleanup(curl);
         curl_free(encoded);
+        free(url);
         wipe(&credentials, sizeof(credentials));
         error_set(error, "Cannot construct archive request");
         return STORAGE_S3_ERROR;
@@ -426,6 +432,7 @@ static int request(const storage_target_t *target, const char *key, const char *
     curl_easy_cleanup(curl);
     curl_slist_free_all(headers);
     curl_free(encoded);
+    free(url);
     wipe(&credentials, sizeof(credentials));
     wipe(token_header, sizeof(token_header));
     if (code == CURLE_ABORTED_BY_CALLBACK) {
@@ -890,7 +897,11 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
         return STORAGE_S3_ERROR;
     }
     int identity_fd = dup(descriptor);
-    if (identity_fd < 0) { close(descriptor); return STORAGE_S3_ERROR; }
+    if (identity_fd < 0) {
+        (void)remove_failed_download(path, descriptor, &created_st);
+        close(descriptor);
+        return STORAGE_S3_ERROR;
+    }
     FILE *file = fdopen(descriptor, "wb");
     if (!file) {
         close(descriptor);
@@ -901,8 +912,21 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
     int result = receive_object(target, key, file, expected_size, expected_checksum, control, error);
     if (result == 0 && (fflush(file) || fsync(fileno(file)))) result = STORAGE_S3_ERROR;
     if (fclose(file) && result == 0) result = STORAGE_S3_ERROR;
-    if (result != 0 && remove_failed_download(path, identity_fd, &created_st) != 0)
+    if (result == 0) {
+        struct stat downloaded_st, path_st;
+        if (fstat(identity_fd, &downloaded_st) != 0 ||
+            lstat(path, &path_st) != 0 ||
+            downloaded_st.st_dev != created_st.st_dev ||
+            downloaded_st.st_ino != created_st.st_ino ||
+            path_st.st_dev != created_st.st_dev ||
+            path_st.st_ino != created_st.st_ino ||
+            !S_ISREG(path_st.st_mode)) {
+            result = STORAGE_S3_ERROR;
+            error_set(error, "Archive staging file was replaced during transfer");
+        }
+    } else if (remove_failed_download(path, identity_fd, &created_st) != 0) {
         error_set(error, "Archive staging file could not be safely removed");
+    }
     close(identity_fd);
     return result;
 }
