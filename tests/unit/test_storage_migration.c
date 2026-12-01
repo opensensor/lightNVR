@@ -124,6 +124,8 @@ static void configure_targets(void) {
 }
 
 void setUp(void) {
+    worker_lock_fd = -1;
+    worker_lock_path[0] = '\0';
     sqlite3 *db = get_db_handle();
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(
         db, "DELETE FROM storage_migration_jobs;DELETE FROM detections;"
@@ -135,6 +137,15 @@ void setUp(void) {
 }
 
 void tearDown(void) {
+    if (worker_lock_fd >= 0) {
+        (void)flock(worker_lock_fd, LOCK_UN);
+        (void)close(worker_lock_fd);
+        worker_lock_fd = -1;
+    }
+    if (worker_lock_path[0]) {
+        (void)unlink(worker_lock_path);
+        worker_lock_path[0] = '\0';
+    }
     unlink(source_path);
     unlink(destination_path);
 }
@@ -361,7 +372,6 @@ void test_worker_lock_prevents_concurrent_recovery(void) {
     TEST_ASSERT_EQUAL_INT(0, flock(worker_lock_fd, LOCK_UN));
     TEST_ASSERT_EQUAL_INT(0, close(worker_lock_fd));
     worker_lock_fd = -1;
-    worker_lock_path[0] = '\0';
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
