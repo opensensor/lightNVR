@@ -5,7 +5,7 @@
  * This file is part of LightNVR <https://github.com/opensensor/lightNVR>.
  */
 
-#define _POSIX_C_SOURCE 200809L
+#define _GNU_SOURCE
 
 #include "storage/storage_s3.h"
 
@@ -21,6 +21,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <sys/stat.h>
+#include <sys/syscall.h>
 #include <time.h>
 #include <unistd.h>
 
@@ -28,6 +29,7 @@
 #include "utils/safe_path.h"
 #include "ezxml.h"
 #include "database/db_core.h"
+#include "core/logger.h"
 #include <strings.h>
 #include "utils/uuid.h"
 
@@ -791,18 +793,98 @@ int storage_s3_verify(const storage_target_t *target, const char *key, uint64_t 
     return receive_object(target, key, NULL, size, checksum, control, error);
 }
 
+/* Move a failed download into a private directory before removing it. A
+ * replacement at the public pathname is restored or retained, never unlinked. */
+static int remove_failed_download(const char *path, int identity_fd,
+                                  const struct stat *created) {
+#if defined(__linux__) && defined(SYS_renameat2)
+    const char *slash = strrchr(path, '/');
+    const char *leaf = slash ? slash + 1 : path;
+    char parent_path[MAX_PATH_LENGTH];
+    size_t parent_len = slash ? (size_t)(slash - path) : 0;
+    if (!*leaf || parent_len >= sizeof(parent_path)) return -1;
+    if (!slash) strcpy(parent_path, ".");
+    else if (!parent_len) strcpy(parent_path, "/");
+    else { memcpy(parent_path, path, parent_len); parent_path[parent_len] = '\0'; }
+    int parent = open(parent_path, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (parent < 0) return -1;
+    struct stat current, held;
+    if (fstatat(parent, leaf, &current, AT_SYMLINK_NOFOLLOW) != 0) {
+        int missing = errno == ENOENT;
+        close(parent);
+        return missing ? 0 : -1;
+    }
+    char nonce[LIGHTNVR_UUID_STRING_SIZE], private_name[80];
+    if (lightnvr_uuid_generate_v4(nonce) != 0 ||
+        snprintf(private_name, sizeof(private_name), ".s3-download-cleanup-%s", nonce) >= (int)sizeof(private_name) ||
+        mkdirat(parent, private_name, 0700) != 0) { close(parent); return -1; }
+    struct stat private_identity;
+    int private_fd = openat(parent, private_name, O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+    if (private_fd < 0 || fstat(private_fd, &private_identity) != 0 ||
+        !S_ISDIR(private_identity.st_mode) || private_identity.st_uid != geteuid() ||
+        (private_identity.st_mode & 0777) != 0700 ||
+        fstatat(parent, private_name, &current, AT_SYMLINK_NOFOLLOW) != 0 ||
+        current.st_dev != private_identity.st_dev || current.st_ino != private_identity.st_ino) {
+        if (private_fd >= 0) close(private_fd);
+        close(parent);
+        return -1;
+    }
+    int result = -1;
+    bool moved = false;
+    if (syscall(SYS_renameat2, parent, leaf, private_fd, "owned", 1U) == 0) {
+        moved = true;
+        if (fstat(identity_fd, &held) == 0 &&
+            fstatat(private_fd, "owned", &current, AT_SYMLINK_NOFOLLOW) == 0 &&
+            S_ISREG(current.st_mode) &&
+            held.st_dev == created->st_dev && held.st_ino == created->st_ino &&
+            current.st_dev == created->st_dev && current.st_ino == created->st_ino &&
+            unlinkat(private_fd, "owned", 0) == 0) {
+            moved = false;
+            result = fsync(private_fd) == 0 && fsync(parent) == 0 ? 0 : -1;
+        }
+    } else if (errno == ENOENT) result = 0;
+    if (moved && syscall(SYS_renameat2, private_fd, "owned", parent, leaf, 1U) == 0)
+        moved = false;
+    if (!moved && fstatat(parent, private_name, &current, AT_SYMLINK_NOFOLLOW) == 0 &&
+        current.st_dev == private_identity.st_dev && current.st_ino == private_identity.st_ino)
+        unlinkat(parent, private_name, AT_REMOVEDIR);
+    if (moved) log_warn("Archive staging entry retained in private cleanup directory: %s/%s",
+                        parent_path, private_name);
+    close(private_fd);
+    close(parent);
+    return result;
+#else
+    (void)path; (void)identity_fd; (void)created;
+    return -1;
+#endif
+}
+
 int storage_s3_download(const storage_target_t *target, const char *key, const char *path,
                         uint64_t expected_size, const char *expected_checksum,
                         const storage_transfer_control_t *control,
                         char error[STORAGE_TARGET_ERROR_MAX]) {
     int descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (descriptor < 0) { error_set(error, "Cannot create archive staging file"); return STORAGE_S3_ERROR; }
+    struct stat created_st;
+    if (fstat(descriptor, &created_st) != 0) {
+        close(descriptor);
+        return STORAGE_S3_ERROR;
+    }
+    int identity_fd = dup(descriptor);
+    if (identity_fd < 0) { close(descriptor); return STORAGE_S3_ERROR; }
     FILE *file = fdopen(descriptor, "wb");
-    if (!file) { close(descriptor); unlink(path); return STORAGE_S3_ERROR; }
+    if (!file) {
+        close(descriptor);
+        remove_failed_download(path, identity_fd, &created_st);
+        close(identity_fd);
+        return STORAGE_S3_ERROR;
+    }
     int result = receive_object(target, key, file, expected_size, expected_checksum, control, error);
     if (result == 0 && (fflush(file) || fsync(fileno(file)))) result = STORAGE_S3_ERROR;
     if (fclose(file) && result == 0) result = STORAGE_S3_ERROR;
-    if (result != 0) unlink(path);
+    if (result != 0 && remove_failed_download(path, identity_fd, &created_st) != 0)
+        error_set(error, "Archive staging file could not be safely removed");
+    close(identity_fd);
     return result;
 }
 
