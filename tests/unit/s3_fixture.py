@@ -191,11 +191,11 @@ class S3Handler(BaseHTTPRequestHandler):
                         self.expired_parts.add(identity)
                         del self.uploads[upload_id]
                         return self.respond_unlocked(404, b'<Error><Code>NoSuchUpload</Code></Error>')
-                    attempt = self.part_attempts.get((identity, part), 0) + 1
-                    self.part_attempts[identity, part] = attempt
+                    attempt = self.part_attempts.get((upload_id, part), 0) + 1
+                    self.part_attempts[upload_id, part] = attempt
                     metrics = self.multipart_metrics.setdefault(bucket, {})
                     metrics['part_uploads'] = metrics.get('part_uploads', 0) + 1
-                    if part == 1 and attempt > 1:
+                    if part in upload['parts']:
                         metrics['completed_part_reuploads'] = metrics.get('completed_part_reuploads', 0) + 1
                     metrics['last_part_upload_id'] = upload_id
                     # Fail once after a durable first part. Retrying part 1 is
@@ -305,6 +305,9 @@ class S3Handler(BaseHTTPRequestHandler):
         else:
             value = entry
             etag = self._singlepart_etag(value)
+        condition = self.headers.get('If-Match')
+        if condition and condition != etag:
+            return self.respond(412)
         if bucket == 'corrupt' and '/recordings/' in key and self.command == 'GET':
             value = b'!' + value[1:]
         requested_range = self.headers.get('Range')
