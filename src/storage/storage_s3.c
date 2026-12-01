@@ -84,14 +84,9 @@ static bool safe_identifier(const char *value, size_t maximum, bool dots) {
 
 static bool safe_bucket_identifier(const char *value, size_t maximum) {
     size_t length = value ? strnlen(value, maximum) : 0;
-    if (!length || length >= maximum) return false;
     if ((length == 1 && value[0] == '.') ||
         (length == 2 && value[0] == '.' && value[1] == '.')) return false;
-    for (size_t i = 0; i < length; i++) {
-        unsigned char c = (unsigned char)value[i];
-        if (!(isalnum(c) || c == '-' || c == '_' || c == '.')) return false;
-    }
-    return true;
+    return safe_identifier(value, maximum, true);
 }
 
 static bool safe_key(const char *key, bool empty) {

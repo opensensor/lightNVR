@@ -956,7 +956,14 @@ static void test_failed_delete_retains_inventory_until_retry(void) {
 }
 
 static void test_unsafe_bucket_configuration_rejected(void) {
-    storage_target_t target = archive_target("versioned", true);
+    char error[256];
+    storage_target_t target = archive_target(".", false);
+    TEST_ASSERT_FALSE(storage_s3_validate(&target, error, sizeof(error)));
+    target = archive_target("..", false);
+    TEST_ASSERT_FALSE(storage_s3_validate(&target, error, sizeof(error)));
+    target = archive_target("valid.bucket", false);
+    TEST_ASSERT_TRUE(storage_s3_validate(&target, error, sizeof(error)));
+    target = archive_target("versioned", true);
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_UNAVAILABLE, db_storage_target_create(&target));
     target = archive_target("expiry", true);
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_UNAVAILABLE, db_storage_target_create(&target));
@@ -966,7 +973,6 @@ static void test_unsafe_bucket_configuration_rejected(void) {
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_UNAVAILABLE, db_storage_target_create(&target));
     target = archive_target("archive", false);
     safe_strcpy(target.credential_ref, "../fixture", sizeof(target.credential_ref), 0);
-    char error[256];
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_INVALID, db_storage_target_validate(&target, error, sizeof(error)));
 }
 
