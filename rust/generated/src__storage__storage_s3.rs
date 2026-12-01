@@ -1087,6 +1087,9 @@ pub struct ezxml {
     pub flags: ::core::ffi::c_short,
 }
 pub type sqlite3_destructor_type = Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>;
+pub type storage_s3_staging_created_fn = Option<
+    unsafe extern "C" fn(::core::ffi::c_int, *mut ::core::ffi::c_void) -> ::core::ffi::c_int,
+>;
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct log_level_t(pub ::core::ffi::c_uint);
@@ -13662,6 +13665,8 @@ pub unsafe extern "C" fn storage_s3_download_with_fd(
     mut expected_size: uint64_t,
     mut expected_checksum: *const ::core::ffi::c_char,
     mut control: *const storage_transfer_control_t,
+    mut on_created: storage_s3_staging_created_fn,
+    mut created_context: *mut ::core::ffi::c_void,
     mut owned_fd: *mut ::core::ffi::c_int,
     mut error: *mut ::core::ffi::c_char,
 ) -> ::core::ffi::c_int {
@@ -13744,14 +13749,36 @@ pub unsafe extern "C" fn storage_s3_download_with_fd(
         }
         return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
     }
+    if on_created.is_some()
+        && on_created.expect("non-null function pointer")(identity_fd, created_context)
+            != 0 as ::core::ffi::c_int
+    {
+        let mut cleanup_result_0: ::core::ffi::c_int =
+            remove_failed_download(path, identity_fd, &raw mut created_st);
+        close(descriptor);
+        close(identity_fd);
+        if cleanup_result_0 != 0 as ::core::ffi::c_int {
+            error_set(
+                error,
+                b"Cannot safely remove archive staging after ownership binding failed\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+            );
+        } else if *error.offset(0isize) == 0 {
+            error_set(
+                error,
+                b"Cannot bind archive staging ownership\0".as_ptr() as *const ::core::ffi::c_char,
+            );
+        }
+        return C2Rust_Unnamed::STORAGE_S3_ERROR.0;
+    }
     let mut file: *mut FILE = fdopen(descriptor, b"wb\0".as_ptr() as *const ::core::ffi::c_char);
     if file.is_null() {
         let mut saved_errno_1: ::core::ffi::c_int = *__errno_location();
         close(descriptor);
-        let mut cleanup_result_0: ::core::ffi::c_int =
+        let mut cleanup_result_1: ::core::ffi::c_int =
             remove_failed_download(path, identity_fd, &raw mut created_st);
         close(identity_fd);
-        if cleanup_result_0 != 0 as ::core::ffi::c_int {
+        if cleanup_result_1 != 0 as ::core::ffi::c_int {
             snprintf(
                 error,
                 STORAGE_TARGET_ERROR_MAX as size_t,
@@ -13922,6 +13949,8 @@ pub unsafe extern "C" fn storage_s3_download(
         expected_size,
         expected_checksum,
         control,
+        None,
+        NULL,
         ::core::ptr::null_mut::<::core::ffi::c_int>(),
         error,
     );
