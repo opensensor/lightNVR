@@ -1045,7 +1045,14 @@ int storage_migration_remove_verified_source(const storage_migration_job_t *job,
     if (source < 0) {
         if (errno == ENOENT) {
             int staged = staged_source_exists(parent, job->uuid);
-            if (staged == 0) { result = 0; goto done; }
+            if (staged == 0) {
+                if (fsync(parent) != 0) {
+                    set_error(error, "Cannot sync source parent directory", parent_name);
+                    goto done;
+                }
+                result = 0;
+                goto done;
+            }
             safe_strcpy(error, staged > 0 ?
                 "Source retained in private cleanup directory; manual verification required" :
                 "Cannot inspect private source cleanup directories",
