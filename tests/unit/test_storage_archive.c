@@ -2679,11 +2679,27 @@ static void test_storage_workers_do_not_rollback_an_unowned_transaction(void) {
     bool reconcile_preserved = !sqlite3_get_autocommit(get_db_handle());
     storage_deletion_process_one();
     bool deletion_preserved = !sqlite3_get_autocommit(get_db_handle());
-    int lease_preserved = scalar("SELECT count(*) FROM storage_read_leases;");
-    sql("ROLLBACK;");
+    int lease_preserved = -1;
+    bool lease_query_ok = false;
+    sqlite3_stmt *stmt = NULL;
+    if (sqlite3_prepare_v2(get_db_handle(),
+                           "SELECT count(*) FROM storage_read_leases;",
+                           -1, &stmt, NULL) == SQLITE_OK) {
+        if (sqlite3_step(stmt) == SQLITE_ROW) {
+            lease_preserved = sqlite3_column_int(stmt, 0);
+            lease_query_ok = true;
+        }
+    }
+    if (stmt != NULL) sqlite3_finalize(stmt);
+
+    if (!sqlite3_get_autocommit(get_db_handle())) {
+        (void)sqlite3_exec(get_db_handle(), "ROLLBACK;", NULL, NULL, NULL);
+    }
+
     TEST_ASSERT_EQUAL_INT(-1, reconciled);
     TEST_ASSERT_TRUE(reconcile_preserved);
     TEST_ASSERT_TRUE(deletion_preserved);
+    TEST_ASSERT_TRUE(lease_query_ok);
     TEST_ASSERT_EQUAL_INT(1, lease_preserved);
 }
 
@@ -2781,7 +2797,19 @@ static void test_stalled_archive_writes_renew_lease_until_completion(void) {
         if (second != NULL) libuv_connection_close(second);
         if (clients[0] >= 0) close(clients[0]);
         if (clients[1] >= 0) close(clients[1]);
-        uv_run(&loop, UV_RUN_DEFAULT);
+        bool drained = false;
+        for (int i = 0; i < 5000; i++) {
+            uv_run(&loop, UV_RUN_NOWAIT);
+            if (!uv_loop_alive(&loop)) {
+                drained = true;
+                break;
+            }
+            struct timespec pause = {.tv_nsec = 1000000};
+            nanosleep(&pause, NULL);
+        }
+        if (!drained && uv_loop_alive(&loop)) {
+            TEST_FAIL_MESSAGE("Timed out draining loop after stalled archive setup failure");
+        }
         TEST_ASSERT_EQUAL_INT(0, uv_loop_close(&loop));
         TEST_FAIL_MESSAGE("Failed to establish stalled archive connections");
     }
