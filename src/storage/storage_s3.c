@@ -779,7 +779,8 @@ static int multipart_upload(const storage_target_t *target, const char *key, FIL
             s3_io_t io = {.body = body, .limit = S3_REPLY_LIMIT-1, .control = control,
                           .if_none_match = if_absent};
             if (!result && query && length > 0 && !file_section_hash(manifest, 0, (uint64_t)length, hash_hex))
-                result = request(target, key, query, "POST", manifest, (uint64_t)length, hash_hex, &io, NULL, error);
+                result = request_complete_multipart(target, key, query, "POST", manifest, (uint64_t)length,
+                                                  hash_hex, &io, NULL, error);
             else result = -1;
             // Completion may lose the upload, including an Error inside HTTP 200.
             bool missing_upload = result == STORAGE_S3_MISSING;
