@@ -34,9 +34,6 @@
 #define STORAGE_DELETION_SWEEP_INTERVAL_SEC 60
 /* Rows removed per prune transaction, bounding how long the mutex is held. */
 #define STORAGE_DELETION_PRUNE_BATCH 500
-/* Due objects considered per worker pass, in earliest-due order, before the
- * FIFO ordering below picks among them. Bounds the sort to a window the
- * partial index can deliver without scanning the ledger. */
 
 typedef struct {
     int64_t id;
