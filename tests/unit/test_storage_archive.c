@@ -56,6 +56,23 @@ static const char *fail_download_stat_path;
 static const char *fail_download_fdopen_path;
 static bool fail_final_s3_cleanup_verify;
 static bool fail_restore_source_verify;
+static bool replace_destination_during_source_probe;
+static char probe_destination_path[MAX_PATH_LENGTH];
+int __real_storage_s3_probe(const storage_target_t *, bool);
+int __wrap_storage_s3_probe(const storage_target_t *target, bool writable) {
+    int result = __real_storage_s3_probe(target, writable);
+    if (result == 0 && !writable && replace_destination_during_source_probe &&
+        strcmp(target->bucket, "probe-replace-destination") == 0) {
+        replace_destination_during_source_probe = false;
+        FILE *file = fopen(probe_destination_path, "wb");
+        if (file) {
+            size_t length = strlen(payload);
+            for (size_t i = 0; i < length; i++) fputc('X', file);
+            fclose(file);
+        }
+    }
+    return result;
+}
 static bool cancel_restore_source_verify;
 static int s3_cleanup_verify_calls;
 int __real_storage_s3_verify(const storage_target_t *, const char *, uint64_t,
@@ -1636,6 +1653,38 @@ static void test_archive_restore_without_retrieval_cache(void) {
     char error[256];
     TEST_ASSERT_EQUAL_INT(STORAGE_S3_MISSING, storage_s3_stat(&target, archived.destination_object_key, &size, error));
     unlink(metadata.file_path);
+}
+
+static void test_restore_retains_s3_source_if_destination_changes_during_probe(void) {
+    uint64_t id = recording(true);
+    storage_target_t target = archive_target("probe-replace-destination", true);
+    storage_migration_job_t archived = move_recording(id, &target);
+    TEST_ASSERT_EQUAL_STRING("completed", archived.state);
+    storage_migration_job_t restore;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(id, source_uuid, 0, &restore));
+    char query[256];
+    snprintf(query, sizeof(query),
+        "INSERT INTO storage_read_leases(recording_id,expires_at) VALUES(%llu,strftime('%%s','now')+3600);",
+        (unsigned long long)id);
+    sql(query);
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(restore.uuid, &restore));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", restore.state);
+    recording_metadata_t metadata;
+    TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
+    safe_strcpy(probe_destination_path, metadata.file_path,
+                sizeof(probe_destination_path), 0);
+    replace_destination_during_source_probe = true;
+    sql("DELETE FROM storage_read_leases;UPDATE storage_migration_jobs SET next_attempt_at=0;");
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(replace_destination_during_source_probe);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(restore.uuid, &restore));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", restore.state);
+    char error[STORAGE_TARGET_ERROR_MAX] = {0};
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_verify(&target, restore.source_object_key, strlen(payload),
+                          restore.checksum, NULL, error));
 }
 
 static void test_archive_restore_cancelled_after_download_keeps_source(void) {
@@ -3537,6 +3586,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_retention_after_archive_and_indefinite_override);
     RUN_TEST(test_final_s3_cleanup_verify_failure_retains_source);
     RUN_TEST(test_archive_restore_without_retrieval_cache);
+    RUN_TEST(test_restore_retains_s3_source_if_destination_changes_during_probe);
     RUN_TEST(test_archive_restore_cancelled_after_download_keeps_source);
     RUN_TEST(test_archive_restore_bind_failure_cleans_owned_staging);
     RUN_TEST(test_archive_source_verify_failure_remains_retryable);
