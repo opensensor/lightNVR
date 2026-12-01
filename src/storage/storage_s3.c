@@ -957,11 +957,12 @@ static int remove_failed_download(const char *path, int identity_fd,
 #endif
 }
 
-int storage_s3_download(const storage_target_t *target, const char *key, const char *path,
-                        uint64_t expected_size, const char *expected_checksum,
-                        const storage_transfer_control_t *control,
-                        char error[STORAGE_TARGET_ERROR_MAX]) {
-    int descriptor = open(path, O_WRONLY | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
+int storage_s3_download_with_fd(const storage_target_t *target, const char *key, const char *path,
+                                uint64_t expected_size, const char *expected_checksum,
+                                const storage_transfer_control_t *control, int *owned_fd,
+                                char error[STORAGE_TARGET_ERROR_MAX]) {
+    if (owned_fd) *owned_fd = -1;
+    int descriptor = open(path, O_RDWR | O_CREAT | O_EXCL | O_CLOEXEC | O_NOFOLLOW, 0600);
     if (descriptor < 0) { error_set(error, "Cannot create archive staging file"); return STORAGE_S3_ERROR; }
     struct stat created_st;
     if (fstat(descriptor, &created_st) != 0) {
@@ -1041,8 +1042,17 @@ int storage_s3_download(const storage_target_t *target, const char *key, const c
     } else if (remove_failed_download(path, identity_fd, &created_st) != 0) {
         error_set(error, "Archive staging file could not be safely removed");
     }
-    close(identity_fd);
+    if (result == 0 && owned_fd) *owned_fd = identity_fd;
+    else close(identity_fd);
     return result;
+}
+
+int storage_s3_download(const storage_target_t *target, const char *key, const char *path,
+                        uint64_t expected_size, const char *expected_checksum,
+                        const storage_transfer_control_t *control,
+                        char error[STORAGE_TARGET_ERROR_MAX]) {
+    return storage_s3_download_with_fd(target, key, path, expected_size,
+                                       expected_checksum, control, NULL, error);
 }
 
 int storage_s3_delete(const storage_target_t *target, const char *key,
@@ -1227,6 +1237,10 @@ int storage_s3_upload_if_absent(const storage_target_t *t,const char *k,const ch
 }
 int storage_s3_download(const storage_target_t *t,const char *k,const char *p,uint64_t n,const char *h,const storage_transfer_control_t *c,char e[256]) {
     (void)t;(void)k;(void)p;(void)n;(void)h;(void)c;return unsupported(e);
+}
+int storage_s3_download_with_fd(const storage_target_t *t,const char *k,const char *p,uint64_t n,const char *h,const storage_transfer_control_t *c,int *fd,char e[256]) {
+    if (fd) *fd = -1;
+    return storage_s3_download(t,k,p,n,h,c,e);
 }
 int storage_s3_verify(const storage_target_t *t,const char *k,uint64_t n,const char *h,const storage_transfer_control_t *c,char e[256]) {
     (void)t;(void)k;(void)n;(void)h;(void)c;return unsupported(e);
