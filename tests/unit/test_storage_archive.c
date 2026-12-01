@@ -2781,7 +2781,19 @@ static void test_stalled_archive_writes_renew_lease_until_completion(void) {
         if (second != NULL) libuv_connection_close(second);
         if (clients[0] >= 0) close(clients[0]);
         if (clients[1] >= 0) close(clients[1]);
-        uv_run(&loop, UV_RUN_DEFAULT);
+        bool drained = false;
+        for (int i = 0; i < 5000; i++) {
+            uv_run(&loop, UV_RUN_NOWAIT);
+            if (!uv_loop_alive(&loop)) {
+                drained = true;
+                break;
+            }
+            struct timespec pause = {.tv_nsec = 1000000};
+            nanosleep(&pause, NULL);
+        }
+        if (!drained && uv_loop_alive(&loop)) {
+            TEST_FAIL_MESSAGE("Timed out draining loop after stalled archive setup failure");
+        }
         TEST_ASSERT_EQUAL_INT(0, uv_loop_close(&loop));
         TEST_FAIL_MESSAGE("Failed to establish stalled archive connections");
     }
