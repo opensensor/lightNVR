@@ -2403,6 +2403,38 @@ static void test_failed_download_stream_cleans_owned_staging_entry(void) {
     TEST_ASSERT_EQUAL_INT(ENOENT, errno);
 }
 
+typedef struct {
+    const char *path;
+    bool called;
+} staging_created_probe_t;
+
+static int reject_created_staging(int fd, void *context) {
+    staging_created_probe_t *probe = context;
+    struct stat held, named;
+    probe->called = true;
+    TEST_ASSERT_EQUAL_INT(0, fstat(fd, &held));
+    TEST_ASSERT_EQUAL_INT(0, stat(probe->path, &named));
+    TEST_ASSERT_EQUAL_INT64(held.st_dev, named.st_dev);
+    TEST_ASSERT_EQUAL_INT64(held.st_ino, named.st_ino);
+    TEST_ASSERT_EQUAL_INT64(0, held.st_size);
+    return -1;
+}
+
+static void test_download_binds_created_staging_before_transfer(void) {
+    storage_target_t target = archive_target("key-encoding", true);
+    char staging[512], error[STORAGE_TARGET_ERROR_MAX] = {0};
+    snprintf(staging, sizeof(staging), "%s/early-bound-stage.bin", root);
+    staging_created_probe_t probe = {.path = staging};
+    int owned_fd = -1;
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_ERROR,
+        storage_s3_download_with_fd(&target, "not-requested", staging, 0, NULL,
+            NULL, reject_created_staging, &probe, &owned_fd, error));
+    TEST_ASSERT_TRUE(probe.called);
+    TEST_ASSERT_EQUAL_INT(-1, owned_fd);
+    TEST_ASSERT_EQUAL_INT(-1, access(staging, F_OK));
+    TEST_ASSERT_EQUAL_INT(ENOENT, errno);
+}
+
 static void test_s3_nested_keys_preserve_slashes_and_escape_literal_percent(void) {
     storage_target_t target = archive_target("key-encoding", true);
     char checksum[65], error[256];
@@ -3530,6 +3562,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_lifecycle_attestation_cannot_override_provider_checks);
     RUN_TEST(test_failed_download_stat_retains_unverified_staging_entry);
     RUN_TEST(test_failed_download_stream_cleans_owned_staging_entry);
+    RUN_TEST(test_download_binds_created_staging_before_transfer);
     RUN_TEST(test_s3_nested_keys_preserve_slashes_and_escape_literal_percent);
     RUN_TEST(test_s3_upload_rejects_invalid_checksum_format);
     RUN_TEST(test_range_read_rejects_replaced_archive_object);

@@ -1409,6 +1409,32 @@ static void cleanup_abandoned(void) {
     pthread_mutex_unlock(mutex);
 }
 
+typedef struct {
+    storage_migration_job_t *job;
+    const char *path;
+    char *error;
+    struct stat identity;
+    bool bound;
+} restore_staging_binding_t;
+
+static int bind_restore_staging(int fd, void *context) {
+    restore_staging_binding_t *binding = context;
+    if (fstat(fd, &binding->identity) != 0 ||
+        db_storage_migration_bind_staging(binding->job->uuid, binding->path,
+            (uint64_t)binding->identity.st_dev,
+            (uint64_t)binding->identity.st_ino) != DB_STORAGE_MIGRATION_OK) {
+        safe_strcpy(binding->error, "Cannot persist restore staging ownership",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        return -1;
+    }
+    safe_strcpy(binding->job->staging_path, binding->path,
+                sizeof(binding->job->staging_path), 0);
+    binding->job->staging_dev = (uint64_t)binding->identity.st_dev;
+    binding->job->staging_ino = (uint64_t)binding->identity.st_ino;
+    binding->bound = true;
+    return 0;
+}
+
 static int restore_to_filesystem(storage_migration_job_t *job, const storage_target_t *source,
                                  const storage_target_t *destination, const char *path,
                                  migration_publication_t *publication,
@@ -1449,36 +1475,29 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
     storage_transfer_control_t control = {.cancelled = transfer_cancelled, .context = job,
                                           .bandwidth_bps = job->bandwidth_limit_bps};
     int temp_fd = -1;
+    restore_staging_binding_t binding = {
+        .job = job, .path = temporary, .error = error,
+    };
     int result = storage_s3_download_with_fd(source, job->source_object_key, temporary,
-                                             job->bytes_total, checksum, &control, &temp_fd, error);
-    /* The downloader owns and cleans its O_EXCL staging file on failure. A
-     * name collision is never ours to unlink. */
-    if (result) return result;
+                                             job->bytes_total, checksum, &control,
+                                             bind_restore_staging, &binding, &temp_fd, error);
+    if (result != 0) {
+        if (binding.bound) {
+            char cleanup_error[STORAGE_MIGRATION_ERROR_MAX] = {0};
+            if (remove_owned_staging(job, cleanup_error) != 0)
+                safe_strcpy(error, cleanup_error, STORAGE_MIGRATION_ERROR_MAX, 0);
+        }
+        return result;
+    }
     struct stat temp_fd_stat;
-    if (fstat(temp_fd, &temp_fd_stat) != 0) {
-        safe_strcpy(error, "Cannot persist restore staging ownership", 256, 0);
+    if (fstat(temp_fd, &temp_fd_stat) != 0 ||
+        !S_ISREG(temp_fd_stat.st_mode) ||
+        !same_inode(&binding.identity, &temp_fd_stat)) {
+        safe_strcpy(error, "Restore staging identity changed during download",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
         close(temp_fd);
         return -1;
     }
-    /* Persist ownership immediately once the O_EXCL-created staging file is
-     * available via fd/path, so restart cleanup can identify this file. */
-    if (db_storage_migration_bind_staging(job->uuid, temporary,
-            (uint64_t)temp_fd_stat.st_dev,
-            (uint64_t)temp_fd_stat.st_ino) != DB_STORAGE_MIGRATION_OK) {
-        storage_migration_job_t unbound = *job;
-        safe_strcpy(unbound.staging_path, temporary,
-                    sizeof(unbound.staging_path), 0);
-        unbound.staging_dev = (uint64_t)temp_fd_stat.st_dev;
-        unbound.staging_ino = (uint64_t)temp_fd_stat.st_ino;
-        char cleanup_error[STORAGE_MIGRATION_ERROR_MAX] = {0};
-        (void)remove_owned_staging(&unbound, cleanup_error);
-        safe_strcpy(error, "Cannot persist restore staging ownership", 256, 0);
-        close(temp_fd);
-        return -1;
-    }
-    safe_strcpy(job->staging_path, temporary, sizeof(job->staging_path), 0);
-    job->staging_dev = (uint64_t)temp_fd_stat.st_dev;
-    job->staging_ino = (uint64_t)temp_fd_stat.st_ino;
 
     if (migration_cancel_requested(job)) {
         safe_strcpy(error, "Cancelled by operator", STORAGE_MIGRATION_ERROR_MAX, 0);
