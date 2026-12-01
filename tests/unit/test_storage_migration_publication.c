@@ -853,6 +853,8 @@ static void test_preexisting_temporary_survives_failed_job_and_later_cleanup(voi
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     assert_bytes(temporary_path, "unowned temporary cleanup sentinel");
     assert_source_location(id);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET next_attempt_at=0;", NULL, NULL, NULL));
     TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
     assert_bytes(temporary_path, "unowned temporary cleanup sentinel");
     assert_bytes(destination_path, "unowned final cleanup sentinel");
