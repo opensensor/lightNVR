@@ -403,6 +403,26 @@ void test_retry_rechecks_object_destination_budget(void) {
     TEST_ASSERT_EQUAL_STRING("queued", job.state);
 }
 
+void test_create_budget_rejection_releases_write_transaction(void) {
+    uint64_t recording_id = add_complete_recording("budget reservation payload");
+    char sql[512];
+    snprintf(sql, sizeof(sql),
+        "UPDATE storage_targets SET target_type='s3',archive_budget_bytes=1 WHERE uuid='%s';",
+        destination_uuid);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_TARGET_UNAVAILABLE,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    TEST_ASSERT_EQUAL_INT(1, sqlite3_get_autocommit(get_db_handle()));
+    snprintf(sql, sizeof(sql),
+        "UPDATE storage_targets SET archive_budget_bytes=1000 WHERE uuid='%s';",
+        destination_uuid);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    TEST_ASSERT_EQUAL_INT(1, sqlite3_get_autocommit(get_db_handle()));
+}
+
 void test_destination_collision_fails_without_changing_source(void) {
     const char *source_payload = "source payload";
     const char *destination_payload = "different destination payload";
@@ -636,6 +656,7 @@ int main(void) {
     RUN_TEST(test_active_transfer_is_not_claimed_again);
     RUN_TEST(test_worker_lock_prevents_concurrent_recovery);
     RUN_TEST(test_retry_rechecks_object_destination_budget);
+    RUN_TEST(test_create_budget_rejection_releases_write_transaction);
     RUN_TEST(test_destination_collision_fails_without_changing_source);
     RUN_TEST(test_verified_copy_retains_source_and_registers_replica);
     RUN_TEST(test_cancelled_job_can_be_manually_retried);
