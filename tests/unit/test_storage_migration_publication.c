@@ -1270,8 +1270,12 @@ static void check_cancelled_job_publish_private_entry(bool replacement) {
         db_storage_migration_bind_staging(job.uuid, temporary_path,
             (uint64_t)staged.st_dev, (uint64_t)staged.st_ino));
     if (replacement) {
-        TEST_ASSERT_EQUAL_INT(0, unlink(temporary_path));
+        char original_path[MAX_PATH_LENGTH];
+        TEST_ASSERT_TRUE(snprintf(original_path, sizeof(original_path), "%s.original",
+            temporary_path) < (int)sizeof(original_path));
+        TEST_ASSERT_EQUAL_INT(0, rename(temporary_path, original_path));
         put_file(temporary_path, "unowned private replacement");
+        TEST_ASSERT_EQUAL_INT(0, unlink(original_path));
     }
     char private_dir[MAX_PATH_LENGTH], private_file[MAX_PATH_LENGTH];
     TEST_ASSERT_TRUE(snprintf(private_dir, sizeof(private_dir),
