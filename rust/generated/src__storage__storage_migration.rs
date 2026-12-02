@@ -5663,6 +5663,23 @@ unsafe extern "C" fn finish_cleanup(
                         .as_ptr() as *const ::core::ffi::c_char,
                 );
                 return -1 as ::core::ffi::c_int;
+            } else if destination_is_s3 as ::core::ffi::c_int != 0
+                && storage_s3_verify(
+                    &raw mut destination,
+                    &raw mut (*job).destination_object_key as *mut ::core::ffi::c_char,
+                    (*job).bytes_total,
+                    &raw mut (*job).checksum as *mut ::core::ffi::c_char,
+                    &raw mut destination_verify_control,
+                    &raw mut error as *mut ::core::ffi::c_char,
+                ) != 0 as ::core::ffi::c_int
+            {
+                release_publication(&raw mut destination_publication);
+                db_storage_migration_defer_cleanup(
+                    job,
+                    b"Source retained: committed S3 destination cannot be reverified after source probe\0"
+                        .as_ptr() as *const ::core::ffi::c_char,
+                );
+                return -1 as ::core::ffi::c_int;
             }
             removed = storage_s3_delete_if_match(
                 &raw mut source,

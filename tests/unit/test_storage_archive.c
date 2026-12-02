@@ -58,6 +58,10 @@ static bool fail_final_s3_cleanup_verify;
 static bool fail_restore_source_verify;
 static bool replace_destination_during_source_probe;
 static char probe_destination_path[MAX_PATH_LENGTH];
+static bool remove_s3_destination_during_source_probe;
+static bool s3_probe_destination_removed;
+static storage_target_t probe_s3_destination;
+static char probe_s3_destination_key[512];
 int __real_storage_s3_probe(const storage_target_t *, bool);
 int __wrap_storage_s3_probe(const storage_target_t *target, bool writable) {
     int result = __real_storage_s3_probe(target, writable);
@@ -70,6 +74,13 @@ int __wrap_storage_s3_probe(const storage_target_t *target, bool writable) {
             for (size_t i = 0; i < length; i++) fputc('X', file);
             fclose(file);
         }
+    }
+    if (result == 0 && !writable && remove_s3_destination_during_source_probe &&
+        strcmp(target->bucket, "recheck-s3-source") == 0) {
+        remove_s3_destination_during_source_probe = false;
+        char error[STORAGE_TARGET_ERROR_MAX] = {0};
+        s3_probe_destination_removed = storage_s3_delete(&probe_s3_destination,
+            probe_s3_destination_key, error) == STORAGE_S3_OK;
     }
     return result;
 }
@@ -1504,6 +1515,39 @@ static void test_retrieval_wait_does_not_exhaust_migration_attempts(void) {
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
+}
+
+static void test_s3_destination_loss_during_source_probe_retains_source(void) {
+    uint64_t id = recording(false);
+    storage_target_t origin = archive_target("recheck-s3-source", true);
+    storage_migration_job_t archived = move_recording(id, &origin);
+    TEST_ASSERT_EQUAL_STRING("completed", archived.state);
+    storage_target_t destination = archive_target("recheck-s3-destination", true);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&destination));
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(id, destination.uuid, 0, &job));
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(1, storage_source_process_one());
+    sql("UPDATE storage_migration_jobs SET next_attempt_at=0;");
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    probe_s3_destination = destination;
+    safe_strcpy(probe_s3_destination_key, job.destination_object_key,
+                sizeof(probe_s3_destination_key), 0);
+    s3_probe_destination_removed = false;
+    remove_s3_destination_during_source_probe = true;
+    sql("UPDATE storage_read_leases SET expires_at=0;UPDATE storage_migration_jobs SET next_attempt_at=0;");
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(remove_s3_destination_during_source_probe);
+    TEST_ASSERT_TRUE(s3_probe_destination_removed);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    char error[STORAGE_TARGET_ERROR_MAX] = {0};
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_verify(&origin, job.source_object_key, job.bytes_total,
+                          job.checksum, NULL, error));
 }
 
 static void test_cache_preserves_shared_target_reserve(void) {
@@ -3625,6 +3669,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_replaced_s3_source_survives_migration_and_recording_cleanup);
     RUN_TEST(test_policy_expiry_rechecks_override);
     RUN_TEST(test_retrieval_wait_does_not_exhaust_migration_attempts);
+    RUN_TEST(test_s3_destination_loss_during_source_probe_retains_source);
     RUN_TEST(test_cache_preserves_shared_target_reserve);
     RUN_TEST(test_ambiguous_multipart_completion_recovers);
     RUN_TEST(test_multipart_conditional_conflict_restarts_upload);
