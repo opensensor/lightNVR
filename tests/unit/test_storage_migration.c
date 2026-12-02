@@ -638,6 +638,38 @@ void test_copy_source_prepare_failure_is_database_error(void) {
     TEST_ASSERT_EQUAL_INT(NO_PREPARE_FAULT, prepare_fault);
 }
 
+void test_move_commit_requires_committing_state(void) {
+    uint64_t recording_id = add_complete_recording("move state guard");
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    const char *checksum = "0000000000000000000000000000000000000000000000000000000000000000";
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_CONFLICT,
+        db_storage_migration_commit_location(&job, destination_path, checksum));
+    recording_metadata_t recording;
+    TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(recording_id, &recording));
+    TEST_ASSERT_EQUAL_STRING(source_uuid, recording.storage_target_uuid);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("queued", job.state);
+}
+
+void test_copy_commit_rolls_back_when_job_is_not_committing(void) {
+    uint64_t recording_id = add_complete_recording("copy state guard");
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create_operation(
+            recording_id, destination_uuid, "copy", 0, &job));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_CONFLICT,
+        db_storage_migration_commit_copy(&job,
+            "0000000000000000000000000000000000000000000000000000000000000000"));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("queued", job.state);
+    storage_target_t destination;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK,
+        db_storage_target_get(destination_uuid, &destination));
+    TEST_ASSERT_EQUAL_UINT64(0, destination.replica_count);
+}
+
 void test_mark_cancelled_distinguishes_database_error_and_conflict(void) {
     uint64_t recording_id = add_complete_recording("cancel database error");
     storage_migration_job_t job;
@@ -974,6 +1006,8 @@ int main(void) {
     RUN_TEST(test_retry_reports_update_and_lookup_errors);
     RUN_TEST(test_staging_prepare_failure_is_database_error);
     RUN_TEST(test_copy_source_prepare_failure_is_database_error);
+    RUN_TEST(test_move_commit_requires_committing_state);
+    RUN_TEST(test_copy_commit_rolls_back_when_job_is_not_committing);
     RUN_TEST(test_mark_cancelled_distinguishes_database_error_and_conflict);
     RUN_TEST(test_progress_update_requires_active_worker_state);
     RUN_TEST(test_progress_growth_rechecks_s3_archive_budget);

@@ -741,7 +741,8 @@ db_storage_migration_result_t db_storage_migration_record_failure(
 db_storage_migration_result_t db_storage_migration_commit_location(
     const storage_migration_job_t *job, const char *destination_path,
     const char *checksum) {
-    if (!job || !lightnvr_uuid_is_valid(job->uuid) || !destination_path ||
+    if (!job || strcmp(job->operation, "move") != 0 ||
+        !lightnvr_uuid_is_valid(job->uuid) || !destination_path ||
         (destination_path[0] && destination_path[0] != '/') || !checksum ||
         strlen(checksum) != 64 || job->bytes_total > (uint64_t)INT64_MAX) {
         return DB_STORAGE_MIGRATION_INVALID;
@@ -798,6 +799,7 @@ db_storage_migration_result_t db_storage_migration_commit_location(
         statement = NULL;
     }
     bool db_failed = (result != SQLITE_DONE);
+    bool job_update_conflict = false;
     if (result == SQLITE_DONE && changed == 1) {
         const char *job_sql =
             "UPDATE storage_migration_jobs SET state='cleanup_pending',"
@@ -820,6 +822,7 @@ db_storage_migration_result_t db_storage_migration_commit_location(
         }
         if (result != SQLITE_DONE) db_failed = true;
         changed = result == SQLITE_DONE ? sqlite3_changes(db) : 0;
+        job_update_conflict = result == SQLITE_DONE && changed == 0;
     }
     if (statement) sqlite3_finalize(statement);
     bool committed = result == SQLITE_DONE && changed == 1;
@@ -838,6 +841,7 @@ db_storage_migration_result_t db_storage_migration_commit_location(
     pthread_mutex_unlock(mutex);
     if (committed) return DB_STORAGE_MIGRATION_OK;
     if (db_failed) return DB_STORAGE_MIGRATION_ERROR;
+    if (job_update_conflict) return DB_STORAGE_MIGRATION_CONFLICT;
     return changed == 0 ? DB_STORAGE_MIGRATION_SOURCE_CHANGED
                         : DB_STORAGE_MIGRATION_ERROR;
 }
@@ -973,7 +977,7 @@ db_storage_migration_result_t db_storage_migration_commit_copy(
             "UPDATE storage_migration_jobs SET state='completed',checksum=?,"
             "bytes_copied=bytes_total,last_error='',next_attempt_at=0,"
             "completed_at=strftime('%s','now'),updated_at=strftime('%s','now'),"
-            "revision=revision+1 WHERE uuid=? AND state='committing' "
+            "revision=revision+1 WHERE uuid=? AND operation='copy' AND state='committing' "
             "AND cancel_requested=0;";
         result = sqlite3_prepare_v2(db, job_sql, -1, &statement, NULL);
         if (result == SQLITE_OK) {
