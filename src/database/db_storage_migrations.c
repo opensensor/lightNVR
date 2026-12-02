@@ -446,11 +446,25 @@ db_storage_migration_result_t db_storage_migration_create_operation(
         pthread_mutex_unlock(mutex);
         return DB_STORAGE_MIGRATION_INVALID;
     }
-    if (!object_destination &&
-        (size_t)written + strlen(".migration-") + strlen(uuid) +
-            strlen(".part") >= sizeof(destination_path)) {
-        pthread_mutex_unlock(mutex);
-        return DB_STORAGE_MIGRATION_INVALID;
+    if (!object_destination) {
+        const char *last_slash = strrchr(destination_path, '/');
+        size_t parent_len = 0;
+        size_t slash_len = 0;
+        if (last_slash) {
+            parent_len = (size_t)(last_slash - destination_path);
+            if (parent_len == 0) {
+                parent_len = 1; /* root "/" */
+            }
+        }
+        if (parent_len > 1) {
+            slash_len = 1;
+        }
+        size_t staging_len = parent_len + slash_len + strlen(".migration-") + strlen(uuid) +
+                             strlen(".part") + 1; /* NUL */
+        if (staging_len > sizeof(destination_path)) {
+            pthread_mutex_unlock(mutex);
+            return DB_STORAGE_MIGRATION_INVALID;
+        }
     }
 
     const char *insert_sql =
