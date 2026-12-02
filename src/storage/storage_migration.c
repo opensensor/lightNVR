@@ -1236,14 +1236,18 @@ static int verify_destination_file_bound(const storage_migration_job_t *job,
                                      publication, error);
 }
 
-static int finish_cleanup(storage_migration_job_t *job, const char *source_path) {
+static int finish_cleanup(storage_migration_job_t *job, const char *source_path,
+                          migration_publication_t *committed_publication) {
     if (storage_source_has_lease(job->recording_id)) {
         db_storage_migration_defer_cleanup(job, "Source cleanup waits for active recording readers");
         return -1;
     }
     storage_target_t destination, source;
     char error[STORAGE_MIGRATION_ERROR_MAX] = {0};
-    migration_publication_t destination_publication = {.fd = -1, .parent = -1};
+    migration_publication_t rebound_publication = {.fd = -1, .parent = -1};
+    migration_publication_t *destination_publication =
+        committed_publication && committed_publication->fd >= 0
+            ? committed_publication : &rebound_publication;
     storage_transfer_control_t destination_verify_control = {.cancelled = transfer_cancelled, .context = job,
                                                              .bandwidth_bps = job->bandwidth_limit_bps};
     bool destination_is_s3 = false;
@@ -1254,18 +1258,19 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
             destination_is_s3 = true;
             verified = storage_s3_verify(&destination, job->destination_object_key, job->bytes_total,
                                          job->checksum, &destination_verify_control, error);
-        } else if (verify_destination_file_bound(job, &destination,
-                                                 &destination_publication, error) == 0) {
+        } else if (destination_publication == committed_publication ||
+                   verify_destination_file_bound(job, &destination,
+                                                 destination_publication, error) == 0) {
             verified = 0;
         }
     }
     if (verified != 0 || db_storage_target_get(job->source_target_uuid, &source) != DB_STORAGE_TARGET_OK) {
-        release_publication(&destination_publication);
+        release_publication(&rebound_publication);
         db_storage_migration_defer_cleanup(job, "Source retained: committed destination cannot be verified");
         return -1;
     }
-    if (!publication_still_verified(&destination_publication)) {
-        release_publication(&destination_publication);
+    if (!publication_still_verified(destination_publication)) {
+        release_publication(&rebound_publication);
         db_storage_migration_defer_cleanup(job, "Source retained: committed destination identity changed");
         return -1;
     }
@@ -1276,15 +1281,15 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
                         sizeof(error), 0);
             removed = -1;
         } else if (storage_s3_probe(&source, false) == 0) {
-            if (!destination_is_s3 && !publication_still_verified(&destination_publication)) {
-                release_publication(&destination_publication);
+            if (!destination_is_s3 && !publication_still_verified(destination_publication)) {
+                release_publication(&rebound_publication);
                 db_storage_migration_defer_cleanup(job,
                     "Source retained: committed destination identity changed during source probe");
                 return -1;
             } else if (destination_is_s3 &&
                        storage_s3_verify(&destination, job->destination_object_key, job->bytes_total,
                                          job->checksum, &destination_verify_control, error) != 0) {
-                release_publication(&destination_publication);
+                release_publication(&rebound_publication);
                 db_storage_migration_defer_cleanup(
                     job, "Source retained: committed S3 destination cannot be reverified after source probe");
                 return -1;
@@ -1299,17 +1304,17 @@ static int finish_cleanup(storage_migration_job_t *job, const char *source_path)
         if (!db_storage_target_mount_guard_active(&source) ||
             db_storage_target_resolve_path(source.uuid, job->source_object_key, resolved_source_path) != 0 ||
             strcmp(resolved_source_path, source_path) != 0) {
-            release_publication(&destination_publication);
+            release_publication(&rebound_publication);
             db_storage_migration_defer_cleanup(job, "Source retained: source mount or path changed");
             return -1;
         }
         removed = storage_migration_remove_verified_source(
             job,
             destination_is_s3 ? verify_cleanup_s3_destination : verify_cleanup_publication,
-            destination_is_s3 ? (void *)&destination : (void *)&destination_publication,
+            destination_is_s3 ? (void *)&destination : (void *)destination_publication,
             source_path, error, NULL);
     }
-    release_publication(&destination_publication);
+    release_publication(&rebound_publication);
     if (removed != 0) {
         db_storage_migration_defer_cleanup(job, error[0] ? error :
             "Verified destination committed; source cleanup failed");
@@ -1612,7 +1617,7 @@ static int process_one_exclusive(void) {
         return 1;
     }
     if (strcmp(job.state, "cleanup_pending") == 0) {
-        finish_cleanup(&job, source_path);
+        finish_cleanup(&job, source_path, NULL);
         return 1;
     }
     char source_etag_before[192] = {0};
@@ -1860,7 +1865,7 @@ static int process_one_exclusive(void) {
     }
     if (strcmp(job.operation, "move") == 0) {
         safe_strcpy(job.checksum, checksum, sizeof(job.checksum), 0);
-        finish_cleanup_with_publication(&job, source_path, &publication);
+        finish_cleanup(&job, source_path, &publication);
     } else {
         log_info("Storage replication %s completed for recording %llu",
                  job.uuid, (unsigned long long)job.recording_id);
