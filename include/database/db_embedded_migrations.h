@@ -2417,6 +2417,20 @@ static const char migration_0100_down[] =
     "ALTER TABLE storage_migration_jobs DROP COLUMN staging_path;\n"
     "ALTER TABLE storage_migration_jobs DROP COLUMN source_etag;";
 
+static const char migration_0101_up[] =
+    "ALTER TABLE storage_migration_jobs ADD COLUMN destination_identity_known INTEGER NOT NULL DEFAULT 0;\n"
+    "ALTER TABLE storage_migration_jobs ADD COLUMN destination_dev INTEGER NOT NULL DEFAULT 0;\n"
+    "ALTER TABLE storage_migration_jobs ADD COLUMN destination_ino INTEGER NOT NULL DEFAULT 0;\n"
+    "ALTER TABLE storage_migration_jobs ADD COLUMN destination_ctime_sec INTEGER NOT NULL DEFAULT 0;\n"
+    "ALTER TABLE storage_migration_jobs ADD COLUMN destination_ctime_nsec INTEGER NOT NULL DEFAULT 0;";
+
+static const char migration_0101_down[] =
+    "ALTER TABLE storage_migration_jobs DROP COLUMN destination_ctime_nsec;\n"
+    "ALTER TABLE storage_migration_jobs DROP COLUMN destination_ctime_sec;\n"
+    "ALTER TABLE storage_migration_jobs DROP COLUMN destination_ino;\n"
+    "ALTER TABLE storage_migration_jobs DROP COLUMN destination_dev;\n"
+    "ALTER TABLE storage_migration_jobs DROP COLUMN destination_identity_known;";
+
 static const migration_t embedded_migrations_data[] = {
     {
         .version = "0001",
@@ -3118,8 +3132,15 @@ static const migration_t embedded_migrations_data[] = {
         .sql_down = migration_0100_down,
         .is_embedded = true
     },
+    {
+        .version = "0101",
+        .description = "storage_migration_destination_identity",
+        .sql_up = migration_0101_up,
+        .sql_down = migration_0101_down,
+        .is_embedded = true
+    },
 };
 
-#define EMBEDDED_MIGRATIONS_COUNT 100
+#define EMBEDDED_MIGRATIONS_COUNT 101
 
 #endif /* DB_EMBEDDED_MIGRATIONS_H */

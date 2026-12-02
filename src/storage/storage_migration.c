@@ -207,12 +207,40 @@ static int sha256_descriptor(int descriptor, const char *path, uint64_t *size,
     return result;
 }
 
+static int validate_bound_source(const storage_migration_job_t *job,
+                                 const struct stat *status, const char *path,
+                                 char error[STORAGE_MIGRATION_ERROR_MAX]) {
+    if (!job || strcmp(job->operation, "move") != 0) return 0;
+    if (!job->source_identity_known ||
+        (uint64_t)status->st_dev != job->source_dev ||
+        (uint64_t)status->st_ino != job->source_ino ||
+        status->st_ctim.tv_sec != job->source_ctime_sec ||
+        status->st_ctim.tv_nsec != job->source_ctime_nsec) {
+        errno = ESTALE;
+        set_error(error, "Source changed since migration binding", path);
+        return -2;
+    }
+    return 0;
+}
+
 static int sha256_file(const char *path, uint64_t *size,
-    const storage_migration_job_t *job,
+    const storage_migration_job_t *job, bool bound_source,
     char checksum[STORAGE_MIGRATION_CHECKSUM_MAX], char error[STORAGE_MIGRATION_ERROR_MAX]) {
     int descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (descriptor < 0) { set_error(error, "Cannot open", path); return -1; }
-    int result = sha256_descriptor(descriptor, path, size, job, checksum, error);
+    int result = 0;
+    if (bound_source && job && !strcmp(job->operation, "move")) {
+        struct stat status;
+        if (fstat(descriptor, &status) != 0) {
+            set_error(error, "Cannot stat source", path);
+            result = -1;
+        } else if (!S_ISREG(status.st_mode)) {
+            errno = EINVAL;
+            set_error(error, "Source is not a regular file", path);
+            result = -1;
+        } else result = validate_bound_source(job, &status, path, error);
+    }
+    if (result == 0) result = sha256_descriptor(descriptor, path, size, job, checksum, error);
     close(descriptor);
     return result;
 }
@@ -255,9 +283,9 @@ static int verified_existing_destination(
     char destination_checksum[STORAGE_MIGRATION_CHECKSUM_MAX];
     uint64_t source_size = 0;
     uint64_t destination_size = 0;
-    int hash_result = sha256_file(source_path, &source_size, job, source_checksum, error);
+    int hash_result = sha256_file(source_path, &source_size, job, true, source_checksum, error);
     if (hash_result != 0) return hash_result;
-    hash_result = sha256_file(destination_path, &destination_size, job,
+    hash_result = sha256_file(destination_path, &destination_size, job, false,
                               destination_checksum, error);
     if (hash_result != 0) return hash_result;
     if (source_size != destination_size ||
@@ -378,8 +406,12 @@ static int bind_existing_destination(const storage_migration_job_t *job,
     }
     if (fstat(fd, &after) != 0 ||
         fstatat(parent, leaf, &named, AT_SYMLINK_NOFOLLOW) != 0 ||
-        lstat(parent_name, &parent_named) != 0 ||
-        !same_verified_file_unchanged(&before, &after) ||
+        lstat(parent_name, &parent_named) != 0) {
+        set_error(error, "Cannot inspect existing destination identity", destination_path);
+        result = -1;
+        goto done;
+    }
+    if (!same_verified_file_unchanged(&before, &after) ||
         !same_verified_file_unchanged(&after, &named) ||
         !same_inode(&parent_identity, &parent_named)) {
         safe_strcpy(error, "Existing destination identity changed after verification",
@@ -763,12 +795,21 @@ static int copy_and_verify(
         return -1;
     }
     struct stat source_status;
-    if (fstat(source, &source_status) != 0 ||
-        !S_ISREG(source_status.st_mode) || source_status.st_size < 0) {
-        if (errno == 0) errno = EINVAL;
+    if (fstat(source, &source_status) != 0) {
+        set_error(error, "Cannot stat source", source_path);
+        close(source);
+        return -1;
+    }
+    if (!S_ISREG(source_status.st_mode) || source_status.st_size < 0) {
+        errno = EINVAL;
         set_error(error, "Source is not a complete regular file", source_path);
         close(source);
         return -2;
+    }
+    int source_identity = validate_bound_source(job, &source_status, source_path, error);
+    if (source_identity != 0) {
+        close(source);
+        return source_identity;
     }
     int destination = -1;
     for (unsigned int attempt = 0; attempt < 8; ++attempt) {
@@ -1232,8 +1273,25 @@ static int verify_destination_file_bound(const storage_migration_job_t *job,
                     STORAGE_MIGRATION_ERROR_MAX, 0);
         return -1;
     }
-    return bind_existing_destination(job, path, job->bytes_total, job->checksum,
-                                     publication, error);
+    if (!job->destination_identity_known) {
+        safe_strcpy(error, "Committed destination identity was not recorded",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        return -2;
+    }
+    int result = bind_existing_destination(job, path, job->bytes_total, job->checksum,
+                                           publication, error);
+    if (result != 0) return result;
+    const struct stat *identity = &publication->identity;
+    if ((uint64_t)identity->st_dev != job->destination_dev ||
+        (uint64_t)identity->st_ino != job->destination_ino ||
+        identity->st_ctim.tv_sec != job->destination_ctime_sec ||
+        identity->st_ctim.tv_nsec != job->destination_ctime_nsec) {
+        safe_strcpy(error, "Committed destination identity changed before cleanup",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        release_publication(publication);
+        return -2;
+    }
+    return 0;
 }
 
 static int finish_cleanup(storage_migration_job_t *job, const char *source_path,
@@ -1683,7 +1741,7 @@ static int process_one_exclusive(void) {
             .cancelled = transfer_cancelled, .context = &job,
             .bandwidth_bps = job.bandwidth_limit_bps, .job_uuid = job.uuid,
         };
-        copied = sha256_file(source_path, &job.bytes_total, &job, checksum, error);
+        copied = sha256_file(source_path, &job.bytes_total, &job, !object_source, checksum, error);
         uint64_t remote_size = 0;
         if (copied == 0) {
             int found = storage_s3_stat(&destination_target, job.destination_object_key, &remote_size, error);
@@ -1837,6 +1895,19 @@ static int process_one_exclusive(void) {
                 "Published destination identity changed before commit; retained", false);
         release_publication(&publication);
         return 1;
+    }
+    if (!object_destination && !strcmp(job.operation, "move")) {
+        if (publication.fd < 0) {
+            db_storage_migration_record_failure(&job,
+                "Verified destination identity is unavailable before commit", true);
+            release_publication(&publication);
+            return 1;
+        }
+        job.destination_identity_known = true;
+        job.destination_dev = (uint64_t)publication.identity.st_dev;
+        job.destination_ino = (uint64_t)publication.identity.st_ino;
+        job.destination_ctime_sec = publication.identity.st_ctim.tv_sec;
+        job.destination_ctime_nsec = publication.identity.st_ctim.tv_nsec;
     }
     db_storage_migration_result_t committed = strcmp(job.operation, "copy") == 0
         ? db_storage_migration_commit_copy(&job, checksum)

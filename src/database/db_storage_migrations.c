@@ -31,7 +31,9 @@
     "COALESCE(j.started_at,0),COALESCE(j.completed_at,0)," \
     "j.source_identity_known,j.source_dev,j.source_ino," \
     "j.source_ctime_sec,j.source_ctime_nsec,j.source_etag," \
-    "j.staging_path,j.staging_dev,j.staging_ino "
+    "j.staging_path,j.staging_dev,j.staging_ino," \
+    "j.destination_identity_known,j.destination_dev,j.destination_ino," \
+    "j.destination_ctime_sec,j.destination_ctime_nsec "
 
 static db_storage_migration_result_t get_locked(
     sqlite3 *db, const char *uuid, storage_migration_job_t *job);
@@ -83,6 +85,11 @@ static void populate(sqlite3_stmt *statement, storage_migration_job_t *job) {
     copy_column(job->staging_path, sizeof(job->staging_path), statement, 31);
     job->staging_dev = (uint64_t)sqlite3_column_int64(statement, 32);
     job->staging_ino = (uint64_t)sqlite3_column_int64(statement, 33);
+    job->destination_identity_known = sqlite3_column_int(statement, 34) != 0;
+    job->destination_dev = (uint64_t)sqlite3_column_int64(statement, 35);
+    job->destination_ino = (uint64_t)sqlite3_column_int64(statement, 36);
+    job->destination_ctime_sec = sqlite3_column_int64(statement, 37);
+    job->destination_ctime_nsec = sqlite3_column_int64(statement, 38);
 }
 
 static db_storage_migration_result_t staging_update(
@@ -713,13 +720,20 @@ db_storage_migration_result_t db_storage_migration_commit_location(
         const char *job_sql =
             "UPDATE storage_migration_jobs SET state='cleanup_pending',"
             "checksum=?,bytes_copied=bytes_total,last_error='',"
+            "destination_identity_known=?,destination_dev=?,destination_ino=?,"
+            "destination_ctime_sec=?,destination_ctime_nsec=?,"
             "updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? "
             "AND state NOT IN('completed','failed','cancelled') "
             "AND cancel_requested=0;";
         result = sqlite3_prepare_v2(db, job_sql, -1, &statement, NULL);
         if (result == SQLITE_OK) {
             sqlite3_bind_text(statement, 1, checksum, -1, SQLITE_TRANSIENT);
-            sqlite3_bind_text(statement, 2, job->uuid, -1, SQLITE_TRANSIENT);
+            sqlite3_bind_int(statement, 2, job->destination_identity_known ? 1 : 0);
+            sqlite3_bind_int64(statement, 3, (sqlite3_int64)job->destination_dev);
+            sqlite3_bind_int64(statement, 4, (sqlite3_int64)job->destination_ino);
+            sqlite3_bind_int64(statement, 5, job->destination_ctime_sec);
+            sqlite3_bind_int64(statement, 6, job->destination_ctime_nsec);
+            sqlite3_bind_text(statement, 7, job->uuid, -1, SQLITE_TRANSIENT);
             result = sqlite3_step(statement);
         }
         changed = result == SQLITE_DONE ? sqlite3_changes(db) : 0;
