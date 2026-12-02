@@ -545,6 +545,11 @@ pub struct storage_migration_job_t {
     pub source_ctime_sec: int64_t,
     pub source_ctime_nsec: int64_t,
     pub source_etag: [::core::ffi::c_char; 192],
+    pub destination_identity_known: bool,
+    pub destination_dev: uint64_t,
+    pub destination_ino: uint64_t,
+    pub destination_ctime_sec: int64_t,
+    pub destination_ctime_nsec: int64_t,
     pub staging_path: [::core::ffi::c_char; 512],
     pub staging_dev: uint64_t,
     pub staging_ino: uint64_t,
@@ -701,6 +706,7 @@ pub const ENAMETOOLONG: ::core::ffi::c_int = 36 as ::core::ffi::c_int;
 pub const ENOSYS: ::core::ffi::c_int = 38 as ::core::ffi::c_int;
 pub const EWOULDBLOCK: ::core::ffi::c_int = EAGAIN;
 pub const EOPNOTSUPP: ::core::ffi::c_int = 95 as ::core::ffi::c_int;
+pub const ESTALE: ::core::ffi::c_int = 116 as ::core::ffi::c_int;
 pub const LIGHTNVR_UUID_STRING_SIZE: ::core::ffi::c_int = 37 as ::core::ffi::c_int;
 pub const STORAGE_TARGET_MAX_COUNT: ::core::ffi::c_int = 128 as ::core::ffi::c_int;
 pub const STORAGE_MIGRATION_CHECKSUM_MAX: ::core::ffi::c_int = 65 as ::core::ffi::c_int;
@@ -1104,10 +1110,41 @@ unsafe extern "C" fn sha256_descriptor(
     }
     return result;
 }
+unsafe extern "C" fn validate_bound_source(
+    mut job: *const storage_migration_job_t,
+    mut status: *const stat,
+    mut path: *const ::core::ffi::c_char,
+    mut error: *mut ::core::ffi::c_char,
+) -> ::core::ffi::c_int {
+    if job.is_null()
+        || strcmp(
+            &raw const (*job).operation as *const ::core::ffi::c_char,
+            b"move\0".as_ptr() as *const ::core::ffi::c_char,
+        ) != 0 as ::core::ffi::c_int
+    {
+        return 0 as ::core::ffi::c_int;
+    }
+    if !(*job).source_identity_known
+        || (*status).st_dev as uint64_t != (*job).source_dev
+        || (*status).st_ino as uint64_t != (*job).source_ino
+        || (*status).st_ctim.tv_sec as int64_t != (*job).source_ctime_sec
+        || (*status).st_ctim.tv_nsec as int64_t != (*job).source_ctime_nsec
+    {
+        *__errno_location() = ESTALE;
+        set_error(
+            error,
+            b"Source changed since migration binding\0".as_ptr() as *const ::core::ffi::c_char,
+            path,
+        );
+        return -2 as ::core::ffi::c_int;
+    }
+    return 0 as ::core::ffi::c_int;
+}
 unsafe extern "C" fn sha256_file(
     mut path: *const ::core::ffi::c_char,
     mut size: *mut uint64_t,
     mut job: *const storage_migration_job_t,
+    mut bound_source: bool,
     mut checksum: *mut ::core::ffi::c_char,
     mut error: *mut ::core::ffi::c_char,
 ) -> ::core::ffi::c_int {
@@ -1121,8 +1158,62 @@ unsafe extern "C" fn sha256_file(
         );
         return -1 as ::core::ffi::c_int;
     }
-    let mut result: ::core::ffi::c_int =
-        sha256_descriptor(descriptor, path, size, job, checksum, error);
+    let mut result: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    if bound_source as ::core::ffi::c_int != 0
+        && !job.is_null()
+        && strcmp(
+            &raw const (*job).operation as *const ::core::ffi::c_char,
+            b"move\0".as_ptr() as *const ::core::ffi::c_char,
+        ) == 0
+    {
+        let mut status: stat = stat {
+            st_dev: 0,
+            st_ino: 0,
+            st_nlink: 0,
+            st_mode: 0,
+            st_uid: 0,
+            st_gid: 0,
+            __pad0: 0,
+            st_rdev: 0,
+            st_size: 0,
+            st_blksize: 0,
+            st_blocks: 0,
+            st_atim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_mtim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            st_ctim: timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            },
+            __glibc_reserved: [0; 3],
+        };
+        if fstat(descriptor, &raw mut status) != 0 as ::core::ffi::c_int {
+            set_error(
+                error,
+                b"Cannot stat source\0".as_ptr() as *const ::core::ffi::c_char,
+                path,
+            );
+            result = -1 as ::core::ffi::c_int;
+        } else if !(status.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t) {
+            *__errno_location() = EINVAL;
+            set_error(
+                error,
+                b"Source is not a regular file\0".as_ptr() as *const ::core::ffi::c_char,
+                path,
+            );
+            result = -1 as ::core::ffi::c_int;
+        } else {
+            result = validate_bound_source(job, &raw mut status, path, error);
+        }
+    }
+    if result == 0 as ::core::ffi::c_int {
+        result = sha256_descriptor(descriptor, path, size, job, checksum, error);
+    }
     close(descriptor);
     return result;
 }
@@ -1216,6 +1307,7 @@ unsafe extern "C" fn verified_existing_destination(
         source_path,
         &raw mut source_size,
         job,
+        r#true != 0,
         &raw mut source_checksum as *mut ::core::ffi::c_char,
         error,
     );
@@ -1226,6 +1318,7 @@ unsafe extern "C" fn verified_existing_destination(
         destination_path,
         &raw mut destination_size,
         job,
+        r#false != 0,
         &raw mut destination_checksum as *mut ::core::ffi::c_char,
         error,
     );
@@ -1892,7 +1985,15 @@ unsafe extern "C" fn bind_existing_destination(
                 || fstatat(parent, leaf, &raw mut named, AT_SYMLINK_NOFOLLOW)
                     != 0 as ::core::ffi::c_int
                 || lstat(parent_name, &raw mut parent_named) != 0 as ::core::ffi::c_int
-                || !same_verified_file_unchanged(&raw mut before, &raw mut after)
+            {
+                set_error(
+                    error,
+                    b"Cannot inspect existing destination identity\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    destination_path,
+                );
+                result = -1 as ::core::ffi::c_int;
+            } else if !same_verified_file_unchanged(&raw mut before, &raw mut after)
                 || !same_verified_file_unchanged(&raw mut after, &raw mut named)
                 || !same_inode(&raw mut parent_identity, &raw mut parent_named)
             {
@@ -3833,13 +3934,19 @@ unsafe extern "C" fn copy_and_verify(
         },
         __glibc_reserved: [0; 3],
     };
-    if fstat(source, &raw mut source_status) != 0 as ::core::ffi::c_int
-        || !(source_status.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t)
+    if fstat(source, &raw mut source_status) != 0 as ::core::ffi::c_int {
+        set_error(
+            error,
+            b"Cannot stat source\0".as_ptr() as *const ::core::ffi::c_char,
+            source_path,
+        );
+        close(source);
+        return -1 as ::core::ffi::c_int;
+    }
+    if !(source_status.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t)
         || source_status.st_size < 0 as __off_t
     {
-        if *__errno_location() == 0 as ::core::ffi::c_int {
-            *__errno_location() = EINVAL;
-        }
+        *__errno_location() = EINVAL;
         set_error(
             error,
             b"Source is not a complete regular file\0".as_ptr() as *const ::core::ffi::c_char,
@@ -3847,6 +3954,12 @@ unsafe extern "C" fn copy_and_verify(
         );
         close(source);
         return -2 as ::core::ffi::c_int;
+    }
+    let mut source_identity: ::core::ffi::c_int =
+        validate_bound_source(job, &raw mut source_status, source_path, error);
+    if source_identity != 0 as ::core::ffi::c_int {
+        close(source);
+        return source_identity;
     }
     let mut destination: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
     let mut attempt: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
@@ -5193,7 +5306,17 @@ unsafe extern "C" fn verify_destination_file_bound(
         );
         return -1 as ::core::ffi::c_int;
     }
-    return bind_existing_destination(
+    if !(*job).destination_identity_known {
+        safe_strcpy(
+            error,
+            b"Committed destination identity was not recorded\0".as_ptr()
+                as *const ::core::ffi::c_char,
+            STORAGE_MIGRATION_ERROR_MAX as size_t,
+            0 as size_t,
+        );
+        return -2 as ::core::ffi::c_int;
+    }
+    let mut result: ::core::ffi::c_int = bind_existing_destination(
         job,
         &raw mut path as *mut ::core::ffi::c_char,
         (*job).bytes_total,
@@ -5201,6 +5324,26 @@ unsafe extern "C" fn verify_destination_file_bound(
         publication,
         error,
     );
+    if result != 0 as ::core::ffi::c_int {
+        return result;
+    }
+    let mut identity: *const stat = &raw mut (*publication).identity;
+    if (*identity).st_dev as uint64_t != (*job).destination_dev
+        || (*identity).st_ino as uint64_t != (*job).destination_ino
+        || (*identity).st_ctim.tv_sec as int64_t != (*job).destination_ctime_sec
+        || (*identity).st_ctim.tv_nsec as int64_t != (*job).destination_ctime_nsec
+    {
+        safe_strcpy(
+            error,
+            b"Committed destination identity changed before cleanup\0".as_ptr()
+                as *const ::core::ffi::c_char,
+            STORAGE_MIGRATION_ERROR_MAX as size_t,
+            0 as size_t,
+        );
+        release_publication(publication);
+        return -2 as ::core::ffi::c_int;
+    }
+    return 0 as ::core::ffi::c_int;
 }
 unsafe extern "C" fn finish_cleanup(
     mut job: *mut storage_migration_job_t,
@@ -6946,6 +7089,11 @@ unsafe extern "C" fn cleanup_abandoned() {
         source_ctime_sec: 0,
         source_ctime_nsec: 0,
         source_etag: [0; 192],
+        destination_identity_known: false,
+        destination_dev: 0,
+        destination_ino: 0,
+        destination_ctime_sec: 0,
+        destination_ctime_nsec: 0,
         staging_path: [0; 512],
         staging_dev: 0,
         staging_ino: 0,
@@ -8219,6 +8367,11 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
         source_ctime_sec: 0,
         source_ctime_nsec: 0,
         source_etag: [0; 192],
+        destination_identity_known: false,
+        destination_dev: 0,
+        destination_ino: 0,
+        destination_ctime_sec: 0,
+        destination_ctime_nsec: 0,
         staging_path: [0; 512],
         staging_dev: 0,
         staging_ino: 0,
@@ -10340,6 +10493,7 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
             &raw mut source_path as *mut ::core::ffi::c_char,
             &raw mut job.bytes_total,
             &raw mut job,
+            !object_source,
             &raw mut checksum as *mut ::core::ffi::c_char,
             &raw mut error as *mut ::core::ffi::c_char,
         );
@@ -10872,6 +11026,28 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
         }
         release_publication(&raw mut publication);
         return 1 as ::core::ffi::c_int;
+    }
+    if !object_destination
+        && strcmp(
+            &raw mut job.operation as *mut ::core::ffi::c_char,
+            b"move\0".as_ptr() as *const ::core::ffi::c_char,
+        ) == 0
+    {
+        if publication.fd < 0 as ::core::ffi::c_int {
+            db_storage_migration_record_failure(
+                &raw mut job,
+                b"Verified destination identity is unavailable before commit\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                r#true != 0,
+            );
+            release_publication(&raw mut publication);
+            return 1 as ::core::ffi::c_int;
+        }
+        job.destination_identity_known = r#true != 0;
+        job.destination_dev = publication.identity.st_dev as uint64_t;
+        job.destination_ino = publication.identity.st_ino as uint64_t;
+        job.destination_ctime_sec = publication.identity.st_ctim.tv_sec as int64_t;
+        job.destination_ctime_nsec = publication.identity.st_ctim.tv_nsec as int64_t;
     }
     let mut committed: db_storage_migration_result_t = db_storage_migration_result_t(
         if strcmp(

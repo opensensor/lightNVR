@@ -51,6 +51,11 @@ typedef struct {
     int64_t source_ctime_sec;
     int64_t source_ctime_nsec;
     char source_etag[192];
+    bool destination_identity_known;
+    uint64_t destination_dev;
+    uint64_t destination_ino;
+    int64_t destination_ctime_sec;
+    int64_t destination_ctime_nsec;
     char staging_path[MAX_PATH_LENGTH];
     uint64_t staging_dev;
     uint64_t staging_ino;

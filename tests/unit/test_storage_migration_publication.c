@@ -38,6 +38,7 @@ static int quarantine_error, committing_replacement;
 static bool restore_collision, commit_failure_replacement, cancel_after_publication;
 static bool replace_source_after_staging;
 static bool replace_destination_after_commit;
+static bool replace_source_before_open;
 static int fail_staging_stat_call, staging_stat_calls;
 static bool fail_verified_rehash_read, verified_rehash_read_failed;
 
@@ -46,6 +47,7 @@ static int replace_source_after_commit;
 static bool remove_source_after_commit;
 static bool stage_source_after_commit;
 static int existing_bind_injection;
+static bool fail_existing_posthash_stat;
 static int fail_existing_sync, existing_sync_failed;
 static bool mutate_published_after_sync, published_mutated;
 static bool fail_missing_source_parent_sync, missing_source_sync_failed;
@@ -59,6 +61,28 @@ static atomic_bool concurrent_start_returned;
 static atomic_bool concurrent_start_waiting;
 static atomic_int concurrent_start_result;
 static _Thread_local bool tracking_concurrent_start;
+
+static void put_file(const char *path, const char *bytes);
+int __real_open(const char *path, int flags, ...);
+int __wrap_open(const char *path, int flags, ...) {
+    if (replace_source_before_open && !strcmp(path, source_path) &&
+        (flags & O_ACCMODE) == O_RDONLY) {
+        replace_source_before_open = false;
+        char displaced[MAX_PATH_LENGTH];
+        int n = snprintf(displaced, sizeof(displaced), "%s.replaced", source_path);
+        TEST_ASSERT_TRUE(n > 0 && (size_t)n < sizeof(displaced));
+        TEST_ASSERT_EQUAL_INT(0, rename(source_path, displaced));
+        put_file(source_path, payload);
+    }
+    if (flags & O_CREAT) {
+        va_list args;
+        va_start(args, flags);
+        mode_t mode = (mode_t)va_arg(args, int);
+        va_end(args);
+        return __real_open(path, flags, mode);
+    }
+    return __real_open(path, flags);
+}
 
 int __real_fstat(int fd, struct stat *info);
 int __wrap_fstat(int fd, struct stat *info) {
@@ -274,6 +298,11 @@ int __wrap_openat(int parent, const char *name, int flags, ...) {
 }
 int __real_fstatat(int, const char *, struct stat *, int);
 int __wrap_fstatat(int parent, const char *name, struct stat *info, int flags) {
+    if (fail_existing_posthash_stat && is_destination_open_parent(parent, name)) {
+        fail_existing_posthash_stat = false;
+        errno = EIO;
+        return -1;
+    }
     if (existing_bind_injection == 3 &&
         is_destination_open_parent(parent, name)) {
         existing_bind_injection = 0;
@@ -473,11 +502,13 @@ void setUp(void) {
     stage_source_after_commit = false;
     replace_source_after_staging = false;
     replace_destination_after_commit = false;
+    replace_source_before_open = false;
     fail_staging_stat_call = staging_stat_calls = 0;
     fail_verified_rehash_read = verified_rehash_read_failed = false;
     replace_destination_after_source_staging = false;
     fail_source_unlinkat = false;
     existing_bind_injection = 0; private_artifact[0] = 0;
+    fail_existing_posthash_stat = false;
     fail_existing_sync = existing_sync_failed = 0;
     mutate_published_after_sync = published_mutated = false;
     fail_missing_source_parent_sync = missing_source_sync_failed = false;
@@ -709,9 +740,16 @@ static void test_same_bytes_destination_replaced_after_commit_retains_source(voi
     TEST_ASSERT_FALSE(replace_destination_after_commit);
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    TEST_ASSERT_TRUE(job.destination_identity_known);
     assert_bytes(source_path, payload);
     assert_bytes(destination_path, payload);
     assert_bytes(verified_part, payload);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET next_attempt_at=0;", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    assert_bytes(source_path, payload);
 }
 
 static void check_destination_stat_failure_is_retryable(int call, const char *message) {
@@ -847,6 +885,37 @@ static void test_existing_collision_survives_later_abandoned_cleanup(void) {
     TEST_ASSERT_EQUAL_STRING("failed", job.state);
     TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
     assert_bytes(destination_path, "preexisting unrelated data"); assert_source_location(id);
+}
+static void check_replaced_source_before_open_is_rejected(bool existing_destination) {
+    storage_migration_job_t job; uint64_t id = create_job(&job, "move");
+    if (existing_destination) put_file(destination_path, payload);
+    replace_source_before_open = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(replace_source_before_open);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("failed", job.state);
+    TEST_ASSERT_NOT_NULL(strstr(job.last_error, "Source changed since migration binding"));
+    assert_source_location(id);
+    if (existing_destination) assert_bytes(destination_path, payload);
+    else TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
+}
+static void test_replaced_source_before_copy_open_is_rejected(void) {
+    check_replaced_source_before_open_is_rejected(false);
+}
+static void test_replaced_source_before_existing_destination_hash_is_rejected(void) {
+    check_replaced_source_before_open_is_rejected(true);
+}
+static void test_existing_destination_posthash_stat_failure_is_retryable(void) {
+    storage_migration_job_t job; uint64_t id = create_job(&job, "move");
+    put_file(destination_path, payload);
+    fail_existing_posthash_stat = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(fail_existing_posthash_stat);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_NOT_NULL(strstr(job.last_error, "Cannot inspect existing destination identity"));
+    assert_source_location(id);
+    assert_bytes(destination_path, payload);
 }
 static void test_matching_existing_destination_commits_without_replacing_it(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
@@ -1419,6 +1488,9 @@ int main(void) {
     RUN_TEST(test_regular_destination_appearing_after_check_is_not_overwritten);
     RUN_TEST(test_symlink_destination_appearing_after_check_is_retained);
     RUN_TEST(test_existing_collision_survives_later_abandoned_cleanup);
+    RUN_TEST(test_replaced_source_before_copy_open_is_rejected);
+    RUN_TEST(test_replaced_source_before_existing_destination_hash_is_rejected);
+    RUN_TEST(test_existing_destination_posthash_stat_failure_is_retryable);
     RUN_TEST(test_matching_existing_destination_commits_without_replacing_it);
     RUN_TEST(test_existing_destination_file_sync_failure_is_retryable);
     RUN_TEST(test_existing_destination_parent_sync_failure_is_retryable);
