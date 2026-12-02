@@ -2431,6 +2431,13 @@ static const char migration_0101_down[] =
     "ALTER TABLE storage_migration_jobs DROP COLUMN destination_dev;\n"
     "ALTER TABLE storage_migration_jobs DROP COLUMN destination_identity_known;";
 
+static const char migration_0102_up[] =
+    "ALTER TABLE storage_migration_jobs\n"
+    "    ADD COLUMN legacy_staging_scan_cursor TEXT NOT NULL DEFAULT '';";
+
+static const char migration_0102_down[] =
+    "ALTER TABLE storage_migration_jobs DROP COLUMN legacy_staging_scan_cursor;";
+
 static const migration_t embedded_migrations_data[] = {
     {
         .version = "0001",
@@ -3139,8 +3146,15 @@ static const migration_t embedded_migrations_data[] = {
         .sql_down = migration_0101_down,
         .is_embedded = true
     },
+    {
+        .version = "0102",
+        .description = "storage_migration_legacy_scan_cursor",
+        .sql_up = migration_0102_up,
+        .sql_down = migration_0102_down,
+        .is_embedded = true
+    },
 };
 
-#define EMBEDDED_MIGRATIONS_COUNT 101
+#define EMBEDDED_MIGRATIONS_COUNT 102
 
 #endif /* DB_EMBEDDED_MIGRATIONS_H */

@@ -234,6 +234,32 @@ void test_verified_move_commits_location_then_removes_source(void) {
     TEST_ASSERT_EQUAL_UINT64(1, destination.recording_count);
 }
 
+void test_long_destination_filename_uses_short_staging_name(void) {
+    const char *payload = "long-filename migration payload";
+    uint64_t recording_id = add_complete_recording(payload);
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    char filename[220];
+    memset(filename, 'a', 210);
+    memcpy(filename + 210, ".mp4", 5);
+    char key[240], path[MAX_PATH_LENGTH];
+    TEST_ASSERT_TRUE(snprintf(key, sizeof(key), "camera/%s", filename) < (int)sizeof(key));
+    TEST_ASSERT_TRUE(snprintf(path, sizeof(path), "%s/%s", destination_root, key) < (int)sizeof(path));
+    char *sql = sqlite3_mprintf(
+        "UPDATE storage_migration_jobs SET destination_object_key=%Q WHERE uuid=%Q;",
+        key, job.uuid);
+    TEST_ASSERT_NOT_NULL(sql);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    sqlite3_free(sql);
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
+    assert_file_equals_payload(path, payload);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(source_path, F_OK));
+    TEST_ASSERT_EQUAL_INT(0, unlink(path));
+}
+
 void test_commit_failure_keeps_source_and_original_location(void) {
     const char *payload = "durable migration payload";
     uint64_t recording_id = add_complete_recording(payload);
@@ -284,7 +310,7 @@ void test_restart_interrupted_copy_is_reclaimed_and_completed(void) {
         db_storage_migration_create(recording_id, destination_uuid, 0, &job));
     char partial_path[MAX_PATH_LENGTH];
     TEST_ASSERT_TRUE(snprintf(partial_path, sizeof(partial_path),
-        "%s.migration-%s.part", destination_path, job.uuid) < (int)sizeof(partial_path));
+        "%s/camera/.migration-%s.part", destination_root, job.uuid) < (int)sizeof(partial_path));
     write_payload(partial_path, "res");
     struct stat partial_identity;
     TEST_ASSERT_EQUAL_INT(0, stat(partial_path, &partial_identity));
@@ -316,7 +342,7 @@ void test_staging_reclamation_preserves_replacement_inode(void) {
         db_storage_migration_create(recording_id, destination_uuid, 0, &job));
     char partial_path[MAX_PATH_LENGTH];
     TEST_ASSERT_TRUE(snprintf(partial_path, sizeof(partial_path),
-        "%s.migration-%s.part", destination_path, job.uuid) < (int)sizeof(partial_path));
+        "%s/camera/.migration-%s.part", destination_root, job.uuid) < (int)sizeof(partial_path));
     write_payload(partial_path, "owned attempt");
     struct stat original;
     TEST_ASSERT_EQUAL_INT(0, stat(partial_path, &original));
@@ -367,7 +393,7 @@ void test_cancelled_interrupted_copy_is_reclaimed(void) {
 
     char partial_path[MAX_PATH_LENGTH];
     TEST_ASSERT_TRUE(snprintf(partial_path, sizeof(partial_path),
-        "%s.migration-%s.part", destination_path, job.uuid) < (int)sizeof(partial_path));
+        "%s/camera/.migration-%s.part", destination_root, job.uuid) < (int)sizeof(partial_path));
     write_payload(partial_path, "partial payload");
 
     struct stat partial_stat;
@@ -843,6 +869,7 @@ int main(void) {
     }
     UNITY_BEGIN();
     RUN_TEST(test_verified_move_commits_location_then_removes_source);
+    RUN_TEST(test_long_destination_filename_uses_short_staging_name);
     RUN_TEST(test_commit_failure_keeps_source_and_original_location);
     RUN_TEST(test_restart_interrupted_copy_is_reclaimed_and_completed);
     RUN_TEST(test_staging_reclamation_preserves_replacement_inode);

@@ -102,9 +102,9 @@ static db_storage_migration_result_t staging_update(
     if (!db || !mutex) return DB_STORAGE_MIGRATION_ERROR;
     pthread_mutex_lock(mutex);
     const char *sql = clear
-        ? "UPDATE storage_migration_jobs SET staging_path='',staging_dev=0,staging_ino=0 "
+        ? "UPDATE storage_migration_jobs SET staging_path='',staging_dev=0,staging_ino=0,legacy_staging_scan_cursor='' "
           "WHERE uuid=?1 AND staging_path=?2 AND staging_dev=?3 AND staging_ino=?4;"
-        : "UPDATE storage_migration_jobs SET staging_path=?2,staging_dev=?3,staging_ino=?4 "
+        : "UPDATE storage_migration_jobs SET staging_path=?2,staging_dev=?3,staging_ino=?4,legacy_staging_scan_cursor='' "
           "WHERE uuid=?1 AND staging_path='';";
     sqlite3_stmt *statement = NULL;
     int rc = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);
@@ -130,6 +130,45 @@ db_storage_migration_result_t db_storage_migration_bind_staging(
 db_storage_migration_result_t db_storage_migration_clear_staging(
     const char *uuid, const char *path, uint64_t dev, uint64_t ino) {
     return staging_update(uuid, path, dev, ino, true);
+}
+
+db_storage_migration_result_t db_storage_migration_legacy_scan_cursor(
+    const storage_migration_job_t *job, const char *next, char cursor[64]) {
+    if (!job || !cursor || !lightnvr_uuid_is_valid(job->uuid) ||
+        (next && strlen(next) >= 64)) return DB_STORAGE_MIGRATION_INVALID;
+    sqlite3 *db = get_db_handle();
+    pthread_mutex_t *mutex = get_db_mutex();
+    if (!db || !mutex) return DB_STORAGE_MIGRATION_ERROR;
+    pthread_mutex_lock(mutex);
+    sqlite3_stmt *statement = NULL;
+    const char *sql = next
+        ? "UPDATE storage_migration_jobs SET legacy_staging_scan_cursor=?1 "
+          "WHERE uuid=?2 AND staging_path=?3 AND staging_dev=?4 AND staging_ino=?5;"
+        : "SELECT legacy_staging_scan_cursor FROM storage_migration_jobs "
+          "WHERE uuid=?2 AND staging_path=?3 AND staging_dev=?4 AND staging_ino=?5;";
+    int rc = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);
+    if (rc == SQLITE_OK) {
+        if (next) sqlite3_bind_text(statement, 1, next, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(statement, 2, job->uuid, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(statement, 3, job->staging_path, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int64(statement, 4, (sqlite3_int64)job->staging_dev);
+        sqlite3_bind_int64(statement, 5, (sqlite3_int64)job->staging_ino);
+        rc = sqlite3_step(statement);
+    }
+    db_storage_migration_result_t result = DB_STORAGE_MIGRATION_ERROR;
+    if (next) {
+        if (rc == SQLITE_DONE)
+            result = sqlite3_changes(db) == 1 ? DB_STORAGE_MIGRATION_OK : DB_STORAGE_MIGRATION_CONFLICT;
+    } else if (rc == SQLITE_ROW) {
+        const unsigned char *value = sqlite3_column_text(statement, 0);
+        if (value && strlen((const char *)value) < 64) {
+            strcpy(cursor, (const char *)value);
+            result = DB_STORAGE_MIGRATION_OK;
+        }
+    }
+    if (statement) sqlite3_finalize(statement);
+    pthread_mutex_unlock(mutex);
+    return result;
 }
 
 db_storage_migration_result_t db_storage_migration_bind_source_etag(

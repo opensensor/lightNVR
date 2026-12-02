@@ -507,8 +507,14 @@ static int remove_owned_staging(const storage_migration_job_t *job,
             set_error(error, "Cannot inspect private staging cleanup directories", parent_name);
             return -1;
         }
-        bool recovered = false, scan_failed = false;
-        size_t inspected = 0;
+        bool recovered = false, scan_failed = false, scan_pending = false;
+        char cursor[64] = {0};
+        if (db_storage_migration_legacy_scan_cursor(job, NULL, cursor) != DB_STORAGE_MIGRATION_OK) {
+            closedir(dir);
+            close(parent);
+            safe_strcpy(error, "Cannot read legacy staging scan cursor", STORAGE_MIGRATION_ERROR_MAX, 0);
+            return -1;
+        }
         char reclaim_prefix[128];
         int reclaim_prefix_len = snprintf(reclaim_prefix, sizeof(reclaim_prefix),
                                           ".migration-reclaim-%s-", job->uuid);
@@ -528,7 +534,20 @@ static int remove_owned_staging(const storage_migration_job_t *job,
             ? snprintf(publish_prefix, sizeof(publish_prefix),
                        "%.*s.migration-%s.publish-", (int)(marker - leaf), leaf, job->uuid)
             : -1;
-        if (publish_prefix_len <= 0 || (size_t)publish_prefix_len >= sizeof(publish_prefix)) {
+        /* Old staging paths included the destination basename. Continue
+         * recovering their publish directories after upgrading. */
+        const char *destination_leaf = strrchr(job->destination_object_key, '/');
+        destination_leaf = destination_leaf ? destination_leaf + 1 : job->destination_object_key;
+        char old_publish_prefix[MAX_PATH_LENGTH];
+        int old_publish_prefix_len = snprintf(old_publish_prefix, sizeof(old_publish_prefix),
+                                              "%s.migration-%s.publish-", destination_leaf, job->uuid);
+        if (old_publish_prefix_len <= 0 || (size_t)old_publish_prefix_len >= sizeof(old_publish_prefix)) {
+            closedir(dir);
+            close(parent);
+            set_error(error, "Cannot build legacy publish prefix", job->uuid);
+            return -1;
+        }
+        if (publish_prefix_len >= (int)sizeof(publish_prefix)) {
             closedir(dir);
             close(parent);
             set_error(error, "Cannot build private staging publish prefix", job->uuid);
@@ -544,27 +563,51 @@ static int remove_owned_staging(const storage_migration_job_t *job,
             set_error(error, "Cannot build short private staging publish prefix", job->uuid);
             return -1;
         }
-        struct dirent *entry;
-        errno = 0;
-        while ((entry = readdir(dir)) != NULL) {
-            /* Older private directories contain only the nonce. Keep those
-             * recoverable while skipping new directories for other jobs. */
-            bool legacy = strncmp(entry->d_name, ".migration-reclaim-", 19) == 0 &&
-                          strlen(entry->d_name) == 19 + LIGHTNVR_UUID_STRING_SIZE - 1;
-            bool reclaim_match = strncmp(entry->d_name, reclaim_prefix,
-                                         (size_t)reclaim_prefix_len) == 0;
-            bool publish_match = strncmp(entry->d_name, publish_prefix,
-                                         (size_t)publish_prefix_len) == 0 ||
-                strncmp(entry->d_name, short_publish_prefix,
-                        (size_t)short_publish_prefix_len) == 0;
-            if (!legacy && !reclaim_match && !publish_match) continue;
+        /* Inspect all job-scoped names before legacy names. For legacy names,
+         * retain only the next lexical page, so each retry makes progress. */
+        for (int phase = 0; phase < 2 && !recovered && !scan_failed; ++phase) {
+            char names[128][128];
+            size_t count = 0;
+            bool more = false;
+            rewinddir(dir);
+            struct dirent *entry;
+            errno = 0;
+            while ((entry = readdir(dir)) != NULL) {
+                const char *name = entry->d_name;
+                bool legacy = strncmp(name, ".migration-reclaim-", 19) == 0 &&
+                    strlen(name) == 19 + LIGHTNVR_UUID_STRING_SIZE - 1 &&
+                    lightnvr_uuid_is_valid(name + 19);
+                bool scoped = strncmp(name, reclaim_prefix, (size_t)reclaim_prefix_len) == 0 ||
+                    (publish_prefix_len > 0 &&
+                     strncmp(name, publish_prefix, (size_t)publish_prefix_len) == 0) ||
+                    strncmp(name, short_publish_prefix, (size_t)short_publish_prefix_len) == 0 ||
+                    strncmp(name, old_publish_prefix, (size_t)old_publish_prefix_len) == 0;
+                if ((phase == 0 && !scoped) || (phase == 1 && (!legacy || strcmp(name, cursor) <= 0)))
+                    continue;
+                if (strlen(name) >= sizeof(names[0])) { scan_failed = true; break; }
+                size_t at = 0;
+                while (at < count && strcmp(names[at], name) < 0) ++at;
+                if (at >= 128) { more = true; continue; }
+                if (count == 128) more = true;
+                else ++count;
+                for (size_t i = count - 1; i > at; --i) strcpy(names[i], names[i - 1]);
+                strcpy(names[at], name);
+            }
+            if (errno != 0) scan_failed = true;
+            if (scan_failed || (phase == 0 && more)) { scan_failed = true; break; }
+            for (size_t index = 0; index < count && !recovered && !scan_failed; ++index) {
+            const char *name = names[index];
+            bool legacy = phase == 1;
+            bool publish_match = (publish_prefix_len > 0 &&
+                strncmp(name, publish_prefix, (size_t)publish_prefix_len) == 0) ||
+                strncmp(name, short_publish_prefix, (size_t)short_publish_prefix_len) == 0 ||
+                strncmp(name, old_publish_prefix, (size_t)old_publish_prefix_len) == 0;
             const char *artifact = publish_match ? "verified" : "owned";
-            if (++inspected > 128) { scan_failed = true; break; }
-            int priv = openat(parent, entry->d_name,
+            int priv = openat(parent, name,
                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
             if (priv < 0) { scan_failed = true; break; }
             struct stat private_named, private_held, artifact_named, held;
-            bool private_ok = fstatat(parent, entry->d_name, &private_named,
+            bool private_ok = fstatat(parent, name, &private_named,
                                       AT_SYMLINK_NOFOLLOW) == 0 &&
                 fstat(priv, &private_held) == 0 &&
                 same_inode(&private_named, &private_held) &&
@@ -590,27 +633,31 @@ static int remove_owned_staging(const storage_migration_job_t *job,
                  * prove recovery for the recorded staging inode. Clean up this
                  * empty private directory if possible, but continue scanning. */
                 if (fsync(priv) != 0 || fsync(parent) != 0 ||
-                    fstatat(parent, entry->d_name, &private_named, AT_SYMLINK_NOFOLLOW) != 0 ||
+                    fstatat(parent, name, &private_named, AT_SYMLINK_NOFOLLOW) != 0 ||
                     !same_inode(&private_named, &private_held) ||
-                    unlinkat(parent, entry->d_name, AT_REMOVEDIR) != 0 ||
+                    unlinkat(parent, name, AT_REMOVEDIR) != 0 ||
                     fsync(parent) != 0)
                     scan_failed = true;
             }
             if (recovered && !scan_failed &&
                 (fsync(priv) != 0 || fsync(parent) != 0 ||
-                 fstatat(parent, entry->d_name, &private_named, AT_SYMLINK_NOFOLLOW) != 0 ||
+                 fstatat(parent, name, &private_named, AT_SYMLINK_NOFOLLOW) != 0 ||
                  !same_inode(&private_named, &private_held) ||
-                 unlinkat(parent, entry->d_name, AT_REMOVEDIR) != 0 ||
+                 unlinkat(parent, name, AT_REMOVEDIR) != 0 ||
                  fsync(parent) != 0 ||
                  db_storage_migration_clear_staging(job->uuid, job->staging_path,
                      job->staging_dev, job->staging_ino) != DB_STORAGE_MIGRATION_OK))
                 scan_failed = true;
             if (artifact_fd >= 0) close(artifact_fd);
             close(priv);
-            if (recovered || scan_failed) break;
-            errno = 0;
+            }
+            if (phase == 1 && !recovered && !scan_failed && more) {
+                if (db_storage_migration_legacy_scan_cursor(job, names[count - 1], cursor) !=
+                    DB_STORAGE_MIGRATION_OK) scan_failed = true;
+                else scan_pending = true;
+            }
+            if (scan_pending) break;
         }
-        if (errno != 0 && !recovered) scan_failed = true;
         closedir(dir);
         if (scan_failed) {
             close(parent);
@@ -619,6 +666,12 @@ static int remove_owned_staging(const storage_migration_job_t *job,
             return -1;
         }
         if (recovered) { close(parent); return 0; }
+        if (scan_pending) {
+            close(parent);
+            safe_strcpy(error, "Legacy staging scan continues on next retry",
+                        STORAGE_MIGRATION_ERROR_MAX, 0);
+            return -4;
+        }
         int clear_result = fsync(parent) == 0 &&
             db_storage_migration_clear_staging(job->uuid, job->staging_path,
                 job->staging_dev, job->staging_ino) == DB_STORAGE_MIGRATION_OK ? 0 : -1;
@@ -820,12 +873,24 @@ finish:
     return result;
 }
 
+static int migration_staging_path(const char *destination, const char *job_uuid,
+                                  const char *attempt_uuid, char *path, size_t path_size) {
+    const char *slash = strrchr(destination, '/');
+    if (!slash || !lightnvr_uuid_is_valid(job_uuid) ||
+        (attempt_uuid && !lightnvr_uuid_is_valid(attempt_uuid))) return -1;
+    int length = snprintf(path, path_size, "%.*s/.migration-%s%s%s.part",
+        (int)(slash - destination), destination, job_uuid,
+        attempt_uuid ? "." : "", attempt_uuid ? attempt_uuid : "");
+    return length > 0 && (size_t)length < path_size ? 0 : -1;
+}
+
 static int copy_and_verify(
     storage_migration_job_t *job, const char *source_path,
     const char *destination_path, migration_publication_t *publication,
     char checksum[STORAGE_MIGRATION_CHECKSUM_MAX],
     char error[STORAGE_MIGRATION_ERROR_MAX]) {
-    if (remove_owned_staging(job, error) != 0) return -1;
+    int staging_result = remove_owned_staging(job, error);
+    if (staging_result != 0) return staging_result;
     job->staging_path[0] = '\0';
     int existing = verified_existing_destination(
         job, source_path, destination_path, &job->bytes_total, checksum, error);
@@ -836,10 +901,8 @@ static int copy_and_verify(
     }
 
     char temporary_path[MAX_PATH_LENGTH];
-    int length = snprintf(temporary_path, sizeof(temporary_path),
-                          "%s.migration-%s.part", destination_path,
-                          job->uuid);
-    if (length < 0 || (size_t)length >= sizeof(temporary_path)) {
+    if (migration_staging_path(destination_path, job->uuid, NULL,
+                               temporary_path, sizeof(temporary_path)) != 0) {
         safe_strcpy(error, "Destination path is too long for migration",
                     STORAGE_MIGRATION_ERROR_MAX, 0);
         return -2;
@@ -881,9 +944,8 @@ static int copy_and_verify(
         log_warn("Unowned migration temporary retained for inspection: %s", temporary_path);
         char attempt_uuid[LIGHTNVR_UUID_STRING_SIZE];
         if (lightnvr_uuid_generate_v4(attempt_uuid) != 0) break;
-        length = snprintf(temporary_path, sizeof(temporary_path),
-                          "%s.migration-%s.%s.part", destination_path, job->uuid, attempt_uuid);
-        if (length < 0 || (size_t)length >= sizeof(temporary_path)) {
+        if (migration_staging_path(destination_path, job->uuid, attempt_uuid,
+                                   temporary_path, sizeof(temporary_path)) != 0) {
             errno = ENAMETOOLONG;
             break;
         }
@@ -1483,7 +1545,7 @@ static void cleanup_abandoned(void) {
     storage_target_t target;
     int result = -1;
     bool staging_cleanup_failed = false;
-    char error[256] = {0}, path[MAX_PATH_LENGTH], temporary[MAX_PATH_LENGTH];
+    char error[256] = {0}, path[MAX_PATH_LENGTH];
     if (db_storage_migration_get(uuid, &job) == DB_STORAGE_MIGRATION_OK &&
         db_storage_target_get(job.destination_target_uuid, &target) == DB_STORAGE_TARGET_OK) {
         staging_cleanup_failed = remove_owned_staging(&job, error) != 0;
@@ -1527,27 +1589,39 @@ static void cleanup_abandoned(void) {
             }
             /* Job-derived names do not persist inode ownership. Inspect all
              * attempt names, including retry artifacts, but never reclaim them. */
-            int n = snprintf(temporary, sizeof(temporary), "%s.migration-%s", path, uuid);
-            if (n <= 0 || n >= (int)sizeof(temporary)) {
+            char old_prefix[MAX_PATH_LENGTH];
+            const char *destination_leaf = strrchr(path, '/');
+            destination_leaf = destination_leaf ? destination_leaf + 1 : path;
+            int old_length = snprintf(old_prefix, sizeof(old_prefix), "%s.migration-%s",
+                                      destination_leaf, uuid);
+            if (old_length <= 0 || (size_t)old_length >= sizeof(old_prefix)) {
                 result = -1;
             } else {
+                char short_prefix[LIGHTNVR_UUID_STRING_SIZE + 16];
+                int short_length = snprintf(short_prefix, sizeof(short_prefix),
+                                            ".migration-%s", uuid);
                 char parent_path[MAX_PATH_LENGTH];
-                safe_strcpy(parent_path, temporary, sizeof(parent_path), 0);
-                char *leaf = strrchr(temporary, '/');
-                const char *prefix = leaf ? leaf + 1 : temporary;
-                DIR *directory = opendir(dirname(parent_path));
+                safe_strcpy(parent_path, path, sizeof(parent_path), 0);
+                char *parent_name = dirname(parent_path);
+                DIR *directory = short_length > 0 && (size_t)short_length < sizeof(short_prefix)
+                    ? opendir(parent_name) : NULL;
                 if (!directory) {
-                    if (errno != ENOENT) result = -1;
+                    if (short_length <= 0 || (size_t)short_length >= sizeof(short_prefix) ||
+                        errno != ENOENT) result = -1;
                 } else {
                     struct dirent *entry;
                     errno = 0;
                     while ((entry = readdir(directory))) {
-                        if (!strncmp(entry->d_name, prefix, strlen(prefix)) &&
-                            entry->d_name[strlen(prefix)] == '.') {
+                        bool old_attempt = !strncmp(entry->d_name, old_prefix, (size_t)old_length) &&
+                            entry->d_name[old_length] == '.';
+                        bool short_attempt = !strncmp(entry->d_name, short_prefix,
+                                                       (size_t)short_length) &&
+                            entry->d_name[short_length] == '.';
+                        if (old_attempt || short_attempt) {
                             safe_strcpy(error, "Temporary destination retained: migration ownership is not recorded",
                                         sizeof(error), 0);
                             log_warn("Unowned migration attempt retained for inspection: %s/%s",
-                                     parent_path, entry->d_name);
+                                     parent_name, entry->d_name);
                             result = -1;
                         }
                         errno = 0;
@@ -1626,7 +1700,8 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
     if (strlen(checksum) != 64) { safe_strcpy(error, "Archive source identity changed or has no checksum", 256, 0); return -2; }
     struct stat info;
     if (lstat(path, &info) == 0) {
-        if (remove_owned_staging(job, error) != 0) return -1;
+        int staging_result = remove_owned_staging(job, error);
+        if (staging_result != 0) return staging_result;
         return bind_existing_destination(job, path, job->bytes_total, checksum, publication, error);
     }
     if (errno != ENOENT) return -1;
@@ -1634,13 +1709,14 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
         job->bytes_total > destination->available_bytes - destination->reserve_bytes) {
         safe_strcpy(error, "Restore would exceed destination free-space reserve", 256, 0); return -1;
     }
-    if (remove_owned_staging(job, error) != 0) return -1;
+    int staging_result = remove_owned_staging(job, error);
+    if (staging_result != 0) return staging_result;
     char temporary[MAX_PATH_LENGTH];
     char attempt_uuid[LIGHTNVR_UUID_STRING_SIZE];
     if (lightnvr_uuid_generate_v4(attempt_uuid) != 0) return -1;
-    int n = snprintf(temporary, sizeof(temporary), "%s.migration-%s.%s.part",
-                     path, job->uuid, attempt_uuid);
-    if (n < 0 || n >= (int)sizeof(temporary) || ensure_path(temporary)) return -1;
+    if (migration_staging_path(path, job->uuid, attempt_uuid,
+                               temporary, sizeof(temporary)) != 0 ||
+        ensure_path(temporary) != 0) return -1;
     storage_transfer_control_t control = {.cancelled = transfer_cancelled, .context = job,
                                           .bandwidth_bps = job->bandwidth_limit_bps};
     int temp_fd = -1;
@@ -1894,6 +1970,11 @@ static int process_one_exclusive(void) {
         }
     }
     if (copied != 0) {
+        if (copied == -4) {
+            db_storage_migration_defer_source(job.uuid);
+            release_publication(&publication);
+            return 1;
+        }
         if (copied == -3) {
             db_storage_migration_mark_cancelled(job.uuid, &job);
             release_publication(&publication);
