@@ -2199,6 +2199,27 @@ unsafe extern "C" fn remove_owned_staging(
             );
             return -1 as ::core::ffi::c_int;
         }
+        let mut short_publish_prefix: [::core::ffi::c_char; 128] = [0; 128];
+        let mut short_publish_prefix_len: ::core::ffi::c_int = snprintf(
+            &raw mut short_publish_prefix as *mut ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 128]>(),
+            b"migration-%s.publish-\0".as_ptr() as *const ::core::ffi::c_char,
+            &raw const (*job).uuid as *const ::core::ffi::c_char,
+        );
+        if short_publish_prefix_len <= 0 as ::core::ffi::c_int
+            || short_publish_prefix_len as size_t
+                >= ::core::mem::size_of::<[::core::ffi::c_char; 128]>()
+        {
+            closedir(dir);
+            close(parent);
+            set_error(
+                error,
+                b"Cannot build short private staging publish prefix\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                &raw const (*job).uuid as *const ::core::ffi::c_char,
+            );
+            return -1 as ::core::ffi::c_int;
+        }
         let mut entry: *mut dirent = ::core::ptr::null_mut::<dirent>();
         *__errno_location() = 0 as ::core::ffi::c_int;
         loop {
@@ -2223,7 +2244,12 @@ unsafe extern "C" fn remove_owned_staging(
                 &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
                 &raw mut publish_prefix as *mut ::core::ffi::c_char,
                 publish_prefix_len as size_t,
-            ) == 0 as ::core::ffi::c_int;
+            ) == 0 as ::core::ffi::c_int
+                || strncmp(
+                    &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                    &raw mut short_publish_prefix as *mut ::core::ffi::c_char,
+                    short_publish_prefix_len as size_t,
+                ) == 0 as ::core::ffi::c_int;
             if !legacy && !reclaim_match && !publish_match {
                 continue;
             }
@@ -3516,8 +3542,7 @@ unsafe extern "C" fn publish_verified_temporary(
                 let mut length: ::core::ffi::c_int = snprintf(
                     &raw mut private_name as *mut ::core::ffi::c_char,
                     ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-                    b"%s.migration-%s.publish-%s\0".as_ptr() as *const ::core::ffi::c_char,
-                    destination_leaf,
+                    b"migration-%s.publish-%s\0".as_ptr() as *const ::core::ffi::c_char,
                     &raw const (*job).uuid as *const ::core::ffi::c_char,
                     &raw mut uuid as *mut ::core::ffi::c_char,
                 );

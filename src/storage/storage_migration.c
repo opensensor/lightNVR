@@ -509,6 +509,16 @@ static int remove_owned_staging(const storage_migration_job_t *job,
             set_error(error, "Cannot build private staging publish prefix", job->uuid);
             return -1;
         }
+        char short_publish_prefix[128];
+        int short_publish_prefix_len = snprintf(short_publish_prefix,
+            sizeof(short_publish_prefix), "migration-%s.publish-", job->uuid);
+        if (short_publish_prefix_len <= 0 ||
+            (size_t)short_publish_prefix_len >= sizeof(short_publish_prefix)) {
+            closedir(dir);
+            close(parent);
+            set_error(error, "Cannot build short private staging publish prefix", job->uuid);
+            return -1;
+        }
         struct dirent *entry;
         errno = 0;
         while ((entry = readdir(dir)) != NULL) {
@@ -519,7 +529,9 @@ static int remove_owned_staging(const storage_migration_job_t *job,
             bool reclaim_match = strncmp(entry->d_name, reclaim_prefix,
                                          (size_t)reclaim_prefix_len) == 0;
             bool publish_match = strncmp(entry->d_name, publish_prefix,
-                                         (size_t)publish_prefix_len) == 0;
+                                         (size_t)publish_prefix_len) == 0 ||
+                strncmp(entry->d_name, short_publish_prefix,
+                        (size_t)short_publish_prefix_len) == 0;
             if (!legacy && !reclaim_match && !publish_match) continue;
             const char *artifact = publish_match ? "verified" : "owned";
             if (++inspected > 128) { scan_failed = true; break; }
@@ -677,8 +689,8 @@ static int publish_verified_temporary(int descriptor, const struct stat *verifie
     for (unsigned attempt = 0; attempt < 4; ++attempt) {
         char uuid[LIGHTNVR_UUID_STRING_SIZE];
         if (lightnvr_uuid_generate_v4(uuid) != 0) goto finish;
-        int length = snprintf(private_name, sizeof(private_name), "%s.migration-%s.publish-%s",
-                              destination_leaf, job->uuid, uuid);
+        int length = snprintf(private_name, sizeof(private_name), "migration-%s.publish-%s",
+                              job->uuid, uuid);
         if (length < 0 || (size_t)length >= sizeof(private_name)) { errno = ENAMETOOLONG; goto finish; }
         if (mkdirat(parent, private_name, 0700) == 0) { private_created = true; break; }
         if (errno != EEXIST) goto finish;
