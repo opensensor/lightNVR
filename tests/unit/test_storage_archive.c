@@ -1782,7 +1782,12 @@ static void test_archive_source_verify_cancel_preserves_source(void) {
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
     TEST_ASSERT_EQUAL_STRING(target.uuid, metadata.storage_target_uuid);
 
-    FILE *archived_file = fopen(metadata.path, "rb");
+    char recovered_path[MAX_PATH_LENGTH], error[STORAGE_TARGET_ERROR_MAX] = {0};
+    snprintf(recovered_path, sizeof(recovered_path), "%s/cancelled-restore-source.mp4", root);
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_download(&target, restore.source_object_key, recovered_path,
+                            strlen(payload), archived.checksum, NULL, error));
+    FILE *archived_file = fopen(recovered_path, "rb");
     TEST_ASSERT_NOT_NULL(archived_file);
     char bytes[128] = {0};
     size_t length = fread(bytes, 1, sizeof(bytes) - 1, archived_file);
@@ -1790,21 +1795,7 @@ static void test_archive_source_verify_cancel_preserves_source(void) {
     TEST_ASSERT_EQUAL_size_t(strlen(payload), length);
     TEST_ASSERT_EQUAL_STRING(payload, bytes);
 
-    unsigned char expected_sha[32];
-    unsigned char actual_sha[32];
-    mbedtls_sha256_context expected_ctx;
-    mbedtls_sha256_context actual_ctx;
-    mbedtls_sha256_init(&expected_ctx);
-    mbedtls_sha256_init(&actual_ctx);
-    mbedtls_sha256_starts_ret(&expected_ctx, 0);
-    mbedtls_sha256_update_ret(&expected_ctx, (const unsigned char *)payload, strlen(payload));
-    mbedtls_sha256_finish_ret(&expected_ctx, expected_sha);
-    mbedtls_sha256_starts_ret(&actual_ctx, 0);
-    mbedtls_sha256_update_ret(&actual_ctx, (const unsigned char *)bytes, length);
-    mbedtls_sha256_finish_ret(&actual_ctx, actual_sha);
-    mbedtls_sha256_free(&expected_ctx);
-    mbedtls_sha256_free(&actual_ctx);
-    TEST_ASSERT_EQUAL_INT(0, memcmp(expected_sha, actual_sha, sizeof(expected_sha)));
+    TEST_ASSERT_EQUAL_INT(0, unlink(recovered_path));
 }
 
 static void test_restore_staging_replacement_is_preserved(void) {
