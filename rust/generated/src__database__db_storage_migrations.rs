@@ -91,6 +91,10 @@ unsafe extern "C" {
         __s: *const ::core::ffi::c_char,
         __c: ::core::ffi::c_int,
     ) -> *mut ::core::ffi::c_char;
+    unsafe fn strrchr(
+        __s: *const ::core::ffi::c_char,
+        __c: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
     unsafe fn strlen(__s: *const ::core::ffi::c_char) -> size_t;
     unsafe fn strnlen(__string: *const ::core::ffi::c_char, __maxlen: size_t) -> size_t;
 }
@@ -1627,17 +1631,29 @@ pub unsafe extern "C" fn db_storage_migration_create_operation(
         pthread_mutex_unlock(mutex);
         return db_storage_migration_result_t::DB_STORAGE_MIGRATION_INVALID;
     }
-    if !object_destination
-        && (written as size_t)
+    if !object_destination {
+        let mut last_slash: *const ::core::ffi::c_char = strrchr(
+            &raw mut destination_path as *mut ::core::ffi::c_char,
+            '/' as ::core::ffi::c_int,
+        );
+        let mut parent_len: size_t = if !last_slash.is_null() {
+            last_slash.offset_from(&raw mut destination_path as *mut ::core::ffi::c_char) as size_t
+        } else {
+            0 as size_t
+        };
+        let mut staging_len: size_t = parent_len
             .wrapping_add(strlen(
-                b".migration-\0".as_ptr() as *const ::core::ffi::c_char
+                b"/.migration-\0".as_ptr() as *const ::core::ffi::c_char
             ))
             .wrapping_add(strlen(&raw mut uuid as *mut ::core::ffi::c_char))
             .wrapping_add(strlen(b".part\0".as_ptr() as *const ::core::ffi::c_char))
-            >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>()
-    {
-        pthread_mutex_unlock(mutex);
-        return db_storage_migration_result_t::DB_STORAGE_MIGRATION_INVALID;
+            .wrapping_add(1 as size_t);
+        if last_slash.is_null()
+            || staging_len > ::core::mem::size_of::<[::core::ffi::c_char; 512]>()
+        {
+            pthread_mutex_unlock(mutex);
+            return db_storage_migration_result_t::DB_STORAGE_MIGRATION_INVALID;
+        }
     }
     let mut insert_sql: *const ::core::ffi::c_char = b"INSERT INTO storage_migration_jobs(uuid,recording_id,owner_user_id,operation,source_target_uuid,source_object_key,destination_target_uuid,destination_object_key,bytes_total,bandwidth_limit_bps,window_start_minute,window_end_minute) SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12 FROM storage_targets t WHERE t.uuid=?7 AND (t.target_type<>'s3' OR t.archive_budget_bytes=0 OR EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=?2 AND c.target_uuid=t.uuid) OR (?9<=t.archive_budget_bytes AND t.recording_bytes+t.replica_bytes+COALESCE((SELECT sum(j.bytes_total) FROM storage_migration_jobs j WHERE j.destination_target_uuid=t.uuid AND j.state NOT IN('completed','cleanup_pending') AND j.artifacts_cleaned=0 AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=j.recording_id AND c.target_uuid=j.destination_target_uuid)),0) <=t.archive_budget_bytes-?9));\0"
         .as_ptr() as *const ::core::ffi::c_char;
