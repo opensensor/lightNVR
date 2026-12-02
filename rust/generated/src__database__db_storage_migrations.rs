@@ -2190,6 +2190,7 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
             && *destination_path.offset(0isize) as ::core::ffi::c_int != '/' as ::core::ffi::c_int
         || checksum.is_null()
         || strlen(checksum) != 64 as size_t
+        || (*job).bytes_total > INT64_MAX as uint64_t
     {
         return db_storage_migration_result_t::DB_STORAGE_MIGRATION_INVALID;
     }
@@ -2212,7 +2213,7 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
     }
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     if result == SQLITE_OK {
-        let mut recording_sql: *const ::core::ffi::c_char = b"UPDATE recordings SET storage_target_uuid=?,object_key=?,file_path=?,archive_checksum=? WHERE id=? AND is_complete=1 AND deletion_pending=0 AND storage_target_uuid=? AND object_key=? AND COALESCE((SELECT required_copy_count FROM storage_recording_policies p WHERE p.recording_id=recordings.id),1)<=1+(SELECT count(*) FROM storage_recording_copies c WHERE c.recording_id=recordings.id AND c.target_uuid<>?1);\0"
+        let mut recording_sql: *const ::core::ffi::c_char = b"UPDATE recordings SET storage_target_uuid=?,object_key=?,file_path=?,archive_checksum=?,size_bytes=? WHERE id=? AND is_complete=1 AND deletion_pending=0 AND storage_target_uuid=? AND object_key=? AND COALESCE((SELECT required_copy_count FROM storage_recording_policies p WHERE p.recording_id=recordings.id),1)<=1+(SELECT count(*) FROM storage_recording_copies c WHERE c.recording_id=recordings.id AND c.target_uuid<>?1);\0"
             .as_ptr() as *const ::core::ffi::c_char;
         result = sqlite3_prepare_v2(
             db,
@@ -2265,11 +2266,16 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
             sqlite3_bind_int64(
                 statement,
                 5 as ::core::ffi::c_int,
+                (*job).bytes_total as sqlite3_int64,
+            );
+            sqlite3_bind_int64(
+                statement,
+                6 as ::core::ffi::c_int,
                 (*job).recording_id as sqlite3_int64,
             );
             sqlite3_bind_text(
                 statement,
-                6 as ::core::ffi::c_int,
+                7 as ::core::ffi::c_int,
                 &raw const (*job).source_target_uuid as *const ::core::ffi::c_char,
                 -1 as ::core::ffi::c_int,
                 ::core::mem::transmute::<
@@ -2279,7 +2285,7 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
             );
             sqlite3_bind_text(
                 statement,
-                7 as ::core::ffi::c_int,
+                8 as ::core::ffi::c_int,
                 &raw const (*job).source_object_key as *const ::core::ffi::c_char,
                 -1 as ::core::ffi::c_int,
                 ::core::mem::transmute::<
