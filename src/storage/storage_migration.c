@@ -493,9 +493,16 @@ static int remove_owned_staging(const storage_migration_job_t *job,
             set_error(error, "Cannot build private staging reclaim prefix", job->uuid);
             return -1;
         }
-        char publish_prefix[128];
-        int publish_prefix_len = snprintf(publish_prefix, sizeof(publish_prefix),
-                                          ".publish-%s-", job->uuid);
+        char staging_marker[LIGHTNVR_UUID_STRING_SIZE + 16];
+        int marker_len = snprintf(staging_marker, sizeof(staging_marker),
+                                  ".migration-%s", job->uuid);
+        const char *marker = marker_len > 0 && (size_t)marker_len < sizeof(staging_marker)
+            ? strstr(leaf, staging_marker) : NULL;
+        char publish_prefix[MAX_PATH_LENGTH];
+        int publish_prefix_len = marker && marker != leaf
+            ? snprintf(publish_prefix, sizeof(publish_prefix),
+                       "%.*s.migration-%s.publish-", (int)(marker - leaf), leaf, job->uuid)
+            : -1;
         if (publish_prefix_len <= 0 || (size_t)publish_prefix_len >= sizeof(publish_prefix)) {
             closedir(dir);
             close(parent);
@@ -514,34 +521,35 @@ static int remove_owned_staging(const storage_migration_job_t *job,
             bool publish_match = strncmp(entry->d_name, publish_prefix,
                                          (size_t)publish_prefix_len) == 0;
             if (!legacy && !reclaim_match && !publish_match) continue;
+            const char *artifact = publish_match ? "verified" : "owned";
             if (++inspected > 128) { scan_failed = true; break; }
             int priv = openat(parent, entry->d_name,
                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
             if (priv < 0) { scan_failed = true; break; }
-            struct stat private_named, private_held, owned, held;
+            struct stat private_named, private_held, artifact_named, held;
             bool private_ok = fstatat(parent, entry->d_name, &private_named,
                                       AT_SYMLINK_NOFOLLOW) == 0 &&
                 fstat(priv, &private_held) == 0 &&
                 same_inode(&private_named, &private_held) &&
                 private_held.st_uid == geteuid() &&
                 (private_held.st_mode & 0777) == 0700;
-            int owned_fd = private_ok ? openat(priv, "owned",
+            int artifact_fd = private_ok ? openat(priv, artifact,
                 O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC) : -1;
             if (!private_ok) scan_failed = true;
-            if (private_ok && owned_fd < 0 && errno != ENOENT) scan_failed = true;
-            bool owned_ok = owned_fd >= 0 && fstat(owned_fd, &held) == 0 &&
-                fstatat(priv, "owned", &owned, AT_SYMLINK_NOFOLLOW) == 0 &&
-                S_ISREG(held.st_mode) && same_inode(&held, &owned);
-            if (owned_fd >= 0 && !owned_ok) scan_failed = true;
-            if (!legacy && owned_ok &&
+            if (private_ok && artifact_fd < 0 && errno != ENOENT) scan_failed = true;
+            bool artifact_ok = artifact_fd >= 0 && fstat(artifact_fd, &held) == 0 &&
+                fstatat(priv, artifact, &artifact_named, AT_SYMLINK_NOFOLLOW) == 0 &&
+                S_ISREG(held.st_mode) && same_inode(&held, &artifact_named);
+            if (artifact_fd >= 0 && !artifact_ok) scan_failed = true;
+            if (!legacy && artifact_ok &&
                 ((uint64_t)held.st_dev != job->staging_dev ||
                  (uint64_t)held.st_ino != job->staging_ino)) scan_failed = true;
-            if (owned_ok && (uint64_t)held.st_dev == job->staging_dev &&
+            if (artifact_ok && (uint64_t)held.st_dev == job->staging_dev &&
                 (uint64_t)held.st_ino == job->staging_ino) {
                 recovered = true;
-                if (unlinkat(priv, "owned", 0) != 0) scan_failed = true;
-            } else if (private_ok && owned_fd < 0 && errno == ENOENT && !legacy) {
-                /* owned is already absent in this directory; this alone does not
+                if (unlinkat(priv, artifact, 0) != 0) scan_failed = true;
+            } else if (private_ok && artifact_fd < 0 && errno == ENOENT && !legacy) {
+                /* The artifact is already absent in this directory; this alone does not
                  * prove recovery for the recorded staging inode. Clean up this
                  * empty private directory if possible, but continue scanning. */
                 if (fsync(priv) != 0 || fsync(parent) != 0 ||
@@ -560,7 +568,7 @@ static int remove_owned_staging(const storage_migration_job_t *job,
                  db_storage_migration_clear_staging(job->uuid, job->staging_path,
                      job->staging_dev, job->staging_ino) != DB_STORAGE_MIGRATION_OK))
                 scan_failed = true;
-            if (owned_fd >= 0) close(owned_fd);
+            if (artifact_fd >= 0) close(artifact_fd);
             close(priv);
             if (recovered || scan_failed) break;
             errno = 0;
