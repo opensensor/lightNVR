@@ -4,6 +4,7 @@ unsafe extern "C" {
     pub type __dirstream;
     pub type sqlite3_stmt;
     pub type sqlite3;
+    unsafe fn lightnvr_uuid_is_valid(value: *const ::core::ffi::c_char) -> bool;
     unsafe fn lightnvr_uuid_generate_v4(output: *mut ::core::ffi::c_char) -> ::core::ffi::c_int;
     unsafe fn db_storage_target_count() -> ::core::ffi::c_int;
     unsafe fn db_storage_target_list(
@@ -55,6 +56,11 @@ unsafe extern "C" {
         dev: uint64_t,
         ino: uint64_t,
     ) -> db_storage_migration_result_t;
+    unsafe fn db_storage_migration_legacy_scan_cursor(
+        job: *const storage_migration_job_t,
+        next: *const ::core::ffi::c_char,
+        cursor: *mut ::core::ffi::c_char,
+    ) -> db_storage_migration_result_t;
     unsafe fn db_storage_migration_refresh_source_ctime(
         job: *const storage_migration_job_t,
         ctime_sec: int64_t,
@@ -100,6 +106,7 @@ unsafe extern "C" {
     unsafe fn opendir(__name: *const ::core::ffi::c_char) -> *mut DIR;
     unsafe fn fdopendir(__fd: ::core::ffi::c_int) -> *mut DIR;
     unsafe fn readdir(__dirp: *mut DIR) -> *mut dirent;
+    unsafe fn rewinddir(__dirp: *mut DIR);
     unsafe fn open(
         __file: *const ::core::ffi::c_char,
         __oflag: ::core::ffi::c_int,
@@ -350,6 +357,10 @@ unsafe extern "C" {
         __c: ::core::ffi::c_int,
         __n: size_t,
     ) -> *mut ::core::ffi::c_void;
+    unsafe fn strcpy(
+        __dest: *mut ::core::ffi::c_char,
+        __src: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char;
     unsafe fn strcmp(
         __s1: *const ::core::ffi::c_char,
         __s2: *const ::core::ffi::c_char,
@@ -2218,7 +2229,90 @@ unsafe extern "C" fn remove_owned_staging(
         }
         let mut recovered: bool = r#false != 0;
         let mut scan_failed: bool = r#false != 0;
-        let mut inspected: size_t = 0 as size_t;
+        let mut scan_pending: bool = r#false != 0;
+        let mut cursor: [::core::ffi::c_char; 64] = [
+            0 as ::core::ffi::c_char,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+            0,
+        ];
+        if db_storage_migration_legacy_scan_cursor(
+            job,
+            ::core::ptr::null::<::core::ffi::c_char>(),
+            &raw mut cursor as *mut ::core::ffi::c_char,
+        )
+        .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+        {
+            closedir(dir);
+            close(parent);
+            safe_strcpy(
+                error,
+                b"Cannot read legacy staging scan cursor\0".as_ptr() as *const ::core::ffi::c_char,
+                STORAGE_MIGRATION_ERROR_MAX as size_t,
+                0 as size_t,
+            );
+            return -1 as ::core::ffi::c_int;
+        }
         let mut reclaim_prefix: [::core::ffi::c_char; 128] = [0; 128];
         let mut reclaim_prefix_len: ::core::ffi::c_int = snprintf(
             &raw mut reclaim_prefix as *mut ::core::ffi::c_char,
@@ -2266,8 +2360,38 @@ unsafe extern "C" fn remove_owned_staging(
         } else {
             -1 as ::core::ffi::c_int
         };
-        if publish_prefix_len <= 0 as ::core::ffi::c_int
-            || publish_prefix_len as size_t >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>()
+        let mut destination_leaf: *const ::core::ffi::c_char = strrchr(
+            &raw const (*job).destination_object_key as *const ::core::ffi::c_char,
+            '/' as ::core::ffi::c_int,
+        );
+        destination_leaf = if !destination_leaf.is_null() {
+            destination_leaf.offset(1 as ::core::ffi::c_int as isize)
+        } else {
+            &raw const (*job).destination_object_key as *const ::core::ffi::c_char
+        };
+        let mut old_publish_prefix: [::core::ffi::c_char; 512] = [0; 512];
+        let mut old_publish_prefix_len: ::core::ffi::c_int = snprintf(
+            &raw mut old_publish_prefix as *mut ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+            b"%s.migration-%s.publish-\0".as_ptr() as *const ::core::ffi::c_char,
+            destination_leaf,
+            &raw const (*job).uuid as *const ::core::ffi::c_char,
+        );
+        if old_publish_prefix_len <= 0 as ::core::ffi::c_int
+            || old_publish_prefix_len as size_t
+                >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>()
+        {
+            closedir(dir);
+            close(parent);
+            set_error(
+                error,
+                b"Cannot build legacy publish prefix\0".as_ptr() as *const ::core::ffi::c_char,
+                &raw const (*job).uuid as *const ::core::ffi::c_char,
+            );
+            return -1 as ::core::ffi::c_int;
+        }
+        if publish_prefix_len
+            >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>() as ::core::ffi::c_int
         {
             closedir(dir);
             close(parent);
@@ -2300,291 +2424,391 @@ unsafe extern "C" fn remove_owned_staging(
             );
             return -1 as ::core::ffi::c_int;
         }
-        let mut entry: *mut dirent = ::core::ptr::null_mut::<dirent>();
-        *__errno_location() = 0 as ::core::ffi::c_int;
-        loop {
-            entry = readdir(dir);
-            if entry.is_null() {
-                break;
-            }
-            let mut legacy: bool = strncmp(
-                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                b".migration-reclaim-\0".as_ptr() as *const ::core::ffi::c_char,
-                19 as size_t,
-            ) == 0 as ::core::ffi::c_int
-                && strlen(&raw mut (*entry).d_name as *mut ::core::ffi::c_char)
-                    == (19 as ::core::ffi::c_int + LIGHTNVR_UUID_STRING_SIZE
-                        - 1 as ::core::ffi::c_int) as size_t;
-            let mut reclaim_match: bool = strncmp(
-                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                &raw mut reclaim_prefix as *mut ::core::ffi::c_char,
-                reclaim_prefix_len as size_t,
-            ) == 0 as ::core::ffi::c_int;
-            let mut publish_match: bool = strncmp(
-                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                &raw mut publish_prefix as *mut ::core::ffi::c_char,
-                publish_prefix_len as size_t,
-            ) == 0 as ::core::ffi::c_int
-                || strncmp(
-                    &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                    &raw mut short_publish_prefix as *mut ::core::ffi::c_char,
-                    short_publish_prefix_len as size_t,
-                ) == 0 as ::core::ffi::c_int;
-            if !legacy && !reclaim_match && !publish_match {
-                continue;
-            }
-            let mut artifact: *const ::core::ffi::c_char =
-                if publish_match as ::core::ffi::c_int != 0 {
-                    b"verified\0".as_ptr() as *const ::core::ffi::c_char
-                } else {
-                    b"owned\0".as_ptr() as *const ::core::ffi::c_char
-                };
-            inspected = inspected.wrapping_add(1);
-            if inspected > 128 as size_t {
-                scan_failed = r#true != 0;
-                break;
-            } else {
-                let mut r#priv: ::core::ffi::c_int = openat(
-                    parent,
-                    &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                    O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC,
-                );
-                if r#priv < 0 as ::core::ffi::c_int {
+        let mut phase: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+        while phase < 2 as ::core::ffi::c_int && !recovered && !scan_failed {
+            let mut names: [[::core::ffi::c_char; 128]; 128] = [[0; 128]; 128];
+            let mut count: size_t = 0 as size_t;
+            let mut more: bool = r#false != 0;
+            rewinddir(dir);
+            let mut entry: *mut dirent = ::core::ptr::null_mut::<dirent>();
+            *__errno_location() = 0 as ::core::ffi::c_int;
+            loop {
+                entry = readdir(dir);
+                if entry.is_null() {
+                    break;
+                }
+                let mut name: *const ::core::ffi::c_char =
+                    &raw mut (*entry).d_name as *mut ::core::ffi::c_char;
+                let mut legacy: bool = strncmp(
+                    name,
+                    b".migration-reclaim-\0".as_ptr() as *const ::core::ffi::c_char,
+                    19 as size_t,
+                ) == 0 as ::core::ffi::c_int
+                    && strlen(name)
+                        == (19 as ::core::ffi::c_int + LIGHTNVR_UUID_STRING_SIZE
+                            - 1 as ::core::ffi::c_int) as size_t
+                    && lightnvr_uuid_is_valid(name.offset(19 as ::core::ffi::c_int as isize))
+                        as ::core::ffi::c_int
+                        != 0;
+                let mut scoped: bool = strncmp(
+                    name,
+                    &raw mut reclaim_prefix as *mut ::core::ffi::c_char,
+                    reclaim_prefix_len as size_t,
+                ) == 0 as ::core::ffi::c_int
+                    || publish_prefix_len > 0 as ::core::ffi::c_int
+                        && strncmp(
+                            name,
+                            &raw mut publish_prefix as *mut ::core::ffi::c_char,
+                            publish_prefix_len as size_t,
+                        ) == 0 as ::core::ffi::c_int
+                    || strncmp(
+                        name,
+                        &raw mut short_publish_prefix as *mut ::core::ffi::c_char,
+                        short_publish_prefix_len as size_t,
+                    ) == 0 as ::core::ffi::c_int
+                    || strncmp(
+                        name,
+                        &raw mut old_publish_prefix as *mut ::core::ffi::c_char,
+                        old_publish_prefix_len as size_t,
+                    ) == 0 as ::core::ffi::c_int;
+                if phase == 0 as ::core::ffi::c_int && !scoped
+                    || phase == 1 as ::core::ffi::c_int
+                        && (!legacy
+                            || strcmp(name, &raw mut cursor as *mut ::core::ffi::c_char)
+                                <= 0 as ::core::ffi::c_int)
+                {
+                    continue;
+                }
+                if strlen(name) >= ::core::mem::size_of::<[::core::ffi::c_char; 128]>() {
                     scan_failed = r#true != 0;
                     break;
                 } else {
-                    let mut private_named: stat = stat {
-                        st_dev: 0,
-                        st_ino: 0,
-                        st_nlink: 0,
-                        st_mode: 0,
-                        st_uid: 0,
-                        st_gid: 0,
-                        __pad0: 0,
-                        st_rdev: 0,
-                        st_size: 0,
-                        st_blksize: 0,
-                        st_blocks: 0,
-                        st_atim: timespec {
-                            tv_sec: 0,
-                            tv_nsec: 0,
-                        },
-                        st_mtim: timespec {
-                            tv_sec: 0,
-                            tv_nsec: 0,
-                        },
-                        st_ctim: timespec {
-                            tv_sec: 0,
-                            tv_nsec: 0,
-                        },
-                        __glibc_reserved: [0; 3],
-                    };
-                    let mut private_held: stat = stat {
-                        st_dev: 0,
-                        st_ino: 0,
-                        st_nlink: 0,
-                        st_mode: 0,
-                        st_uid: 0,
-                        st_gid: 0,
-                        __pad0: 0,
-                        st_rdev: 0,
-                        st_size: 0,
-                        st_blksize: 0,
-                        st_blocks: 0,
-                        st_atim: timespec {
-                            tv_sec: 0,
-                            tv_nsec: 0,
-                        },
-                        st_mtim: timespec {
-                            tv_sec: 0,
-                            tv_nsec: 0,
-                        },
-                        st_ctim: timespec {
-                            tv_sec: 0,
-                            tv_nsec: 0,
-                        },
-                        __glibc_reserved: [0; 3],
-                    };
-                    let mut artifact_named: stat = stat {
-                        st_dev: 0,
-                        st_ino: 0,
-                        st_nlink: 0,
-                        st_mode: 0,
-                        st_uid: 0,
-                        st_gid: 0,
-                        __pad0: 0,
-                        st_rdev: 0,
-                        st_size: 0,
-                        st_blksize: 0,
-                        st_blocks: 0,
-                        st_atim: timespec {
-                            tv_sec: 0,
-                            tv_nsec: 0,
-                        },
-                        st_mtim: timespec {
-                            tv_sec: 0,
-                            tv_nsec: 0,
-                        },
-                        st_ctim: timespec {
-                            tv_sec: 0,
-                            tv_nsec: 0,
-                        },
-                        __glibc_reserved: [0; 3],
-                    };
-                    let mut held: stat = stat {
-                        st_dev: 0,
-                        st_ino: 0,
-                        st_nlink: 0,
-                        st_mode: 0,
-                        st_uid: 0,
-                        st_gid: 0,
-                        __pad0: 0,
-                        st_rdev: 0,
-                        st_size: 0,
-                        st_blksize: 0,
-                        st_blocks: 0,
-                        st_atim: timespec {
-                            tv_sec: 0,
-                            tv_nsec: 0,
-                        },
-                        st_mtim: timespec {
-                            tv_sec: 0,
-                            tv_nsec: 0,
-                        },
-                        st_ctim: timespec {
-                            tv_sec: 0,
-                            tv_nsec: 0,
-                        },
-                        __glibc_reserved: [0; 3],
-                    };
-                    let mut private_ok: bool = fstatat(
-                        parent,
-                        &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                        &raw mut private_named,
-                        AT_SYMLINK_NOFOLLOW,
-                    ) == 0 as ::core::ffi::c_int
-                        && fstat(r#priv, &raw mut private_held) == 0 as ::core::ffi::c_int
-                        && same_inode(&raw mut private_named, &raw mut private_held)
-                            as ::core::ffi::c_int
-                            != 0
-                        && private_held.st_uid == geteuid()
-                        && private_held.st_mode & 0o777 as __mode_t == 0o700 as __mode_t;
-                    let mut artifact_fd: ::core::ffi::c_int =
-                        if private_ok as ::core::ffi::c_int != 0 {
-                            openat(
-                                r#priv,
-                                artifact,
-                                O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC,
-                            )
+                    let mut at: size_t = 0 as size_t;
+                    while at < count
+                        && strcmp(
+                            &raw mut *(&raw mut names as *mut [::core::ffi::c_char; 128])
+                                .offset(at as isize)
+                                as *mut ::core::ffi::c_char,
+                            name,
+                        ) < 0 as ::core::ffi::c_int
+                    {
+                        at = at.wrapping_add(1);
+                    }
+                    if at >= 128 as size_t {
+                        more = r#true != 0;
+                    } else {
+                        if count == 128 as size_t {
+                            more = r#true != 0;
                         } else {
-                            -1 as ::core::ffi::c_int
-                        };
-                    if !private_ok {
-                        scan_failed = r#true != 0;
-                    }
-                    if private_ok as ::core::ffi::c_int != 0
-                        && artifact_fd < 0 as ::core::ffi::c_int
-                        && *__errno_location() != ENOENT
-                    {
-                        scan_failed = r#true != 0;
-                    }
-                    let mut artifact_ok: bool = artifact_fd >= 0 as ::core::ffi::c_int
-                        && fstat(artifact_fd, &raw mut held) == 0 as ::core::ffi::c_int
-                        && fstatat(
-                            r#priv,
-                            artifact,
-                            &raw mut artifact_named,
-                            AT_SYMLINK_NOFOLLOW,
-                        ) == 0 as ::core::ffi::c_int
-                        && held.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t
-                        && same_inode(&raw mut held, &raw mut artifact_named) as ::core::ffi::c_int
-                            != 0;
-                    if artifact_fd >= 0 as ::core::ffi::c_int && !artifact_ok {
-                        scan_failed = r#true != 0;
-                    }
-                    if !legacy
-                        && artifact_ok as ::core::ffi::c_int != 0
-                        && (held.st_dev as uint64_t != (*job).staging_dev
-                            || held.st_ino as uint64_t != (*job).staging_ino)
-                    {
-                        scan_failed = r#true != 0;
-                    }
-                    if artifact_ok as ::core::ffi::c_int != 0
-                        && held.st_dev as uint64_t == (*job).staging_dev
-                        && held.st_ino as uint64_t == (*job).staging_ino
-                    {
-                        recovered = r#true != 0;
-                        if unlinkat(r#priv, artifact, 0 as ::core::ffi::c_int)
-                            != 0 as ::core::ffi::c_int
-                        {
-                            scan_failed = r#true != 0;
+                            count = count.wrapping_add(1);
                         }
-                    } else if private_ok as ::core::ffi::c_int != 0
-                        && artifact_fd < 0 as ::core::ffi::c_int
-                        && *__errno_location() == ENOENT
-                        && !legacy
-                    {
-                        if fsync(r#priv) != 0 as ::core::ffi::c_int
-                            || fsync(parent) != 0 as ::core::ffi::c_int
-                            || fstatat(
-                                parent,
-                                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                                &raw mut private_named,
-                                AT_SYMLINK_NOFOLLOW,
-                            ) != 0 as ::core::ffi::c_int
-                            || !same_inode(&raw mut private_named, &raw mut private_held)
-                            || unlinkat(
-                                parent,
-                                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                                AT_REMOVEDIR,
-                            ) != 0 as ::core::ffi::c_int
-                            || fsync(parent) != 0 as ::core::ffi::c_int
-                        {
-                            scan_failed = r#true != 0;
+                        let mut i: size_t = count.wrapping_sub(1 as size_t);
+                        while i > at {
+                            strcpy(
+                                &raw mut *(&raw mut names as *mut [::core::ffi::c_char; 128])
+                                    .offset(i as isize)
+                                    as *mut ::core::ffi::c_char,
+                                &raw mut *(&raw mut names as *mut [::core::ffi::c_char; 128])
+                                    .offset(i.wrapping_sub(1 as size_t) as isize)
+                                    as *mut ::core::ffi::c_char,
+                            );
+                            i = i.wrapping_sub(1);
                         }
+                        strcpy(
+                            &raw mut *(&raw mut names as *mut [::core::ffi::c_char; 128])
+                                .offset(at as isize)
+                                as *mut ::core::ffi::c_char,
+                            name,
+                        );
                     }
-                    if recovered as ::core::ffi::c_int != 0
-                        && !scan_failed
-                        && (fsync(r#priv) != 0 as ::core::ffi::c_int
-                            || fsync(parent) != 0 as ::core::ffi::c_int
-                            || fstatat(
-                                parent,
-                                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                                &raw mut private_named,
-                                AT_SYMLINK_NOFOLLOW,
-                            ) != 0 as ::core::ffi::c_int
-                            || !same_inode(&raw mut private_named, &raw mut private_held)
-                            || unlinkat(
-                                parent,
-                                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                                AT_REMOVEDIR,
-                            ) != 0 as ::core::ffi::c_int
-                            || fsync(parent) != 0 as ::core::ffi::c_int
-                            || db_storage_migration_clear_staging(
-                                &raw const (*job).uuid as *const ::core::ffi::c_char,
-                                &raw const (*job).staging_path as *const ::core::ffi::c_char,
-                                (*job).staging_dev,
-                                (*job).staging_ino,
-                            )
-                            .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0)
-                    {
-                        scan_failed = r#true != 0;
-                    }
-                    if artifact_fd >= 0 as ::core::ffi::c_int {
-                        close(artifact_fd);
-                    }
-                    close(r#priv);
-                    if recovered as ::core::ffi::c_int != 0
-                        || scan_failed as ::core::ffi::c_int != 0
-                    {
-                        break;
-                    }
-                    *__errno_location() = 0 as ::core::ffi::c_int;
                 }
             }
-        }
-        if *__errno_location() != 0 as ::core::ffi::c_int && !recovered {
-            scan_failed = r#true != 0;
+            if *__errno_location() != 0 as ::core::ffi::c_int {
+                scan_failed = r#true != 0;
+            }
+            if scan_failed as ::core::ffi::c_int != 0
+                || phase == 0 as ::core::ffi::c_int && more as ::core::ffi::c_int != 0
+            {
+                scan_failed = r#true != 0;
+                break;
+            } else {
+                let mut index: size_t = 0 as size_t;
+                while index < count && !recovered && !scan_failed {
+                    let mut name_0: *const ::core::ffi::c_char = &raw mut *(&raw mut names
+                        as *mut [::core::ffi::c_char; 128])
+                        .offset(index as isize)
+                        as *mut ::core::ffi::c_char;
+                    let mut legacy_0: bool = phase == 1 as ::core::ffi::c_int;
+                    let mut publish_match: bool = publish_prefix_len > 0 as ::core::ffi::c_int
+                        && strncmp(
+                            name_0,
+                            &raw mut publish_prefix as *mut ::core::ffi::c_char,
+                            publish_prefix_len as size_t,
+                        ) == 0 as ::core::ffi::c_int
+                        || strncmp(
+                            name_0,
+                            &raw mut short_publish_prefix as *mut ::core::ffi::c_char,
+                            short_publish_prefix_len as size_t,
+                        ) == 0 as ::core::ffi::c_int
+                        || strncmp(
+                            name_0,
+                            &raw mut old_publish_prefix as *mut ::core::ffi::c_char,
+                            old_publish_prefix_len as size_t,
+                        ) == 0 as ::core::ffi::c_int;
+                    let mut artifact: *const ::core::ffi::c_char =
+                        if publish_match as ::core::ffi::c_int != 0 {
+                            b"verified\0".as_ptr() as *const ::core::ffi::c_char
+                        } else {
+                            b"owned\0".as_ptr() as *const ::core::ffi::c_char
+                        };
+                    let mut r#priv: ::core::ffi::c_int = openat(
+                        parent,
+                        name_0,
+                        O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC,
+                    );
+                    if r#priv < 0 as ::core::ffi::c_int {
+                        scan_failed = r#true != 0;
+                        break;
+                    } else {
+                        let mut private_named: stat = stat {
+                            st_dev: 0,
+                            st_ino: 0,
+                            st_nlink: 0,
+                            st_mode: 0,
+                            st_uid: 0,
+                            st_gid: 0,
+                            __pad0: 0,
+                            st_rdev: 0,
+                            st_size: 0,
+                            st_blksize: 0,
+                            st_blocks: 0,
+                            st_atim: timespec {
+                                tv_sec: 0,
+                                tv_nsec: 0,
+                            },
+                            st_mtim: timespec {
+                                tv_sec: 0,
+                                tv_nsec: 0,
+                            },
+                            st_ctim: timespec {
+                                tv_sec: 0,
+                                tv_nsec: 0,
+                            },
+                            __glibc_reserved: [0; 3],
+                        };
+                        let mut private_held: stat = stat {
+                            st_dev: 0,
+                            st_ino: 0,
+                            st_nlink: 0,
+                            st_mode: 0,
+                            st_uid: 0,
+                            st_gid: 0,
+                            __pad0: 0,
+                            st_rdev: 0,
+                            st_size: 0,
+                            st_blksize: 0,
+                            st_blocks: 0,
+                            st_atim: timespec {
+                                tv_sec: 0,
+                                tv_nsec: 0,
+                            },
+                            st_mtim: timespec {
+                                tv_sec: 0,
+                                tv_nsec: 0,
+                            },
+                            st_ctim: timespec {
+                                tv_sec: 0,
+                                tv_nsec: 0,
+                            },
+                            __glibc_reserved: [0; 3],
+                        };
+                        let mut artifact_named: stat = stat {
+                            st_dev: 0,
+                            st_ino: 0,
+                            st_nlink: 0,
+                            st_mode: 0,
+                            st_uid: 0,
+                            st_gid: 0,
+                            __pad0: 0,
+                            st_rdev: 0,
+                            st_size: 0,
+                            st_blksize: 0,
+                            st_blocks: 0,
+                            st_atim: timespec {
+                                tv_sec: 0,
+                                tv_nsec: 0,
+                            },
+                            st_mtim: timespec {
+                                tv_sec: 0,
+                                tv_nsec: 0,
+                            },
+                            st_ctim: timespec {
+                                tv_sec: 0,
+                                tv_nsec: 0,
+                            },
+                            __glibc_reserved: [0; 3],
+                        };
+                        let mut held: stat = stat {
+                            st_dev: 0,
+                            st_ino: 0,
+                            st_nlink: 0,
+                            st_mode: 0,
+                            st_uid: 0,
+                            st_gid: 0,
+                            __pad0: 0,
+                            st_rdev: 0,
+                            st_size: 0,
+                            st_blksize: 0,
+                            st_blocks: 0,
+                            st_atim: timespec {
+                                tv_sec: 0,
+                                tv_nsec: 0,
+                            },
+                            st_mtim: timespec {
+                                tv_sec: 0,
+                                tv_nsec: 0,
+                            },
+                            st_ctim: timespec {
+                                tv_sec: 0,
+                                tv_nsec: 0,
+                            },
+                            __glibc_reserved: [0; 3],
+                        };
+                        let mut private_ok: bool =
+                            fstatat(parent, name_0, &raw mut private_named, AT_SYMLINK_NOFOLLOW)
+                                == 0 as ::core::ffi::c_int
+                                && fstat(r#priv, &raw mut private_held) == 0 as ::core::ffi::c_int
+                                && same_inode(&raw mut private_named, &raw mut private_held)
+                                    as ::core::ffi::c_int
+                                    != 0
+                                && private_held.st_uid == geteuid()
+                                && private_held.st_mode & 0o777 as __mode_t == 0o700 as __mode_t;
+                        let mut artifact_fd: ::core::ffi::c_int =
+                            if private_ok as ::core::ffi::c_int != 0 {
+                                openat(
+                                    r#priv,
+                                    artifact,
+                                    O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC,
+                                )
+                            } else {
+                                -1 as ::core::ffi::c_int
+                            };
+                        if !private_ok {
+                            scan_failed = r#true != 0;
+                        }
+                        if private_ok as ::core::ffi::c_int != 0
+                            && artifact_fd < 0 as ::core::ffi::c_int
+                            && *__errno_location() != ENOENT
+                        {
+                            scan_failed = r#true != 0;
+                        }
+                        let mut artifact_ok: bool = artifact_fd >= 0 as ::core::ffi::c_int
+                            && fstat(artifact_fd, &raw mut held) == 0 as ::core::ffi::c_int
+                            && fstatat(
+                                r#priv,
+                                artifact,
+                                &raw mut artifact_named,
+                                AT_SYMLINK_NOFOLLOW,
+                            ) == 0 as ::core::ffi::c_int
+                            && held.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t
+                            && same_inode(&raw mut held, &raw mut artifact_named)
+                                as ::core::ffi::c_int
+                                != 0;
+                        if artifact_fd >= 0 as ::core::ffi::c_int && !artifact_ok {
+                            scan_failed = r#true != 0;
+                        }
+                        if !legacy_0
+                            && artifact_ok as ::core::ffi::c_int != 0
+                            && (held.st_dev as uint64_t != (*job).staging_dev
+                                || held.st_ino as uint64_t != (*job).staging_ino)
+                        {
+                            scan_failed = r#true != 0;
+                        }
+                        if artifact_ok as ::core::ffi::c_int != 0
+                            && held.st_dev as uint64_t == (*job).staging_dev
+                            && held.st_ino as uint64_t == (*job).staging_ino
+                        {
+                            recovered = r#true != 0;
+                            if unlinkat(r#priv, artifact, 0 as ::core::ffi::c_int)
+                                != 0 as ::core::ffi::c_int
+                            {
+                                scan_failed = r#true != 0;
+                            }
+                        } else if private_ok as ::core::ffi::c_int != 0
+                            && artifact_fd < 0 as ::core::ffi::c_int
+                            && *__errno_location() == ENOENT
+                            && !legacy_0
+                        {
+                            if fsync(r#priv) != 0 as ::core::ffi::c_int
+                                || fsync(parent) != 0 as ::core::ffi::c_int
+                                || fstatat(
+                                    parent,
+                                    name_0,
+                                    &raw mut private_named,
+                                    AT_SYMLINK_NOFOLLOW,
+                                ) != 0 as ::core::ffi::c_int
+                                || !same_inode(&raw mut private_named, &raw mut private_held)
+                                || unlinkat(parent, name_0, AT_REMOVEDIR) != 0 as ::core::ffi::c_int
+                                || fsync(parent) != 0 as ::core::ffi::c_int
+                            {
+                                scan_failed = r#true != 0;
+                            }
+                        }
+                        if recovered as ::core::ffi::c_int != 0
+                            && !scan_failed
+                            && (fsync(r#priv) != 0 as ::core::ffi::c_int
+                                || fsync(parent) != 0 as ::core::ffi::c_int
+                                || fstatat(
+                                    parent,
+                                    name_0,
+                                    &raw mut private_named,
+                                    AT_SYMLINK_NOFOLLOW,
+                                ) != 0 as ::core::ffi::c_int
+                                || !same_inode(&raw mut private_named, &raw mut private_held)
+                                || unlinkat(parent, name_0, AT_REMOVEDIR)
+                                    != 0 as ::core::ffi::c_int
+                                || fsync(parent) != 0 as ::core::ffi::c_int
+                                || db_storage_migration_clear_staging(
+                                    &raw const (*job).uuid as *const ::core::ffi::c_char,
+                                    &raw const (*job).staging_path as *const ::core::ffi::c_char,
+                                    (*job).staging_dev,
+                                    (*job).staging_ino,
+                                )
+                                .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0)
+                        {
+                            scan_failed = r#true != 0;
+                        }
+                        if artifact_fd >= 0 as ::core::ffi::c_int {
+                            close(artifact_fd);
+                        }
+                        close(r#priv);
+                        index = index.wrapping_add(1);
+                    }
+                }
+                if phase == 1 as ::core::ffi::c_int
+                    && !recovered
+                    && !scan_failed
+                    && more as ::core::ffi::c_int != 0
+                {
+                    if db_storage_migration_legacy_scan_cursor(
+                        job,
+                        &raw mut *(&raw mut names as *mut [::core::ffi::c_char; 128])
+                            .offset(count.wrapping_sub(1 as size_t) as isize)
+                            as *mut ::core::ffi::c_char,
+                        &raw mut cursor as *mut ::core::ffi::c_char,
+                    )
+                    .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+                    {
+                        scan_failed = r#true != 0;
+                    } else {
+                        scan_pending = r#true != 0;
+                    }
+                }
+                if scan_pending {
+                    break;
+                }
+                phase += 1;
+            }
         }
         closedir(dir);
         if scan_failed {
@@ -2601,6 +2825,17 @@ unsafe extern "C" fn remove_owned_staging(
         if recovered {
             close(parent);
             return 0 as ::core::ffi::c_int;
+        }
+        if scan_pending {
+            close(parent);
+            safe_strcpy(
+                error,
+                b"Legacy staging scan continues on next retry\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                STORAGE_MIGRATION_ERROR_MAX as size_t,
+                0 as size_t,
+            );
+            return -4 as ::core::ffi::c_int;
         }
         let mut clear_result: ::core::ffi::c_int = if fsync(parent) == 0 as ::core::ffi::c_int
             && db_storage_migration_clear_staging(
@@ -3995,6 +4230,44 @@ unsafe extern "C" fn publish_verified_temporary(
     }
     return result;
 }
+unsafe extern "C" fn migration_staging_path(
+    mut destination: *const ::core::ffi::c_char,
+    mut job_uuid: *const ::core::ffi::c_char,
+    mut attempt_uuid: *const ::core::ffi::c_char,
+    mut path: *mut ::core::ffi::c_char,
+    mut path_size: size_t,
+) -> ::core::ffi::c_int {
+    let mut slash: *const ::core::ffi::c_char = strrchr(destination, '/' as ::core::ffi::c_int);
+    if slash.is_null()
+        || !lightnvr_uuid_is_valid(job_uuid)
+        || !attempt_uuid.is_null() && !lightnvr_uuid_is_valid(attempt_uuid)
+    {
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut length: ::core::ffi::c_int = snprintf(
+        path,
+        path_size,
+        b"%.*s/.migration-%s%s%s.part\0".as_ptr() as *const ::core::ffi::c_char,
+        slash.offset_from(destination) as ::core::ffi::c_int,
+        destination,
+        job_uuid,
+        if !attempt_uuid.is_null() {
+            b".\0".as_ptr() as *const ::core::ffi::c_char
+        } else {
+            b"\0".as_ptr() as *const ::core::ffi::c_char
+        },
+        if !attempt_uuid.is_null() {
+            attempt_uuid
+        } else {
+            b"\0".as_ptr() as *const ::core::ffi::c_char
+        },
+    );
+    return if length > 0 as ::core::ffi::c_int && (length as size_t) < path_size {
+        0 as ::core::ffi::c_int
+    } else {
+        -1 as ::core::ffi::c_int
+    };
+}
 unsafe extern "C" fn copy_and_verify(
     mut job: *mut storage_migration_job_t,
     mut source_path: *const ::core::ffi::c_char,
@@ -4003,8 +4276,9 @@ unsafe extern "C" fn copy_and_verify(
     mut checksum: *mut ::core::ffi::c_char,
     mut error: *mut ::core::ffi::c_char,
 ) -> ::core::ffi::c_int {
-    if remove_owned_staging(job, error) != 0 as ::core::ffi::c_int {
-        return -1 as ::core::ffi::c_int;
+    let mut staging_result: ::core::ffi::c_int = remove_owned_staging(job, error);
+    if staging_result != 0 as ::core::ffi::c_int {
+        return staging_result;
     }
     (*job).staging_path[0usize] = '\0' as ::core::ffi::c_char;
     let mut existing: ::core::ffi::c_int = verified_existing_destination(
@@ -4029,15 +4303,13 @@ unsafe extern "C" fn copy_and_verify(
         );
     }
     let mut temporary_path: [::core::ffi::c_char; 512] = [0; 512];
-    let mut length: ::core::ffi::c_int = snprintf(
-        &raw mut temporary_path as *mut ::core::ffi::c_char,
-        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-        b"%s.migration-%s.part\0".as_ptr() as *const ::core::ffi::c_char,
+    if migration_staging_path(
         destination_path,
         &raw mut (*job).uuid as *mut ::core::ffi::c_char,
-    );
-    if length < 0 as ::core::ffi::c_int
-        || length as size_t >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>()
+        ::core::ptr::null::<::core::ffi::c_char>(),
+        &raw mut temporary_path as *mut ::core::ffi::c_char,
+        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+    ) != 0 as ::core::ffi::c_int
     {
         safe_strcpy(
             error,
@@ -4143,16 +4415,13 @@ unsafe extern "C" fn copy_and_verify(
         {
             break;
         }
-        length = snprintf(
-            &raw mut temporary_path as *mut ::core::ffi::c_char,
-            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-            b"%s.migration-%s.%s.part\0".as_ptr() as *const ::core::ffi::c_char,
+        if migration_staging_path(
             destination_path,
             &raw mut (*job).uuid as *mut ::core::ffi::c_char,
             &raw mut attempt_uuid as *mut ::core::ffi::c_char,
-        );
-        if length < 0 as ::core::ffi::c_int
-            || length as size_t >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>()
+            &raw mut temporary_path as *mut ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+        ) != 0 as ::core::ffi::c_int
         {
             *__errno_location() = ENAMETOOLONG;
             break;
@@ -7579,7 +7848,6 @@ unsafe extern "C" fn cleanup_abandoned() {
         0,
     ];
     let mut path: [::core::ffi::c_char; 512] = [0; 512];
-    let mut temporary: [::core::ffi::c_char; 512] = [0; 512];
     if db_storage_migration_get(&raw mut uuid as *mut ::core::ffi::c_char, &raw mut job).0
         == db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
         && db_storage_target_get(
@@ -7714,38 +7982,58 @@ unsafe extern "C" fn cleanup_abandoned() {
                 );
                 result = -1 as ::core::ffi::c_int;
             }
-            let mut n: ::core::ffi::c_int = snprintf(
-                &raw mut temporary as *mut ::core::ffi::c_char,
+            let mut old_prefix: [::core::ffi::c_char; 512] = [0; 512];
+            let mut destination_leaf: *const ::core::ffi::c_char = strrchr(
+                &raw mut path as *mut ::core::ffi::c_char,
+                '/' as ::core::ffi::c_int,
+            );
+            destination_leaf = if !destination_leaf.is_null() {
+                destination_leaf.offset(1 as ::core::ffi::c_int as isize)
+            } else {
+                &raw mut path as *mut ::core::ffi::c_char
+            };
+            let mut old_length: ::core::ffi::c_int = snprintf(
+                &raw mut old_prefix as *mut ::core::ffi::c_char,
                 ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
                 b"%s.migration-%s\0".as_ptr() as *const ::core::ffi::c_char,
-                &raw mut path as *mut ::core::ffi::c_char,
+                destination_leaf,
                 &raw mut uuid as *mut ::core::ffi::c_char,
             );
-            if n <= 0 as ::core::ffi::c_int
-                || n >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>() as ::core::ffi::c_int
+            if old_length <= 0 as ::core::ffi::c_int
+                || old_length as size_t >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>()
             {
                 result = -1 as ::core::ffi::c_int;
             } else {
+                let mut short_prefix: [::core::ffi::c_char; 53] = [0; 53];
+                let mut short_length: ::core::ffi::c_int = snprintf(
+                    &raw mut short_prefix as *mut ::core::ffi::c_char,
+                    ::core::mem::size_of::<[::core::ffi::c_char; 53]>(),
+                    b".migration-%s\0".as_ptr() as *const ::core::ffi::c_char,
+                    &raw mut uuid as *mut ::core::ffi::c_char,
+                );
                 let mut parent_path: [::core::ffi::c_char; 512] = [0; 512];
                 safe_strcpy(
                     &raw mut parent_path as *mut ::core::ffi::c_char,
-                    &raw mut temporary as *mut ::core::ffi::c_char,
+                    &raw mut path as *mut ::core::ffi::c_char,
                     ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
                     0 as size_t,
                 );
-                let mut leaf: *mut ::core::ffi::c_char = strrchr(
-                    &raw mut temporary as *mut ::core::ffi::c_char,
-                    '/' as ::core::ffi::c_int,
-                );
-                let mut prefix: *const ::core::ffi::c_char = if !leaf.is_null() {
-                    leaf.offset(1 as ::core::ffi::c_int as isize)
+                let mut parent_name: *mut ::core::ffi::c_char =
+                    dirname(&raw mut parent_path as *mut ::core::ffi::c_char);
+                let mut directory: *mut DIR = if short_length > 0 as ::core::ffi::c_int
+                    && (short_length as size_t)
+                        < ::core::mem::size_of::<[::core::ffi::c_char; 53]>()
+                {
+                    opendir(parent_name)
                 } else {
-                    &raw mut temporary as *mut ::core::ffi::c_char
+                    ::core::ptr::null_mut::<DIR>()
                 };
-                let mut directory: *mut DIR =
-                    opendir(dirname(&raw mut parent_path as *mut ::core::ffi::c_char));
                 if directory.is_null() {
-                    if *__errno_location() != ENOENT {
+                    if short_length <= 0 as ::core::ffi::c_int
+                        || short_length as size_t
+                            >= ::core::mem::size_of::<[::core::ffi::c_char; 53]>()
+                        || *__errno_location() != ENOENT
+                    {
                         result = -1 as ::core::ffi::c_int;
                     }
                 } else {
@@ -7756,13 +8044,22 @@ unsafe extern "C" fn cleanup_abandoned() {
                         if entry.is_null() {
                             break;
                         }
-                        if strncmp(
+                        let mut old_attempt: bool = strncmp(
                             &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                            prefix,
-                            strlen(prefix),
+                            &raw mut old_prefix as *mut ::core::ffi::c_char,
+                            old_length as size_t,
                         ) == 0
-                            && (*entry).d_name[strlen(prefix)] as ::core::ffi::c_int
-                                == '.' as ::core::ffi::c_int
+                            && (*entry).d_name[old_length as usize] as ::core::ffi::c_int
+                                == '.' as ::core::ffi::c_int;
+                        let mut short_attempt: bool = strncmp(
+                            &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                            &raw mut short_prefix as *mut ::core::ffi::c_char,
+                            short_length as size_t,
+                        ) == 0
+                            && (*entry).d_name[short_length as usize] as ::core::ffi::c_int
+                                == '.' as ::core::ffi::c_int;
+                        if old_attempt as ::core::ffi::c_int != 0
+                            || short_attempt as ::core::ffi::c_int != 0
                         {
                             safe_strcpy(
                                 &raw mut error as *mut ::core::ffi::c_char,
@@ -7778,7 +8075,7 @@ unsafe extern "C" fn cleanup_abandoned() {
                                 b"Unowned migration attempt retained for inspection: %s/%s\0"
                                     .as_ptr()
                                     as *const ::core::ffi::c_char,
-                                &raw mut parent_path as *mut ::core::ffi::c_char,
+                                parent_name,
                                 &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
                             );
                             result = -1 as ::core::ffi::c_int;
@@ -7982,8 +8279,9 @@ unsafe extern "C" fn restore_to_filesystem(
         __glibc_reserved: [0; 3],
     };
     if lstat(path, &raw mut info) == 0 as ::core::ffi::c_int {
-        if remove_owned_staging(job, error) != 0 as ::core::ffi::c_int {
-            return -1 as ::core::ffi::c_int;
+        let mut staging_result: ::core::ffi::c_int = remove_owned_staging(job, error);
+        if staging_result != 0 as ::core::ffi::c_int {
+            return staging_result;
         }
         return bind_existing_destination(
             job,
@@ -8012,8 +8310,9 @@ unsafe extern "C" fn restore_to_filesystem(
         );
         return -1 as ::core::ffi::c_int;
     }
-    if remove_owned_staging(job, error) != 0 as ::core::ffi::c_int {
-        return -1 as ::core::ffi::c_int;
+    let mut staging_result_0: ::core::ffi::c_int = remove_owned_staging(job, error);
+    if staging_result_0 != 0 as ::core::ffi::c_int {
+        return staging_result_0;
     }
     let mut temporary: [::core::ffi::c_char; 512] = [0; 512];
     let mut attempt_uuid: [::core::ffi::c_char; 37] = [0; 37];
@@ -8022,17 +8321,14 @@ unsafe extern "C" fn restore_to_filesystem(
     {
         return -1 as ::core::ffi::c_int;
     }
-    let mut n: ::core::ffi::c_int = snprintf(
-        &raw mut temporary as *mut ::core::ffi::c_char,
-        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-        b"%s.migration-%s.%s.part\0".as_ptr() as *const ::core::ffi::c_char,
+    if migration_staging_path(
         path,
         &raw mut (*job).uuid as *mut ::core::ffi::c_char,
         &raw mut attempt_uuid as *mut ::core::ffi::c_char,
-    );
-    if n < 0 as ::core::ffi::c_int
-        || n >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>() as ::core::ffi::c_int
-        || ensure_path(&raw mut temporary as *mut ::core::ffi::c_char) != 0
+        &raw mut temporary as *mut ::core::ffi::c_char,
+        ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+    ) != 0 as ::core::ffi::c_int
+        || ensure_path(&raw mut temporary as *mut ::core::ffi::c_char) != 0 as ::core::ffi::c_int
     {
         return -1 as ::core::ffi::c_int;
     }
@@ -11070,6 +11366,11 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
         }
     }
     if copied != 0 as ::core::ffi::c_int {
+        if copied == -4 as ::core::ffi::c_int {
+            db_storage_migration_defer_source(&raw mut job.uuid as *mut ::core::ffi::c_char);
+            release_publication(&raw mut publication);
+            return 1 as ::core::ffi::c_int;
+        }
         if copied == -3 as ::core::ffi::c_int {
             db_storage_migration_mark_cancelled(
                 &raw mut job.uuid as *mut ::core::ffi::c_char,

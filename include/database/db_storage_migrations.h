@@ -98,6 +98,9 @@ db_storage_migration_result_t db_storage_migration_bind_staging(
     const char *uuid, const char *path, uint64_t dev, uint64_t ino);
 db_storage_migration_result_t db_storage_migration_clear_staging(const char *uuid,
     const char *path, uint64_t dev, uint64_t ino);
+/* Lexical resume point for bounded scans of pre-job-scoped reclaim directories. */
+db_storage_migration_result_t db_storage_migration_legacy_scan_cursor(
+    const storage_migration_job_t *job, const char *next, char cursor[64]);
 /* Refresh ctime only after the same source inode was safely restored. */
 db_storage_migration_result_t db_storage_migration_refresh_source_ctime(
     const storage_migration_job_t *job, int64_t ctime_sec, int64_t ctime_nsec);
