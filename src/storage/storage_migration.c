@@ -1847,7 +1847,7 @@ static int process_one_exclusive(void) {
     }
     if (strcmp(job.operation, "move") == 0) {
         safe_strcpy(job.checksum, checksum, sizeof(job.checksum), 0);
-        finish_cleanup(&job, source_path);
+        finish_cleanup_with_publication(&job, source_path, &publication);
     } else {
         log_info("Storage replication %s completed for recording %llu",
                  job.uuid, (unsigned long long)job.recording_id);
