@@ -79,6 +79,10 @@ unsafe extern "C" {
         __c: ::core::ffi::c_int,
         __n: size_t,
     ) -> *mut ::core::ffi::c_void;
+    unsafe fn strcpy(
+        __dest: *mut ::core::ffi::c_char,
+        __src: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char;
     unsafe fn strcmp(
         __s1: *const ::core::ffi::c_char,
         __s2: *const ::core::ffi::c_char,
@@ -337,10 +341,10 @@ unsafe extern "C" fn staging_update(
     }
     pthread_mutex_lock(mutex);
     let mut sql: *const ::core::ffi::c_char = if clear as ::core::ffi::c_int != 0 {
-        b"UPDATE storage_migration_jobs SET staging_path='',staging_dev=0,staging_ino=0 WHERE uuid=?1 AND staging_path=?2 AND staging_dev=?3 AND staging_ino=?4;\0"
+        b"UPDATE storage_migration_jobs SET staging_path='',staging_dev=0,staging_ino=0,legacy_staging_scan_cursor='' WHERE uuid=?1 AND staging_path=?2 AND staging_dev=?3 AND staging_ino=?4;\0"
             .as_ptr() as *const ::core::ffi::c_char
     } else {
-        b"UPDATE storage_migration_jobs SET staging_path=?2,staging_dev=?3,staging_ino=?4 WHERE uuid=?1 AND staging_path='';\0"
+        b"UPDATE storage_migration_jobs SET staging_path=?2,staging_dev=?3,staging_ino=?4,legacy_staging_scan_cursor='' WHERE uuid=?1 AND staging_path='';\0"
             .as_ptr() as *const ::core::ffi::c_char
     };
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
@@ -407,6 +411,110 @@ pub unsafe extern "C" fn db_storage_migration_clear_staging(
     mut ino: uint64_t,
 ) -> db_storage_migration_result_t {
     return staging_update(uuid, path, dev, ino, r#true != 0);
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn db_storage_migration_legacy_scan_cursor(
+    mut job: *const storage_migration_job_t,
+    mut next: *const ::core::ffi::c_char,
+    mut cursor: *mut ::core::ffi::c_char,
+) -> db_storage_migration_result_t {
+    if job.is_null()
+        || cursor.is_null()
+        || !lightnvr_uuid_is_valid(&raw const (*job).uuid as *const ::core::ffi::c_char)
+        || !next.is_null() && strlen(next) >= 64 as size_t
+    {
+        return db_storage_migration_result_t::DB_STORAGE_MIGRATION_INVALID;
+    }
+    let mut db: *mut sqlite3 = get_db_handle();
+    let mut mutex: *mut pthread_mutex_t = get_db_mutex();
+    if db.is_null() || mutex.is_null() {
+        return db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR;
+    }
+    pthread_mutex_lock(mutex);
+    let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+    let mut sql: *const ::core::ffi::c_char = if !next.is_null() {
+        b"UPDATE storage_migration_jobs SET legacy_staging_scan_cursor=?1 WHERE uuid=?2 AND staging_path=?3 AND staging_dev=?4 AND staging_ino=?5;\0"
+            .as_ptr() as *const ::core::ffi::c_char
+    } else {
+        b"SELECT legacy_staging_scan_cursor FROM storage_migration_jobs WHERE uuid=?2 AND staging_path=?3 AND staging_dev=?4 AND staging_ino=?5;\0"
+            .as_ptr() as *const ::core::ffi::c_char
+    };
+    let mut rc: ::core::ffi::c_int = sqlite3_prepare_v2(
+        db,
+        sql,
+        -1 as ::core::ffi::c_int,
+        &raw mut statement,
+        ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+    );
+    if rc == SQLITE_OK {
+        if !next.is_null() {
+            sqlite3_bind_text(
+                statement,
+                1 as ::core::ffi::c_int,
+                next,
+                -1 as ::core::ffi::c_int,
+                ::core::mem::transmute::<
+                    ::libc::intptr_t,
+                    Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
+                >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
+            );
+        }
+        sqlite3_bind_text(
+            statement,
+            2 as ::core::ffi::c_int,
+            &raw const (*job).uuid as *const ::core::ffi::c_char,
+            -1 as ::core::ffi::c_int,
+            ::core::mem::transmute::<
+                ::libc::intptr_t,
+                Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
+            >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
+        );
+        sqlite3_bind_text(
+            statement,
+            3 as ::core::ffi::c_int,
+            &raw const (*job).staging_path as *const ::core::ffi::c_char,
+            -1 as ::core::ffi::c_int,
+            ::core::mem::transmute::<
+                ::libc::intptr_t,
+                Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
+            >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
+        );
+        sqlite3_bind_int64(
+            statement,
+            4 as ::core::ffi::c_int,
+            (*job).staging_dev as sqlite3_int64,
+        );
+        sqlite3_bind_int64(
+            statement,
+            5 as ::core::ffi::c_int,
+            (*job).staging_ino as sqlite3_int64,
+        );
+        rc = sqlite3_step(statement);
+    }
+    let mut result: db_storage_migration_result_t =
+        db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR;
+    if !next.is_null() {
+        if rc == SQLITE_DONE {
+            result =
+                db_storage_migration_result_t(if sqlite3_changes(db) == 1 as ::core::ffi::c_int {
+                    db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+                } else {
+                    db_storage_migration_result_t::DB_STORAGE_MIGRATION_CONFLICT.0
+                });
+        }
+    } else if rc == SQLITE_ROW {
+        let mut value: *const ::core::ffi::c_uchar =
+            sqlite3_column_text(statement, 0 as ::core::ffi::c_int);
+        if !value.is_null() && strlen(value as *const ::core::ffi::c_char) < 64 as size_t {
+            strcpy(cursor, value as *const ::core::ffi::c_char);
+            result = db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK;
+        }
+    }
+    if !statement.is_null() {
+        sqlite3_finalize(statement);
+    }
+    pthread_mutex_unlock(mutex);
+    return result;
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn db_storage_migration_bind_source_etag(

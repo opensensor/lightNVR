@@ -1500,7 +1500,20 @@ static mut migration_0101_down: [::core::ffi::c_char; 344] = unsafe {
         *b"ALTER TABLE storage_migration_jobs DROP COLUMN destination_ctime_nsec;\nALTER TABLE storage_migration_jobs DROP COLUMN destination_ctime_sec;\nALTER TABLE storage_migration_jobs DROP COLUMN destination_ino;\nALTER TABLE storage_migration_jobs DROP COLUMN destination_dev;\nALTER TABLE storage_migration_jobs DROP COLUMN destination_identity_known;\0",
     )
 };
-static mut embedded_migrations_data: [migration_t; 101] = unsafe {
+static mut migration_0102_up: [::core::ffi::c_char; 103] = unsafe {
+    ::core::mem::transmute::<
+        [u8; 103],
+        [::core::ffi::c_char; 103],
+    >(
+        *b"ALTER TABLE storage_migration_jobs\n    ADD COLUMN legacy_staging_scan_cursor TEXT NOT NULL DEFAULT '';\0",
+    )
+};
+static mut migration_0102_down: [::core::ffi::c_char; 75] = unsafe {
+    ::core::mem::transmute::<[u8; 75], [::core::ffi::c_char; 75]>(
+        *b"ALTER TABLE storage_migration_jobs DROP COLUMN legacy_staging_scan_cursor;\0",
+    )
+};
+static mut embedded_migrations_data: [migration_t; 102] = unsafe {
     [
         migration_t {
             version: ::core::mem::transmute::<
@@ -3219,9 +3232,26 @@ static mut embedded_migrations_data: [migration_t; 101] = unsafe {
             status: migrate_status_t::MIGRATE_STATUS_PENDING,
             is_embedded: r#true != 0,
         },
+        migration_t {
+            version: ::core::mem::transmute::<
+                [u8; 32],
+                [::core::ffi::c_char; 32],
+            >(*b"0102\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0"),
+            description: ::core::mem::transmute::<
+                [u8; 256],
+                [::core::ffi::c_char; 256],
+            >(
+                *b"storage_migration_legacy_scan_cursor\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0\0",
+            ),
+            filepath: [0; 512],
+            sql_up: &raw const migration_0102_up as *const ::core::ffi::c_char,
+            sql_down: &raw const migration_0102_down as *const ::core::ffi::c_char,
+            status: migrate_status_t::MIGRATE_STATUS_PENDING,
+            is_embedded: r#true != 0,
+        },
     ]
 };
-pub const EMBEDDED_MIGRATIONS_COUNT: ::core::ffi::c_int = 101 as ::core::ffi::c_int;
+pub const EMBEDDED_MIGRATIONS_COUNT: ::core::ffi::c_int = 102 as ::core::ffi::c_int;
 pub const LOG_COMPONENT: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const _log_stream_name: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const DEFAULT_MIGRATIONS_DIR: [::core::ffi::c_char; 31] = unsafe {
