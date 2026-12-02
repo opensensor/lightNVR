@@ -5227,13 +5227,30 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                                                         restored_after.st_ctim.tv_nsec as int64_t;
                                                 }
                                                 if fsync(parent) != 0 as ::core::ffi::c_int {
-                                                    _log_message_ctx(
-                                                        log_level_t::LOG_LEVEL_WARN,
-                                                        LOG_COMPONENT,
-                                                        _log_stream_name,
-                                                        b"Restored source identity could not be persisted: %s\0"
+                                                    if db_storage_migration_refresh_source_ctime(
+                                                            job,
+                                                            restored_after.st_ctim.tv_sec as int64_t,
+                                                            restored_after.st_ctim.tv_nsec as int64_t,
+                                                        )
+                                                        .0
+                                                        != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+                                                        && cleanup.is_null()
+                                                    {
+                                                        _log_message_ctx(
+                                                            log_level_t::LOG_LEVEL_WARN,
+                                                            LOG_COMPONENT,
+                                                            _log_stream_name,
+                                                            b"Restored source identity could not be persisted: %s\0"
+                                                                .as_ptr() as *const ::core::ffi::c_char,
+                                                            source_path,
+                                                        );
+                                                    }
+                                                    safe_strcpy(
+                                                        error,
+                                                        b"Restored source directory sync failed; retry cleanup\0"
                                                             .as_ptr() as *const ::core::ffi::c_char,
-                                                        source_path,
+                                                        STORAGE_MIGRATION_ERROR_MAX as size_t,
+                                                        0 as size_t,
                                                     );
                                                     result = -1 as ::core::ffi::c_int;
                                                 } else if db_storage_migration_refresh_source_ctime(
