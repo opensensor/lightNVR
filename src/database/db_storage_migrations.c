@@ -386,6 +386,13 @@ db_storage_migration_result_t db_storage_migration_create_operation(
         pthread_mutex_unlock(mutex);
         return DB_STORAGE_MIGRATION_TARGET_UNAVAILABLE;
     }
+    int transaction_started = 0;
+    result = sqlite3_exec(db, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
+    if (result != SQLITE_OK) {
+        pthread_mutex_unlock(mutex);
+        return DB_STORAGE_MIGRATION_ERROR;
+    }
+    transaction_started = 1;
     char destination_path[MAX_PATH_LENGTH];
     char destination_key[STORAGE_TARGET_OBJECT_KEY_MAX];
     safe_strcpy(destination_key, source_key, sizeof(destination_key), 0);
@@ -397,12 +404,16 @@ db_storage_migration_result_t db_storage_migration_create_operation(
     int written = snprintf(destination_path, sizeof(destination_path),
                            "%s/%s", destination_root, destination_key);
     if (written < 0 || (size_t)written >= sizeof(destination_path)) {
+        if (transaction_started)
+            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
         return DB_STORAGE_MIGRATION_INVALID;
     }
     if (!object_destination &&
         (size_t)written + strlen(".migration-") + strlen(uuid) +
             strlen(".part") >= sizeof(destination_path)) {
+        if (transaction_started)
+            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
         return DB_STORAGE_MIGRATION_INVALID;
     }
@@ -434,6 +445,18 @@ db_storage_migration_result_t db_storage_migration_create_operation(
         sqlite3_bind_int(statement, 11, window_start_minute);
         sqlite3_bind_int(statement, 12, window_end_minute);
         result = sqlite3_step(statement);
+    }
+    if (result != SQLITE_DONE) {
+        if (transaction_started)
+            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+    } else {
+        if (transaction_started) {
+            int commit_result = sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL);
+            if (commit_result != SQLITE_OK) {
+                sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+                result = commit_result;
+            }
+        }
     }
     if (statement) sqlite3_finalize(statement);
     if (result != SQLITE_DONE) {
