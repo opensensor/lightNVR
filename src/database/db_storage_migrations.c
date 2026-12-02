@@ -412,7 +412,15 @@ db_storage_migration_result_t db_storage_migration_create_operation(
         "uuid,recording_id,owner_user_id,operation,source_target_uuid,"
         "source_object_key,destination_target_uuid,destination_object_key,"
         "bytes_total,bandwidth_limit_bps,window_start_minute,window_end_minute)"
-        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?);";
+        " SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12 FROM storage_targets t "
+        "WHERE t.uuid=?7 AND (t.target_type<>'s3' OR t.archive_budget_bytes=0 OR "
+        "EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=?2 AND c.target_uuid=t.uuid) OR "
+        "(?9<=t.archive_budget_bytes AND t.recording_bytes+t.replica_bytes+"
+        "COALESCE((SELECT sum(j.bytes_total) FROM storage_migration_jobs j "
+        "WHERE j.destination_target_uuid=t.uuid AND j.state NOT IN('completed','cleanup_pending') "
+        "AND j.artifacts_cleaned=0 AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c "
+        "WHERE c.recording_id=j.recording_id AND c.target_uuid=j.destination_target_uuid)),0) "
+        "<=t.archive_budget_bytes-?9));";
     result = sqlite3_prepare_v2(db, insert_sql, -1, &statement, NULL);
     if (result == SQLITE_OK) {
         sqlite3_bind_text(statement, 1, uuid, -1, SQLITE_TRANSIENT);
@@ -435,11 +443,16 @@ db_storage_migration_result_t db_storage_migration_create_operation(
         sqlite3_bind_int(statement, 12, window_end_minute);
         result = sqlite3_step(statement);
     }
+    int inserted = result == SQLITE_DONE ? sqlite3_changes(db) : 0;
     if (statement) sqlite3_finalize(statement);
     if (result != SQLITE_DONE) {
         pthread_mutex_unlock(mutex);
         return result == SQLITE_CONSTRAINT ? DB_STORAGE_MIGRATION_CONFLICT
                                            : DB_STORAGE_MIGRATION_ERROR;
+    }
+    if (inserted != 1) {
+        pthread_mutex_unlock(mutex);
+        return DB_STORAGE_MIGRATION_TARGET_UNAVAILABLE;
     }
     db_storage_migration_result_t outcome = get_locked(db, uuid, job);
     pthread_mutex_unlock(mutex);

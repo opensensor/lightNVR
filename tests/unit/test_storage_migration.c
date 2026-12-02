@@ -30,6 +30,24 @@ static char source_path[MAX_PATH_LENGTH];
 static char destination_path[MAX_PATH_LENGTH];
 static int worker_lock_fd = -1;
 static char worker_lock_path[MAX_PATH_LENGTH];
+static bool shrink_budget_before_insert;
+static int budget_change_result;
+
+int __real_sqlite3_prepare_v2(sqlite3 *, const char *, int, sqlite3_stmt **, const char **);
+
+int __wrap_sqlite3_prepare_v2(sqlite3 *db, const char *sql, int length,
+                              sqlite3_stmt **statement, const char **tail) {
+    if (shrink_budget_before_insert &&
+        strncmp(sql, "INSERT INTO storage_migration_jobs(", 34) == 0) {
+        shrink_budget_before_insert = false;
+        char update[256];
+        snprintf(update, sizeof(update),
+                 "UPDATE storage_targets SET archive_budget_bytes=1 WHERE uuid='%s';",
+                 destination_uuid);
+        budget_change_result = sqlite3_exec(db, update, NULL, NULL, NULL);
+    }
+    return __real_sqlite3_prepare_v2(db, sql, length, statement, tail);
+}
 
 static void write_payload(const char *path, const char *payload) {
     TEST_ASSERT_EQUAL_INT(0, ensure_path(path));
@@ -124,6 +142,8 @@ static void configure_targets(void) {
 }
 
 void setUp(void) {
+    shrink_budget_before_insert = false;
+    budget_change_result = SQLITE_OK;
     worker_lock_fd = -1;
     worker_lock_path[0] = '\0';
     sqlite3 *db = get_db_handle();
@@ -403,6 +423,29 @@ void test_retry_rechecks_object_destination_budget(void) {
     TEST_ASSERT_EQUAL_STRING("queued", job.state);
 }
 
+void test_create_rechecks_budget_at_insert(void) {
+    uint64_t recording_id = add_complete_recording("budget reservation payload");
+    char sql[512];
+    snprintf(sql, sizeof(sql),
+        "UPDATE storage_targets SET target_type='s3',archive_budget_bytes=1000 WHERE uuid='%s';",
+        destination_uuid);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    storage_migration_job_t job;
+    shrink_budget_before_insert = true;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_TARGET_UNAVAILABLE,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    TEST_ASSERT_FALSE(shrink_budget_before_insert);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, budget_change_result);
+    TEST_ASSERT_EQUAL_INT(1, sqlite3_get_autocommit(get_db_handle()));
+    snprintf(sql, sizeof(sql),
+        "UPDATE storage_targets SET archive_budget_bytes=1000 WHERE uuid='%s';",
+        destination_uuid);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    TEST_ASSERT_EQUAL_INT(1, sqlite3_get_autocommit(get_db_handle()));
+}
+
 void test_destination_collision_fails_without_changing_source(void) {
     const char *source_payload = "source payload";
     const char *destination_payload = "different destination payload";
@@ -636,6 +679,7 @@ int main(void) {
     RUN_TEST(test_active_transfer_is_not_claimed_again);
     RUN_TEST(test_worker_lock_prevents_concurrent_recovery);
     RUN_TEST(test_retry_rechecks_object_destination_budget);
+    RUN_TEST(test_create_rechecks_budget_at_insert);
     RUN_TEST(test_destination_collision_fails_without_changing_source);
     RUN_TEST(test_verified_copy_retains_source_and_registers_replica);
     RUN_TEST(test_cancelled_job_can_be_manually_retried);
