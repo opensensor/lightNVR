@@ -1781,6 +1781,21 @@ static void test_archive_source_verify_cancel_preserves_source(void) {
     recording_metadata_t metadata;
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
     TEST_ASSERT_EQUAL_STRING(target.uuid, metadata.storage_target_uuid);
+
+    char recovered_path[MAX_PATH_LENGTH], error[STORAGE_TARGET_ERROR_MAX] = {0};
+    snprintf(recovered_path, sizeof(recovered_path), "%s/cancelled-restore-source.mp4", root);
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_download(&target, restore.source_object_key, recovered_path,
+                            strlen(payload), archived.checksum, NULL, error));
+    FILE *archived_file = fopen(recovered_path, "rb");
+    TEST_ASSERT_NOT_NULL(archived_file);
+    char bytes[128] = {0};
+    size_t length = fread(bytes, 1, sizeof(bytes) - 1, archived_file);
+    TEST_ASSERT_EQUAL_INT(0, fclose(archived_file));
+    TEST_ASSERT_EQUAL_size_t(strlen(payload), length);
+    TEST_ASSERT_EQUAL_STRING(payload, bytes);
+
+    TEST_ASSERT_EQUAL_INT(0, unlink(recovered_path));
 }
 
 static void test_restore_staging_replacement_is_preserved(void) {
