@@ -2184,6 +2184,10 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
     mut checksum: *const ::core::ffi::c_char,
 ) -> db_storage_migration_result_t {
     if job.is_null()
+        || strcmp(
+            &raw const (*job).operation as *const ::core::ffi::c_char,
+            b"move\0".as_ptr() as *const ::core::ffi::c_char,
+        ) != 0 as ::core::ffi::c_int
         || !lightnvr_uuid_is_valid(&raw const (*job).uuid as *const ::core::ffi::c_char)
         || destination_path.is_null()
         || *destination_path.offset(0isize) as ::core::ffi::c_int != 0
@@ -2348,8 +2352,9 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
         statement = ::core::ptr::null_mut::<sqlite3_stmt>();
     }
     let mut db_failed: bool = result != SQLITE_DONE;
+    let mut job_update_conflict: bool = r#false != 0;
     if result == SQLITE_DONE && changed == 1 as ::core::ffi::c_int {
-        let mut job_sql: *const ::core::ffi::c_char = b"UPDATE storage_migration_jobs SET state='cleanup_pending',checksum=?,bytes_copied=bytes_total,last_error='',destination_identity_known=?,destination_dev=?,destination_ino=?,destination_ctime_sec=?,destination_ctime_nsec=?,updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? AND state NOT IN('completed','failed','cancelled') AND cancel_requested=0;\0"
+        let mut job_sql: *const ::core::ffi::c_char = b"UPDATE storage_migration_jobs SET state='cleanup_pending',checksum=?,bytes_copied=bytes_total,last_error='',destination_identity_known=?,destination_dev=?,destination_ino=?,destination_ctime_sec=?,destination_ctime_nsec=?,updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? AND operation='move' AND state='committing' AND cancel_requested=0;\0"
             .as_ptr() as *const ::core::ffi::c_char;
         result = sqlite3_prepare_v2(
             db,
@@ -2418,6 +2423,7 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
         } else {
             0 as ::core::ffi::c_int
         };
+        job_update_conflict = result == SQLITE_DONE && changed == 0 as ::core::ffi::c_int;
     }
     if !statement.is_null() {
         sqlite3_finalize(statement);
@@ -2463,6 +2469,9 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
     }
     if db_failed {
         return db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR;
+    }
+    if job_update_conflict {
+        return db_storage_migration_result_t::DB_STORAGE_MIGRATION_CONFLICT;
     }
     return db_storage_migration_result_t(if changed == 0 as ::core::ffi::c_int {
         db_storage_migration_result_t::DB_STORAGE_MIGRATION_SOURCE_CHANGED.0
@@ -2765,8 +2774,9 @@ pub unsafe extern "C" fn db_storage_migration_commit_copy(
     } else {
         0 as ::core::ffi::c_int
     };
+    let mut job_update_conflict: bool = r#false != 0;
     if changed != 0 {
-        let mut job_sql: *const ::core::ffi::c_char = b"UPDATE storage_migration_jobs SET state='completed',checksum=?,bytes_copied=bytes_total,last_error='',next_attempt_at=0,completed_at=strftime('%s','now'),updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? AND state='committing' AND cancel_requested=0;\0"
+        let mut job_sql: *const ::core::ffi::c_char = b"UPDATE storage_migration_jobs SET state='completed',checksum=?,bytes_copied=bytes_total,last_error='',next_attempt_at=0,completed_at=strftime('%s','now'),updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? AND operation='copy' AND state='committing' AND cancel_requested=0;\0"
             .as_ptr() as *const ::core::ffi::c_char;
         result = sqlite3_prepare_v2(
             db,
@@ -2803,6 +2813,7 @@ pub unsafe extern "C" fn db_storage_migration_commit_copy(
         } else {
             0 as ::core::ffi::c_int
         };
+        job_update_conflict = result == SQLITE_DONE && changed == 0 as ::core::ffi::c_int;
     }
     if !statement.is_null() {
         sqlite3_finalize(statement);
@@ -2833,6 +2844,9 @@ pub unsafe extern "C" fn db_storage_migration_commit_copy(
     }
     if source_checked as ::core::ffi::c_int != 0 && source_matches != 1 as ::core::ffi::c_int {
         return db_storage_migration_result_t::DB_STORAGE_MIGRATION_SOURCE_CHANGED;
+    }
+    if job_update_conflict {
+        return db_storage_migration_result_t::DB_STORAGE_MIGRATION_CONFLICT;
     }
     return db_storage_migration_result_t(if primary == SQLITE_CONSTRAINT {
         db_storage_migration_result_t::DB_STORAGE_MIGRATION_CONFLICT.0

@@ -1203,10 +1203,14 @@ unsafe extern "C" fn sha256_file(
     };
     if bound_source as ::core::ffi::c_int != 0
         && !job.is_null()
-        && strcmp(
+        && (strcmp(
             &raw const (*job).operation as *const ::core::ffi::c_char,
             b"move\0".as_ptr() as *const ::core::ffi::c_char,
         ) == 0
+            || strcmp(
+                &raw const (*job).operation as *const ::core::ffi::c_char,
+                b"copy\0".as_ptr() as *const ::core::ffi::c_char,
+            ) == 0)
     {
         let mut status: stat = stat {
             st_dev: 0,
@@ -1250,7 +1254,13 @@ unsafe extern "C" fn sha256_file(
             );
             result = -1 as ::core::ffi::c_int;
         } else {
-            result = validate_bound_source(job, &raw mut status, path, error);
+            if strcmp(
+                &raw const (*job).operation as *const ::core::ffi::c_char,
+                b"move\0".as_ptr() as *const ::core::ffi::c_char,
+            ) == 0
+            {
+                result = validate_bound_source(job, &raw mut status, path, error);
+            }
             if result == 0 as ::core::ffi::c_int {
                 pre_hash_status = status;
                 verify_stability = r#true != 0;
@@ -4447,7 +4457,15 @@ unsafe extern "C" fn copy_and_verify(
         },
         __glibc_reserved: [0; 3],
     };
-    let mut staging_stat: ::core::ffi::c_int = fstat(destination, &raw mut staging_identity);
+    let mut staging_stat: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
+    let mut stat_attempt: ::core::ffi::c_uint = 0 as ::core::ffi::c_uint;
+    while stat_attempt < 3 as ::core::ffi::c_uint {
+        staging_stat = fstat(destination, &raw mut staging_identity);
+        if staging_stat == 0 as ::core::ffi::c_int {
+            break;
+        }
+        stat_attempt = stat_attempt.wrapping_add(1);
+    }
     if staging_stat != 0 as ::core::ffi::c_int
         || db_storage_migration_bind_staging(
             &raw mut (*job).uuid as *mut ::core::ffi::c_char,
