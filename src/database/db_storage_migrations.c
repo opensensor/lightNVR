@@ -152,8 +152,14 @@ db_storage_migration_result_t db_storage_migration_bind_source_etag(
     }
     int changed = sqlite3_changes(db);
     if (statement) sqlite3_finalize(statement);
-    db_storage_migration_result_t outcome = rc == SQLITE_DONE && changed == 1
-        ? get_locked(db, uuid, job) : DB_STORAGE_MIGRATION_SOURCE_CHANGED;
+    db_storage_migration_result_t outcome;
+    if (rc != SQLITE_DONE) {
+        outcome = DB_STORAGE_MIGRATION_ERROR;
+    } else if (changed == 1) {
+        outcome = get_locked(db, uuid, job);
+    } else {
+        outcome = DB_STORAGE_MIGRATION_SOURCE_CHANGED;
+    }
     pthread_mutex_unlock(mutex);
     return outcome;
 }
