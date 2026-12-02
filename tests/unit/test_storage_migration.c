@@ -260,6 +260,23 @@ void test_long_destination_filename_uses_short_staging_name(void) {
     TEST_ASSERT_EQUAL_INT(0, unlink(path));
 }
 
+void test_creation_accepts_path_that_fits_short_staging_name(void) {
+    uint64_t recording_id = add_complete_recording("path length payload");
+    char long_root[451] = "/tmp";
+    while (strlen(long_root) < 450) strcat(long_root, "/d");
+    TEST_ASSERT_EQUAL_size_t(450, strlen(long_root));
+    char *sql = sqlite3_mprintf(
+        "UPDATE storage_targets SET root_path=%Q WHERE uuid=%Q;",
+        long_root, destination_uuid);
+    TEST_ASSERT_NOT_NULL(sql);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    sqlite3_free(sql);
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    TEST_ASSERT_EQUAL_STRING("queued", job.state);
+}
+
 void test_commit_failure_keeps_source_and_original_location(void) {
     const char *payload = "durable migration payload";
     uint64_t recording_id = add_complete_recording(payload);
@@ -914,6 +931,7 @@ int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_verified_move_commits_location_then_removes_source);
     RUN_TEST(test_long_destination_filename_uses_short_staging_name);
+    RUN_TEST(test_creation_accepts_path_that_fits_short_staging_name);
     RUN_TEST(test_commit_failure_keeps_source_and_original_location);
     RUN_TEST(test_restart_interrupted_copy_is_reclaimed_and_completed);
     RUN_TEST(test_staging_reclamation_preserves_replacement_inode);
