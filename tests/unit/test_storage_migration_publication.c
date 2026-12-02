@@ -41,6 +41,7 @@ static bool replace_destination_after_commit;
 static bool replace_source_before_open;
 static int fail_staging_stat_call, staging_stat_calls;
 static bool fail_verified_rehash_read, verified_rehash_read_failed;
+static bool mutate_bound_source_during_hash, bound_source_mutated;
 
 static bool replace_destination_after_source_staging;
 static int replace_source_after_commit;
@@ -53,6 +54,7 @@ static bool mutate_published_after_sync, published_mutated;
 static bool fail_missing_source_parent_sync, missing_source_sync_failed;
 static bool fail_restored_source_parent_sync, restored_source_sync_failed;
 static bool fail_staging_directory_sync, staging_directory_sync_failed;
+static bool fail_publish_private_sync, publish_private_sync_failed;
 static bool fail_published_staging_clear;
 static bool replace_published_staging_path;
 static char private_artifact[MAX_PATH_LENGTH], active_job[LIGHTNVR_UUID_STRING_SIZE];
@@ -121,7 +123,24 @@ ssize_t __wrap_read(int fd, void *buffer, size_t count) {
             }
         }
     }
-    return __real_read(fd, buffer, count);
+    ssize_t result = __real_read(fd, buffer, count);
+    if (result > 0 && mutate_bound_source_during_hash) {
+        char descriptor_path[64], path[MAX_PATH_LENGTH];
+        snprintf(descriptor_path, sizeof(descriptor_path), "/proc/self/fd/%d", fd);
+        ssize_t length = readlink(descriptor_path, path, sizeof(path) - 1);
+        if (length > 0) {
+            path[length] = '\0';
+            if (!strcmp(path, source_path)) {
+                char changed[sizeof(payload)];
+                memset(changed, 'X', sizeof(changed) - 1);
+                changed[sizeof(changed) - 1] = '\0';
+                put_file(source_path, changed);
+                mutate_bound_source_during_hash = false;
+                bound_source_mutated = true;
+            }
+        }
+    }
+    return result;
 }
 
 int __real_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *mutex);
@@ -134,6 +153,20 @@ int __wrap_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *mutex) 
 
 int __real_fsync(int fd);
 int __wrap_fsync(int fd) {
+    if (fail_publish_private_sync) {
+        char descriptor_path[64], path[MAX_PATH_LENGTH];
+        snprintf(descriptor_path, sizeof(descriptor_path), "/proc/self/fd/%d", fd);
+        ssize_t length = readlink(descriptor_path, path, sizeof(path) - 1);
+        if (length > 0) {
+            path[length] = '\0';
+            if (strstr(path, ".publish-") && access(destination_path, F_OK) == 0) {
+                fail_publish_private_sync = false;
+                publish_private_sync_failed = true;
+                errno = EIO;
+                return -1;
+            }
+        }
+    }
     if (mutate_published_after_sync || fail_missing_source_parent_sync ||
         fail_restored_source_parent_sync) {
         char descriptor_path[64], path[MAX_PATH_LENGTH], parent[MAX_PATH_LENGTH];
@@ -539,6 +572,8 @@ void setUp(void) {
     fail_missing_source_parent_sync = missing_source_sync_failed = false;
     fail_restored_source_parent_sync = restored_source_sync_failed = false;
     fail_staging_directory_sync = staging_directory_sync_failed = false;
+    fail_publish_private_sync = publish_private_sync_failed = false;
+    mutate_bound_source_during_hash = bound_source_mutated = false;
     fail_published_staging_clear = false;
     replace_published_staging_path = false;
     unlink(sentinel); unlink(verified_part); put_file(sentinel, "sentinel unchanged");
@@ -1005,6 +1040,22 @@ static void test_replaced_source_before_copy_open_is_rejected(void) {
 static void test_replaced_source_before_existing_destination_hash_is_rejected(void) {
     check_replaced_source_before_open_is_rejected(true);
 }
+static void test_bound_source_mutation_during_hash_is_rejected(void) {
+    storage_migration_job_t job;
+    uint64_t id = create_job(&job, "move");
+    put_file(destination_path, payload);
+    mutate_bound_source_during_hash = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_TRUE(bound_source_mutated);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_NOT_NULL(strstr(job.last_error, "Source changed during hashing"));
+    recording_metadata_t recording;
+    TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &recording));
+    TEST_ASSERT_EQUAL_STRING(source_uuid, recording.storage_target_uuid);
+    assert_bytes(destination_path, payload);
+}
 static void test_existing_destination_posthash_stat_failure_is_retryable(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     put_file(destination_path, payload);
@@ -1119,6 +1170,27 @@ static void publication_failure(int error) {
 static void test_unsupported_atomic_publication_retains_source_and_cleans_staging(void) { publication_failure(ENOSYS); }
 static void test_unsupported_filesystem_publication_retains_source_and_cleans_staging(void) { publication_failure(EINVAL); }
 static void test_publication_io_failure_retains_source_and_cleans_staging(void) { publication_failure(EIO); }
+static void test_private_publication_sync_failure_keeps_source_until_retry(void) {
+    storage_migration_job_t job;
+    uint64_t id = create_job(&job, "move");
+    fail_publish_private_sync = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_TRUE(publish_private_sync_failed);
+    assert_source_location(id);
+    assert_bytes(destination_path, payload);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_NOT_NULL(strstr(job.last_error,
+        "Cannot sync private staging directory after publication"));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET next_attempt_at=0;", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
+    assert_bytes(destination_path, payload);
+}
 static void test_collision_cleanup_failure_never_overwrites_competing_destination(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     replacement_kind = 1; armed = fail_part_unlinkat = true;
@@ -1682,6 +1754,7 @@ int main(void) {
     RUN_TEST(test_existing_collision_survives_later_abandoned_cleanup);
     RUN_TEST(test_replaced_source_before_copy_open_is_rejected);
     RUN_TEST(test_replaced_source_before_existing_destination_hash_is_rejected);
+    RUN_TEST(test_bound_source_mutation_during_hash_is_rejected);
     RUN_TEST(test_existing_destination_posthash_stat_failure_is_retryable);
     RUN_TEST(test_matching_existing_destination_commits_without_replacing_it);
     RUN_TEST(test_existing_destination_file_sync_failure_is_retryable);
@@ -1695,6 +1768,7 @@ int main(void) {
     RUN_TEST(test_unsupported_atomic_publication_retains_source_and_cleans_staging);
     RUN_TEST(test_unsupported_filesystem_publication_retains_source_and_cleans_staging);
     RUN_TEST(test_publication_io_failure_retains_source_and_cleans_staging);
+    RUN_TEST(test_private_publication_sync_failure_keeps_source_until_retry);
     RUN_TEST(test_collision_cleanup_failure_never_overwrites_competing_destination);
     RUN_TEST(test_abandoned_cleanup_retains_unowned_symlink);
     RUN_TEST(test_cancelled_job_retains_unowned_final_destination);
