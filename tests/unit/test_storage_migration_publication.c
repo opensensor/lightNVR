@@ -1300,7 +1300,7 @@ static void test_cancelled_job_reclaims_legacy_private_staging_entry(void) {
 static void test_cancelled_job_reclaims_scoped_private_staging_entry(void) {
     check_cancelled_job_reclaims_owned_private_staging_entry(true);
 }
-static void check_cancelled_job_publish_private_entry(bool replacement) {
+static void check_cancelled_job_publish_private_entry(bool replacement, bool short_name) {
     storage_migration_job_t job;
     uint64_t id = create_job(&job, "move");
     put_file(temporary_path, payload);
@@ -1318,9 +1318,14 @@ static void check_cancelled_job_publish_private_entry(bool replacement) {
         TEST_ASSERT_EQUAL_INT(0, unlink(original_path));
     }
     char private_dir[MAX_PATH_LENGTH], private_file[MAX_PATH_LENGTH];
-    TEST_ASSERT_TRUE(snprintf(private_dir, sizeof(private_dir),
-        "%s/camera/clip.mp4.migration-%s.publish-11111111-1111-4111-8111-111111111111",
-        destination_root, job.uuid) < (int)sizeof(private_dir));
+    int length = short_name
+        ? snprintf(private_dir, sizeof(private_dir),
+            "%s/camera/migration-%s.publish-11111111-1111-4111-8111-111111111111",
+            destination_root, job.uuid)
+        : snprintf(private_dir, sizeof(private_dir),
+            "%s/camera/clip.mp4.migration-%s.publish-11111111-1111-4111-8111-111111111111",
+            destination_root, job.uuid);
+    TEST_ASSERT_TRUE(length > 0 && (size_t)length < sizeof(private_dir));
     TEST_ASSERT_EQUAL_INT(0, mkdir(private_dir, 0700));
     TEST_ASSERT_TRUE(snprintf(private_file, sizeof(private_file), "%s/verified", private_dir)
         < (int)sizeof(private_file));
@@ -1342,10 +1347,16 @@ static void check_cancelled_job_publish_private_entry(bool replacement) {
     assert_source_location(id);
 }
 static void test_cancelled_job_reclaims_verified_publish_private_entry(void) {
-    check_cancelled_job_publish_private_entry(false);
+    check_cancelled_job_publish_private_entry(false, false);
 }
 static void test_cancelled_job_preserves_publish_private_replacement(void) {
-    check_cancelled_job_publish_private_entry(true);
+    check_cancelled_job_publish_private_entry(true, false);
+}
+static void test_cancelled_job_reclaims_short_publish_private_entry(void) {
+    check_cancelled_job_publish_private_entry(false, true);
+}
+static void test_cancelled_job_preserves_short_publish_private_replacement(void) {
+    check_cancelled_job_publish_private_entry(true, true);
 }
 static void test_empty_scoped_reclaim_does_not_hide_owned_staging(void) {
     storage_migration_job_t job;
@@ -1699,6 +1710,8 @@ int main(void) {
     RUN_TEST(test_cancelled_job_reclaims_scoped_private_staging_entry);
     RUN_TEST(test_cancelled_job_reclaims_verified_publish_private_entry);
     RUN_TEST(test_cancelled_job_preserves_publish_private_replacement);
+    RUN_TEST(test_cancelled_job_reclaims_short_publish_private_entry);
+    RUN_TEST(test_cancelled_job_preserves_short_publish_private_replacement);
     RUN_TEST(test_empty_scoped_reclaim_does_not_hide_owned_staging);
     RUN_TEST(test_staging_cleanup_retries_after_directory_sync_failure);
     RUN_TEST(test_preexisting_temporary_symlink_and_target_survive);

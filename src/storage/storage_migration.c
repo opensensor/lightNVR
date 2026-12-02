@@ -509,6 +509,16 @@ static int remove_owned_staging(const storage_migration_job_t *job,
             set_error(error, "Cannot build private staging publish prefix", job->uuid);
             return -1;
         }
+        char short_publish_prefix[128];
+        int short_publish_prefix_len = snprintf(short_publish_prefix,
+            sizeof(short_publish_prefix), "migration-%s.publish-", job->uuid);
+        if (short_publish_prefix_len <= 0 ||
+            (size_t)short_publish_prefix_len >= sizeof(short_publish_prefix)) {
+            closedir(dir);
+            close(parent);
+            set_error(error, "Cannot build short private staging publish prefix", job->uuid);
+            return -1;
+        }
         struct dirent *entry;
         errno = 0;
         while ((entry = readdir(dir)) != NULL) {
@@ -519,7 +529,9 @@ static int remove_owned_staging(const storage_migration_job_t *job,
             bool reclaim_match = strncmp(entry->d_name, reclaim_prefix,
                                          (size_t)reclaim_prefix_len) == 0;
             bool publish_match = strncmp(entry->d_name, publish_prefix,
-                                         (size_t)publish_prefix_len) == 0;
+                                         (size_t)publish_prefix_len) == 0 ||
+                strncmp(entry->d_name, short_publish_prefix,
+                        (size_t)short_publish_prefix_len) == 0;
             if (!legacy && !reclaim_match && !publish_match) continue;
             const char *artifact = publish_match ? "verified" : "owned";
             if (++inspected > 128) { scan_failed = true; break; }
