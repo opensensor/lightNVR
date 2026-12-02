@@ -274,12 +274,6 @@ db_storage_migration_result_t db_storage_migration_create_operation(
         return DB_STORAGE_MIGRATION_ERROR;
     }
     pthread_mutex_lock(mutex);
-    /* Snapshot the recording, existing copies, and target budget under the
-     * same write transaction that reserves capacity with the new job. */
-    if (sqlite3_exec(db, "BEGIN IMMEDIATE;", NULL, NULL, NULL) != SQLITE_OK) {
-        pthread_mutex_unlock(mutex);
-        return DB_STORAGE_MIGRATION_ERROR;
-    }
     sqlite3_stmt *statement = NULL;
     const char *recording_sql =
         "SELECT is_complete,COALESCE(storage_target_uuid,''),"
@@ -292,7 +286,6 @@ db_storage_migration_result_t db_storage_migration_create_operation(
     }
     if (result != SQLITE_ROW) {
         if (statement) sqlite3_finalize(statement);
-        sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
         return result == SQLITE_DONE ? DB_STORAGE_MIGRATION_NOT_FOUND
                                      : DB_STORAGE_MIGRATION_ERROR;
@@ -312,13 +305,11 @@ db_storage_migration_result_t db_storage_migration_create_operation(
     sqlite3_finalize(statement);
     statement = NULL;
     if (!complete || source_target[0] == '\0' || source_key[0] == '\0') {
-        sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
         return !complete ? DB_STORAGE_MIGRATION_SOURCE_INCOMPLETE
                          : DB_STORAGE_MIGRATION_INVALID;
     }
     if (strcmp(source_target, destination_target_uuid) == 0) {
-        sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
         return DB_STORAGE_MIGRATION_CONFLICT;
     }
@@ -339,12 +330,10 @@ db_storage_migration_result_t db_storage_migration_create_operation(
         if (statement) sqlite3_finalize(statement);
         statement = NULL;
         if (result == SQLITE_ROW && strcmp(operation, "copy") == 0) {
-            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
             pthread_mutex_unlock(mutex);
             return DB_STORAGE_MIGRATION_CONFLICT;
         }
         if (result != SQLITE_DONE && result != SQLITE_ROW) {
-            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
             pthread_mutex_unlock(mutex);
             return DB_STORAGE_MIGRATION_ERROR;
         }
@@ -366,7 +355,6 @@ db_storage_migration_result_t db_storage_migration_create_operation(
     }
     if (result != SQLITE_ROW) {
         if (statement) sqlite3_finalize(statement);
-        sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
         return result == SQLITE_DONE ? DB_STORAGE_MIGRATION_NOT_FOUND
                                      : DB_STORAGE_MIGRATION_ERROR;
@@ -389,14 +377,12 @@ db_storage_migration_result_t db_storage_migration_create_operation(
     sqlite3_finalize(statement);
     statement = NULL;
     if (object_destination && !existing_destination_key[0] && budget && (occupied > budget || bytes_total > budget - occupied)) {
-        sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
         return DB_STORAGE_MIGRATION_TARGET_UNAVAILABLE;
     }
     if (!enabled || health_status[0] == '\0' ||
         strcmp(health_status, "unavailable") == 0 ||
         strcmp(health_status, "disabled") == 0) {
-        sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
         return DB_STORAGE_MIGRATION_TARGET_UNAVAILABLE;
     }
@@ -411,14 +397,12 @@ db_storage_migration_result_t db_storage_migration_create_operation(
     int written = snprintf(destination_path, sizeof(destination_path),
                            "%s/%s", destination_root, destination_key);
     if (written < 0 || (size_t)written >= sizeof(destination_path)) {
-        sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
         return DB_STORAGE_MIGRATION_INVALID;
     }
     if (!object_destination &&
         (size_t)written + strlen(".migration-") + strlen(uuid) +
             strlen(".part") >= sizeof(destination_path)) {
-        sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
         return DB_STORAGE_MIGRATION_INVALID;
     }
@@ -428,7 +412,15 @@ db_storage_migration_result_t db_storage_migration_create_operation(
         "uuid,recording_id,owner_user_id,operation,source_target_uuid,"
         "source_object_key,destination_target_uuid,destination_object_key,"
         "bytes_total,bandwidth_limit_bps,window_start_minute,window_end_minute)"
-        " VALUES(?,?,?,?,?,?,?,?,?,?,?,?);";
+        " SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12 FROM storage_targets t "
+        "WHERE t.uuid=?7 AND (t.target_type<>'s3' OR t.archive_budget_bytes=0 OR "
+        "EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=?2 AND c.target_uuid=t.uuid) OR "
+        "(?9<=t.archive_budget_bytes AND t.recording_bytes+t.replica_bytes+"
+        "COALESCE((SELECT sum(j.bytes_total) FROM storage_migration_jobs j "
+        "WHERE j.destination_target_uuid=t.uuid AND j.state NOT IN('completed','cleanup_pending') "
+        "AND j.artifacts_cleaned=0 AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c "
+        "WHERE c.recording_id=j.recording_id AND c.target_uuid=j.destination_target_uuid)),0) "
+        "<=t.archive_budget_bytes-?9));";
     result = sqlite3_prepare_v2(db, insert_sql, -1, &statement, NULL);
     if (result == SQLITE_OK) {
         sqlite3_bind_text(statement, 1, uuid, -1, SQLITE_TRANSIENT);
@@ -451,21 +443,16 @@ db_storage_migration_result_t db_storage_migration_create_operation(
         sqlite3_bind_int(statement, 12, window_end_minute);
         result = sqlite3_step(statement);
     }
-    if (statement) {
-        int finalized = sqlite3_finalize(statement);
-        if (result == SQLITE_DONE && finalized != SQLITE_OK) result = finalized;
-    }
-    if (result == SQLITE_DONE) {
-        int committed = sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL);
-        if (committed != SQLITE_OK) {
-            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
-            result = committed;
-        }
-    } else sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
+    int inserted = result == SQLITE_DONE ? sqlite3_changes(db) : 0;
+    if (statement) sqlite3_finalize(statement);
     if (result != SQLITE_DONE) {
         pthread_mutex_unlock(mutex);
         return result == SQLITE_CONSTRAINT ? DB_STORAGE_MIGRATION_CONFLICT
                                            : DB_STORAGE_MIGRATION_ERROR;
+    }
+    if (inserted != 1) {
+        pthread_mutex_unlock(mutex);
+        return DB_STORAGE_MIGRATION_TARGET_UNAVAILABLE;
     }
     db_storage_migration_result_t outcome = get_locked(db, uuid, job);
     pthread_mutex_unlock(mutex);
