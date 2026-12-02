@@ -601,7 +601,7 @@ db_storage_migration_result_t db_storage_migration_update_progress(
     const char *sql =
         "UPDATE storage_migration_jobs SET state=?,bytes_copied=?,"
         "bytes_total=?,updated_at=strftime('%s','now'),revision=revision+1 "
-        "WHERE uuid=? AND state NOT IN('completed','failed','cancelled');";
+        "WHERE uuid=? AND state IN('copying','verifying','committing');";
     pthread_mutex_lock(mutex);
     sqlite3_stmt *statement = NULL;
     int result = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);

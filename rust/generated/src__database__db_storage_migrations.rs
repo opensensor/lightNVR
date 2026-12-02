@@ -1850,7 +1850,7 @@ pub unsafe extern "C" fn db_storage_migration_update_progress(
     if db.is_null() || mutex.is_null() {
         return db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR;
     }
-    let mut sql: *const ::core::ffi::c_char = b"UPDATE storage_migration_jobs SET state=?,bytes_copied=?,bytes_total=?,updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? AND state NOT IN('completed','failed','cancelled');\0"
+    let mut sql: *const ::core::ffi::c_char = b"UPDATE storage_migration_jobs SET state=?,bytes_copied=?,bytes_total=?,updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? AND state IN('copying','verifying','committing');\0"
         .as_ptr() as *const ::core::ffi::c_char;
     pthread_mutex_lock(mutex);
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
