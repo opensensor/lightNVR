@@ -742,7 +742,8 @@ db_storage_migration_result_t db_storage_migration_commit_location(
     const storage_migration_job_t *job, const char *destination_path,
     const char *checksum) {
     if (!job || !lightnvr_uuid_is_valid(job->uuid) || !destination_path ||
-        (destination_path[0] && destination_path[0] != '/') || !checksum || strlen(checksum) != 64) {
+        (destination_path[0] && destination_path[0] != '/') || !checksum ||
+        strlen(checksum) != 64 || job->bytes_total > (uint64_t)INT64_MAX) {
         return DB_STORAGE_MIGRATION_INVALID;
     }
     sqlite3 *db = get_db_handle();
