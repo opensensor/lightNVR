@@ -1527,7 +1527,7 @@ pub unsafe extern "C" fn db_storage_migration_create_operation(
         pthread_mutex_unlock(mutex);
         return db_storage_migration_result_t::DB_STORAGE_MIGRATION_INVALID;
     }
-    let mut insert_sql: *const ::core::ffi::c_char = b"INSERT INTO storage_migration_jobs(uuid,recording_id,owner_user_id,operation,source_target_uuid,source_object_key,destination_target_uuid,destination_object_key,bytes_total,bandwidth_limit_bps,window_start_minute,window_end_minute) VALUES(?,?,?,?,?,?,?,?,?,?,?,?);\0"
+    let mut insert_sql: *const ::core::ffi::c_char = b"INSERT INTO storage_migration_jobs(uuid,recording_id,owner_user_id,operation,source_target_uuid,source_object_key,destination_target_uuid,destination_object_key,bytes_total,bandwidth_limit_bps,window_start_minute,window_end_minute) SELECT ?1,?2,?3,?4,?5,?6,?7,?8,?9,?10,?11,?12 FROM storage_targets t WHERE t.uuid=?7 AND (t.target_type<>'s3' OR t.archive_budget_bytes=0 OR EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=?2 AND c.target_uuid=t.uuid) OR (?9<=t.archive_budget_bytes AND t.recording_bytes+t.replica_bytes+COALESCE((SELECT sum(j.bytes_total) FROM storage_migration_jobs j WHERE j.destination_target_uuid=t.uuid AND j.state NOT IN('completed','cleanup_pending') AND j.artifacts_cleaned=0 AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=j.recording_id AND c.target_uuid=j.destination_target_uuid)),0) <=t.archive_budget_bytes-?9));\0"
         .as_ptr() as *const ::core::ffi::c_char;
     result = sqlite3_prepare_v2(
         db,
@@ -1625,6 +1625,11 @@ pub unsafe extern "C" fn db_storage_migration_create_operation(
         sqlite3_bind_int(statement, 12 as ::core::ffi::c_int, window_end_minute);
         result = sqlite3_step(statement);
     }
+    let mut inserted: ::core::ffi::c_int = if result == SQLITE_DONE {
+        sqlite3_changes(db)
+    } else {
+        0 as ::core::ffi::c_int
+    };
     if !statement.is_null() {
         sqlite3_finalize(statement);
     }
@@ -1635,6 +1640,10 @@ pub unsafe extern "C" fn db_storage_migration_create_operation(
         } else {
             db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR.0
         });
+    }
+    if inserted != 1 as ::core::ffi::c_int {
+        pthread_mutex_unlock(mutex);
+        return db_storage_migration_result_t::DB_STORAGE_MIGRATION_TARGET_UNAVAILABLE;
     }
     let mut outcome: db_storage_migration_result_t =
         get_locked(db, &raw mut uuid as *mut ::core::ffi::c_char, job);
