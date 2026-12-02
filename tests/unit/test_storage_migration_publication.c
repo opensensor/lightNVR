@@ -902,6 +902,17 @@ static void test_destination_preverification_stat_failure_is_retryable(void) {
     check_destination_stat_failure_is_retryable(2, "Cannot stat destination before verification");
 }
 
+static void test_transient_staging_stat_failure_is_retried(void) {
+    storage_migration_job_t job;
+    create_job(&job, "move");
+    fail_staging_stat_call = 1;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(0, fail_staging_stat_call);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
+    assert_bytes(destination_path, payload);
+}
+
 static void test_destination_postverification_stat_failure_is_retryable(void) {
     check_destination_stat_failure_is_retryable(4, "Cannot stat destination after verification");
 }
@@ -1042,6 +1053,22 @@ static void test_replaced_source_before_existing_destination_hash_is_rejected(vo
 static void test_bound_source_mutation_during_hash_is_rejected(void) {
     storage_migration_job_t job;
     uint64_t id = create_job(&job, "move");
+    put_file(destination_path, payload);
+    mutate_bound_source_during_hash = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_TRUE(bound_source_mutated);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_NOT_NULL(strstr(job.last_error, "Source changed during hashing"));
+    recording_metadata_t recording;
+    TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &recording));
+    TEST_ASSERT_EQUAL_STRING(source_uuid, recording.storage_target_uuid);
+    assert_bytes(destination_path, payload);
+}
+static void test_copy_source_mutation_during_hash_is_rejected(void) {
+    storage_migration_job_t job;
+    uint64_t id = create_job(&job, "copy");
     put_file(destination_path, payload);
     mutate_bound_source_during_hash = true;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
@@ -1836,6 +1863,7 @@ int main(void) {
     RUN_TEST(test_destination_replaced_during_source_cleanup_retains_source);
     RUN_TEST(test_same_bytes_destination_replaced_after_commit_retains_source);
     RUN_TEST(test_destination_preverification_stat_failure_is_retryable);
+    RUN_TEST(test_transient_staging_stat_failure_is_retried);
     RUN_TEST(test_destination_postverification_stat_failure_is_retryable);
     RUN_TEST(test_source_already_removed_after_commit_completes_cleanup);
     RUN_TEST(test_missing_source_cleanup_retries_parent_sync_failure);
@@ -1848,6 +1876,7 @@ int main(void) {
     RUN_TEST(test_replaced_source_before_copy_open_is_rejected);
     RUN_TEST(test_replaced_source_before_existing_destination_hash_is_rejected);
     RUN_TEST(test_bound_source_mutation_during_hash_is_rejected);
+    RUN_TEST(test_copy_source_mutation_during_hash_is_rejected);
     RUN_TEST(test_existing_destination_posthash_stat_failure_is_retryable);
     RUN_TEST(test_matching_existing_destination_commits_without_replacing_it);
     RUN_TEST(test_existing_destination_file_sync_failure_is_retryable);
