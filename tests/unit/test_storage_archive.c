@@ -1731,7 +1731,7 @@ static void test_restore_retains_s3_source_if_destination_changes_during_probe(v
                           restore.checksum, NULL, error));
 }
 
-static void test_archive_restore_cancelled_after_download_keeps_source(void) {
+static void test_archive_restore_cancelled_after_bind_keeps_source(void) {
     uint64_t id = recording(true);
     storage_target_t target = archive_target("restore-after-download-cancel", true);
     storage_migration_job_t archived = move_recording(id, &target);
