@@ -57,6 +57,7 @@ static const char *invalid_source_stat_path;
 static const char *fail_download_fdopen_path;
 static bool fail_final_s3_cleanup_verify;
 static bool fail_restore_source_verify;
+static char cancelled_restore_staging_path[512];
 static bool conflict_restore_source_verify;
 static int commit_reverify_failure, commit_reverify_calls;
 static bool replace_destination_during_source_probe;
@@ -1786,6 +1787,7 @@ static void test_archive_restore_cancelled_after_bind_keeps_source(void) {
     storage_migration_job_t restore;
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
         db_storage_migration_create(id, source_uuid, 0, &restore));
+    cancelled_restore_staging_path[0] = '\0';
     cancel_restore_after_bind = true;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     TEST_ASSERT_FALSE(cancel_restore_after_bind);
@@ -1793,6 +1795,8 @@ static void test_archive_restore_cancelled_after_bind_keeps_source(void) {
         db_storage_migration_get(restore.uuid, &restore));
     TEST_ASSERT_EQUAL_STRING("cancelled", restore.state);
     TEST_ASSERT_EQUAL_STRING("", restore.staging_path);
+    TEST_ASSERT_NOT_EQUAL('\0', cancelled_restore_staging_path[0]);
+    TEST_ASSERT_EQUAL_INT(-1, access(cancelled_restore_staging_path, F_OK));
     recording_metadata_t metadata;
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
     TEST_ASSERT_EQUAL_STRING(target.uuid, metadata.storage_target_uuid);
