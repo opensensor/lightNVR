@@ -1712,6 +1712,10 @@ static int process_one_exclusive(void) {
                     safe_strcpy(error, "Migration cancelled during archive source verification",
                                 sizeof(error), 0);
                     copied = -3;
+                } else if (verify_result == STORAGE_S3_CONFLICT) {
+                    safe_strcpy(error, "Archive source verification conflict; source content does not match expected identity",
+                                sizeof(error), 0);
+                    copied = -2;
                 } else {
                     safe_strcpy(error, "Archive source verification failed; will retry",
                                 sizeof(error), 0);
