@@ -54,6 +54,8 @@ static char *saved_storage_read_only;
 static char isolated_attestation_dir[512];
 static const char *fail_download_stat_path;
 static const char *invalid_source_stat_path;
+static char restore_stat_path[512];
+static int fail_restore_stat_at, restore_stat_calls;
 static const char *fail_download_fdopen_path;
 static bool fail_final_s3_cleanup_verify;
 static bool fail_restore_source_verify;
@@ -157,12 +159,18 @@ FILE *__wrap_fdopen(int descriptor, const char *mode) {
 }
 int __real_fstat(int, struct stat *);
 int __wrap_fstat(int descriptor, struct stat *status) {
-    if (fail_download_stat_path || invalid_source_stat_path) {
+    if (fail_download_stat_path || invalid_source_stat_path || fail_restore_stat_at) {
         char link[64], path[512];
         snprintf(link, sizeof(link), "/proc/self/fd/%d", descriptor);
         ssize_t length = readlink(link, path, sizeof(path) - 1);
         if (length > 0) {
             path[length] = '\0';
+            if (fail_restore_stat_at && !strcmp(path, restore_stat_path) &&
+                ++restore_stat_calls == fail_restore_stat_at) {
+                fail_restore_stat_at = 0;
+                errno = EIO;
+                return -1;
+            }
             if (fail_download_stat_path && !strcmp(path, fail_download_stat_path)) {
                 fail_download_stat_path = NULL;
                 errno = EIO;
@@ -212,6 +220,8 @@ db_storage_migration_result_t __wrap_db_storage_migration_bind_staging(
     }
     db_storage_migration_result_t result =
         __real_db_storage_migration_bind_staging(uuid, path, dev, ino);
+    if (result == DB_STORAGE_MIGRATION_OK && fail_restore_stat_at)
+        safe_strcpy(restore_stat_path, path, sizeof(restore_stat_path), 0);
     if (result == DB_STORAGE_MIGRATION_OK && cancel_restore_after_bind) {
         safe_strcpy(cancelled_restore_staging_path, path,
                     sizeof(cancelled_restore_staging_path), 0);
@@ -456,6 +466,8 @@ void setUp(void) {
 }
 void tearDown(void) {
     fail_download_stat_path = NULL;
+    fail_restore_stat_at = restore_stat_calls = 0;
+    restore_stat_path[0] = '\0';
     invalid_source_stat_path = NULL;
     fail_download_fdopen_path = NULL;
     if (saved_archive_cache_mb) {
@@ -1807,6 +1819,33 @@ static void test_archive_restore_cancelled_after_bind_keeps_source(void) {
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
     TEST_ASSERT_EQUAL_STRING(target.uuid, metadata.storage_target_uuid);
     TEST_ASSERT_EQUAL_INT(-1, access(metadata.file_path, F_OK));
+    char error[STORAGE_TARGET_ERROR_MAX] = {0};
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_verify(&target, archived.destination_object_key, strlen(payload),
+                          archived.checksum, NULL, error));
+}
+
+static void test_restore_postverification_stat_error_remains_retryable(void) {
+    uint64_t id = recording(true);
+    storage_target_t target = archive_target("restore-posthash-stat", true);
+    storage_migration_job_t archived = move_recording(id, &target);
+    TEST_ASSERT_EQUAL_STRING("completed", archived.state);
+    storage_migration_job_t restore;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(id, source_uuid, 0, &restore));
+    fail_restore_stat_at = 4;
+    restore_stat_calls = 0;
+    restore_stat_path[0] = '\0';
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(0, fail_restore_stat_at);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(restore.uuid, &restore));
+    TEST_ASSERT_EQUAL_STRING("retry_wait", restore.state);
+    TEST_ASSERT_NOT_NULL(strstr(restore.last_error,
+        "Cannot stat restore staging after verification"));
+    recording_metadata_t metadata;
+    TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
+    TEST_ASSERT_EQUAL_STRING(target.uuid, metadata.storage_target_uuid);
     char error[STORAGE_TARGET_ERROR_MAX] = {0};
     TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
         storage_s3_verify(&target, archived.destination_object_key, strlen(payload),
@@ -3777,6 +3816,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_archive_restore_without_retrieval_cache);
     RUN_TEST(test_restore_retains_s3_source_if_destination_changes_during_probe);
     RUN_TEST(test_archive_restore_cancelled_after_bind_keeps_source);
+    RUN_TEST(test_restore_postverification_stat_error_remains_retryable);
     RUN_TEST(test_archive_restore_bind_failure_cleans_owned_staging);
     RUN_TEST(test_archive_source_verify_failure_remains_retryable);
     RUN_TEST(test_archive_source_verify_conflict_is_permanent);

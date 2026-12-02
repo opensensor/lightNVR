@@ -1614,10 +1614,15 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
             result = (verify_result == -3) ? -3 : -1;
         } else if (verified_bytes != job->bytes_total ||
                    strcmp(verified_hash, checksum) != 0) {
+            safe_strcpy(error, "Restore staging checksum or size changed",
+                        STORAGE_MIGRATION_ERROR_MAX, 0);
             result = -2;
         } else if (fstat(temp_fd, &temp_fd_stat_after) != 0) {
+            set_error(error, "Cannot stat restore staging after verification", temporary);
             result = -1;
         } else if (!same_verified_file_unchanged(&temp_fd_stat, &temp_fd_stat_after)) {
+            safe_strcpy(error, "Restore staging identity changed after verification",
+                        STORAGE_MIGRATION_ERROR_MAX, 0);
             result = -2;
         }
     }
