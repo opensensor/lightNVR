@@ -381,13 +381,14 @@ unsafe extern "C" fn staging_update(
         sqlite3_finalize(statement);
     }
     pthread_mutex_unlock(mutex);
-    return db_storage_migration_result_t(
-        if rc == SQLITE_DONE && changed == 1 as ::core::ffi::c_int {
-            db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
-        } else {
-            db_storage_migration_result_t::DB_STORAGE_MIGRATION_CONFLICT.0
-        },
-    );
+    if rc != SQLITE_DONE {
+        return db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR;
+    }
+    return db_storage_migration_result_t(if changed == 1 as ::core::ffi::c_int {
+        db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+    } else {
+        db_storage_migration_result_t::DB_STORAGE_MIGRATION_CONFLICT.0
+    });
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn db_storage_migration_bind_staging(
@@ -2211,6 +2212,7 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
         }
         statement = ::core::ptr::null_mut::<sqlite3_stmt>();
     }
+    let mut db_failed: bool = result != SQLITE_DONE;
     if result == SQLITE_DONE && changed == 1 as ::core::ffi::c_int {
         let mut job_sql: *const ::core::ffi::c_char = b"UPDATE storage_migration_jobs SET state='cleanup_pending',checksum=?,bytes_copied=bytes_total,last_error='',destination_identity_known=?,destination_dev=?,destination_ino=?,destination_ctime_sec=?,destination_ctime_nsec=?,updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? AND state NOT IN('completed','failed','cancelled') AND cancel_requested=0;\0"
             .as_ptr() as *const ::core::ffi::c_char;
@@ -2273,6 +2275,9 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
             );
             result = sqlite3_step(statement);
         }
+        if result != SQLITE_DONE {
+            db_failed = r#true != 0;
+        }
         changed = if result == SQLITE_DONE {
             sqlite3_changes(db)
         } else {
@@ -2293,6 +2298,9 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
             &raw mut error,
         );
         committed = result == SQLITE_OK;
+        if result != SQLITE_OK {
+            db_failed = r#true != 0;
+        }
     } else {
         sqlite3_exec(
             db,
@@ -2317,6 +2325,9 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
     pthread_mutex_unlock(mutex);
     if committed {
         return db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK;
+    }
+    if db_failed {
+        return db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR;
     }
     return db_storage_migration_result_t(if changed == 0 as ::core::ffi::c_int {
         db_storage_migration_result_t::DB_STORAGE_MIGRATION_SOURCE_CHANGED.0
@@ -2496,6 +2507,7 @@ pub unsafe extern "C" fn db_storage_migration_commit_copy(
     );
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     let mut source_matches: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    let mut source_checked: bool = r#false != 0;
     if result == SQLITE_OK {
         let mut source_sql: *const ::core::ffi::c_char = b"SELECT count(*) FROM recordings WHERE id=? AND is_complete=1 AND deletion_pending=0 AND storage_target_uuid=? AND object_key=?;\0"
             .as_ptr() as *const ::core::ffi::c_char;
@@ -2534,6 +2546,7 @@ pub unsafe extern "C" fn db_storage_migration_commit_copy(
             );
             if sqlite3_step(statement) == SQLITE_ROW {
                 source_matches = sqlite3_column_int(statement, 0 as ::core::ffi::c_int);
+                source_checked = r#true != 0;
                 result = SQLITE_OK;
             } else {
                 result = SQLITE_ERROR;
@@ -2683,7 +2696,7 @@ pub unsafe extern "C" fn db_storage_migration_commit_copy(
     if committed {
         return db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK;
     }
-    if source_matches != 1 as ::core::ffi::c_int {
+    if source_checked as ::core::ffi::c_int != 0 && source_matches != 1 as ::core::ffi::c_int {
         return db_storage_migration_result_t::DB_STORAGE_MIGRATION_SOURCE_CHANGED;
     }
     return db_storage_migration_result_t(if primary == SQLITE_CONSTRAINT {
