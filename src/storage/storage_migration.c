@@ -229,6 +229,8 @@ static int sha256_file(const char *path, uint64_t *size,
     int descriptor = open(path, O_RDONLY | O_CLOEXEC | O_NOFOLLOW | O_NONBLOCK);
     if (descriptor < 0) { set_error(error, "Cannot open", path); return -1; }
     int result = 0;
+    bool verify_stability = false;
+    struct stat pre_hash_status;
     if (bound_source && job && !strcmp(job->operation, "move")) {
         struct stat status;
         if (fstat(descriptor, &status) != 0) {
@@ -238,9 +240,32 @@ static int sha256_file(const char *path, uint64_t *size,
             errno = EINVAL;
             set_error(error, "Source is not a regular file", path);
             result = -1;
-        } else result = validate_bound_source(job, &status, path, error);
+        } else {
+            result = validate_bound_source(job, &status, path, error);
+            if (result == 0) {
+                pre_hash_status = status;
+                verify_stability = true;
+            }
+        }
     }
-    if (result == 0) result = sha256_descriptor(descriptor, path, size, job, checksum, error);
+    if (result == 0) {
+        result = sha256_descriptor(descriptor, path, size, job, checksum, error);
+        if (result == 0 && verify_stability) {
+            struct stat post_hash_status;
+            if (fstat(descriptor, &post_hash_status) != 0) {
+                set_error(error, "Cannot stat source after hashing", path);
+                result = -1;
+            } else if ((uint64_t)post_hash_status.st_size != (uint64_t)pre_hash_status.st_size ||
+                       post_hash_status.st_mtim.tv_sec != pre_hash_status.st_mtim.tv_sec ||
+                       post_hash_status.st_mtim.tv_nsec != pre_hash_status.st_mtim.tv_nsec ||
+                       post_hash_status.st_ctim.tv_sec != pre_hash_status.st_ctim.tv_sec ||
+                       post_hash_status.st_ctim.tv_nsec != pre_hash_status.st_ctim.tv_nsec) {
+                errno = ESTALE;
+                set_error(error, "Source changed during hashing", path);
+                result = -1;
+            }
+        }
+    }
     close(descriptor);
     return result;
 }
