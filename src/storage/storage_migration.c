@@ -485,12 +485,21 @@ static int remove_owned_staging(const storage_migration_job_t *job,
         bool recovered = false, scan_failed = false;
         size_t inspected = 0;
         char reclaim_prefix[128];
-        int prefix_len = snprintf(reclaim_prefix, sizeof(reclaim_prefix),
-                                  ".migration-reclaim-%s-", job->uuid);
-        if (prefix_len <= 0 || (size_t)prefix_len >= sizeof(reclaim_prefix)) {
+        int reclaim_prefix_len = snprintf(reclaim_prefix, sizeof(reclaim_prefix),
+                                          ".migration-reclaim-%s-", job->uuid);
+        if (reclaim_prefix_len <= 0 || (size_t)reclaim_prefix_len >= sizeof(reclaim_prefix)) {
             closedir(dir);
             close(parent);
             set_error(error, "Cannot build private staging reclaim prefix", job->uuid);
+            return -1;
+        }
+        char publish_prefix[128];
+        int publish_prefix_len = snprintf(publish_prefix, sizeof(publish_prefix),
+                                          ".publish-%s-", job->uuid);
+        if (publish_prefix_len <= 0 || (size_t)publish_prefix_len >= sizeof(publish_prefix)) {
+            closedir(dir);
+            close(parent);
+            set_error(error, "Cannot build private staging publish prefix", job->uuid);
             return -1;
         }
         struct dirent *entry;
@@ -500,8 +509,11 @@ static int remove_owned_staging(const storage_migration_job_t *job,
              * recoverable while skipping new directories for other jobs. */
             bool legacy = strncmp(entry->d_name, ".migration-reclaim-", 19) == 0 &&
                           strlen(entry->d_name) == 19 + LIGHTNVR_UUID_STRING_SIZE - 1;
-            if (!legacy && strncmp(entry->d_name, reclaim_prefix,
-                                   (size_t)prefix_len) != 0) continue;
+            bool reclaim_match = strncmp(entry->d_name, reclaim_prefix,
+                                         (size_t)reclaim_prefix_len) == 0;
+            bool publish_match = strncmp(entry->d_name, publish_prefix,
+                                         (size_t)publish_prefix_len) == 0;
+            if (!legacy && !reclaim_match && !publish_match) continue;
             if (++inspected > 128) { scan_failed = true; break; }
             int priv = openat(parent, entry->d_name,
                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
