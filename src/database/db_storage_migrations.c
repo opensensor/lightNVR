@@ -859,6 +859,7 @@ db_storage_migration_result_t db_storage_migration_commit_copy(
     int result = sqlite3_exec(db, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
     sqlite3_stmt *statement = NULL;
     int source_matches = 0;
+    bool source_checked = false;
     if (result == SQLITE_OK) {
         const char *source_sql =
             "SELECT count(*) FROM recordings WHERE id=? AND is_complete=1 "
@@ -873,6 +874,7 @@ db_storage_migration_result_t db_storage_migration_commit_copy(
                               SQLITE_TRANSIENT);
             if (sqlite3_step(statement) == SQLITE_ROW) {
                 source_matches = sqlite3_column_int(statement, 0);
+                source_checked = true;
                 result = SQLITE_OK;
             } else {
                 result = SQLITE_ERROR;
