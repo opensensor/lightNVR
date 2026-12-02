@@ -145,9 +145,12 @@ static int sha256_descriptor(int descriptor, const char *path, uint64_t *size,
     char checksum[STORAGE_MIGRATION_CHECKSUM_MAX], char error[STORAGE_MIGRATION_ERROR_MAX]) {
     if (lseek(descriptor, 0, SEEK_SET) < 0) { set_error(error, "Cannot seek", path); return -1; }
     struct stat status;
-    if (fstat(descriptor, &status) != 0 || !S_ISREG(status.st_mode) ||
-        status.st_size < 0) {
-        if (errno == 0) errno = EINVAL;
+    if (fstat(descriptor, &status) != 0) {
+        set_error(error, "Not a readable regular file", path);
+        return -1;
+    }
+    if (!S_ISREG(status.st_mode) || status.st_size < 0) {
+        errno = EINVAL;
         set_error(error, "Not a readable regular file", path);
         return -1;
     }
@@ -1712,6 +1715,10 @@ static int process_one_exclusive(void) {
                     safe_strcpy(error, "Migration cancelled during archive source verification",
                                 sizeof(error), 0);
                     copied = -3;
+                } else if (verify_result == STORAGE_S3_CONFLICT) {
+                    safe_strcpy(error, "Archive source verification conflict; source content does not match expected identity",
+                                sizeof(error), 0);
+                    copied = -2;
                 } else {
                     safe_strcpy(error, "Archive source verification failed; will retry",
                                 sizeof(error), 0);

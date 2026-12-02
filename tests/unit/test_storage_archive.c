@@ -53,9 +53,11 @@ static char *saved_archive_credentials_dir;
 static char *saved_storage_read_only;
 static char isolated_attestation_dir[512];
 static const char *fail_download_stat_path;
+static const char *invalid_source_stat_path;
 static const char *fail_download_fdopen_path;
 static bool fail_final_s3_cleanup_verify;
 static bool fail_restore_source_verify;
+static bool conflict_restore_source_verify;
 static int commit_reverify_failure, commit_reverify_calls;
 static bool replace_destination_during_source_probe;
 static char probe_destination_path[MAX_PATH_LENGTH];
@@ -119,6 +121,13 @@ int __wrap_storage_s3_verify(const storage_target_t *target, const char *key,
                  "Injected archive source verification failure");
         return STORAGE_S3_ERROR;
     }
+    if (conflict_restore_source_verify &&
+        !strcmp(target->bucket, "source-verify-conflict")) {
+        conflict_restore_source_verify = false;
+        snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                 "Injected archive source verification conflict");
+        return STORAGE_S3_CONFLICT;
+    }
     if (fail_final_s3_cleanup_verify && !strcmp(target->bucket, "cleanup-reverify")) {
         s3_cleanup_verify_calls++;
         if (s3_cleanup_verify_calls == 2) {
@@ -147,16 +156,22 @@ FILE *__wrap_fdopen(int descriptor, const char *mode) {
 }
 int __real_fstat(int, struct stat *);
 int __wrap_fstat(int descriptor, struct stat *status) {
-    if (fail_download_stat_path) {
+    if (fail_download_stat_path || invalid_source_stat_path) {
         char link[64], path[512];
         snprintf(link, sizeof(link), "/proc/self/fd/%d", descriptor);
         ssize_t length = readlink(link, path, sizeof(path) - 1);
         if (length > 0) {
             path[length] = '\0';
-            if (!strcmp(path, fail_download_stat_path)) {
+            if (fail_download_stat_path && !strcmp(path, fail_download_stat_path)) {
                 fail_download_stat_path = NULL;
                 errno = EIO;
                 return -1;
+            }
+            if (invalid_source_stat_path && !strcmp(path, invalid_source_stat_path)) {
+                invalid_source_stat_path = NULL;
+                int result = __real_fstat(descriptor, status);
+                if (result == 0) status->st_mode = S_IFDIR | 0700;
+                return result;
             }
         }
     }
@@ -404,6 +419,7 @@ static uint64_t recording(bool protect) {
 void setUp(void) {
     commit_reverify_failure = commit_reverify_calls = 0;
     fail_restore_source_verify = false;
+    conflict_restore_source_verify = false;
     cancel_restore_source_verify = false;
     isolated_attestation_dir[0] = '\0';
     const char *archive_cache_mb = getenv("LIGHTNVR_ARCHIVE_CACHE_MB");
@@ -437,6 +453,7 @@ void setUp(void) {
 }
 void tearDown(void) {
     fail_download_stat_path = NULL;
+    invalid_source_stat_path = NULL;
     fail_download_fdopen_path = NULL;
     if (saved_archive_cache_mb) {
         TEST_ASSERT_EQUAL_INT(0, setenv("LIGHTNVR_ARCHIVE_CACHE_MB", saved_archive_cache_mb, 1));
@@ -1840,6 +1857,52 @@ static void test_archive_source_verify_failure_remains_retryable(void) {
     TEST_ASSERT_EQUAL_size_t(strlen(payload), fread(bytes, 1, sizeof(bytes) - 1, restored));
     TEST_ASSERT_EQUAL_STRING(payload, bytes);
     TEST_ASSERT_EQUAL_INT(0, fclose(restored));
+}
+
+static void test_archive_source_verify_conflict_is_permanent(void) {
+    uint64_t id = recording(true);
+    storage_target_t target = archive_target("source-verify-conflict", true);
+    storage_migration_job_t archived = move_recording(id, &target);
+    TEST_ASSERT_EQUAL_STRING("completed", archived.state);
+    storage_migration_job_t restore;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(id, source_uuid, 0, &restore));
+    conflict_restore_source_verify = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(conflict_restore_source_verify);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(restore.uuid, &restore));
+    TEST_ASSERT_EQUAL_STRING("failed", restore.state);
+    TEST_ASSERT_NOT_NULL(strstr(restore.last_error, "source content does not match"));
+    recording_metadata_t metadata;
+    TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
+    TEST_ASSERT_EQUAL_STRING(target.uuid, metadata.storage_target_uuid);
+    char error[STORAGE_TARGET_ERROR_MAX] = {0};
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_verify(&target, archived.destination_object_key, strlen(payload),
+                          archived.checksum, NULL, error));
+}
+
+static void test_archive_source_descriptor_stat_errors_are_reported(void) {
+    uint64_t id = recording(false);
+    storage_target_t target = archive_target("source-stat-error", true);
+    fail_download_stat_path = source_path;
+    storage_migration_job_t job = move_recording(id, &target);
+    TEST_ASSERT_NULL(fail_download_stat_path);
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_NOT_NULL(strstr(job.last_error, "Input/output error"));
+    TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
+}
+
+static void test_archive_source_nonregular_descriptor_is_rejected(void) {
+    uint64_t id = recording(false);
+    storage_target_t target = archive_target("source-nonregular", true);
+    invalid_source_stat_path = source_path;
+    storage_migration_job_t job = move_recording(id, &target);
+    TEST_ASSERT_NULL(invalid_source_stat_path);
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_NOT_NULL(strstr(job.last_error, "Invalid argument"));
+    TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
 }
 
 static void test_archive_source_verify_cancel_preserves_source(void) {
@@ -3700,6 +3763,9 @@ int main(int argc, char **argv) {
     RUN_TEST(test_archive_restore_cancelled_after_bind_keeps_source);
     RUN_TEST(test_archive_restore_bind_failure_cleans_owned_staging);
     RUN_TEST(test_archive_source_verify_failure_remains_retryable);
+    RUN_TEST(test_archive_source_verify_conflict_is_permanent);
+    RUN_TEST(test_archive_source_descriptor_stat_errors_are_reported);
+    RUN_TEST(test_archive_source_nonregular_descriptor_is_rejected);
     RUN_TEST(test_archive_source_verify_cancel_preserves_source);
     RUN_TEST(test_restore_staging_replacement_is_preserved);
     RUN_TEST(test_replaced_s3_source_survives_migration_and_recording_cleanup);
