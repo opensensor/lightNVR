@@ -740,11 +740,15 @@ static int publish_verified_temporary(int descriptor, const struct stat *verifie
         } else set_error(error, "Cannot publish verified destination", destination);
         goto restore;
     }
-    retained = false;
+    if (fsync(private_fd) != 0) {
+        set_error(error, "Cannot sync private staging directory after publication", temporary);
+        goto finish;
+    }
     if (fsync(parent) != 0) {
         set_error(error, "Cannot sync published destination directory", destination);
         goto finish;
     }
+    retained = false;
     struct stat published_before_hash;
     if (fstat(descriptor, &published_before_hash) != 0) {
         set_error(error, "Cannot snapshot published destination before final verification", destination);
