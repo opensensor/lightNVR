@@ -51,6 +51,7 @@ static bool fail_existing_posthash_stat;
 static int fail_existing_sync, existing_sync_failed;
 static bool mutate_published_after_sync, published_mutated;
 static bool fail_missing_source_parent_sync, missing_source_sync_failed;
+static bool fail_restored_source_parent_sync, restored_source_sync_failed;
 static bool fail_staging_directory_sync, staging_directory_sync_failed;
 static bool fail_published_staging_clear;
 static bool replace_published_staging_path;
@@ -133,7 +134,8 @@ int __wrap_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *mutex) 
 
 int __real_fsync(int fd);
 int __wrap_fsync(int fd) {
-    if (mutate_published_after_sync || fail_missing_source_parent_sync) {
+    if (mutate_published_after_sync || fail_missing_source_parent_sync ||
+        fail_restored_source_parent_sync) {
         char descriptor_path[64], path[MAX_PATH_LENGTH], parent[MAX_PATH_LENGTH];
         snprintf(descriptor_path, sizeof(descriptor_path), "/proc/self/fd/%d", fd);
         ssize_t length = readlink(descriptor_path, path, sizeof(path) - 1);
@@ -146,6 +148,13 @@ int __wrap_fsync(int fd) {
                 access(source_path, F_OK) != 0) {
                 fail_missing_source_parent_sync = false;
                 missing_source_sync_failed = true;
+                errno = EIO;
+                return -1;
+            }
+            if (fail_restored_source_parent_sync && !strcmp(path, parent) &&
+                access(source_path, F_OK) == 0) {
+                fail_restored_source_parent_sync = false;
+                restored_source_sync_failed = true;
                 errno = EIO;
                 return -1;
             }
@@ -528,6 +537,7 @@ void setUp(void) {
     fail_existing_sync = existing_sync_failed = 0;
     mutate_published_after_sync = published_mutated = false;
     fail_missing_source_parent_sync = missing_source_sync_failed = false;
+    fail_restored_source_parent_sync = restored_source_sync_failed = false;
     fail_staging_directory_sync = staging_directory_sync_failed = false;
     fail_published_staging_clear = false;
     replace_published_staging_path = false;
@@ -592,6 +602,38 @@ static int modify_source_during_destination_check(const storage_migration_job_t 
     TEST_ASSERT_EQUAL_INT(0, closedir(directory));
     TEST_ASSERT_TRUE(found);
     return 0;
+}
+static int reject_destination_during_source_cleanup(const storage_migration_job_t *job,
+                                                     void *unused) {
+    (void)job;
+    (void)unused;
+    return -1;
+}
+static void test_restored_source_sync_failure_reports_new_identity(void) {
+    storage_migration_job_t job;
+    create_job(&job, "copy");
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    struct stat before, restored;
+    TEST_ASSERT_EQUAL_INT(0, stat(source_path, &before));
+    job.source_identity_known = true;
+    job.source_dev = (uint64_t)before.st_dev;
+    job.source_ino = (uint64_t)before.st_ino;
+    job.source_ctime_sec = before.st_ctim.tv_sec;
+    job.source_ctime_nsec = before.st_ctim.tv_nsec;
+    storage_migration_source_cleanup_t cleanup;
+    char error[STORAGE_MIGRATION_ERROR_MAX] = {0};
+    fail_restored_source_parent_sync = true;
+    TEST_ASSERT_EQUAL_INT(-1, storage_migration_remove_verified_source(
+        &job, reject_destination_during_source_cleanup, NULL,
+        source_path, error, &cleanup));
+    TEST_ASSERT_TRUE(restored_source_sync_failed);
+    TEST_ASSERT_TRUE(cleanup.source_restored);
+    TEST_ASSERT_FALSE(cleanup.file_removed);
+    TEST_ASSERT_EQUAL_INT(0, stat(source_path, &restored));
+    TEST_ASSERT_EQUAL_INT64(restored.st_ctim.tv_sec, cleanup.restored_ctime_sec);
+    TEST_ASSERT_EQUAL_INT64(restored.st_ctim.tv_nsec, cleanup.restored_ctime_nsec);
+    assert_bytes(source_path, payload);
 }
 static void test_source_changed_during_destination_check_is_retained(void) {
     storage_migration_job_t job;
@@ -1218,6 +1260,53 @@ static void test_cancelled_job_reclaims_legacy_private_staging_entry(void) {
 static void test_cancelled_job_reclaims_scoped_private_staging_entry(void) {
     check_cancelled_job_reclaims_owned_private_staging_entry(true);
 }
+static void check_cancelled_job_publish_private_entry(bool replacement) {
+    storage_migration_job_t job;
+    uint64_t id = create_job(&job, "move");
+    put_file(temporary_path, payload);
+    struct stat staged;
+    TEST_ASSERT_EQUAL_INT(0, stat(temporary_path, &staged));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_bind_staging(job.uuid, temporary_path,
+            (uint64_t)staged.st_dev, (uint64_t)staged.st_ino));
+    if (replacement) {
+        char original_path[MAX_PATH_LENGTH];
+        TEST_ASSERT_TRUE(snprintf(original_path, sizeof(original_path), "%s.original",
+            temporary_path) < (int)sizeof(original_path));
+        TEST_ASSERT_EQUAL_INT(0, rename(temporary_path, original_path));
+        put_file(temporary_path, "unowned private replacement");
+        TEST_ASSERT_EQUAL_INT(0, unlink(original_path));
+    }
+    char private_dir[MAX_PATH_LENGTH], private_file[MAX_PATH_LENGTH];
+    TEST_ASSERT_TRUE(snprintf(private_dir, sizeof(private_dir),
+        "%s/camera/clip.mp4.migration-%s.publish-11111111-1111-4111-8111-111111111111",
+        destination_root, job.uuid) < (int)sizeof(private_dir));
+    TEST_ASSERT_EQUAL_INT(0, mkdir(private_dir, 0700));
+    TEST_ASSERT_TRUE(snprintf(private_file, sizeof(private_file), "%s/verified", private_dir)
+        < (int)sizeof(private_file));
+    TEST_ASSERT_EQUAL_INT(0, rename(temporary_path, private_file));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_request_cancel(job.uuid, &job));
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &job));
+    if (replacement) {
+        TEST_ASSERT_EQUAL_STRING(temporary_path, job.staging_path);
+        assert_bytes(private_file, "unowned private replacement");
+        assert_cleanup_pending(&job, "cancelled");
+    } else {
+        TEST_ASSERT_EQUAL_STRING("", job.staging_path);
+        TEST_ASSERT_NOT_EQUAL_INT(0, access(private_file, F_OK));
+        TEST_ASSERT_NOT_EQUAL_INT(0, access(private_dir, F_OK));
+    }
+    assert_source_location(id);
+}
+static void test_cancelled_job_reclaims_verified_publish_private_entry(void) {
+    check_cancelled_job_publish_private_entry(false);
+}
+static void test_cancelled_job_preserves_publish_private_replacement(void) {
+    check_cancelled_job_publish_private_entry(true);
+}
 static void test_empty_scoped_reclaim_does_not_hide_owned_staging(void) {
     storage_migration_job_t job;
     uint64_t id = create_job(&job, "move");
@@ -1568,6 +1657,8 @@ int main(void) {
     RUN_TEST(test_published_staging_replacement_is_preserved);
     RUN_TEST(test_cancelled_job_reclaims_legacy_private_staging_entry);
     RUN_TEST(test_cancelled_job_reclaims_scoped_private_staging_entry);
+    RUN_TEST(test_cancelled_job_reclaims_verified_publish_private_entry);
+    RUN_TEST(test_cancelled_job_preserves_publish_private_replacement);
     RUN_TEST(test_empty_scoped_reclaim_does_not_hide_owned_staging);
     RUN_TEST(test_staging_cleanup_retries_after_directory_sync_failure);
     RUN_TEST(test_preexisting_temporary_symlink_and_target_survive);
@@ -1582,6 +1673,7 @@ int main(void) {
     RUN_TEST(test_same_length_modified_verified_inode_is_rejected);
     RUN_TEST(test_published_content_mutation_blocks_catalog_commit);
     RUN_TEST(test_source_changed_during_destination_check_is_retained);
+    RUN_TEST(test_restored_source_sync_failure_reports_new_identity);
     RUN_TEST(test_parent_replacement_with_same_file_inode_is_rejected);
     RUN_TEST(test_worker_start_waits_for_shutdown_join);
     int result = UNITY_END(); shutdown_database(); free(g_config.streams); g_config.streams = NULL;

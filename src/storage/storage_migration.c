@@ -485,12 +485,28 @@ static int remove_owned_staging(const storage_migration_job_t *job,
         bool recovered = false, scan_failed = false;
         size_t inspected = 0;
         char reclaim_prefix[128];
-        int prefix_len = snprintf(reclaim_prefix, sizeof(reclaim_prefix),
-                                  ".migration-reclaim-%s-", job->uuid);
-        if (prefix_len <= 0 || (size_t)prefix_len >= sizeof(reclaim_prefix)) {
+        int reclaim_prefix_len = snprintf(reclaim_prefix, sizeof(reclaim_prefix),
+                                          ".migration-reclaim-%s-", job->uuid);
+        if (reclaim_prefix_len <= 0 || (size_t)reclaim_prefix_len >= sizeof(reclaim_prefix)) {
             closedir(dir);
             close(parent);
             set_error(error, "Cannot build private staging reclaim prefix", job->uuid);
+            return -1;
+        }
+        char staging_marker[LIGHTNVR_UUID_STRING_SIZE + 16];
+        int marker_len = snprintf(staging_marker, sizeof(staging_marker),
+                                  ".migration-%s", job->uuid);
+        const char *marker = marker_len > 0 && (size_t)marker_len < sizeof(staging_marker)
+            ? strstr(leaf, staging_marker) : NULL;
+        char publish_prefix[MAX_PATH_LENGTH];
+        int publish_prefix_len = marker && marker != leaf
+            ? snprintf(publish_prefix, sizeof(publish_prefix),
+                       "%.*s.migration-%s.publish-", (int)(marker - leaf), leaf, job->uuid)
+            : -1;
+        if (publish_prefix_len <= 0 || (size_t)publish_prefix_len >= sizeof(publish_prefix)) {
+            closedir(dir);
+            close(parent);
+            set_error(error, "Cannot build private staging publish prefix", job->uuid);
             return -1;
         }
         struct dirent *entry;
@@ -500,36 +516,40 @@ static int remove_owned_staging(const storage_migration_job_t *job,
              * recoverable while skipping new directories for other jobs. */
             bool legacy = strncmp(entry->d_name, ".migration-reclaim-", 19) == 0 &&
                           strlen(entry->d_name) == 19 + LIGHTNVR_UUID_STRING_SIZE - 1;
-            if (!legacy && strncmp(entry->d_name, reclaim_prefix,
-                                   (size_t)prefix_len) != 0) continue;
+            bool reclaim_match = strncmp(entry->d_name, reclaim_prefix,
+                                         (size_t)reclaim_prefix_len) == 0;
+            bool publish_match = strncmp(entry->d_name, publish_prefix,
+                                         (size_t)publish_prefix_len) == 0;
+            if (!legacy && !reclaim_match && !publish_match) continue;
+            const char *artifact = publish_match ? "verified" : "owned";
             if (++inspected > 128) { scan_failed = true; break; }
             int priv = openat(parent, entry->d_name,
                               O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
             if (priv < 0) { scan_failed = true; break; }
-            struct stat private_named, private_held, owned, held;
+            struct stat private_named, private_held, artifact_named, held;
             bool private_ok = fstatat(parent, entry->d_name, &private_named,
                                       AT_SYMLINK_NOFOLLOW) == 0 &&
                 fstat(priv, &private_held) == 0 &&
                 same_inode(&private_named, &private_held) &&
                 private_held.st_uid == geteuid() &&
                 (private_held.st_mode & 0777) == 0700;
-            int owned_fd = private_ok ? openat(priv, "owned",
+            int artifact_fd = private_ok ? openat(priv, artifact,
                 O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC) : -1;
             if (!private_ok) scan_failed = true;
-            if (private_ok && owned_fd < 0 && errno != ENOENT) scan_failed = true;
-            bool owned_ok = owned_fd >= 0 && fstat(owned_fd, &held) == 0 &&
-                fstatat(priv, "owned", &owned, AT_SYMLINK_NOFOLLOW) == 0 &&
-                S_ISREG(held.st_mode) && same_inode(&held, &owned);
-            if (owned_fd >= 0 && !owned_ok) scan_failed = true;
-            if (!legacy && owned_ok &&
+            if (private_ok && artifact_fd < 0 && errno != ENOENT) scan_failed = true;
+            bool artifact_ok = artifact_fd >= 0 && fstat(artifact_fd, &held) == 0 &&
+                fstatat(priv, artifact, &artifact_named, AT_SYMLINK_NOFOLLOW) == 0 &&
+                S_ISREG(held.st_mode) && same_inode(&held, &artifact_named);
+            if (artifact_fd >= 0 && !artifact_ok) scan_failed = true;
+            if (!legacy && artifact_ok &&
                 ((uint64_t)held.st_dev != job->staging_dev ||
                  (uint64_t)held.st_ino != job->staging_ino)) scan_failed = true;
-            if (owned_ok && (uint64_t)held.st_dev == job->staging_dev &&
+            if (artifact_ok && (uint64_t)held.st_dev == job->staging_dev &&
                 (uint64_t)held.st_ino == job->staging_ino) {
                 recovered = true;
-                if (unlinkat(priv, "owned", 0) != 0) scan_failed = true;
-            } else if (private_ok && owned_fd < 0 && errno == ENOENT && !legacy) {
-                /* owned is already absent in this directory; this alone does not
+                if (unlinkat(priv, artifact, 0) != 0) scan_failed = true;
+            } else if (private_ok && artifact_fd < 0 && errno == ENOENT && !legacy) {
+                /* The artifact is already absent in this directory; this alone does not
                  * prove recovery for the recorded staging inode. Clean up this
                  * empty private directory if possible, but continue scanning. */
                 if (fsync(priv) != 0 || fsync(parent) != 0 ||
@@ -548,7 +568,7 @@ static int remove_owned_staging(const storage_migration_job_t *job,
                  db_storage_migration_clear_staging(job->uuid, job->staging_path,
                      job->staging_dev, job->staging_ino) != DB_STORAGE_MIGRATION_OK))
                 scan_failed = true;
-            if (owned_fd >= 0) close(owned_fd);
+            if (artifact_fd >= 0) close(artifact_fd);
             close(priv);
             if (recovered || scan_failed) break;
             errno = 0;
@@ -1228,21 +1248,23 @@ restore:
             fstatat(parent, leaf, &restored_after, AT_SYMLINK_NOFOLLOW) == 0 &&
             same_verified_file(&before, &after) &&
             same_verified_file_unchanged(&after, &restored_after)) {
-            /* Rename may change ctime. Persist the new value only after the
-             * restored directory entry is durable and still names our inode. */
+            /* Rename may change ctime. Preserve the observed restored identity
+             * for retry, then persist only after the restored directory entry
+             * is durable and still names our inode. */
+            if (cleanup) {
+                cleanup->source_restored = true;
+                cleanup->restored_ctime_sec = restored_after.st_ctim.tv_sec;
+                cleanup->restored_ctime_nsec = restored_after.st_ctim.tv_nsec;
+            }
             if (fsync(parent) != 0) {
                 log_warn("Restored source identity could not be persisted: %s", source_path);
-            } else {
-                if (cleanup) {
-                    cleanup->source_restored = true;
-                    cleanup->restored_ctime_sec = restored_after.st_ctim.tv_sec;
-                    cleanup->restored_ctime_nsec = restored_after.st_ctim.tv_nsec;
-                }
-                if (db_storage_migration_refresh_source_ctime(job,
-                    restored_after.st_ctim.tv_sec,
-                    restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK && !cleanup)
-                log_warn("Restored source identity could not be persisted: %s", source_path);
+                result = -1;
+                goto done;
             }
+            if (db_storage_migration_refresh_source_ctime(job,
+                restored_after.st_ctim.tv_sec,
+                restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK && !cleanup)
+                log_warn("Restored source identity could not be persisted: %s", source_path);
         } else {
             log_warn("Restored source identity verification failed: %s", source_path);
         }

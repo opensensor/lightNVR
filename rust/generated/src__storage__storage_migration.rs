@@ -363,6 +363,10 @@ unsafe extern "C" {
         __s: *const ::core::ffi::c_char,
         __c: ::core::ffi::c_int,
     ) -> *mut ::core::ffi::c_char;
+    unsafe fn strstr(
+        __haystack: *const ::core::ffi::c_char,
+        __needle: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char;
     unsafe fn strlen(__s: *const ::core::ffi::c_char) -> size_t;
     unsafe fn strerror(__errnum: ::core::ffi::c_int) -> *mut ::core::ffi::c_char;
     unsafe fn malloc(__size: size_t) -> *mut ::core::ffi::c_void;
@@ -2136,20 +2140,60 @@ unsafe extern "C" fn remove_owned_staging(
         let mut scan_failed: bool = r#false != 0;
         let mut inspected: size_t = 0 as size_t;
         let mut reclaim_prefix: [::core::ffi::c_char; 128] = [0; 128];
-        let mut prefix_len: ::core::ffi::c_int = snprintf(
+        let mut reclaim_prefix_len: ::core::ffi::c_int = snprintf(
             &raw mut reclaim_prefix as *mut ::core::ffi::c_char,
             ::core::mem::size_of::<[::core::ffi::c_char; 128]>(),
             b".migration-reclaim-%s-\0".as_ptr() as *const ::core::ffi::c_char,
             &raw const (*job).uuid as *const ::core::ffi::c_char,
         );
-        if prefix_len <= 0 as ::core::ffi::c_int
-            || prefix_len as size_t >= ::core::mem::size_of::<[::core::ffi::c_char; 128]>()
+        if reclaim_prefix_len <= 0 as ::core::ffi::c_int
+            || reclaim_prefix_len as size_t >= ::core::mem::size_of::<[::core::ffi::c_char; 128]>()
         {
             closedir(dir);
             close(parent);
             set_error(
                 error,
                 b"Cannot build private staging reclaim prefix\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                &raw const (*job).uuid as *const ::core::ffi::c_char,
+            );
+            return -1 as ::core::ffi::c_int;
+        }
+        let mut staging_marker: [::core::ffi::c_char; 53] = [0; 53];
+        let mut marker_len: ::core::ffi::c_int = snprintf(
+            &raw mut staging_marker as *mut ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 53]>(),
+            b".migration-%s\0".as_ptr() as *const ::core::ffi::c_char,
+            &raw const (*job).uuid as *const ::core::ffi::c_char,
+        );
+        let mut marker: *const ::core::ffi::c_char = if marker_len > 0 as ::core::ffi::c_int
+            && (marker_len as size_t) < ::core::mem::size_of::<[::core::ffi::c_char; 53]>()
+        {
+            strstr(leaf, &raw mut staging_marker as *mut ::core::ffi::c_char)
+        } else {
+            ::core::ptr::null_mut::<::core::ffi::c_char>()
+        };
+        let mut publish_prefix: [::core::ffi::c_char; 512] = [0; 512];
+        let mut publish_prefix_len: ::core::ffi::c_int = if !marker.is_null() && marker != leaf {
+            snprintf(
+                &raw mut publish_prefix as *mut ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+                b"%.*s.migration-%s.publish-\0".as_ptr() as *const ::core::ffi::c_char,
+                marker.offset_from(leaf) as ::core::ffi::c_int,
+                leaf,
+                &raw const (*job).uuid as *const ::core::ffi::c_char,
+            )
+        } else {
+            -1 as ::core::ffi::c_int
+        };
+        if publish_prefix_len <= 0 as ::core::ffi::c_int
+            || publish_prefix_len as size_t >= ::core::mem::size_of::<[::core::ffi::c_char; 512]>()
+        {
+            closedir(dir);
+            close(parent);
+            set_error(
+                error,
+                b"Cannot build private staging publish prefix\0".as_ptr()
                     as *const ::core::ffi::c_char,
                 &raw const (*job).uuid as *const ::core::ffi::c_char,
             );
@@ -2170,15 +2214,25 @@ unsafe extern "C" fn remove_owned_staging(
                 && strlen(&raw mut (*entry).d_name as *mut ::core::ffi::c_char)
                     == (19 as ::core::ffi::c_int + LIGHTNVR_UUID_STRING_SIZE
                         - 1 as ::core::ffi::c_int) as size_t;
-            if !legacy
-                && strncmp(
-                    &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                    &raw mut reclaim_prefix as *mut ::core::ffi::c_char,
-                    prefix_len as size_t,
-                ) != 0 as ::core::ffi::c_int
-            {
+            let mut reclaim_match: bool = strncmp(
+                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                &raw mut reclaim_prefix as *mut ::core::ffi::c_char,
+                reclaim_prefix_len as size_t,
+            ) == 0 as ::core::ffi::c_int;
+            let mut publish_match: bool = strncmp(
+                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                &raw mut publish_prefix as *mut ::core::ffi::c_char,
+                publish_prefix_len as size_t,
+            ) == 0 as ::core::ffi::c_int;
+            if !legacy && !reclaim_match && !publish_match {
                 continue;
             }
+            let mut artifact: *const ::core::ffi::c_char =
+                if publish_match as ::core::ffi::c_int != 0 {
+                    b"verified\0".as_ptr() as *const ::core::ffi::c_char
+                } else {
+                    b"owned\0".as_ptr() as *const ::core::ffi::c_char
+                };
             inspected = inspected.wrapping_add(1);
             if inspected > 128 as size_t {
                 scan_failed = r#true != 0;
@@ -2245,7 +2299,7 @@ unsafe extern "C" fn remove_owned_staging(
                         },
                         __glibc_reserved: [0; 3],
                     };
-                    let mut owned: stat = stat {
+                    let mut artifact_named: stat = stat {
                         st_dev: 0,
                         st_ino: 0,
                         st_nlink: 0,
@@ -2309,60 +2363,58 @@ unsafe extern "C" fn remove_owned_staging(
                             != 0
                         && private_held.st_uid == geteuid()
                         && private_held.st_mode & 0o777 as __mode_t == 0o700 as __mode_t;
-                    let mut owned_fd: ::core::ffi::c_int = if private_ok as ::core::ffi::c_int != 0
-                    {
-                        openat(
-                            r#priv,
-                            b"owned\0".as_ptr() as *const ::core::ffi::c_char,
-                            O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC,
-                        )
-                    } else {
-                        -1 as ::core::ffi::c_int
-                    };
+                    let mut artifact_fd: ::core::ffi::c_int =
+                        if private_ok as ::core::ffi::c_int != 0 {
+                            openat(
+                                r#priv,
+                                artifact,
+                                O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC,
+                            )
+                        } else {
+                            -1 as ::core::ffi::c_int
+                        };
                     if !private_ok {
                         scan_failed = r#true != 0;
                     }
                     if private_ok as ::core::ffi::c_int != 0
-                        && owned_fd < 0 as ::core::ffi::c_int
+                        && artifact_fd < 0 as ::core::ffi::c_int
                         && *__errno_location() != ENOENT
                     {
                         scan_failed = r#true != 0;
                     }
-                    let mut owned_ok: bool = owned_fd >= 0 as ::core::ffi::c_int
-                        && fstat(owned_fd, &raw mut held) == 0 as ::core::ffi::c_int
+                    let mut artifact_ok: bool = artifact_fd >= 0 as ::core::ffi::c_int
+                        && fstat(artifact_fd, &raw mut held) == 0 as ::core::ffi::c_int
                         && fstatat(
                             r#priv,
-                            b"owned\0".as_ptr() as *const ::core::ffi::c_char,
-                            &raw mut owned,
+                            artifact,
+                            &raw mut artifact_named,
                             AT_SYMLINK_NOFOLLOW,
                         ) == 0 as ::core::ffi::c_int
                         && held.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t
-                        && same_inode(&raw mut held, &raw mut owned) as ::core::ffi::c_int != 0;
-                    if owned_fd >= 0 as ::core::ffi::c_int && !owned_ok {
+                        && same_inode(&raw mut held, &raw mut artifact_named) as ::core::ffi::c_int
+                            != 0;
+                    if artifact_fd >= 0 as ::core::ffi::c_int && !artifact_ok {
                         scan_failed = r#true != 0;
                     }
                     if !legacy
-                        && owned_ok as ::core::ffi::c_int != 0
+                        && artifact_ok as ::core::ffi::c_int != 0
                         && (held.st_dev as uint64_t != (*job).staging_dev
                             || held.st_ino as uint64_t != (*job).staging_ino)
                     {
                         scan_failed = r#true != 0;
                     }
-                    if owned_ok as ::core::ffi::c_int != 0
+                    if artifact_ok as ::core::ffi::c_int != 0
                         && held.st_dev as uint64_t == (*job).staging_dev
                         && held.st_ino as uint64_t == (*job).staging_ino
                     {
                         recovered = r#true != 0;
-                        if unlinkat(
-                            r#priv,
-                            b"owned\0".as_ptr() as *const ::core::ffi::c_char,
-                            0 as ::core::ffi::c_int,
-                        ) != 0 as ::core::ffi::c_int
+                        if unlinkat(r#priv, artifact, 0 as ::core::ffi::c_int)
+                            != 0 as ::core::ffi::c_int
                         {
                             scan_failed = r#true != 0;
                         }
                     } else if private_ok as ::core::ffi::c_int != 0
-                        && owned_fd < 0 as ::core::ffi::c_int
+                        && artifact_fd < 0 as ::core::ffi::c_int
                         && *__errno_location() == ENOENT
                         && !legacy
                     {
@@ -2412,8 +2464,8 @@ unsafe extern "C" fn remove_owned_staging(
                     {
                         scan_failed = r#true != 0;
                     }
-                    if owned_fd >= 0 as ::core::ffi::c_int {
-                        close(owned_fd);
+                    if artifact_fd >= 0 as ::core::ffi::c_int {
+                        close(artifact_fd);
                     }
                     close(r#priv);
                     if recovered as ::core::ffi::c_int != 0
@@ -5167,6 +5219,13 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                                                     as ::core::ffi::c_int
                                                     != 0
                                             {
+                                                if !cleanup.is_null() {
+                                                    (*cleanup).source_restored = r#true != 0;
+                                                    (*cleanup).restored_ctime_sec =
+                                                        restored_after.st_ctim.tv_sec as int64_t;
+                                                    (*cleanup).restored_ctime_nsec =
+                                                        restored_after.st_ctim.tv_nsec as int64_t;
+                                                }
                                                 if fsync(parent) != 0 as ::core::ffi::c_int {
                                                     _log_message_ctx(
                                                         log_level_t::LOG_LEVEL_WARN,
@@ -5176,34 +5235,24 @@ pub unsafe extern "C" fn storage_migration_remove_verified_source(
                                                             .as_ptr() as *const ::core::ffi::c_char,
                                                         source_path,
                                                     );
-                                                } else {
-                                                    if !cleanup.is_null() {
-                                                        (*cleanup).source_restored = r#true != 0;
-                                                        (*cleanup).restored_ctime_sec =
-                                                            restored_after.st_ctim.tv_sec
-                                                                as int64_t;
-                                                        (*cleanup).restored_ctime_nsec =
-                                                            restored_after.st_ctim.tv_nsec
-                                                                as int64_t;
-                                                    }
-                                                    if db_storage_migration_refresh_source_ctime(
-                                                            job,
-                                                            restored_after.st_ctim.tv_sec as int64_t,
-                                                            restored_after.st_ctim.tv_nsec as int64_t,
-                                                        )
-                                                        .0
-                                                        != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
-                                                        && cleanup.is_null()
-                                                    {
-                                                        _log_message_ctx(
-                                                            log_level_t::LOG_LEVEL_WARN,
-                                                            LOG_COMPONENT,
-                                                            _log_stream_name,
-                                                            b"Restored source identity could not be persisted: %s\0"
-                                                                .as_ptr() as *const ::core::ffi::c_char,
-                                                            source_path,
-                                                        );
-                                                    }
+                                                    result = -1 as ::core::ffi::c_int;
+                                                } else if db_storage_migration_refresh_source_ctime(
+                                                        job,
+                                                        restored_after.st_ctim.tv_sec as int64_t,
+                                                        restored_after.st_ctim.tv_nsec as int64_t,
+                                                    )
+                                                    .0
+                                                    != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+                                                    && cleanup.is_null()
+                                                {
+                                                    _log_message_ctx(
+                                                        log_level_t::LOG_LEVEL_WARN,
+                                                        LOG_COMPONENT,
+                                                        _log_stream_name,
+                                                        b"Restored source identity could not be persisted: %s\0"
+                                                            .as_ptr() as *const ::core::ffi::c_char,
+                                                        source_path,
+                                                    );
                                                 }
                                             } else {
                                                 _log_message_ctx(
