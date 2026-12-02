@@ -1029,7 +1029,10 @@ static int copy_and_verify(
         remove_owned_staging(job, error);
         return result;
     }
-    if (remove_owned_staging(job, error) != 0) {
+    if (db_storage_migration_clear_staging(job->uuid, job->staging_path,
+            job->staging_dev, job->staging_ino) != DB_STORAGE_MIGRATION_OK) {
+        safe_strcpy(error, "Could not clear published staging ownership",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
         release_publication(publication);
         return -1;
     }

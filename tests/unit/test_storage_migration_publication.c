@@ -52,6 +52,8 @@ static int fail_existing_sync, existing_sync_failed;
 static bool mutate_published_after_sync, published_mutated;
 static bool fail_missing_source_parent_sync, missing_source_sync_failed;
 static bool fail_staging_directory_sync, staging_directory_sync_failed;
+static bool fail_published_staging_clear;
+static bool replace_published_staging_path;
 static char private_artifact[MAX_PATH_LENGTH], active_job[LIGHTNVR_UUID_STRING_SIZE];
 static char relocated_parent[256];
 static pthread_mutex_t join_gate_mutex = PTHREAD_MUTEX_INITIALIZER;
@@ -407,6 +409,20 @@ db_storage_migration_result_t __wrap_db_storage_migration_update_progress(
     }
     return __real_db_storage_migration_update_progress(uuid, state, copied, total);
 }
+db_storage_migration_result_t __real_db_storage_migration_clear_staging(
+    const char *, const char *, uint64_t, uint64_t);
+db_storage_migration_result_t __wrap_db_storage_migration_clear_staging(
+    const char *uuid, const char *path, uint64_t dev, uint64_t ino) {
+    if (replace_published_staging_path && access(destination_path, F_OK) == 0) {
+        replace_published_staging_path = false;
+        put_file(path, "unowned staging replacement");
+    }
+    if (fail_published_staging_clear && access(destination_path, F_OK) == 0) {
+        fail_published_staging_clear = false;
+        return DB_STORAGE_MIGRATION_ERROR;
+    }
+    return __real_db_storage_migration_clear_staging(uuid, path, dev, ino);
+}
 db_storage_migration_result_t __real_db_storage_migration_commit_location(
     const storage_migration_job_t *, const char *, const char *);
 db_storage_migration_result_t __wrap_db_storage_migration_commit_location(
@@ -513,6 +529,8 @@ void setUp(void) {
     mutate_published_after_sync = published_mutated = false;
     fail_missing_source_parent_sync = missing_source_sync_failed = false;
     fail_staging_directory_sync = staging_directory_sync_failed = false;
+    fail_published_staging_clear = false;
+    replace_published_staging_path = false;
     unlink(sentinel); unlink(verified_part); put_file(sentinel, "sentinel unchanged");
     configure_targets();
 }
@@ -1128,6 +1146,40 @@ static void test_failed_publication_cleans_staging_before_retry(void) {
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
 }
+static void test_published_staging_clear_failure_preserves_source_until_retry(void) {
+    storage_migration_job_t job;
+    uint64_t id = create_job(&job, "move");
+    fail_published_staging_clear = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(fail_published_staging_clear);
+    assert_source_location(id);
+    assert_bytes(destination_path, payload);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_EQUAL_STRING(temporary_path, job.staging_path);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET next_attempt_at=0;", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
+    TEST_ASSERT_EQUAL_STRING("", job.staging_path);
+    assert_bytes(destination_path, payload);
+}
+static void test_published_staging_replacement_is_preserved(void) {
+    storage_migration_job_t job;
+    uint64_t id = create_job(&job, "move");
+    replace_published_staging_path = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(replace_published_staging_path);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
+    TEST_ASSERT_EQUAL_STRING("", job.staging_path);
+    assert_bytes(destination_path, payload);
+    assert_bytes(temporary_path, "unowned staging replacement");
+    recording_metadata_t recording;
+    TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &recording));
+    TEST_ASSERT_EQUAL_STRING(destination_uuid, recording.storage_target_uuid);
+}
 static void check_cancelled_job_reclaims_owned_private_staging_entry(bool scoped) {
     storage_migration_job_t job;
     uint64_t id = create_job(&job, "move");
@@ -1512,6 +1564,8 @@ int main(void) {
     RUN_TEST(test_preexisting_temporary_is_preserved_while_fresh_attempt_succeeds);
     RUN_TEST(test_preexisting_temporary_survives_failed_job_and_later_cleanup);
     RUN_TEST(test_failed_publication_cleans_staging_before_retry);
+    RUN_TEST(test_published_staging_clear_failure_preserves_source_until_retry);
+    RUN_TEST(test_published_staging_replacement_is_preserved);
     RUN_TEST(test_cancelled_job_reclaims_legacy_private_staging_entry);
     RUN_TEST(test_cancelled_job_reclaims_scoped_private_staging_entry);
     RUN_TEST(test_empty_scoped_reclaim_does_not_hide_owned_staging);

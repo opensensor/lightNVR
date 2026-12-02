@@ -184,6 +184,7 @@ void test_verified_move_commits_location_then_removes_source(void) {
         DB_STORAGE_MIGRATION_OK,
         db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
+    TEST_ASSERT_EQUAL_STRING("", job.staging_path);
     TEST_ASSERT_EQUAL_UINT64(strlen(payload), job.bytes_copied);
     TEST_ASSERT_EQUAL_size_t(64, strlen(job.checksum));
     TEST_ASSERT_NOT_EQUAL_INT(0, access(source_path, F_OK));

@@ -4471,7 +4471,20 @@ unsafe extern "C" fn copy_and_verify(
         remove_owned_staging(job, error);
         return result;
     }
-    if remove_owned_staging(job, error) != 0 as ::core::ffi::c_int {
+    if db_storage_migration_clear_staging(
+        &raw mut (*job).uuid as *mut ::core::ffi::c_char,
+        &raw mut (*job).staging_path as *mut ::core::ffi::c_char,
+        (*job).staging_dev,
+        (*job).staging_ino,
+    )
+    .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+    {
+        safe_strcpy(
+            error,
+            b"Could not clear published staging ownership\0".as_ptr() as *const ::core::ffi::c_char,
+            STORAGE_MIGRATION_ERROR_MAX as size_t,
+            0 as size_t,
+        );
         release_publication(publication);
         return -1 as ::core::ffi::c_int;
     }
