@@ -1022,10 +1022,16 @@ db_storage_migration_result_t db_storage_migration_mark_cancelled(
         sqlite3_bind_text(statement, 1, uuid, -1, SQLITE_TRANSIENT);
         result = sqlite3_step(statement);
     }
-    int changed = result == SQLITE_DONE ? sqlite3_changes(db) : 0;
+    db_storage_migration_result_t outcome;
+    if (result != SQLITE_DONE) {
+        outcome = DB_STORAGE_MIGRATION_ERROR;
+    } else {
+        int changed = sqlite3_changes(db);
+        outcome = changed == 1
+            ? get_locked(db, uuid, job)
+            : DB_STORAGE_MIGRATION_CONFLICT;
+    }
     if (statement) sqlite3_finalize(statement);
-    db_storage_migration_result_t outcome = changed == 1
-        ? get_locked(db, uuid, job) : DB_STORAGE_MIGRATION_CONFLICT;
     pthread_mutex_unlock(mutex);
     return outcome;
 }
