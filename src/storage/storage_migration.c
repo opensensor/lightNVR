@@ -1228,21 +1228,23 @@ restore:
             fstatat(parent, leaf, &restored_after, AT_SYMLINK_NOFOLLOW) == 0 &&
             same_verified_file(&before, &after) &&
             same_verified_file_unchanged(&after, &restored_after)) {
-            /* Rename may change ctime. Persist the new value only after the
-             * restored directory entry is durable and still names our inode. */
+            /* Rename may change ctime. Preserve the observed restored identity
+             * for retry, then persist only after the restored directory entry
+             * is durable and still names our inode. */
+            if (cleanup) {
+                cleanup->source_restored = true;
+                cleanup->restored_ctime_sec = restored_after.st_ctim.tv_sec;
+                cleanup->restored_ctime_nsec = restored_after.st_ctim.tv_nsec;
+            }
             if (fsync(parent) != 0) {
                 log_warn("Restored source identity could not be persisted: %s", source_path);
-            } else {
-                if (cleanup) {
-                    cleanup->source_restored = true;
-                    cleanup->restored_ctime_sec = restored_after.st_ctim.tv_sec;
-                    cleanup->restored_ctime_nsec = restored_after.st_ctim.tv_nsec;
-                }
-                if (db_storage_migration_refresh_source_ctime(job,
-                    restored_after.st_ctim.tv_sec,
-                    restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK && !cleanup)
-                log_warn("Restored source identity could not be persisted: %s", source_path);
+                result = -1;
+                goto done;
             }
+            if (db_storage_migration_refresh_source_ctime(job,
+                restored_after.st_ctim.tv_sec,
+                restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK && !cleanup)
+                log_warn("Restored source identity could not be persisted: %s", source_path);
         } else {
             log_warn("Restored source identity verification failed: %s", source_path);
         }
