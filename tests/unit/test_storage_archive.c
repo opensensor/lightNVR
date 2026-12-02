@@ -1731,7 +1731,7 @@ static void test_restore_retains_s3_source_if_destination_changes_during_probe(v
                           restore.checksum, NULL, error));
 }
 
-static void test_archive_restore_cancelled_after_download_keeps_source(void) {
+static void test_archive_restore_cancelled_after_bind_keeps_source(void) {
     uint64_t id = recording(true);
     storage_target_t target = archive_target("restore-after-download-cancel", true);
     storage_migration_job_t archived = move_recording(id, &target);
@@ -3661,7 +3661,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_final_s3_cleanup_verify_failure_retains_source);
     RUN_TEST(test_archive_restore_without_retrieval_cache);
     RUN_TEST(test_restore_retains_s3_source_if_destination_changes_during_probe);
-    RUN_TEST(test_archive_restore_cancelled_after_download_keeps_source);
+    RUN_TEST(test_archive_restore_cancelled_after_bind_keeps_source);
     RUN_TEST(test_archive_restore_bind_failure_cleans_owned_staging);
     RUN_TEST(test_archive_source_verify_failure_remains_retryable);
     RUN_TEST(test_archive_source_verify_cancel_preserves_source);
