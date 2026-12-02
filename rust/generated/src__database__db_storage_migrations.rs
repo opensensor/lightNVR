@@ -1958,7 +1958,7 @@ pub unsafe extern "C" fn db_storage_migration_update_progress(
     if db.is_null() || mutex.is_null() {
         return db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR;
     }
-    let mut sql: *const ::core::ffi::c_char = b"UPDATE storage_migration_jobs SET state=?,bytes_copied=?,bytes_total=?,updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? AND state IN('copying','verifying','committing');\0"
+    let mut sql: *const ::core::ffi::c_char = b"UPDATE storage_migration_jobs AS j SET state=?,bytes_copied=?,bytes_total=?,updated_at=strftime('%s','now'),revision=revision+1 WHERE j.uuid=? AND j.state IN('copying','verifying','committing') AND (?5<=j.bytes_total OR EXISTS(SELECT 1 FROM storage_targets st WHERE st.uuid=j.destination_target_uuid AND (st.target_type<>'s3' OR st.archive_budget_bytes=0 OR EXISTS(SELECT 1 FROM storage_recording_copies existing WHERE existing.recording_id=j.recording_id AND existing.target_uuid=st.uuid) OR (?5<=st.archive_budget_bytes AND COALESCE(st.recording_bytes,0)+COALESCE(st.replica_bytes,0)+COALESCE((SELECT SUM(other.bytes_total) FROM storage_migration_jobs other WHERE other.destination_target_uuid=st.uuid AND other.uuid<>j.uuid AND other.state NOT IN('completed','cleanup_pending') AND other.artifacts_cleaned=0 AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=other.recording_id AND c.target_uuid=st.uuid)),0)<=st.archive_budget_bytes-?5))));\0"
         .as_ptr() as *const ::core::ffi::c_char;
     pthread_mutex_lock(mutex);
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
@@ -1999,6 +1999,11 @@ pub unsafe extern "C" fn db_storage_migration_update_progress(
                 ::libc::intptr_t,
                 Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
             >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
+        );
+        sqlite3_bind_int64(
+            statement,
+            5 as ::core::ffi::c_int,
+            bytes_total as sqlite3_int64,
         );
         result = sqlite3_step(statement);
     }
