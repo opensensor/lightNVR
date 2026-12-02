@@ -735,6 +735,7 @@ db_storage_migration_result_t db_storage_migration_commit_location(
         if (statement) sqlite3_finalize(statement);
         statement = NULL;
     }
+    bool db_failed = (result != SQLITE_DONE);
     if (result == SQLITE_DONE && changed == 1) {
         const char *job_sql =
             "UPDATE storage_migration_jobs SET state='cleanup_pending',"
@@ -755,6 +756,7 @@ db_storage_migration_result_t db_storage_migration_commit_location(
             sqlite3_bind_text(statement, 7, job->uuid, -1, SQLITE_TRANSIENT);
             result = sqlite3_step(statement);
         }
+        if (result != SQLITE_DONE) db_failed = true;
         changed = result == SQLITE_DONE ? sqlite3_changes(db) : 0;
     }
     if (statement) sqlite3_finalize(statement);
@@ -763,6 +765,7 @@ db_storage_migration_result_t db_storage_migration_commit_location(
     if (committed) {
         result = sqlite3_exec(db, "COMMIT;", NULL, NULL, &error);
         committed = result == SQLITE_OK;
+        if (result != SQLITE_OK) db_failed = true;
     } else {
         sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
     }
@@ -772,6 +775,7 @@ db_storage_migration_result_t db_storage_migration_commit_location(
     }
     pthread_mutex_unlock(mutex);
     if (committed) return DB_STORAGE_MIGRATION_OK;
+    if (db_failed) return DB_STORAGE_MIGRATION_ERROR;
     return changed == 0 ? DB_STORAGE_MIGRATION_SOURCE_CHANGED
                         : DB_STORAGE_MIGRATION_ERROR;
 }
