@@ -976,13 +976,18 @@ unsafe extern "C" fn sha256_descriptor(
         },
         __glibc_reserved: [0; 3],
     };
-    if fstat(descriptor, &raw mut status) != 0 as ::core::ffi::c_int
-        || !(status.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t)
+    if fstat(descriptor, &raw mut status) != 0 as ::core::ffi::c_int {
+        set_error(
+            error,
+            b"Not a readable regular file\0".as_ptr() as *const ::core::ffi::c_char,
+            path,
+        );
+        return -1 as ::core::ffi::c_int;
+    }
+    if !(status.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t)
         || status.st_size < 0 as __off_t
     {
-        if *__errno_location() == 0 as ::core::ffi::c_int {
-            *__errno_location() = EINVAL;
-        }
+        *__errno_location() = EINVAL;
         set_error(
             error,
             b"Not a readable regular file\0".as_ptr() as *const ::core::ffi::c_char,
@@ -10630,6 +10635,15 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
                         0 as size_t,
                     );
                     copied = -3 as ::core::ffi::c_int;
+                } else if verify_result == C2Rust_Unnamed_1::STORAGE_S3_CONFLICT.0 {
+                    safe_strcpy(
+                        &raw mut error as *mut ::core::ffi::c_char,
+                        b"Archive source verification conflict; source content does not match expected identity\0"
+                            .as_ptr() as *const ::core::ffi::c_char,
+                        ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+                        0 as size_t,
+                    );
+                    copied = -2 as ::core::ffi::c_int;
                 } else {
                     safe_strcpy(
                         &raw mut error as *mut ::core::ffi::c_char,
