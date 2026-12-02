@@ -213,6 +213,8 @@ db_storage_migration_result_t __wrap_db_storage_migration_bind_staging(
     db_storage_migration_result_t result =
         __real_db_storage_migration_bind_staging(uuid, path, dev, ino);
     if (result == DB_STORAGE_MIGRATION_OK && cancel_restore_after_bind) {
+        safe_strcpy(cancelled_restore_staging_path, path,
+                    sizeof(cancelled_restore_staging_path), 0);
         cancel_restore_after_bind = false;
         storage_migration_job_t job;
         TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
@@ -2020,8 +2022,11 @@ static void test_replaced_s3_source_survives_migration_and_recording_cleanup(voi
         deletion_work_count += storage_deletion_process_one();
     }
     TEST_ASSERT_GREATER_THAN_INT(0, deletion_work_count);
-    TEST_ASSERT_EQUAL_INT(0, scalar("SELECT count(*) FROM storage_deletion_objects "
-                                    "WHERE deletion_kind='verified_source' AND source_etag<>'';"));
+    /* The mismatched source remains pending with its ETag binding; retrying
+     * must not convert it into an unconditional delete of the replacement. */
+    TEST_ASSERT_EQUAL_INT(1, scalar("SELECT count(*) FROM storage_deletion_objects "
+                                    "WHERE deletion_kind='verified_source' AND source_etag<>'' "
+                                    "AND state='retry_wait';"));
     TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
         storage_s3_verify(&target, restore.source_object_key, strlen(replacement),
                           checksum, NULL, error));
