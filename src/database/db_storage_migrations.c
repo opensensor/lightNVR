@@ -967,6 +967,7 @@ db_storage_migration_result_t db_storage_migration_commit_copy(
     if (statement) sqlite3_finalize(statement);
     statement = NULL;
     int changed = result == SQLITE_DONE ? 1 : 0;
+    bool job_update_conflict = false;
     if (changed) {
         const char *job_sql =
             "UPDATE storage_migration_jobs SET state='completed',checksum=?,"
@@ -981,6 +982,7 @@ db_storage_migration_result_t db_storage_migration_commit_copy(
             result = sqlite3_step(statement);
         }
         changed = result == SQLITE_DONE ? sqlite3_changes(db) : 0;
+        job_update_conflict = (result == SQLITE_DONE && changed == 0);
     }
     if (statement) sqlite3_finalize(statement);
     bool committed = result == SQLITE_DONE && changed == 1;
@@ -993,6 +995,7 @@ db_storage_migration_result_t db_storage_migration_commit_copy(
     if (committed) return DB_STORAGE_MIGRATION_OK;
     if (source_checked && source_matches != 1)
         return DB_STORAGE_MIGRATION_SOURCE_CHANGED;
+    if (job_update_conflict) return DB_STORAGE_MIGRATION_CONFLICT;
     return primary == SQLITE_CONSTRAINT
         ? DB_STORAGE_MIGRATION_CONFLICT : DB_STORAGE_MIGRATION_ERROR;
 }
