@@ -486,9 +486,9 @@
     },
     {
       "c": "src/database/db_storage_migrations.c",
-      "c_sha256": "7e9593a39b6e217468fe8cf5cea9f410053d57207bac332ceb4b699cce638d5d",
+      "c_sha256": "b956949a5a35c3101556b6723055e9f6f61ab5706f617d5b41141722a626db9a",
       "rust": "generated/src__database__db_storage_migrations.rs",
-      "rust_sha256": "03f88eed1bd7a65efcbc7de9bf5aadc98501d2a133038ef2fb0b1296a93a4c05",
+      "rust_sha256": "7ea4bfc5d56011bdb68e1383ed197d36bf2406d9d95b7572c3c0ae2731fa3bb9",
       "adapted": false
     },
     {

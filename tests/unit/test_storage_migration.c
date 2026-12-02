@@ -33,7 +33,8 @@ static char worker_lock_path[MAX_PATH_LENGTH];
 static bool shrink_budget_before_insert;
 static int budget_change_result;
 static enum { NO_PREPARE_FAULT, SOURCE_ETAG_PREPARE_FAULT,
-              RETRY_UPDATE_PREPARE_FAULT, JOB_LOOKUP_PREPARE_FAULT } prepare_fault;
+              RETRY_UPDATE_PREPARE_FAULT, JOB_LOOKUP_PREPARE_FAULT,
+              STAGING_UPDATE_PREPARE_FAULT, COPY_SOURCE_PREPARE_FAULT } prepare_fault;
 
 int __real_sqlite3_prepare_v2(sqlite3 *, const char *, int, sqlite3_stmt **, const char **);
 
@@ -44,7 +45,11 @@ int __wrap_sqlite3_prepare_v2(sqlite3 *db, const char *sql, int length,
                 (prepare_fault == RETRY_UPDATE_PREPARE_FAULT &&
                  strncmp(sql, "UPDATE storage_migration_jobs SET state='queued'", 48) == 0) ||
                 (prepare_fault == JOB_LOOKUP_PREPARE_FAULT &&
-                 strstr(sql, "FROM storage_migration_jobs j WHERE j.uuid=? LIMIT 1;") != NULL);
+                 strstr(sql, "FROM storage_migration_jobs j WHERE j.uuid=? LIMIT 1;") != NULL) ||
+                (prepare_fault == STAGING_UPDATE_PREPARE_FAULT &&
+                 strstr(sql, "UPDATE storage_migration_jobs SET staging_path=") != NULL) ||
+                (prepare_fault == COPY_SOURCE_PREPARE_FAULT &&
+                 strstr(sql, "SELECT count(*) FROM recordings WHERE id=? AND is_complete=1") != NULL);
     if (fail) {
         prepare_fault = NO_PREPARE_FAULT;
         *statement = NULL;
@@ -245,7 +250,7 @@ void test_commit_failure_keeps_source_and_original_location(void) {
         "DROP TRIGGER fail_migration_commit;", NULL, NULL, NULL));
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
         db_storage_migration_get(job.uuid, &job));
-    TEST_ASSERT_EQUAL_STRING("failed", job.state);
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
 
     recording_metadata_t recording;
     TEST_ASSERT_EQUAL_INT(
@@ -255,6 +260,16 @@ void test_commit_failure_keeps_source_and_original_location(void) {
 
     TEST_ASSERT_EQUAL_INT(0, access(source_path, R_OK));
     assert_file_equals_payload(source_path, payload);
+
+    /* The temporary database failure is retryable after the trigger is removed. */
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET next_attempt_at=0 WHERE state='retry_wait';",
+        NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
+    assert_file_equals_payload(destination_path, payload);
 }
 
 void test_restart_interrupted_copy_is_reclaimed_and_completed(void) {
@@ -489,6 +504,34 @@ void test_retry_reports_update_and_lookup_errors(void) {
     TEST_ASSERT_EQUAL_INT(NO_PREPARE_FAULT, prepare_fault);
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_CONFLICT,
         db_storage_migration_retry(job.uuid, &job));
+}
+
+void test_staging_prepare_failure_is_database_error(void) {
+    uint64_t recording_id = add_complete_recording("staging database error");
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    prepare_fault = STAGING_UPDATE_PREPARE_FAULT;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_ERROR,
+        db_storage_migration_bind_staging(job.uuid, destination_path, 1, 2));
+    TEST_ASSERT_EQUAL_INT(NO_PREPARE_FAULT, prepare_fault);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_bind_staging(job.uuid, destination_path, 1, 2));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_CONFLICT,
+        db_storage_migration_bind_staging(job.uuid, destination_path, 1, 2));
+}
+
+void test_copy_source_prepare_failure_is_database_error(void) {
+    uint64_t recording_id = add_complete_recording("copy source database error");
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    safe_strcpy(job.operation, "copy", sizeof(job.operation), 0);
+    prepare_fault = COPY_SOURCE_PREPARE_FAULT;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_ERROR,
+        db_storage_migration_commit_copy(&job,
+            "0000000000000000000000000000000000000000000000000000000000000000"));
+    TEST_ASSERT_EQUAL_INT(NO_PREPARE_FAULT, prepare_fault);
 }
 
 void test_destination_collision_fails_without_changing_source(void) {
@@ -727,6 +770,8 @@ int main(void) {
     RUN_TEST(test_create_rechecks_budget_at_insert);
     RUN_TEST(test_source_etag_bind_reports_database_error);
     RUN_TEST(test_retry_reports_update_and_lookup_errors);
+    RUN_TEST(test_staging_prepare_failure_is_database_error);
+    RUN_TEST(test_copy_source_prepare_failure_is_database_error);
     RUN_TEST(test_destination_collision_fails_without_changing_source);
     RUN_TEST(test_verified_copy_retains_source_and_registers_replica);
     RUN_TEST(test_cancelled_job_can_be_manually_retried);

@@ -118,7 +118,8 @@ static db_storage_migration_result_t staging_update(
     int changed = sqlite3_changes(db);
     if (statement) sqlite3_finalize(statement);
     pthread_mutex_unlock(mutex);
-    return rc == SQLITE_DONE && changed == 1 ? DB_STORAGE_MIGRATION_OK : DB_STORAGE_MIGRATION_CONFLICT;
+    if (rc != SQLITE_DONE) return DB_STORAGE_MIGRATION_ERROR;
+    return changed == 1 ? DB_STORAGE_MIGRATION_OK : DB_STORAGE_MIGRATION_CONFLICT;
 }
 
 db_storage_migration_result_t db_storage_migration_bind_staging(
@@ -735,6 +736,7 @@ db_storage_migration_result_t db_storage_migration_commit_location(
         if (statement) sqlite3_finalize(statement);
         statement = NULL;
     }
+    bool db_failed = (result != SQLITE_DONE);
     if (result == SQLITE_DONE && changed == 1) {
         const char *job_sql =
             "UPDATE storage_migration_jobs SET state='cleanup_pending',"
@@ -755,6 +757,7 @@ db_storage_migration_result_t db_storage_migration_commit_location(
             sqlite3_bind_text(statement, 7, job->uuid, -1, SQLITE_TRANSIENT);
             result = sqlite3_step(statement);
         }
+        if (result != SQLITE_DONE) db_failed = true;
         changed = result == SQLITE_DONE ? sqlite3_changes(db) : 0;
     }
     if (statement) sqlite3_finalize(statement);
@@ -763,6 +766,7 @@ db_storage_migration_result_t db_storage_migration_commit_location(
     if (committed) {
         result = sqlite3_exec(db, "COMMIT;", NULL, NULL, &error);
         committed = result == SQLITE_OK;
+        if (result != SQLITE_OK) db_failed = true;
     } else {
         sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
     }
@@ -772,6 +776,7 @@ db_storage_migration_result_t db_storage_migration_commit_location(
     }
     pthread_mutex_unlock(mutex);
     if (committed) return DB_STORAGE_MIGRATION_OK;
+    if (db_failed) return DB_STORAGE_MIGRATION_ERROR;
     return changed == 0 ? DB_STORAGE_MIGRATION_SOURCE_CHANGED
                         : DB_STORAGE_MIGRATION_ERROR;
 }
@@ -854,6 +859,7 @@ db_storage_migration_result_t db_storage_migration_commit_copy(
     int result = sqlite3_exec(db, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
     sqlite3_stmt *statement = NULL;
     int source_matches = 0;
+    bool source_checked = false;
     if (result == SQLITE_OK) {
         const char *source_sql =
             "SELECT count(*) FROM recordings WHERE id=? AND is_complete=1 "
@@ -868,6 +874,7 @@ db_storage_migration_result_t db_storage_migration_commit_copy(
                               SQLITE_TRANSIENT);
             if (sqlite3_step(statement) == SQLITE_ROW) {
                 source_matches = sqlite3_column_int(statement, 0);
+                source_checked = true;
                 result = SQLITE_OK;
             } else {
                 result = SQLITE_ERROR;
@@ -923,7 +930,8 @@ db_storage_migration_result_t db_storage_migration_commit_copy(
     if (!committed) sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
     pthread_mutex_unlock(mutex);
     if (committed) return DB_STORAGE_MIGRATION_OK;
-    if (source_matches != 1) return DB_STORAGE_MIGRATION_SOURCE_CHANGED;
+    if (source_checked && source_matches != 1)
+        return DB_STORAGE_MIGRATION_SOURCE_CHANGED;
     return primary == SQLITE_CONSTRAINT
         ? DB_STORAGE_MIGRATION_CONFLICT : DB_STORAGE_MIGRATION_ERROR;
 }
