@@ -37,6 +37,8 @@ static bool fail_source_unlinkat;
 static int quarantine_error, committing_replacement;
 static bool restore_collision, commit_failure_replacement, cancel_after_publication;
 static bool replace_source_after_staging;
+static bool replace_destination_after_commit;
+static int fail_staging_stat_call, staging_stat_calls;
 static bool fail_verified_rehash_read, verified_rehash_read_failed;
 
 static bool replace_destination_after_source_staging;
@@ -57,6 +59,24 @@ static atomic_bool concurrent_start_returned;
 static atomic_bool concurrent_start_waiting;
 static atomic_int concurrent_start_result;
 static _Thread_local bool tracking_concurrent_start;
+
+int __real_fstat(int fd, struct stat *info);
+int __wrap_fstat(int fd, struct stat *info) {
+    if (fail_staging_stat_call) {
+        char descriptor_path[64], path[MAX_PATH_LENGTH];
+        snprintf(descriptor_path, sizeof(descriptor_path), "/proc/self/fd/%d", fd);
+        ssize_t length = readlink(descriptor_path, path, sizeof(path) - 1);
+        if (length > 0) {
+            path[length] = '\0';
+            if (!strcmp(path, temporary_path) && ++staging_stat_calls == fail_staging_stat_call) {
+                fail_staging_stat_call = 0;
+                errno = EIO;
+                return -1;
+            }
+        }
+    }
+    return __real_fstat(fd, info);
+}
 
 ssize_t __real_read(int fd, void *buffer, size_t count);
 ssize_t __wrap_read(int fd, void *buffer, size_t count) {
@@ -369,6 +389,11 @@ db_storage_migration_result_t __wrap_db_storage_migration_commit_location(
     }
     db_storage_migration_result_t result =
         __real_db_storage_migration_commit_location(job, path, checksum);
+    if (result == DB_STORAGE_MIGRATION_OK && replace_destination_after_commit) {
+        replace_destination_after_commit = false;
+        TEST_ASSERT_EQUAL_INT(0, rename(destination_path, verified_part));
+        put_file(destination_path, payload);
+    }
     if (result == DB_STORAGE_MIGRATION_OK && replace_source_after_commit) {
         int mode = replace_source_after_commit;
         replace_source_after_commit = 0;
@@ -447,6 +472,8 @@ void setUp(void) {
     remove_source_after_commit = false;
     stage_source_after_commit = false;
     replace_source_after_staging = false;
+    replace_destination_after_commit = false;
+    fail_staging_stat_call = staging_stat_calls = 0;
     fail_verified_rehash_read = verified_rehash_read_failed = false;
     replace_destination_after_source_staging = false;
     fail_source_unlinkat = false;
@@ -672,6 +699,39 @@ static void test_source_path_reused_during_cleanup_is_preserved(void) {
     TEST_ASSERT_EQUAL_STRING("completed", job.state);
     assert_bytes(source_path, "new recording at old path");
     assert_bytes(destination_path, payload);
+}
+
+static void test_same_bytes_destination_replaced_after_commit_retains_source(void) {
+    storage_migration_job_t job;
+    create_job(&job, "move");
+    replace_destination_after_commit = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_FALSE(replace_destination_after_commit);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cleanup_pending", job.state);
+    assert_bytes(source_path, payload);
+    assert_bytes(destination_path, payload);
+    assert_bytes(verified_part, payload);
+}
+
+static void check_destination_stat_failure_is_retryable(int call, const char *message) {
+    storage_migration_job_t job; uint64_t id = create_job(&job, "move");
+    fail_staging_stat_call = call;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(0, fail_staging_stat_call);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_NOT_NULL(strstr(job.last_error, message));
+    assert_source_location(id);
+    TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
+}
+
+static void test_destination_preverification_stat_failure_is_retryable(void) {
+    check_destination_stat_failure_is_retryable(2, "Cannot stat destination before verification");
+}
+
+static void test_destination_postverification_stat_failure_is_retryable(void) {
+    check_destination_stat_failure_is_retryable(4, "Cannot stat destination after verification");
 }
 
 static void test_destination_replaced_during_source_cleanup_retains_source(void) {
@@ -1348,6 +1408,9 @@ int main(void) {
     RUN_TEST(test_same_bytes_source_replacement_is_retained);
     RUN_TEST(test_source_path_reused_during_cleanup_is_preserved);
     RUN_TEST(test_destination_replaced_during_source_cleanup_retains_source);
+    RUN_TEST(test_same_bytes_destination_replaced_after_commit_retains_source);
+    RUN_TEST(test_destination_preverification_stat_failure_is_retryable);
+    RUN_TEST(test_destination_postverification_stat_failure_is_retryable);
     RUN_TEST(test_source_already_removed_after_commit_completes_cleanup);
     RUN_TEST(test_missing_source_cleanup_retries_parent_sync_failure);
     RUN_TEST(test_staged_source_missing_at_path_remains_pending);
