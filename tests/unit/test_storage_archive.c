@@ -2799,7 +2799,7 @@ static void test_cancelled_download_preserves_replacement_staging_path(void) {
     TEST_ASSERT_NOT_NULL(file);
     char contents[32] = {0};
     TEST_ASSERT_EQUAL_size_t(strlen("replacement sentinel"),
-        fread(contents, 1, sizeof(contents), file));
+        fread(contents, 1, sizeof(contents) - 1, file));
     TEST_ASSERT_EQUAL_STRING("replacement sentinel", contents);
     TEST_ASSERT_EQUAL_INT(0, fclose(file));
     TEST_ASSERT_EQUAL_INT(0, unlink(path));
@@ -2827,7 +2827,7 @@ static void test_successful_download_rejects_replaced_staging_path(void) {
     TEST_ASSERT_NOT_NULL(file);
     char contents[32] = {0};
     TEST_ASSERT_EQUAL_size_t(strlen("replacement sentinel"),
-        fread(contents, 1, sizeof(contents), file));
+        fread(contents, 1, sizeof(contents) - 1, file));
     TEST_ASSERT_EQUAL_STRING("replacement sentinel", contents);
     TEST_ASSERT_EQUAL_INT(0, fclose(file));
     TEST_ASSERT_EQUAL_INT(0, unlink(path));
