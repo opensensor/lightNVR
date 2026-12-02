@@ -153,6 +153,11 @@ pub struct storage_migration_job_t {
     pub source_ctime_sec: int64_t,
     pub source_ctime_nsec: int64_t,
     pub source_etag: [::core::ffi::c_char; 192],
+    pub destination_identity_known: bool,
+    pub destination_dev: uint64_t,
+    pub destination_ino: uint64_t,
+    pub destination_ctime_sec: int64_t,
+    pub destination_ctime_nsec: int64_t,
     pub staging_path: [::core::ffi::c_char; 512],
     pub staging_dev: uint64_t,
     pub staging_ino: uint64_t,
@@ -301,6 +306,14 @@ unsafe extern "C" fn populate(
     );
     (*job).staging_dev = sqlite3_column_int64(statement, 32 as ::core::ffi::c_int) as uint64_t;
     (*job).staging_ino = sqlite3_column_int64(statement, 33 as ::core::ffi::c_int) as uint64_t;
+    (*job).destination_identity_known =
+        sqlite3_column_int(statement, 34 as ::core::ffi::c_int) != 0 as ::core::ffi::c_int;
+    (*job).destination_dev = sqlite3_column_int64(statement, 35 as ::core::ffi::c_int) as uint64_t;
+    (*job).destination_ino = sqlite3_column_int64(statement, 36 as ::core::ffi::c_int) as uint64_t;
+    (*job).destination_ctime_sec =
+        sqlite3_column_int64(statement, 37 as ::core::ffi::c_int) as int64_t;
+    (*job).destination_ctime_nsec =
+        sqlite3_column_int64(statement, 38 as ::core::ffi::c_int) as int64_t;
 }
 unsafe extern "C" fn staging_update(
     mut uuid: *const ::core::ffi::c_char,
@@ -468,7 +481,7 @@ unsafe extern "C" fn get_locked(
     mut uuid: *const ::core::ffi::c_char,
     mut job: *mut storage_migration_job_t,
 ) -> db_storage_migration_result_t {
-    let mut sql: *const ::core::ffi::c_char = b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0),j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec,j.source_etag,j.staging_path,j.staging_dev,j.staging_ino FROM storage_migration_jobs j WHERE j.uuid=? LIMIT 1;\0"
+    let mut sql: *const ::core::ffi::c_char = b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0),j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec,j.source_etag,j.staging_path,j.staging_dev,j.staging_ino,j.destination_identity_known,j.destination_dev,j.destination_ino,j.destination_ctime_sec,j.destination_ctime_nsec FROM storage_migration_jobs j WHERE j.uuid=? LIMIT 1;\0"
         .as_ptr() as *const ::core::ffi::c_char;
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     let mut result: ::core::ffi::c_int = sqlite3_prepare_v2(
@@ -1662,7 +1675,7 @@ pub unsafe extern "C" fn db_storage_migration_list(
     if db.is_null() || mutex.is_null() {
         return -1 as ::core::ffi::c_int;
     }
-    let mut sql: *const ::core::ffi::c_char = b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0),j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec,j.source_etag,j.staging_path,j.staging_dev,j.staging_ino FROM storage_migration_jobs j ORDER BY j.created_at DESC,j.uuid LIMIT ?;\0"
+    let mut sql: *const ::core::ffi::c_char = b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0),j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec,j.source_etag,j.staging_path,j.staging_dev,j.staging_ino,j.destination_identity_known,j.destination_dev,j.destination_ino,j.destination_ctime_sec,j.destination_ctime_nsec FROM storage_migration_jobs j ORDER BY j.created_at DESC,j.uuid LIMIT ?;\0"
         .as_ptr() as *const ::core::ffi::c_char;
     pthread_mutex_lock(mutex);
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
@@ -1708,10 +1721,10 @@ unsafe extern "C" fn claim_job(
         return -1 as ::core::ffi::c_int;
     }
     let mut select_sql: *const ::core::ffi::c_char = if interrupted as ::core::ffi::c_int != 0 {
-        b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0),j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec,j.source_etag,j.staging_path,j.staging_dev,j.staging_ino FROM storage_migration_jobs j WHERE j.state IN('copying','verifying','committing') AND j.cancel_requested=0 ORDER BY j.created_at,j.uuid LIMIT 1;\0"
+        b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0),j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec,j.source_etag,j.staging_path,j.staging_dev,j.staging_ino,j.destination_identity_known,j.destination_dev,j.destination_ino,j.destination_ctime_sec,j.destination_ctime_nsec FROM storage_migration_jobs j WHERE j.state IN('copying','verifying','committing') AND j.cancel_requested=0 ORDER BY j.created_at,j.uuid LIMIT 1;\0"
             .as_ptr() as *const ::core::ffi::c_char
     } else {
-        b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0),j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec,j.source_etag,j.staging_path,j.staging_dev,j.staging_ino FROM storage_migration_jobs j WHERE (j.state='cleanup_pending' AND j.next_attempt_at<=strftime('%s','now')) OR ((j.cancel_requested=0 AND j.attempt_count<j.max_attempts AND (j.state='queued' OR (j.state='retry_wait' AND j.next_attempt_at<=strftime('%s','now')))) AND (j.window_start_minute=j.window_end_minute OR (j.window_start_minute<j.window_end_minute AND  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))>=j.window_start_minute AND  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))<j.window_end_minute) OR (j.window_start_minute>j.window_end_minute AND ( (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))>=j.window_start_minute OR  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))<j.window_end_minute)))) ORDER BY CASE WHEN j.state='cleanup_pending' THEN 0 ELSE 1 END,j.created_at,j.uuid LIMIT 1;\0"
+        b"SELECT j.uuid,j.recording_id,COALESCE(j.owner_user_id,0),j.operation,j.source_target_uuid,j.source_object_key,j.destination_target_uuid,j.destination_object_key,j.state,j.checksum,j.bytes_total,j.bytes_copied,j.attempt_count,j.max_attempts,j.next_attempt_at,j.last_error,j.cancel_requested,j.bandwidth_limit_bps,j.window_start_minute,j.window_end_minute,j.revision,j.created_at,j.updated_at,COALESCE(j.started_at,0),COALESCE(j.completed_at,0),j.source_identity_known,j.source_dev,j.source_ino,j.source_ctime_sec,j.source_ctime_nsec,j.source_etag,j.staging_path,j.staging_dev,j.staging_ino,j.destination_identity_known,j.destination_dev,j.destination_ino,j.destination_ctime_sec,j.destination_ctime_nsec FROM storage_migration_jobs j WHERE (j.state='cleanup_pending' AND j.next_attempt_at<=strftime('%s','now')) OR ((j.cancel_requested=0 AND j.attempt_count<j.max_attempts AND (j.state='queued' OR (j.state='retry_wait' AND j.next_attempt_at<=strftime('%s','now')))) AND (j.window_start_minute=j.window_end_minute OR (j.window_start_minute<j.window_end_minute AND  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))>=j.window_start_minute AND  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))<j.window_end_minute) OR (j.window_start_minute>j.window_end_minute AND ( (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))>=j.window_start_minute OR  (CAST(strftime('%H','now','localtime') AS INTEGER)*60+  CAST(strftime('%M','now','localtime') AS INTEGER))<j.window_end_minute)))) ORDER BY CASE WHEN j.state='cleanup_pending' THEN 0 ELSE 1 END,j.created_at,j.uuid LIMIT 1;\0"
             .as_ptr() as *const ::core::ffi::c_char
     };
     pthread_mutex_lock(mutex);
@@ -2187,7 +2200,7 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
         statement = ::core::ptr::null_mut::<sqlite3_stmt>();
     }
     if result == SQLITE_DONE && changed == 1 as ::core::ffi::c_int {
-        let mut job_sql: *const ::core::ffi::c_char = b"UPDATE storage_migration_jobs SET state='cleanup_pending',checksum=?,bytes_copied=bytes_total,last_error='',updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? AND state NOT IN('completed','failed','cancelled') AND cancel_requested=0;\0"
+        let mut job_sql: *const ::core::ffi::c_char = b"UPDATE storage_migration_jobs SET state='cleanup_pending',checksum=?,bytes_copied=bytes_total,last_error='',destination_identity_known=?,destination_dev=?,destination_ino=?,destination_ctime_sec=?,destination_ctime_nsec=?,updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? AND state NOT IN('completed','failed','cancelled') AND cancel_requested=0;\0"
             .as_ptr() as *const ::core::ffi::c_char;
         result = sqlite3_prepare_v2(
             db,
@@ -2207,9 +2220,38 @@ pub unsafe extern "C" fn db_storage_migration_commit_location(
                     Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>,
                 >(-1 as ::core::ffi::c_int as ::libc::intptr_t),
             );
-            sqlite3_bind_text(
+            sqlite3_bind_int(
                 statement,
                 2 as ::core::ffi::c_int,
+                if (*job).destination_identity_known as ::core::ffi::c_int != 0 {
+                    1 as ::core::ffi::c_int
+                } else {
+                    0 as ::core::ffi::c_int
+                },
+            );
+            sqlite3_bind_int64(
+                statement,
+                3 as ::core::ffi::c_int,
+                (*job).destination_dev as sqlite3_int64,
+            );
+            sqlite3_bind_int64(
+                statement,
+                4 as ::core::ffi::c_int,
+                (*job).destination_ino as sqlite3_int64,
+            );
+            sqlite3_bind_int64(
+                statement,
+                5 as ::core::ffi::c_int,
+                (*job).destination_ctime_sec as sqlite3_int64,
+            );
+            sqlite3_bind_int64(
+                statement,
+                6 as ::core::ffi::c_int,
+                (*job).destination_ctime_nsec as sqlite3_int64,
+            );
+            sqlite3_bind_text(
+                statement,
+                7 as ::core::ffi::c_int,
                 &raw const (*job).uuid as *const ::core::ffi::c_char,
                 -1 as ::core::ffi::c_int,
                 ::core::mem::transmute::<
@@ -2727,6 +2769,11 @@ pub unsafe extern "C" fn db_storage_migration_request_cancel(
         source_ctime_sec: 0,
         source_ctime_nsec: 0,
         source_etag: [0; 192],
+        destination_identity_known: false,
+        destination_dev: 0,
+        destination_ino: 0,
+        destination_ctime_sec: 0,
+        destination_ctime_nsec: 0,
         staging_path: [0; 512],
         staging_dev: 0,
         staging_ino: 0,
@@ -2949,6 +2996,11 @@ pub unsafe extern "C" fn db_storage_migration_retry(
             source_ctime_sec: 0,
             source_ctime_nsec: 0,
             source_etag: [0; 192],
+            destination_identity_known: false,
+            destination_dev: 0,
+            destination_ino: 0,
+            destination_ctime_sec: 0,
+            destination_ctime_nsec: 0,
             staging_path: [0; 512],
             staging_dev: 0,
             staging_ino: 0,
