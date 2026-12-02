@@ -1610,12 +1610,15 @@ static int restore_to_filesystem(storage_migration_job_t *job, const storage_tar
         char verified_hash[65];
         int verify_result = sha256_descriptor(temp_fd, temporary, &verified_bytes,
                                               job, verified_hash, error);
-        if (verify_result != 0 ||
-            verified_bytes != job->bytes_total ||
-            strcmp(verified_hash, checksum) != 0 ||
-            fstat(temp_fd, &temp_fd_stat_after) != 0 ||
-            !same_verified_file_unchanged(&temp_fd_stat, &temp_fd_stat_after)) {
-            result = verify_result == -3 ? -3 : -2;
+        if (verify_result != 0) {
+            result = (verify_result == -3) ? -3 : -1;
+        } else if (verified_bytes != job->bytes_total ||
+                   strcmp(verified_hash, checksum) != 0) {
+            result = -2;
+        } else if (fstat(temp_fd, &temp_fd_stat_after) != 0) {
+            result = -1;
+        } else if (!same_verified_file_unchanged(&temp_fd_stat, &temp_fd_stat_after)) {
+            result = -2;
         }
     }
     if (!result)
