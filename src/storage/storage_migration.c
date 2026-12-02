@@ -652,15 +652,21 @@ static int publish_verified_temporary(int descriptor, const struct stat *verifie
     struct stat rehashed;
     int hash_result = sha256_descriptor(descriptor, temporary, &published_size, job,
                                         published_checksum, error);
-    if (hash_result != 0 ||
-        published_size != expected_size ||
+    if (hash_result != 0) {
+        result = hash_result;
+        goto restore;
+    }
+    if (fstat(descriptor, &rehashed) != 0) {
+        set_error(error, "Cannot recheck verified temporary", temporary);
+        result = -1;
+        goto restore;
+    }
+    if (published_size != expected_size ||
         strcmp(published_checksum, expected_checksum) != 0 ||
-        fstat(descriptor, &rehashed) != 0 ||
         !same_verified_file_unchanged(&current, &rehashed)) {
-        if (hash_result == 0)
-            safe_strcpy(error, "Verified temporary content changed before publication",
-                        STORAGE_MIGRATION_ERROR_MAX, 0);
-        result = (hash_result == -3) ? -3 : ((hash_result == -1) ? -1 : -2);
+        safe_strcpy(error, "Verified temporary content changed before publication",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        result = -2;
         goto restore;
     }
     if (move_migration_noreplace(private_fd, "verified", parent, destination_leaf) != 0) {
