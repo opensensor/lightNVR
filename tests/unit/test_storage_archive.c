@@ -525,6 +525,10 @@ static void test_transient_s3_reverification_failure_remains_retryable(void) {
     check_commit_reverification_failure(STORAGE_S3_ERROR, "retry_wait");
 }
 
+static void test_interrupted_s3_reverification_without_operator_cancel_retries(void) {
+    check_commit_reverification_failure(STORAGE_S3_CANCELLED, "retry_wait");
+}
+
 static void test_verified_archive_and_retrieval(void) {
     uint64_t id = recording(false);
     storage_target_t target = archive_target("archive", true);
@@ -3746,6 +3750,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_verified_archive_and_retrieval);
     RUN_TEST(test_changed_s3_destination_blocks_catalog_commit);
     RUN_TEST(test_transient_s3_reverification_failure_remains_retryable);
+    RUN_TEST(test_interrupted_s3_reverification_without_operator_cancel_retries);
     RUN_TEST(test_verification_failure_preserves_source);
     RUN_TEST(test_protected_recording_archives_after_ordinary_expiry);
     RUN_TEST(test_archive_budget_queues_only_needed_oldest_recordings);

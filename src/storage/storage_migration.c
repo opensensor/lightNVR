@@ -652,15 +652,21 @@ static int publish_verified_temporary(int descriptor, const struct stat *verifie
     struct stat rehashed;
     int hash_result = sha256_descriptor(descriptor, temporary, &published_size, job,
                                         published_checksum, error);
-    if (hash_result != 0 ||
-        published_size != expected_size ||
+    if (hash_result != 0) {
+        result = hash_result;
+        goto restore;
+    }
+    if (fstat(descriptor, &rehashed) != 0) {
+        set_error(error, "Cannot recheck verified temporary", temporary);
+        result = -1;
+        goto restore;
+    }
+    if (published_size != expected_size ||
         strcmp(published_checksum, expected_checksum) != 0 ||
-        fstat(descriptor, &rehashed) != 0 ||
         !same_verified_file_unchanged(&current, &rehashed)) {
-        if (hash_result == 0)
-            safe_strcpy(error, "Verified temporary content changed before publication",
-                        STORAGE_MIGRATION_ERROR_MAX, 0);
-        result = hash_result == -3 ? -3 : -2;
+        safe_strcpy(error, "Verified temporary content changed before publication",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        result = -2;
         goto restore;
     }
     if (move_migration_noreplace(private_fd, "verified", parent, destination_leaf) != 0) {
@@ -1790,12 +1796,18 @@ static int process_one_exclusive(void) {
             job.destination_object_key, job.bytes_total, checksum,
             &final_verify_control, error);
         if (object_verified != STORAGE_S3_OK) {
-            if (object_verified == STORAGE_S3_CANCELLED || migration_cancel_requested(&job))
+            if (migration_cancel_requested(&job)) {
                 db_storage_migration_mark_cancelled(job.uuid, &job);
-            else
+            } else if (object_verified == STORAGE_S3_CANCELLED) {
+                db_storage_migration_record_failure(
+                    &job,
+                    error[0] ? error : "Final verification interrupted; retrying later",
+                    true);
+            } else {
                 db_storage_migration_record_failure(&job,
                     error[0] ? error : "Published destination could not be reverified before commit",
                     object_verified != STORAGE_S3_CONFLICT);
+            }
             release_publication(&publication);
             return 1;
         }

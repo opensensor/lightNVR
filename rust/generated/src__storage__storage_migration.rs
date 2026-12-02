@@ -3474,33 +3474,37 @@ unsafe extern "C" fn publish_verified_temporary(
                                     &raw mut published_checksum as *mut ::core::ffi::c_char,
                                     error,
                                 );
-                                if hash_result != 0 as ::core::ffi::c_int
-                                    || published_size != expected_size
+                                if hash_result != 0 as ::core::ffi::c_int {
+                                    result = hash_result;
+                                } else if fstat(descriptor, &raw mut rehashed)
+                                    != 0 as ::core::ffi::c_int
+                                {
+                                    set_error(
+                                        error,
+                                        b"Cannot recheck verified temporary\0".as_ptr()
+                                            as *const ::core::ffi::c_char,
+                                        temporary,
+                                    );
+                                    result = -1 as ::core::ffi::c_int;
+                                } else if published_size != expected_size
                                     || strcmp(
                                         &raw mut published_checksum as *mut ::core::ffi::c_char,
                                         expected_checksum,
                                     ) != 0 as ::core::ffi::c_int
-                                    || fstat(descriptor, &raw mut rehashed)
-                                        != 0 as ::core::ffi::c_int
                                     || !same_verified_file_unchanged(
                                         &raw mut current,
                                         &raw mut rehashed,
                                     )
                                 {
-                                    if hash_result == 0 as ::core::ffi::c_int {
-                                        safe_strcpy(
-                                            error,
-                                            b"Verified temporary content changed before publication\0"
-                                                .as_ptr() as *const ::core::ffi::c_char,
-                                            STORAGE_MIGRATION_ERROR_MAX as size_t,
-                                            0 as size_t,
-                                        );
-                                    }
-                                    result = if hash_result == -3 as ::core::ffi::c_int {
-                                        -3 as ::core::ffi::c_int
-                                    } else {
-                                        -2 as ::core::ffi::c_int
-                                    };
+                                    safe_strcpy(
+                                        error,
+                                        b"Verified temporary content changed before publication\0"
+                                            .as_ptr()
+                                            as *const ::core::ffi::c_char,
+                                        STORAGE_MIGRATION_ERROR_MAX as size_t,
+                                        0 as size_t,
+                                    );
+                                    result = -2 as ::core::ffi::c_int;
                                 } else if move_migration_noreplace(
                                     private_fd,
                                     b"verified\0".as_ptr() as *const ::core::ffi::c_char,
@@ -10790,12 +10794,21 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
             &raw mut error as *mut ::core::ffi::c_char,
         );
         if object_verified != C2Rust_Unnamed_1::STORAGE_S3_OK.0 {
-            if object_verified == C2Rust_Unnamed_1::STORAGE_S3_CANCELLED.0
-                || migration_cancel_requested(&raw mut job) as ::core::ffi::c_int != 0
-            {
+            if migration_cancel_requested(&raw mut job) {
                 db_storage_migration_mark_cancelled(
                     &raw mut job.uuid as *mut ::core::ffi::c_char,
                     &raw mut job,
+                );
+            } else if object_verified == C2Rust_Unnamed_1::STORAGE_S3_CANCELLED.0 {
+                db_storage_migration_record_failure(
+                    &raw mut job,
+                    if error[0usize] as ::core::ffi::c_int != 0 {
+                        &raw mut error as *mut ::core::ffi::c_char
+                    } else {
+                        b"Final verification interrupted; retrying later\0".as_ptr()
+                            as *const ::core::ffi::c_char
+                    },
+                    r#true != 0,
                 );
             } else {
                 db_storage_migration_record_failure(

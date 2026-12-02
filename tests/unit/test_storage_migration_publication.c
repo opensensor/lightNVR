@@ -37,6 +37,7 @@ static bool fail_source_unlinkat;
 static int quarantine_error, committing_replacement;
 static bool restore_collision, commit_failure_replacement, cancel_after_publication;
 static bool replace_source_after_staging;
+static bool fail_verified_rehash_read, verified_rehash_read_failed;
 
 static bool replace_destination_after_source_staging;
 static int replace_source_after_commit;
@@ -56,6 +57,25 @@ static atomic_bool concurrent_start_returned;
 static atomic_bool concurrent_start_waiting;
 static atomic_int concurrent_start_result;
 static _Thread_local bool tracking_concurrent_start;
+
+ssize_t __real_read(int fd, void *buffer, size_t count);
+ssize_t __wrap_read(int fd, void *buffer, size_t count) {
+    if (fail_verified_rehash_read) {
+        char descriptor_path[64], path[MAX_PATH_LENGTH];
+        snprintf(descriptor_path, sizeof(descriptor_path), "/proc/self/fd/%d", fd);
+        ssize_t length = readlink(descriptor_path, path, sizeof(path) - 1);
+        if (length > 0) {
+            path[length] = '\0';
+            if (strstr(path, ".publish-") && strstr(path, "/verified")) {
+                fail_verified_rehash_read = false;
+                verified_rehash_read_failed = true;
+                errno = EIO;
+                return -1;
+            }
+        }
+    }
+    return __real_read(fd, buffer, count);
+}
 
 int __real_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *mutex);
 int __wrap_pthread_cond_wait(pthread_cond_t *condition, pthread_mutex_t *mutex) {
@@ -427,6 +447,7 @@ void setUp(void) {
     remove_source_after_commit = false;
     stage_source_after_commit = false;
     replace_source_after_staging = false;
+    fail_verified_rehash_read = verified_rehash_read_failed = false;
     replace_destination_after_source_staging = false;
     fail_source_unlinkat = false;
     existing_bind_injection = 0; private_artifact[0] = 0;
@@ -1158,6 +1179,18 @@ static void test_cancelled_publication_does_not_unlink_substituted_destination(v
     TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
     assert_cleanup_pending(&job, "cancelled");
 }
+static void test_verified_temporary_read_error_is_retryable(void) {
+    storage_migration_job_t job; uint64_t id = create_job(&job, "move");
+    fail_verified_rehash_read = true;
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_TRUE(verified_rehash_read_failed);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    assert_source_location(id);
+    assert_bytes(source_path, payload);
+    TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
+}
+
 static void test_modified_verified_inode_is_rejected(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     replacement_kind = 4; armed = true;
@@ -1355,6 +1388,7 @@ int main(void) {
     RUN_TEST(test_restore_collision_retains_private_entry_and_cleanup_debt);
     RUN_TEST(test_failed_commit_does_not_unlink_substituted_destination);
     RUN_TEST(test_cancelled_publication_does_not_unlink_substituted_destination);
+    RUN_TEST(test_verified_temporary_read_error_is_retryable);
     RUN_TEST(test_modified_verified_inode_is_rejected);
     RUN_TEST(test_same_length_modified_verified_inode_is_rejected);
     RUN_TEST(test_published_content_mutation_blocks_catalog_commit);
