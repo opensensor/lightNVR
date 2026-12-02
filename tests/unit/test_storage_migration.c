@@ -644,6 +644,50 @@ void test_progress_update_requires_active_worker_state(void) {
     TEST_ASSERT_EQUAL_UINT64(1, job.bytes_copied);
 }
 
+void test_progress_growth_rechecks_s3_archive_budget(void) {
+    uint64_t recording_id = add_complete_recording("abc");
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET state='copying';"
+        "UPDATE storage_targets SET target_type='s3',archive_budget_bytes=10,recording_bytes=8 "
+        "WHERE uuid=(SELECT destination_target_uuid FROM storage_migration_jobs LIMIT 1);",
+        NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_ERROR,
+        db_storage_migration_update_progress(job.uuid, "copying", 3, 4));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_UINT64(3, job.bytes_total);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_targets SET archive_budget_bytes=12;", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_update_progress(job.uuid, "copying", 4, 4));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_UINT64(4, job.bytes_total);
+}
+
+void test_progress_growth_counts_other_migration_reservations(void) {
+    uint64_t first_id = add_complete_recording("abc");
+    storage_migration_job_t first;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(first_id, destination_uuid, 0, &first));
+    uint64_t second_id = add_complete_recording("xy");
+    storage_migration_job_t second;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(second_id, destination_uuid, 0, &second));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET state='copying' WHERE bytes_total=3;"
+        "UPDATE storage_targets SET target_type='s3',archive_budget_bytes=10,recording_bytes=4 "
+        "WHERE uuid=(SELECT destination_target_uuid FROM storage_migration_jobs LIMIT 1);",
+        NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_update_progress(first.uuid, "copying", 4, 4));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_ERROR,
+        db_storage_migration_update_progress(first.uuid, "copying", 4, 5));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(first.uuid, &first));
+    TEST_ASSERT_EQUAL_UINT64(4, first.bytes_total);
+}
+
 void test_destination_collision_fails_without_changing_source(void) {
     const char *source_payload = "source payload";
     const char *destination_payload = "different destination payload";
@@ -886,6 +930,8 @@ int main(void) {
     RUN_TEST(test_copy_source_prepare_failure_is_database_error);
     RUN_TEST(test_mark_cancelled_distinguishes_database_error_and_conflict);
     RUN_TEST(test_progress_update_requires_active_worker_state);
+    RUN_TEST(test_progress_growth_rechecks_s3_archive_budget);
+    RUN_TEST(test_progress_growth_counts_other_migration_reservations);
     RUN_TEST(test_destination_collision_fails_without_changing_source);
     RUN_TEST(test_verified_copy_retains_source_and_registers_replica);
     RUN_TEST(test_cancelled_job_can_be_manually_retried);

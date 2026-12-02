@@ -638,9 +638,24 @@ db_storage_migration_result_t db_storage_migration_update_progress(
     pthread_mutex_t *mutex = get_db_mutex();
     if (!db || !mutex) return DB_STORAGE_MIGRATION_ERROR;
     const char *sql =
-        "UPDATE storage_migration_jobs SET state=?,bytes_copied=?,"
-        "bytes_total=?,updated_at=strftime('%s','now'),revision=revision+1 "
-        "WHERE uuid=? AND state IN('copying','verifying','committing');";
+        "UPDATE storage_migration_jobs AS j "
+        "SET state=?,bytes_copied=?,bytes_total=?,"
+        "updated_at=strftime('%s','now'),revision=revision+1 "
+        "WHERE j.uuid=? "
+        "AND j.state IN('copying','verifying','committing') "
+        "AND (?5<=j.bytes_total OR EXISTS(SELECT 1 FROM storage_targets st "
+        "WHERE st.uuid=j.destination_target_uuid AND "
+        "(st.target_type<>'s3' OR st.archive_budget_bytes=0 OR "
+        "EXISTS(SELECT 1 FROM storage_recording_copies existing "
+        "WHERE existing.recording_id=j.recording_id AND existing.target_uuid=st.uuid) OR "
+        "(?5<=st.archive_budget_bytes AND "
+        "COALESCE(st.recording_bytes,0)+COALESCE(st.replica_bytes,0)+"
+        "COALESCE((SELECT SUM(other.bytes_total) FROM storage_migration_jobs other "
+        "WHERE other.destination_target_uuid=st.uuid AND other.uuid<>j.uuid "
+        "AND other.state NOT IN('completed','cleanup_pending') "
+        "AND other.artifacts_cleaned=0 AND NOT EXISTS("
+        "SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=other.recording_id "
+        "AND c.target_uuid=st.uuid)),0)<=st.archive_budget_bytes-?5))));";
     pthread_mutex_lock(mutex);
     sqlite3_stmt *statement = NULL;
     int result = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);
@@ -649,6 +664,7 @@ db_storage_migration_result_t db_storage_migration_update_progress(
         sqlite3_bind_int64(statement, 2, (sqlite3_int64)bytes_copied);
         sqlite3_bind_int64(statement, 3, (sqlite3_int64)bytes_total);
         sqlite3_bind_text(statement, 4, uuid, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_int64(statement, 5, (sqlite3_int64)bytes_total);
         result = sqlite3_step(statement);
     }
     int changed = result == SQLITE_DONE ? sqlite3_changes(db) : 0;
