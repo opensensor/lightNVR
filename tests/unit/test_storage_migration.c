@@ -556,6 +556,37 @@ void test_mark_cancelled_distinguishes_database_error_and_conflict(void) {
         db_storage_migration_mark_cancelled(job.uuid, &job));
 }
 
+void test_progress_update_requires_active_worker_state(void) {
+    uint64_t recording_id = add_complete_recording("progress state guard");
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_ERROR,
+        db_storage_migration_update_progress(job.uuid, "verifying", 1, 2));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("queued", job.state);
+    TEST_ASSERT_EQUAL_UINT64(0, job.bytes_copied);
+
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET state='copying';", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_update_progress(job.uuid, "verifying", 1, 2));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("verifying", job.state);
+    TEST_ASSERT_EQUAL_UINT64(1, job.bytes_copied);
+
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET state='retry_wait';", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_ERROR,
+        db_storage_migration_update_progress(job.uuid, "committing", 2, 2));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_EQUAL_UINT64(1, job.bytes_copied);
+}
+
 void test_destination_collision_fails_without_changing_source(void) {
     const char *source_payload = "source payload";
     const char *destination_payload = "different destination payload";
@@ -795,6 +826,7 @@ int main(void) {
     RUN_TEST(test_staging_prepare_failure_is_database_error);
     RUN_TEST(test_copy_source_prepare_failure_is_database_error);
     RUN_TEST(test_mark_cancelled_distinguishes_database_error_and_conflict);
+    RUN_TEST(test_progress_update_requires_active_worker_state);
     RUN_TEST(test_destination_collision_fails_without_changing_source);
     RUN_TEST(test_verified_copy_retains_source_and_registers_replica);
     RUN_TEST(test_cancelled_job_can_be_manually_retried);
