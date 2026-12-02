@@ -945,14 +945,27 @@ static int copy_and_verify(
     uint64_t destination_size = 0;
     char destination_checksum[STORAGE_MIGRATION_CHECKSUM_MAX];
     struct stat verified, after_verification;
-    int verify_result = fstat(destination, &verified) == 0
-        ? sha256_descriptor(destination, temporary_path, &destination_size, job,
-                            destination_checksum, error) : -1;
-    if (verify_result != 0 ||
-        fstat(destination, &after_verification) != 0 ||
-        !same_verified_file_unchanged(&verified, &after_verification)) {
+    if (fstat(destination, &verified) != 0) {
+        set_error(error, "Cannot stat destination before verification", temporary_path);
+        close(destination);
+        return -1;
+    }
+    int verify_result = sha256_descriptor(destination, temporary_path, &destination_size, job,
+                                          destination_checksum, error);
+    if (verify_result != 0) {
         close(destination);
         return verify_result == -3 ? -3 : -1;
+    }
+    if (fstat(destination, &after_verification) != 0) {
+        set_error(error, "Cannot stat destination after verification", temporary_path);
+        close(destination);
+        return -1;
+    }
+    if (!same_verified_file_unchanged(&verified, &after_verification)) {
+        safe_strcpy(error, "Destination changed during verification",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        close(destination);
+        return -1;
     }
     if (destination_size != copied ||
         strcmp(source_checksum, destination_checksum) != 0) {
