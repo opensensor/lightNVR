@@ -118,7 +118,8 @@ static db_storage_migration_result_t staging_update(
     int changed = sqlite3_changes(db);
     if (statement) sqlite3_finalize(statement);
     pthread_mutex_unlock(mutex);
-    return rc == SQLITE_DONE && changed == 1 ? DB_STORAGE_MIGRATION_OK : DB_STORAGE_MIGRATION_CONFLICT;
+    if (rc != SQLITE_DONE) return DB_STORAGE_MIGRATION_ERROR;
+    return changed == 1 ? DB_STORAGE_MIGRATION_OK : DB_STORAGE_MIGRATION_CONFLICT;
 }
 
 db_storage_migration_result_t db_storage_migration_bind_staging(
