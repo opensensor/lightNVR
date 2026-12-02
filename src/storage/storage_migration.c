@@ -1261,8 +1261,8 @@ restore:
                     restored_after.st_ctim.tv_sec,
                     restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK && !cleanup)
                     log_warn("Restored source identity could not be persisted: %s", source_path);
-                log_warn("Restored source directory sync failed; retaining cleanup artifact for retry: %s", source_path);
-                retained = true;
+                safe_strcpy(error, "Restored source directory sync failed; retry cleanup",
+                            STORAGE_MIGRATION_ERROR_MAX, 0);
                 result = -1;
                 goto done;
             }

@@ -635,6 +635,46 @@ static void test_restored_source_sync_failure_reports_new_identity(void) {
     TEST_ASSERT_EQUAL_INT64(restored.st_ctim.tv_nsec, cleanup.restored_ctime_nsec);
     assert_bytes(source_path, payload);
 }
+static void test_restored_source_sync_failure_refreshes_migration_identity(void) {
+    storage_migration_job_t job, refreshed;
+    create_job(&job, "copy");
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET state='cleanup_pending';",
+        NULL, NULL, NULL));
+    struct stat before, restored;
+    TEST_ASSERT_EQUAL_INT(0, stat(source_path, &before));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_bind_source_identity(job.uuid,
+            (uint64_t)before.st_dev, (uint64_t)before.st_ino,
+            before.st_ctim.tv_sec, before.st_ctim.tv_nsec, &job));
+    char error[STORAGE_MIGRATION_ERROR_MAX] = {0};
+    fail_restored_source_parent_sync = true;
+    TEST_ASSERT_EQUAL_INT(-1, storage_migration_remove_verified_source(
+        &job, reject_destination_during_source_cleanup, NULL,
+        source_path, error, NULL));
+    TEST_ASSERT_TRUE(restored_source_sync_failed);
+    TEST_ASSERT_EQUAL_INT(0, stat(source_path, &restored));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &refreshed));
+    TEST_ASSERT_EQUAL_INT64(restored.st_ctim.tv_sec, refreshed.source_ctime_sec);
+    TEST_ASSERT_EQUAL_INT64(restored.st_ctim.tv_nsec, refreshed.source_ctime_nsec);
+    char parent[MAX_PATH_LENGTH];
+    TEST_ASSERT_TRUE(snprintf(parent, sizeof(parent), "%s/camera", source_root)
+        < (int)sizeof(parent));
+    DIR *directory = opendir(parent);
+    TEST_ASSERT_NOT_NULL(directory);
+    struct dirent *entry;
+    while ((entry = readdir(directory)) != NULL)
+        TEST_ASSERT_FALSE(strncmp(entry->d_name, ".migration-delete-", 18) == 0 &&
+                          strstr(entry->d_name, job.uuid) != NULL);
+    TEST_ASSERT_EQUAL_INT(0, closedir(directory));
+    TEST_ASSERT_EQUAL_INT(-1, storage_migration_remove_verified_source(
+        &refreshed, reject_destination_during_source_cleanup, NULL,
+        source_path, error, NULL));
+    TEST_ASSERT_EQUAL_STRING("Destination changed before source removal; retained", error);
+    assert_bytes(source_path, payload);
+}
 static void test_source_changed_during_destination_check_is_retained(void) {
     storage_migration_job_t job;
     create_job(&job, "copy");
@@ -1674,6 +1714,7 @@ int main(void) {
     RUN_TEST(test_published_content_mutation_blocks_catalog_commit);
     RUN_TEST(test_source_changed_during_destination_check_is_retained);
     RUN_TEST(test_restored_source_sync_failure_reports_new_identity);
+    RUN_TEST(test_restored_source_sync_failure_refreshes_migration_identity);
     RUN_TEST(test_parent_replacement_with_same_file_inode_is_rejected);
     RUN_TEST(test_worker_start_waits_for_shutdown_join);
     int result = UNITY_END(); shutdown_database(); free(g_config.streams); g_config.streams = NULL;
