@@ -30,6 +30,10 @@
 #include <sys/syscall.h>
 #endif
 
+#ifndef NAME_MAX
+#define NAME_MAX 255
+#endif
+
 #include "core/logger.h"
 #include "core/path_utils.h"
 #include "database/db_storage_lifecycle.h"
@@ -566,7 +570,7 @@ static int remove_owned_staging(const storage_migration_job_t *job,
         /* Inspect all job-scoped names before legacy names. For legacy names,
          * retain only the next lexical page, so each retry makes progress. */
         for (int phase = 0; phase < 2 && !recovered && !scan_failed; ++phase) {
-            char names[128][128];
+            char names[128][NAME_MAX + 1];
             size_t count = 0;
             bool more = false;
             rewinddir(dir);
@@ -594,7 +598,7 @@ static int remove_owned_staging(const storage_migration_job_t *job,
                 strcpy(names[at], name);
             }
             if (errno != 0) scan_failed = true;
-            if (scan_failed || (phase == 0 && more)) { scan_failed = true; break; }
+            if (scan_failed) break;
             for (size_t index = 0; index < count && !recovered && !scan_failed; ++index) {
             const char *name = names[index];
             bool legacy = phase == 1;
@@ -651,10 +655,17 @@ static int remove_owned_staging(const storage_migration_job_t *job,
             if (artifact_fd >= 0) close(artifact_fd);
             close(priv);
             }
-            if (phase == 1 && !recovered && !scan_failed && more) {
-                if (db_storage_migration_legacy_scan_cursor(job, names[count - 1], cursor) !=
-                    DB_STORAGE_MIGRATION_OK) scan_failed = true;
-                else scan_pending = true;
+            if (!recovered && !scan_failed && more) {
+                if (phase == 0) {
+                    /* Every inspected scoped entry was removed if it was
+                     * empty. Retry the remaining names before legacy scan. */
+                    scan_pending = true;
+                } else if (db_storage_migration_legacy_scan_cursor(job, names[count - 1], cursor) !=
+                           DB_STORAGE_MIGRATION_OK) {
+                    scan_failed = true;
+                } else {
+                    scan_pending = true;
+                }
             }
             if (scan_pending) break;
         }

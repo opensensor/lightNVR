@@ -1418,6 +1418,52 @@ static void test_scoped_reclaim_precedes_many_legacy_entries(void) {
 static void test_legacy_reclaim_scan_resumes_after_limit(void) {
     check_many_legacy_reclaim_entries(false);
 }
+static void test_scoped_reclaim_scan_resumes_after_limit_and_long_name(void) {
+    storage_migration_job_t job;
+    uint64_t id = create_job(&job, "move");
+    put_file(temporary_path, payload);
+    struct stat staged;
+    TEST_ASSERT_EQUAL_INT(0, stat(temporary_path, &staged));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_bind_staging(job.uuid, temporary_path,
+            (uint64_t)staged.st_dev, (uint64_t)staged.st_ino));
+    char private_dir[MAX_PATH_LENGTH], private_file[MAX_PATH_LENGTH];
+    for (unsigned int index = 0; index < 130; ++index) {
+        TEST_ASSERT_TRUE(snprintf(private_dir, sizeof(private_dir),
+            "%s/camera/.migration-reclaim-%s-00000000-0000-4000-8000-%012x",
+            destination_root, job.uuid, index) < (int)sizeof(private_dir));
+        TEST_ASSERT_EQUAL_INT(0, mkdir(private_dir, 0700));
+    }
+    char long_leaf[201];
+    int prefix_len = snprintf(long_leaf, sizeof(long_leaf), ".migration-reclaim-%s-0", job.uuid);
+    TEST_ASSERT_TRUE(prefix_len > 0 && prefix_len < 200);
+    memset(long_leaf + prefix_len, 'a', 200 - (size_t)prefix_len);
+    long_leaf[200] = '\0';
+    TEST_ASSERT_TRUE(snprintf(private_dir, sizeof(private_dir), "%s/camera/%s",
+        destination_root, long_leaf) < (int)sizeof(private_dir));
+    TEST_ASSERT_EQUAL_INT(0, mkdir(private_dir, 0700));
+    TEST_ASSERT_TRUE(snprintf(private_dir, sizeof(private_dir),
+        "%s/camera/.migration-reclaim-%s-ffffffff-ffff-4fff-8fff-ffffffffffff",
+        destination_root, job.uuid) < (int)sizeof(private_dir));
+    TEST_ASSERT_EQUAL_INT(0, mkdir(private_dir, 0700));
+    TEST_ASSERT_TRUE(snprintf(private_file, sizeof(private_file), "%s/owned", private_dir)
+        < (int)sizeof(private_file));
+    TEST_ASSERT_EQUAL_INT(0, rename(temporary_path, private_file));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_request_cancel(job.uuid, &job));
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING(temporary_path, job.staging_path);
+    TEST_ASSERT_EQUAL_INT(0, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET next_attempt_at=0 WHERE uuid IN "
+        "(SELECT uuid FROM storage_migration_jobs WHERE staging_path<>'');",
+        NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("", job.staging_path);
+    TEST_ASSERT_NOT_EQUAL_INT(0, access(private_file, F_OK));
+    assert_source_location(id);
+}
 static void check_cancelled_job_publish_private_entry(bool replacement, bool short_name) {
     storage_migration_job_t job;
     uint64_t id = create_job(&job, "move");
@@ -1831,6 +1877,7 @@ int main(void) {
     RUN_TEST(test_cancelled_job_reclaims_scoped_private_staging_entry);
     RUN_TEST(test_scoped_reclaim_precedes_many_legacy_entries);
     RUN_TEST(test_legacy_reclaim_scan_resumes_after_limit);
+    RUN_TEST(test_scoped_reclaim_scan_resumes_after_limit_and_long_name);
     RUN_TEST(test_cancelled_job_reclaims_verified_publish_private_entry);
     RUN_TEST(test_cancelled_job_preserves_publish_private_replacement);
     RUN_TEST(test_cancelled_job_reclaims_short_publish_private_entry);
