@@ -4273,29 +4273,49 @@ unsafe extern "C" fn copy_and_verify(
         },
         __glibc_reserved: [0; 3],
     };
-    let mut verify_result: ::core::ffi::c_int =
-        if fstat(destination, &raw mut verified) == 0 as ::core::ffi::c_int {
-            sha256_descriptor(
-                destination,
-                &raw mut temporary_path as *mut ::core::ffi::c_char,
-                &raw mut destination_size,
-                job,
-                &raw mut destination_checksum as *mut ::core::ffi::c_char,
-                error,
-            )
-        } else {
-            -1 as ::core::ffi::c_int
-        };
-    if verify_result != 0 as ::core::ffi::c_int
-        || fstat(destination, &raw mut after_verification) != 0 as ::core::ffi::c_int
-        || !same_verified_file_unchanged(&raw mut verified, &raw mut after_verification)
-    {
+    if fstat(destination, &raw mut verified) != 0 as ::core::ffi::c_int {
+        set_error(
+            error,
+            b"Cannot stat destination before verification\0".as_ptr() as *const ::core::ffi::c_char,
+            &raw mut temporary_path as *mut ::core::ffi::c_char,
+        );
+        close(destination);
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut verify_result: ::core::ffi::c_int = sha256_descriptor(
+        destination,
+        &raw mut temporary_path as *mut ::core::ffi::c_char,
+        &raw mut destination_size,
+        job,
+        &raw mut destination_checksum as *mut ::core::ffi::c_char,
+        error,
+    );
+    if verify_result != 0 as ::core::ffi::c_int {
         close(destination);
         return if verify_result == -3 as ::core::ffi::c_int {
             -3 as ::core::ffi::c_int
         } else {
             -1 as ::core::ffi::c_int
         };
+    }
+    if fstat(destination, &raw mut after_verification) != 0 as ::core::ffi::c_int {
+        set_error(
+            error,
+            b"Cannot stat destination after verification\0".as_ptr() as *const ::core::ffi::c_char,
+            &raw mut temporary_path as *mut ::core::ffi::c_char,
+        );
+        close(destination);
+        return -1 as ::core::ffi::c_int;
+    }
+    if !same_verified_file_unchanged(&raw mut verified, &raw mut after_verification) {
+        safe_strcpy(
+            error,
+            b"Destination changed during verification\0".as_ptr() as *const ::core::ffi::c_char,
+            STORAGE_MIGRATION_ERROR_MAX as size_t,
+            0 as size_t,
+        );
+        close(destination);
+        return -1 as ::core::ffi::c_int;
     }
     if destination_size != copied
         || strcmp(
@@ -5185,6 +5205,7 @@ unsafe extern "C" fn verify_destination_file_bound(
 unsafe extern "C" fn finish_cleanup(
     mut job: *mut storage_migration_job_t,
     mut source_path: *const ::core::ffi::c_char,
+    mut committed_publication: *mut migration_publication_t,
 ) -> ::core::ffi::c_int {
     if storage_source_has_lease((*job).recording_id) {
         db_storage_migration_defer_cleanup(
@@ -5524,7 +5545,7 @@ unsafe extern "C" fn finish_cleanup(
         0,
         0,
     ];
-    let mut destination_publication: migration_publication_t = migration_publication_t {
+    let mut rebound_publication: migration_publication_t = migration_publication_t {
         fd: -1 as ::core::ffi::c_int,
         parent: -1 as ::core::ffi::c_int,
         identity: stat {
@@ -5582,6 +5603,14 @@ unsafe extern "C" fn finish_cleanup(
         parent_path: [0; 512],
         leaf: [0; 512],
     };
+    let mut destination_publication: *mut migration_publication_t = if !committed_publication
+        .is_null()
+        && (*committed_publication).fd >= 0 as ::core::ffi::c_int
+    {
+        committed_publication
+    } else {
+        &raw mut rebound_publication
+    };
     let mut destination_verify_control: storage_transfer_control_t = storage_transfer_control_t {
         cancelled: Some(
             transfer_cancelled as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> bool,
@@ -5614,12 +5643,13 @@ unsafe extern "C" fn finish_cleanup(
                 &raw mut destination_verify_control,
                 &raw mut error as *mut ::core::ffi::c_char,
             );
-        } else if verify_destination_file_bound(
-            job,
-            &raw mut destination,
-            &raw mut destination_publication,
-            &raw mut error as *mut ::core::ffi::c_char,
-        ) == 0 as ::core::ffi::c_int
+        } else if destination_publication == committed_publication
+            || verify_destination_file_bound(
+                job,
+                &raw mut destination,
+                destination_publication,
+                &raw mut error as *mut ::core::ffi::c_char,
+            ) == 0 as ::core::ffi::c_int
         {
             verified = 0 as ::core::ffi::c_int;
         }
@@ -5631,7 +5661,7 @@ unsafe extern "C" fn finish_cleanup(
         )
         .0 != db_storage_target_result_t::DB_STORAGE_TARGET_OK.0
     {
-        release_publication(&raw mut destination_publication);
+        release_publication(&raw mut rebound_publication);
         db_storage_migration_defer_cleanup(
             job,
             b"Source retained: committed destination cannot be verified\0".as_ptr()
@@ -5639,8 +5669,8 @@ unsafe extern "C" fn finish_cleanup(
         );
         return -1 as ::core::ffi::c_int;
     }
-    if !publication_still_verified(&raw mut destination_publication) {
-        release_publication(&raw mut destination_publication);
+    if !publication_still_verified(destination_publication) {
+        release_publication(&raw mut rebound_publication);
         db_storage_migration_defer_cleanup(
             job,
             b"Source retained: committed destination identity changed\0".as_ptr()
@@ -5664,8 +5694,8 @@ unsafe extern "C" fn finish_cleanup(
             );
             removed = -1 as ::core::ffi::c_int;
         } else if storage_s3_probe(&raw mut source, r#false != 0) == 0 as ::core::ffi::c_int {
-            if !destination_is_s3 && !publication_still_verified(&raw mut destination_publication) {
-                release_publication(&raw mut destination_publication);
+            if !destination_is_s3 && !publication_still_verified(destination_publication) {
+                release_publication(&raw mut rebound_publication);
                 db_storage_migration_defer_cleanup(
                     job,
                     b"Source retained: committed destination identity changed during source probe\0"
@@ -5682,7 +5712,7 @@ unsafe extern "C" fn finish_cleanup(
                     &raw mut error as *mut ::core::ffi::c_char,
                 ) != 0 as ::core::ffi::c_int
             {
-                release_publication(&raw mut destination_publication);
+                release_publication(&raw mut rebound_publication);
                 db_storage_migration_defer_cleanup(
                     job,
                     b"Source retained: committed S3 destination cannot be reverified after source probe\0"
@@ -5712,7 +5742,7 @@ unsafe extern "C" fn finish_cleanup(
                 source_path,
             ) != 0 as ::core::ffi::c_int
         {
-            release_publication(&raw mut destination_publication);
+            release_publication(&raw mut rebound_publication);
             db_storage_migration_defer_cleanup(
                 job,
                 b"Source retained: source mount or path changed\0".as_ptr()
@@ -5742,14 +5772,14 @@ unsafe extern "C" fn finish_cleanup(
             if destination_is_s3 as ::core::ffi::c_int != 0 {
                 &raw mut destination as *mut ::core::ffi::c_void
             } else {
-                &raw mut destination_publication as *mut ::core::ffi::c_void
+                destination_publication as *mut ::core::ffi::c_void
             },
             source_path,
             &raw mut error as *mut ::core::ffi::c_char,
             ::core::ptr::null_mut::<storage_migration_source_cleanup_t>(),
         );
     }
-    release_publication(&raw mut destination_publication);
+    release_publication(&raw mut rebound_publication);
     if removed != 0 as ::core::ffi::c_int {
         db_storage_migration_defer_cleanup(
             job,
@@ -9381,6 +9411,7 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
         finish_cleanup(
             &raw mut job,
             &raw mut source_path as *mut ::core::ffi::c_char,
+            ::core::ptr::null_mut::<migration_publication_t>(),
         );
         return 1 as ::core::ffi::c_int;
     }
@@ -10930,6 +10961,7 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
         finish_cleanup(
             &raw mut job,
             &raw mut source_path as *mut ::core::ffi::c_char,
+            &raw mut publication,
         );
     } else {
         _log_message_ctx(
