@@ -1257,7 +1257,12 @@ restore:
                 cleanup->restored_ctime_nsec = restored_after.st_ctim.tv_nsec;
             }
             if (fsync(parent) != 0) {
-                log_warn("Restored source identity could not be persisted: %s", source_path);
+                if (db_storage_migration_refresh_source_ctime(job,
+                    restored_after.st_ctim.tv_sec,
+                    restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK && !cleanup)
+                    log_warn("Restored source identity could not be persisted: %s", source_path);
+                log_warn("Restored source directory sync failed; retaining cleanup artifact for retry: %s", source_path);
+                retained = true;
                 result = -1;
                 goto done;
             }
