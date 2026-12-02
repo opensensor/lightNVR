@@ -660,7 +660,7 @@ static int publish_verified_temporary(int descriptor, const struct stat *verifie
         if (hash_result == 0)
             safe_strcpy(error, "Verified temporary content changed before publication",
                         STORAGE_MIGRATION_ERROR_MAX, 0);
-        result = hash_result == -3 ? -3 : -2;
+        result = (hash_result == -3) ? -3 : ((hash_result == -1) ? -1 : -2);
         goto restore;
     }
     if (move_migration_noreplace(private_fd, "verified", parent, destination_leaf) != 0) {
