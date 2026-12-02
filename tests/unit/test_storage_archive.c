@@ -1774,12 +1774,16 @@ static void test_archive_restore_cancelled_after_bind_keeps_source(void) {
     TEST_ASSERT_FALSE(cancel_restore_after_bind);
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
         db_storage_migration_get(restore.uuid, &restore));
-    TEST_ASSERT_NOT_EQUAL_INT(0, strcmp("completed", restore.state));
+    TEST_ASSERT_EQUAL_STRING("cancelled", restore.state);
     TEST_ASSERT_EQUAL_STRING("", restore.staging_path);
     recording_metadata_t metadata;
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
     TEST_ASSERT_EQUAL_STRING(target.uuid, metadata.storage_target_uuid);
     TEST_ASSERT_EQUAL_INT(-1, access(metadata.file_path, F_OK));
+    char error[STORAGE_TARGET_ERROR_MAX] = {0};
+    TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
+        storage_s3_verify(&target, archived.destination_object_key, strlen(payload),
+                          archived.checksum, NULL, error));
 }
 
 static void test_archive_restore_bind_failure_cleans_owned_staging(void) {
