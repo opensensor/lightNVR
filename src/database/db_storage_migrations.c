@@ -805,7 +805,7 @@ db_storage_migration_result_t db_storage_migration_commit_location(
             "destination_identity_known=?,destination_dev=?,destination_ino=?,"
             "destination_ctime_sec=?,destination_ctime_nsec=?,"
             "updated_at=strftime('%s','now'),revision=revision+1 WHERE uuid=? "
-            "AND state NOT IN('completed','failed','cancelled') "
+            "AND operation='move' AND state='committing' "
             "AND cancel_requested=0;";
         result = sqlite3_prepare_v2(db, job_sql, -1, &statement, NULL);
         if (result == SQLITE_OK) {
