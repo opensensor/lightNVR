@@ -742,7 +742,8 @@ db_storage_migration_result_t db_storage_migration_commit_location(
     const storage_migration_job_t *job, const char *destination_path,
     const char *checksum) {
     if (!job || !lightnvr_uuid_is_valid(job->uuid) || !destination_path ||
-        (destination_path[0] && destination_path[0] != '/') || !checksum || strlen(checksum) != 64) {
+        (destination_path[0] && destination_path[0] != '/') || !checksum ||
+        strlen(checksum) != 64 || job->bytes_total > (uint64_t)INT64_MAX) {
         return DB_STORAGE_MIGRATION_INVALID;
     }
     sqlite3 *db = get_db_handle();
@@ -756,7 +757,7 @@ db_storage_migration_result_t db_storage_migration_commit_location(
     if (result == SQLITE_OK) {
         const char *recording_sql =
             "UPDATE recordings SET storage_target_uuid=?,object_key=?,"
-            "file_path=?,archive_checksum=? WHERE id=? AND "
+            "file_path=?,archive_checksum=?,size_bytes=? WHERE id=? AND "
             "is_complete=1 AND deletion_pending=0 AND storage_target_uuid=? AND object_key=? "
             "AND COALESCE((SELECT required_copy_count FROM storage_recording_policies p "
             "WHERE p.recording_id=recordings.id),1)<=1+(SELECT count(*) "
@@ -770,11 +771,12 @@ db_storage_migration_result_t db_storage_migration_commit_location(
             sqlite3_bind_text(statement, 3, destination_path, -1,
                               SQLITE_TRANSIENT);
             sqlite3_bind_text(statement, 4, checksum, -1, SQLITE_TRANSIENT);
-            sqlite3_bind_int64(statement, 5,
+            sqlite3_bind_int64(statement, 5, (sqlite3_int64)job->bytes_total);
+            sqlite3_bind_int64(statement, 6,
                                (sqlite3_int64)job->recording_id);
-            sqlite3_bind_text(statement, 6, job->source_target_uuid, -1,
+            sqlite3_bind_text(statement, 7, job->source_target_uuid, -1,
                               SQLITE_TRANSIENT);
-            sqlite3_bind_text(statement, 7, job->source_object_key, -1,
+            sqlite3_bind_text(statement, 8, job->source_object_key, -1,
                               SQLITE_TRANSIENT);
             result = sqlite3_step(statement);
         }

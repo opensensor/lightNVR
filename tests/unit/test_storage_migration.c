@@ -234,6 +234,33 @@ void test_verified_move_commits_location_then_removes_source(void) {
     TEST_ASSERT_EQUAL_UINT64(1, destination.recording_count);
 }
 
+void test_move_reconciles_stale_recording_size_at_commit(void) {
+    const char *payload = "verified payload larger than its catalog size";
+    uint64_t recording_id = add_complete_recording(payload);
+    char sql[160];
+    TEST_ASSERT_TRUE(snprintf(sql, sizeof(sql),
+        "UPDATE recordings SET size_bytes=1 WHERE id=%llu;",
+        (unsigned long long)recording_id) < (int)sizeof(sql));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK,
+        sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    TEST_ASSERT_EQUAL_UINT64(1, job.bytes_total);
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("completed", job.state);
+    TEST_ASSERT_EQUAL_UINT64(strlen(payload), job.bytes_total);
+    recording_metadata_t recording;
+    TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(recording_id, &recording));
+    TEST_ASSERT_EQUAL_UINT64(strlen(payload), recording.size_bytes);
+    storage_target_t source, destination;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_get(source_uuid, &source));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_get(destination_uuid, &destination));
+    TEST_ASSERT_EQUAL_UINT64(0, source.recording_bytes);
+    TEST_ASSERT_EQUAL_UINT64(strlen(payload), destination.recording_bytes);
+}
+
 void test_long_destination_filename_uses_short_staging_name(void) {
     const char *payload = "long-filename migration payload";
     uint64_t recording_id = add_complete_recording(payload);
@@ -930,6 +957,7 @@ int main(void) {
     }
     UNITY_BEGIN();
     RUN_TEST(test_verified_move_commits_location_then_removes_source);
+    RUN_TEST(test_move_reconciles_stale_recording_size_at_commit);
     RUN_TEST(test_long_destination_filename_uses_short_staging_name);
     RUN_TEST(test_creation_accepts_path_that_fits_short_staging_name);
     RUN_TEST(test_commit_failure_keeps_source_and_original_location);
