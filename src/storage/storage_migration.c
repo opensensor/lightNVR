@@ -1029,10 +1029,6 @@ static int copy_and_verify(
         remove_owned_staging(job, error);
         return result;
     }
-    if (remove_owned_staging(job, error) != 0) {
-        release_publication(publication);
-        return -1;
-    }
     job->staging_path[0] = '\0';
     safe_strcpy(checksum, source_checksum,
                 STORAGE_MIGRATION_CHECKSUM_MAX, 0);
