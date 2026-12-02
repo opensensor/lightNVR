@@ -235,7 +235,8 @@ static int sha256_file(const char *path, uint64_t *size,
     int result = 0;
     bool verify_stability = false;
     struct stat pre_hash_status;
-    if (bound_source && job && !strcmp(job->operation, "move")) {
+    if (bound_source && job &&
+        (!strcmp(job->operation, "move") || !strcmp(job->operation, "copy"))) {
         struct stat status;
         if (fstat(descriptor, &status) != 0) {
             set_error(error, "Cannot stat source", path);
@@ -245,7 +246,9 @@ static int sha256_file(const char *path, uint64_t *size,
             set_error(error, "Source is not a regular file", path);
             result = -1;
         } else {
-            result = validate_bound_source(job, &status, path, error);
+            if (!strcmp(job->operation, "move")) {
+                result = validate_bound_source(job, &status, path, error);
+            }
             if (result == 0) {
                 pre_hash_status = status;
                 verify_stability = true;
