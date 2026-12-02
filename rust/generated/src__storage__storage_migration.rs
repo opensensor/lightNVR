@@ -10758,7 +10758,47 @@ unsafe extern "C" fn process_one_exclusive() -> ::core::ffi::c_int {
         release_publication(&raw mut publication);
         return 1 as ::core::ffi::c_int;
     }
-    if !publication_still_verified(&raw mut publication) {
+    if object_destination {
+        let mut final_verify_control: storage_transfer_control_t = storage_transfer_control_t {
+            cancelled: Some(
+                transfer_cancelled as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> bool,
+            ),
+            context: &raw mut job as *mut ::core::ffi::c_void,
+            bandwidth_bps: job.bandwidth_limit_bps,
+            job_uuid: ::core::ptr::null::<::core::ffi::c_char>(),
+        };
+        let mut object_verified: ::core::ffi::c_int = storage_s3_verify(
+            &raw mut destination_target,
+            &raw mut job.destination_object_key as *mut ::core::ffi::c_char,
+            job.bytes_total,
+            &raw mut checksum as *mut ::core::ffi::c_char,
+            &raw mut final_verify_control,
+            &raw mut error as *mut ::core::ffi::c_char,
+        );
+        if object_verified != C2Rust_Unnamed_1::STORAGE_S3_OK.0 {
+            if object_verified == C2Rust_Unnamed_1::STORAGE_S3_CANCELLED.0
+                || migration_cancel_requested(&raw mut job) as ::core::ffi::c_int != 0
+            {
+                db_storage_migration_mark_cancelled(
+                    &raw mut job.uuid as *mut ::core::ffi::c_char,
+                    &raw mut job,
+                );
+            } else {
+                db_storage_migration_record_failure(
+                    &raw mut job,
+                    if error[0usize] as ::core::ffi::c_int != 0 {
+                        &raw mut error as *mut ::core::ffi::c_char
+                    } else {
+                        b"Published destination could not be reverified before commit\0".as_ptr()
+                            as *const ::core::ffi::c_char
+                    },
+                    object_verified != C2Rust_Unnamed_1::STORAGE_S3_CONFLICT.0,
+                );
+            }
+            release_publication(&raw mut publication);
+            return 1 as ::core::ffi::c_int;
+        }
+    } else if !publication_still_verified(&raw mut publication) {
         if migration_cancel_requested(&raw mut job) {
             db_storage_migration_mark_cancelled(
                 &raw mut job.uuid as *mut ::core::ffi::c_char,

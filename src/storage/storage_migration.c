@@ -1774,7 +1774,25 @@ static int process_one_exclusive(void) {
         release_publication(&publication);
         return 1;
     }
-    if (!publication_still_verified(&publication)) {
+    if (object_destination) {
+        storage_transfer_control_t final_verify_control = {
+            .cancelled = transfer_cancelled, .context = &job,
+            .bandwidth_bps = job.bandwidth_limit_bps,
+        };
+        int object_verified = storage_s3_verify(&destination_target,
+            job.destination_object_key, job.bytes_total, checksum,
+            &final_verify_control, error);
+        if (object_verified != STORAGE_S3_OK) {
+            if (object_verified == STORAGE_S3_CANCELLED || migration_cancel_requested(&job))
+                db_storage_migration_mark_cancelled(job.uuid, &job);
+            else
+                db_storage_migration_record_failure(&job,
+                    error[0] ? error : "Published destination could not be reverified before commit",
+                    object_verified != STORAGE_S3_CONFLICT);
+            release_publication(&publication);
+            return 1;
+        }
+    } else if (!publication_still_verified(&publication)) {
         if (migration_cancel_requested(&job))
             db_storage_migration_mark_cancelled(job.uuid, &job);
         else

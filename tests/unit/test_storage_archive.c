@@ -56,6 +56,7 @@ static const char *fail_download_stat_path;
 static const char *fail_download_fdopen_path;
 static bool fail_final_s3_cleanup_verify;
 static bool fail_restore_source_verify;
+static int commit_reverify_failure, commit_reverify_calls;
 static bool replace_destination_during_source_probe;
 static char probe_destination_path[MAX_PATH_LENGTH];
 static bool remove_s3_destination_during_source_probe;
@@ -91,6 +92,13 @@ int __real_storage_s3_verify(const storage_target_t *, const char *, uint64_t,
 int __wrap_storage_s3_verify(const storage_target_t *target, const char *key,
                              uint64_t size, const char *checksum,
                              const storage_transfer_control_t *control, char *error) {
+    if (commit_reverify_failure && !strcmp(target->bucket, "commit-recheck")) {
+        if (++commit_reverify_calls == 2) {
+            snprintf(error, STORAGE_TARGET_ERROR_MAX,
+                     "Injected destination change before catalog commit");
+            return commit_reverify_failure;
+        }
+    }
     if (cancel_restore_source_verify &&
         !strcmp(target->bucket, "source-verify-cancel")) {
         cancel_restore_source_verify = false;
@@ -394,6 +402,7 @@ static uint64_t recording(bool protect) {
 }
 
 void setUp(void) {
+    commit_reverify_failure = commit_reverify_calls = 0;
     fail_restore_source_verify = false;
     cancel_restore_source_verify = false;
     isolated_attestation_dir[0] = '\0';
@@ -473,6 +482,27 @@ static storage_migration_job_t move_recording(uint64_t id, storage_target_t *tar
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     return job;
+}
+
+static void check_commit_reverification_failure(int failure, const char *expected_state) {
+    uint64_t id = recording(false);
+    storage_target_t target = archive_target("commit-recheck", true);
+    commit_reverify_failure = failure;
+    storage_migration_job_t job = move_recording(id, &target);
+    TEST_ASSERT_EQUAL_INT(2, commit_reverify_calls);
+    TEST_ASSERT_EQUAL_STRING(expected_state, job.state);
+    TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
+    recording_metadata_t metadata;
+    TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &metadata));
+    TEST_ASSERT_EQUAL_STRING(source_uuid, metadata.storage_target_uuid);
+}
+
+static void test_changed_s3_destination_blocks_catalog_commit(void) {
+    check_commit_reverification_failure(STORAGE_S3_CONFLICT, "failed");
+}
+
+static void test_transient_s3_reverification_failure_remains_retryable(void) {
+    check_commit_reverification_failure(STORAGE_S3_ERROR, "retry_wait");
 }
 
 static void test_verified_archive_and_retrieval(void) {
@@ -3636,6 +3666,8 @@ int main(int argc, char **argv) {
     if (!add_stream_config(&camera)) return 2;
     UNITY_BEGIN();
     RUN_TEST(test_verified_archive_and_retrieval);
+    RUN_TEST(test_changed_s3_destination_blocks_catalog_commit);
+    RUN_TEST(test_transient_s3_reverification_failure_remains_retryable);
     RUN_TEST(test_verification_failure_preserves_source);
     RUN_TEST(test_protected_recording_archives_after_ordinary_expiry);
     RUN_TEST(test_archive_budget_queues_only_needed_oldest_recordings);
