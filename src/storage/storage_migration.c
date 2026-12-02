@@ -968,7 +968,13 @@ static int copy_and_verify(
         return -1;
     }
     struct stat staging_identity;
-    int staging_stat = fstat(destination, &staging_identity);
+    int staging_stat = -1;
+    for (unsigned int stat_attempt = 0; stat_attempt < 3; ++stat_attempt) {
+        staging_stat = fstat(destination, &staging_identity);
+        if (staging_stat == 0) {
+            break;
+        }
+    }
     if (staging_stat != 0 ||
         db_storage_migration_bind_staging(job->uuid, temporary_path,
             (uint64_t)staging_identity.st_dev,
