@@ -456,6 +456,37 @@ void test_retry_rechecks_object_destination_budget(void) {
     TEST_ASSERT_EQUAL_STRING("queued", job.state);
 }
 
+void test_retry_reserves_the_job_total_when_it_differs_from_recording_size(void) {
+    const char *payload = "retry reservation payload";
+    uint64_t recording_id = add_complete_recording(payload);
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    char sql[512];
+    snprintf(sql, sizeof(sql),
+        "UPDATE storage_migration_jobs SET state='failed',artifacts_cleaned=1,"
+        "bytes_total=%zu WHERE uuid='%s';",
+        strlen(payload) + 10, job.uuid);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK,
+        sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    snprintf(sql, sizeof(sql),
+        "UPDATE storage_targets SET target_type='s3',archive_budget_bytes=%zu "
+        "WHERE uuid='%s';", strlen(payload) + 5, destination_uuid);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK,
+        sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_CONFLICT,
+        db_storage_migration_retry(job.uuid, &job));
+    snprintf(sql, sizeof(sql),
+        "UPDATE storage_targets SET archive_budget_bytes=%zu WHERE uuid='%s';",
+        strlen(payload) + 10, destination_uuid);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK,
+        sqlite3_exec(get_db_handle(), sql, NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_retry(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("queued", job.state);
+    TEST_ASSERT_EQUAL_UINT64(strlen(payload) + 10, job.bytes_total);
+}
+
 void test_create_rechecks_budget_at_insert(void) {
     uint64_t recording_id = add_complete_recording("budget reservation payload");
     char sql[512];
@@ -820,6 +851,7 @@ int main(void) {
     RUN_TEST(test_active_transfer_is_not_claimed_again);
     RUN_TEST(test_worker_lock_prevents_concurrent_recovery);
     RUN_TEST(test_retry_rechecks_object_destination_budget);
+    RUN_TEST(test_retry_reserves_the_job_total_when_it_differs_from_recording_size);
     RUN_TEST(test_create_rechecks_budget_at_insert);
     RUN_TEST(test_source_etag_bind_reports_database_error);
     RUN_TEST(test_retry_reports_update_and_lookup_errors);
