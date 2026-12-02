@@ -1063,7 +1063,7 @@ db_storage_migration_result_t db_storage_migration_retry(
         "AND j2.state NOT IN('completed','cleanup_pending') "
         "AND j2.artifacts_cleaned=0 AND NOT EXISTS("
         "SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=j2.recording_id "
-        "AND c.target_uuid=st.uuid)),0)+COALESCE(r2.size_bytes,0) "
+        "AND c.target_uuid=st.uuid)),0)+COALESCE((SELECT jcur.bytes_total FROM storage_migration_jobs jcur WHERE jcur.uuid=?),0) "
         "<= st.archive_budget_bytes));";
     pthread_mutex_lock(mutex);
     sqlite3_stmt *statement = NULL;
@@ -1071,6 +1071,7 @@ db_storage_migration_result_t db_storage_migration_retry(
     if (result == SQLITE_OK) {
         sqlite3_bind_text(statement, 1, uuid, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(statement, 2, uuid, -1, SQLITE_TRANSIENT);
+        sqlite3_bind_text(statement, 3, uuid, -1, SQLITE_TRANSIENT);
         result = sqlite3_step(statement);
     }
     int changed = result == SQLITE_DONE ? sqlite3_changes(db) : 0;
