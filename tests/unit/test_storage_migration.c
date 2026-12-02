@@ -34,7 +34,8 @@ static bool shrink_budget_before_insert;
 static int budget_change_result;
 static enum { NO_PREPARE_FAULT, SOURCE_ETAG_PREPARE_FAULT,
               RETRY_UPDATE_PREPARE_FAULT, JOB_LOOKUP_PREPARE_FAULT,
-              STAGING_UPDATE_PREPARE_FAULT, COPY_SOURCE_PREPARE_FAULT } prepare_fault;
+              STAGING_UPDATE_PREPARE_FAULT, COPY_SOURCE_PREPARE_FAULT,
+              MARK_CANCELLED_PREPARE_FAULT } prepare_fault;
 
 int __real_sqlite3_prepare_v2(sqlite3 *, const char *, int, sqlite3_stmt **, const char **);
 
@@ -49,7 +50,9 @@ int __wrap_sqlite3_prepare_v2(sqlite3 *db, const char *sql, int length,
                 (prepare_fault == STAGING_UPDATE_PREPARE_FAULT &&
                  strstr(sql, "UPDATE storage_migration_jobs SET staging_path=") != NULL) ||
                 (prepare_fault == COPY_SOURCE_PREPARE_FAULT &&
-                 strstr(sql, "SELECT count(*) FROM recordings WHERE id=? AND is_complete=1") != NULL);
+                 strstr(sql, "SELECT count(*) FROM recordings WHERE id=? AND is_complete=1") != NULL) ||
+                (prepare_fault == MARK_CANCELLED_PREPARE_FAULT &&
+                 strstr(sql, "UPDATE storage_migration_jobs SET state='cancelled'") != NULL);
     if (fail) {
         prepare_fault = NO_PREPARE_FAULT;
         *statement = NULL;
@@ -534,6 +537,25 @@ void test_copy_source_prepare_failure_is_database_error(void) {
     TEST_ASSERT_EQUAL_INT(NO_PREPARE_FAULT, prepare_fault);
 }
 
+void test_mark_cancelled_distinguishes_database_error_and_conflict(void) {
+    uint64_t recording_id = add_complete_recording("cancel database error");
+    storage_migration_job_t job;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_create(recording_id, destination_uuid, 0, &job));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET state='copying',cancel_requested=1;",
+        NULL, NULL, NULL));
+    prepare_fault = MARK_CANCELLED_PREPARE_FAULT;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_ERROR,
+        db_storage_migration_mark_cancelled(job.uuid, &job));
+    TEST_ASSERT_EQUAL_INT(NO_PREPARE_FAULT, prepare_fault);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_mark_cancelled(job.uuid, &job));
+    TEST_ASSERT_EQUAL_STRING("cancelled", job.state);
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_CONFLICT,
+        db_storage_migration_mark_cancelled(job.uuid, &job));
+}
+
 void test_destination_collision_fails_without_changing_source(void) {
     const char *source_payload = "source payload";
     const char *destination_payload = "different destination payload";
@@ -772,6 +794,7 @@ int main(void) {
     RUN_TEST(test_retry_reports_update_and_lookup_errors);
     RUN_TEST(test_staging_prepare_failure_is_database_error);
     RUN_TEST(test_copy_source_prepare_failure_is_database_error);
+    RUN_TEST(test_mark_cancelled_distinguishes_database_error_and_conflict);
     RUN_TEST(test_destination_collision_fails_without_changing_source);
     RUN_TEST(test_verified_copy_retains_source_and_registers_replica);
     RUN_TEST(test_cancelled_job_can_be_manually_retried);

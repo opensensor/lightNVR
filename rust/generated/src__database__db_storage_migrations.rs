@@ -2910,20 +2910,21 @@ pub unsafe extern "C" fn db_storage_migration_mark_cancelled(
         );
         result = sqlite3_step(statement);
     }
-    let mut changed: ::core::ffi::c_int = if result == SQLITE_DONE {
-        sqlite3_changes(db)
-    } else {
-        0 as ::core::ffi::c_int
-    };
-    if !statement.is_null() {
-        sqlite3_finalize(statement);
-    }
     let mut outcome: db_storage_migration_result_t =
-        db_storage_migration_result_t(if changed == 1 as ::core::ffi::c_int {
+        db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK;
+    if result != SQLITE_DONE {
+        outcome = db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR;
+    } else {
+        let mut changed: ::core::ffi::c_int = sqlite3_changes(db);
+        outcome = db_storage_migration_result_t(if changed == 1 as ::core::ffi::c_int {
             get_locked(db, uuid, job).0
         } else {
             db_storage_migration_result_t::DB_STORAGE_MIGRATION_CONFLICT.0
         });
+    }
+    if !statement.is_null() {
+        sqlite3_finalize(statement);
+    }
     pthread_mutex_unlock(mutex);
     return outcome;
 }
