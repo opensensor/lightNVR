@@ -1774,7 +1774,19 @@ static int process_one_exclusive(void) {
         release_publication(&publication);
         return 1;
     }
-    if (!publication_still_verified(&publication)) {
+    if (object_destination) {
+        bool object_verified = storage_s3_object_still_verified(
+            job.destination_target_uuid, job.destination_object_key, checksum);
+        if (!object_verified) {
+            if (migration_cancel_requested(&job))
+                db_storage_migration_mark_cancelled(job.uuid, &job);
+            else
+                db_storage_migration_record_failure(&job,
+                    "Published destination identity changed before commit; retained", false);
+            release_publication(&publication);
+            return 1;
+        }
+    } else if (!publication_still_verified(&publication)) {
         if (migration_cancel_requested(&job))
             db_storage_migration_mark_cancelled(job.uuid, &job);
         else
