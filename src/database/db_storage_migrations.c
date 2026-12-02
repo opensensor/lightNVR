@@ -923,7 +923,8 @@ db_storage_migration_result_t db_storage_migration_commit_copy(
     if (!committed) sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
     pthread_mutex_unlock(mutex);
     if (committed) return DB_STORAGE_MIGRATION_OK;
-    if (source_matches != 1) return DB_STORAGE_MIGRATION_SOURCE_CHANGED;
+    if (source_checked && source_matches != 1)
+        return DB_STORAGE_MIGRATION_SOURCE_CHANGED;
     return primary == SQLITE_CONSTRAINT
         ? DB_STORAGE_MIGRATION_CONFLICT : DB_STORAGE_MIGRATION_ERROR;
 }
