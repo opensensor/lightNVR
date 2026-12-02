@@ -53,6 +53,7 @@ static char *saved_archive_credentials_dir;
 static char *saved_storage_read_only;
 static char isolated_attestation_dir[512];
 static const char *fail_download_stat_path;
+static const char *invalid_source_stat_path;
 static const char *fail_download_fdopen_path;
 static bool fail_final_s3_cleanup_verify;
 static bool fail_restore_source_verify;
@@ -155,16 +156,22 @@ FILE *__wrap_fdopen(int descriptor, const char *mode) {
 }
 int __real_fstat(int, struct stat *);
 int __wrap_fstat(int descriptor, struct stat *status) {
-    if (fail_download_stat_path) {
+    if (fail_download_stat_path || invalid_source_stat_path) {
         char link[64], path[512];
         snprintf(link, sizeof(link), "/proc/self/fd/%d", descriptor);
         ssize_t length = readlink(link, path, sizeof(path) - 1);
         if (length > 0) {
             path[length] = '\0';
-            if (!strcmp(path, fail_download_stat_path)) {
+            if (fail_download_stat_path && !strcmp(path, fail_download_stat_path)) {
                 fail_download_stat_path = NULL;
                 errno = EIO;
                 return -1;
+            }
+            if (invalid_source_stat_path && !strcmp(path, invalid_source_stat_path)) {
+                invalid_source_stat_path = NULL;
+                int result = __real_fstat(descriptor, status);
+                if (result == 0) status->st_mode = S_IFDIR | 0700;
+                return result;
             }
         }
     }
@@ -446,6 +453,7 @@ void setUp(void) {
 }
 void tearDown(void) {
     fail_download_stat_path = NULL;
+    invalid_source_stat_path = NULL;
     fail_download_fdopen_path = NULL;
     if (saved_archive_cache_mb) {
         TEST_ASSERT_EQUAL_INT(0, setenv("LIGHTNVR_ARCHIVE_CACHE_MB", saved_archive_cache_mb, 1));
@@ -1869,6 +1877,28 @@ static void test_archive_source_verify_conflict_is_permanent(void) {
     TEST_ASSERT_EQUAL_INT(STORAGE_S3_OK,
         storage_s3_verify(&target, archived.destination_object_key, strlen(payload),
                           archived.checksum, NULL, error));
+}
+
+static void test_archive_source_descriptor_stat_errors_are_reported(void) {
+    uint64_t id = recording(false);
+    storage_target_t target = archive_target("source-stat-error", true);
+    fail_download_stat_path = source_path;
+    storage_migration_job_t job = move_recording(id, &target);
+    TEST_ASSERT_NULL(fail_download_stat_path);
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_NOT_NULL(strstr(job.last_error, "Input/output error"));
+    TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
+}
+
+static void test_archive_source_nonregular_descriptor_is_rejected(void) {
+    uint64_t id = recording(false);
+    storage_target_t target = archive_target("source-nonregular", true);
+    invalid_source_stat_path = source_path;
+    storage_migration_job_t job = move_recording(id, &target);
+    TEST_ASSERT_NULL(invalid_source_stat_path);
+    TEST_ASSERT_EQUAL_STRING("retry_wait", job.state);
+    TEST_ASSERT_NOT_NULL(strstr(job.last_error, "Invalid argument"));
+    TEST_ASSERT_EQUAL_INT(0, access(source_path, F_OK));
 }
 
 static void test_archive_source_verify_cancel_preserves_source(void) {
@@ -3730,6 +3760,8 @@ int main(int argc, char **argv) {
     RUN_TEST(test_archive_restore_bind_failure_cleans_owned_staging);
     RUN_TEST(test_archive_source_verify_failure_remains_retryable);
     RUN_TEST(test_archive_source_verify_conflict_is_permanent);
+    RUN_TEST(test_archive_source_descriptor_stat_errors_are_reported);
+    RUN_TEST(test_archive_source_nonregular_descriptor_is_rejected);
     RUN_TEST(test_archive_source_verify_cancel_preserves_source);
     RUN_TEST(test_restore_staging_replacement_is_preserved);
     RUN_TEST(test_replaced_s3_source_survives_migration_and_recording_cleanup);
