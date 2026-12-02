@@ -677,8 +677,8 @@ static int publish_verified_temporary(int descriptor, const struct stat *verifie
     for (unsigned attempt = 0; attempt < 4; ++attempt) {
         char uuid[LIGHTNVR_UUID_STRING_SIZE];
         if (lightnvr_uuid_generate_v4(uuid) != 0) goto finish;
-        int length = snprintf(private_name, sizeof(private_name), "%s.migration-%s.publish-%s",
-                              destination_leaf, job->uuid, uuid);
+        int length = snprintf(private_name, sizeof(private_name), "migration-%s.publish-%s",
+                              job->uuid, uuid);
         if (length < 0 || (size_t)length >= sizeof(private_name)) { errno = ENAMETOOLONG; goto finish; }
         if (mkdirat(parent, private_name, 0700) == 0) { private_created = true; break; }
         if (errno != EEXIST) goto finish;
