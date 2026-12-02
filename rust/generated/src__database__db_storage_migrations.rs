@@ -468,11 +468,14 @@ pub unsafe extern "C" fn db_storage_migration_bind_source_etag(
         sqlite3_finalize(statement);
     }
     let mut outcome: db_storage_migration_result_t =
-        db_storage_migration_result_t(if rc == SQLITE_DONE && changed == 1 as ::core::ffi::c_int {
-            get_locked(db, uuid, job).0
-        } else {
-            db_storage_migration_result_t::DB_STORAGE_MIGRATION_SOURCE_CHANGED.0
-        });
+        db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK;
+    if rc != SQLITE_DONE {
+        outcome = db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR;
+    } else if changed == 1 as ::core::ffi::c_int {
+        outcome = get_locked(db, uuid, job);
+    } else {
+        outcome = db_storage_migration_result_t::DB_STORAGE_MIGRATION_SOURCE_CHANGED;
+    }
     pthread_mutex_unlock(mutex);
     return outcome;
 }
@@ -2970,6 +2973,8 @@ pub unsafe extern "C" fn db_storage_migration_retry(
         db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK;
     if result == SQLITE_CONSTRAINT {
         outcome = db_storage_migration_result_t::DB_STORAGE_MIGRATION_CONFLICT;
+    } else if result != SQLITE_DONE {
+        outcome = db_storage_migration_result_t::DB_STORAGE_MIGRATION_ERROR;
     } else if changed == 1 as ::core::ffi::c_int {
         outcome = get_locked(db, uuid, job);
     } else {
@@ -3014,15 +3019,14 @@ pub unsafe extern "C" fn db_storage_migration_retry(
             staging_dev: 0,
             staging_ino: 0,
         };
-        outcome = db_storage_migration_result_t(
-            if get_locked(db, uuid, &raw mut current).0
-                == db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
-            {
-                db_storage_migration_result_t::DB_STORAGE_MIGRATION_CONFLICT.0
-            } else {
-                db_storage_migration_result_t::DB_STORAGE_MIGRATION_NOT_FOUND.0
-            },
-        );
+        let mut lookup: db_storage_migration_result_t = get_locked(db, uuid, &raw mut current);
+        if lookup.0 == db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0 {
+            outcome = db_storage_migration_result_t::DB_STORAGE_MIGRATION_CONFLICT;
+        } else if lookup.0 == db_storage_migration_result_t::DB_STORAGE_MIGRATION_NOT_FOUND.0 {
+            outcome = db_storage_migration_result_t::DB_STORAGE_MIGRATION_NOT_FOUND;
+        } else {
+            outcome = lookup;
+        }
     }
     pthread_mutex_unlock(mutex);
     return outcome;

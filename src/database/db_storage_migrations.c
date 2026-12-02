@@ -152,8 +152,14 @@ db_storage_migration_result_t db_storage_migration_bind_source_etag(
     }
     int changed = sqlite3_changes(db);
     if (statement) sqlite3_finalize(statement);
-    db_storage_migration_result_t outcome = rc == SQLITE_DONE && changed == 1
-        ? get_locked(db, uuid, job) : DB_STORAGE_MIGRATION_SOURCE_CHANGED;
+    db_storage_migration_result_t outcome;
+    if (rc != SQLITE_DONE) {
+        outcome = DB_STORAGE_MIGRATION_ERROR;
+    } else if (changed == 1) {
+        outcome = get_locked(db, uuid, job);
+    } else {
+        outcome = DB_STORAGE_MIGRATION_SOURCE_CHANGED;
+    }
     pthread_mutex_unlock(mutex);
     return outcome;
 }
@@ -1058,12 +1064,20 @@ db_storage_migration_result_t db_storage_migration_retry(
     db_storage_migration_result_t outcome;
     if (result == SQLITE_CONSTRAINT) {
         outcome = DB_STORAGE_MIGRATION_CONFLICT;
+    } else if (result != SQLITE_DONE) {
+        outcome = DB_STORAGE_MIGRATION_ERROR;
     } else if (changed == 1) {
         outcome = get_locked(db, uuid, job);
     } else {
         storage_migration_job_t current;
-        outcome = get_locked(db, uuid, &current) == DB_STORAGE_MIGRATION_OK
-            ? DB_STORAGE_MIGRATION_CONFLICT : DB_STORAGE_MIGRATION_NOT_FOUND;
+        db_storage_migration_result_t lookup = get_locked(db, uuid, &current);
+        if (lookup == DB_STORAGE_MIGRATION_OK) {
+            outcome = DB_STORAGE_MIGRATION_CONFLICT;
+        } else if (lookup == DB_STORAGE_MIGRATION_NOT_FOUND) {
+            outcome = DB_STORAGE_MIGRATION_NOT_FOUND;
+        } else {
+            outcome = lookup;
+        }
     }
     pthread_mutex_unlock(mutex);
     return outcome;
