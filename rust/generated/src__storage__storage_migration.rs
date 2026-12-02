@@ -8278,18 +8278,42 @@ unsafe extern "C" fn restore_to_filesystem(
             &raw mut verified_hash as *mut ::core::ffi::c_char,
             error,
         );
-        if verify_result != 0 as ::core::ffi::c_int
-            || verified_bytes != (*job).bytes_total
-            || strcmp(&raw mut verified_hash as *mut ::core::ffi::c_char, checksum)
-                != 0 as ::core::ffi::c_int
-            || fstat(temp_fd, &raw mut temp_fd_stat_after) != 0 as ::core::ffi::c_int
-            || !same_verified_file_unchanged(&raw mut temp_fd_stat, &raw mut temp_fd_stat_after)
-        {
+        if verify_result != 0 as ::core::ffi::c_int {
             result = if verify_result == -3 as ::core::ffi::c_int {
                 -3 as ::core::ffi::c_int
             } else {
-                -2 as ::core::ffi::c_int
+                -1 as ::core::ffi::c_int
             };
+        } else if verified_bytes != (*job).bytes_total
+            || strcmp(&raw mut verified_hash as *mut ::core::ffi::c_char, checksum)
+                != 0 as ::core::ffi::c_int
+        {
+            safe_strcpy(
+                error,
+                b"Restore staging checksum or size changed\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                STORAGE_MIGRATION_ERROR_MAX as size_t,
+                0 as size_t,
+            );
+            result = -2 as ::core::ffi::c_int;
+        } else if fstat(temp_fd, &raw mut temp_fd_stat_after) != 0 as ::core::ffi::c_int {
+            set_error(
+                error,
+                b"Cannot stat restore staging after verification\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                &raw mut temporary as *mut ::core::ffi::c_char,
+            );
+            result = -1 as ::core::ffi::c_int;
+        } else if !same_verified_file_unchanged(&raw mut temp_fd_stat, &raw mut temp_fd_stat_after)
+        {
+            safe_strcpy(
+                error,
+                b"Restore staging identity changed after verification\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                STORAGE_MIGRATION_ERROR_MAX as size_t,
+                0 as size_t,
+            );
+            result = -2 as ::core::ffi::c_int;
         }
     }
     if result == 0 {
