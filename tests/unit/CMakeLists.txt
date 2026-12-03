@@ -335,7 +335,7 @@ add_layer2_test(test_storage_target_pressure_cleanup CI_UNIT)
 add_layer2_test(test_storage_migration CI_UNIT)
 target_link_options(test_storage_migration PRIVATE -Wl,--wrap=sqlite3_prepare_v2)
 add_layer2_test(test_storage_migration_publication CI_UNIT CI_SANITIZER)
-target_link_options(test_storage_migration_publication PRIVATE -Wl,--wrap=lstat -Wl,--wrap=syscall -Wl,--wrap=unlinkat -Wl,--wrap=open -Wl,--wrap=openat -Wl,--wrap=fstat -Wl,--wrap=fstatat -Wl,--wrap=fsync -Wl,--wrap=read -Wl,--wrap=pthread_join -Wl,--wrap=pthread_cond_wait -Wl,--wrap=db_storage_migration_update_progress -Wl,--wrap=db_storage_migration_commit_location -Wl,--wrap=db_storage_migration_clear_staging)
+target_link_options(test_storage_migration_publication PRIVATE -Wl,--wrap=lstat -Wl,--wrap=syscall -Wl,--wrap=unlinkat -Wl,--wrap=open -Wl,--wrap=openat -Wl,--wrap=fstat -Wl,--wrap=fstatat -Wl,--wrap=fsync -Wl,--wrap=read -Wl,--wrap=pthread_join -Wl,--wrap=pthread_cond_wait -Wl,--wrap=db_storage_migration_update_progress -Wl,--wrap=db_storage_migration_commit_location -Wl,--wrap=db_storage_migration_clear_staging -Wl,--wrap=db_storage_migration_refresh_source_ctime)
 set_tests_properties(test_storage_migration_publication PROPERTIES TIMEOUT 30)
 add_layer2_test(test_storage_deletion_ledger)   # Layer 2: deletion ledger scoping, pruning, indexes
 target_link_options(test_storage_deletion_ledger PRIVATE -Wl,--wrap=access)

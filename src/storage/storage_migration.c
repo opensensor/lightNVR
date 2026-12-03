@@ -1382,8 +1382,17 @@ restore:
             if (fsync(parent) != 0) {
                 if (db_storage_migration_refresh_source_ctime(job,
                     restored_after.st_ctim.tv_sec,
-                    restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK && !cleanup)
+                    restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK) {
+                    if (!cleanup) {
+                        retained = true;
+                        safe_strcpy(error,
+                                    "Restored source identity persistence failed; retry cleanup",
+                                    STORAGE_MIGRATION_ERROR_MAX, 0);
+                        result = -1;
+                        goto done;
+                    }
                     log_warn("Restored source identity could not be persisted: %s", source_path);
+                }
                 safe_strcpy(error, "Restored source directory sync failed; retry cleanup",
                             STORAGE_MIGRATION_ERROR_MAX, 0);
                 result = -1;
@@ -1391,8 +1400,17 @@ restore:
             }
             if (db_storage_migration_refresh_source_ctime(job,
                 restored_after.st_ctim.tv_sec,
-                restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK && !cleanup)
+                restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK) {
+                if (!cleanup) {
+                    retained = true;
+                    safe_strcpy(error,
+                                "Restored source identity persistence failed; retry cleanup",
+                                STORAGE_MIGRATION_ERROR_MAX, 0);
+                    result = -1;
+                    goto done;
+                }
                 log_warn("Restored source identity could not be persisted: %s", source_path);
+            }
         } else {
             log_warn("Restored source identity verification failed: %s", source_path);
         }

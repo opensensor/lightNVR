@@ -53,6 +53,7 @@ static int fail_existing_sync, existing_sync_failed;
 static bool mutate_published_after_sync, published_mutated;
 static bool fail_missing_source_parent_sync, missing_source_sync_failed;
 static bool fail_restored_source_parent_sync, restored_source_sync_failed;
+static bool fail_source_ctime_refresh;
 static bool fail_staging_directory_sync, staging_directory_sync_failed;
 static bool fail_publish_private_sync, publish_private_sync_failed;
 static bool fail_published_staging_clear;
@@ -68,6 +69,16 @@ static atomic_int concurrent_start_result;
 static _Thread_local bool tracking_concurrent_start;
 
 static void put_file(const char *path, const char *bytes);
+db_storage_migration_result_t __real_db_storage_migration_refresh_source_ctime(
+    const storage_migration_job_t *, int64_t, int64_t);
+db_storage_migration_result_t __wrap_db_storage_migration_refresh_source_ctime(
+    const storage_migration_job_t *job, int64_t ctime_sec, int64_t ctime_nsec) {
+    if (fail_source_ctime_refresh) {
+        fail_source_ctime_refresh = false;
+        return DB_STORAGE_MIGRATION_ERROR;
+    }
+    return __real_db_storage_migration_refresh_source_ctime(job, ctime_sec, ctime_nsec);
+}
 int __real_open(const char *path, int flags, ...);
 int __wrap_open(const char *path, int flags, ...) {
     if (replace_source_before_open && !strcmp(path, source_path) &&
@@ -571,6 +582,7 @@ void setUp(void) {
     mutate_published_after_sync = published_mutated = false;
     fail_missing_source_parent_sync = missing_source_sync_failed = false;
     fail_restored_source_parent_sync = restored_source_sync_failed = false;
+    fail_source_ctime_refresh = false;
     fail_staging_directory_sync = staging_directory_sync_failed = false;
     fail_publish_private_sync = publish_private_sync_failed = false;
     mutate_bound_source_during_hash = bound_source_mutated = false;
@@ -642,6 +654,81 @@ static int reject_destination_during_source_cleanup(const storage_migration_job_
     (void)job;
     (void)unused;
     return -1;
+}
+static int accept_destination_during_source_cleanup(const storage_migration_job_t *job,
+                                                     void *unused) {
+    (void)job;
+    (void)unused;
+    return 0;
+}
+static void assert_restored_source_refresh_failure_is_retryable(bool fail_parent_sync) {
+    storage_migration_job_t job, refreshed;
+    create_job(&job, "copy");
+    TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE storage_migration_jobs SET state='cleanup_pending';",
+        NULL, NULL, NULL));
+    struct stat before, restored;
+    TEST_ASSERT_EQUAL_INT(0, stat(source_path, &before));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_bind_source_identity(job.uuid,
+            (uint64_t)before.st_dev, (uint64_t)before.st_ino,
+            before.st_ctim.tv_sec, before.st_ctim.tv_nsec, &job));
+
+    char error[STORAGE_MIGRATION_ERROR_MAX] = {0};
+    fail_source_ctime_refresh = true;
+    fail_restored_source_parent_sync = fail_parent_sync;
+    TEST_ASSERT_EQUAL_INT(-1, storage_migration_remove_verified_source(
+        &job, reject_destination_during_source_cleanup, NULL,
+        source_path, error, NULL));
+    TEST_ASSERT_FALSE(fail_source_ctime_refresh);
+    TEST_ASSERT_EQUAL_STRING(
+        "Restored source identity persistence failed; retry cleanup", error);
+    TEST_ASSERT_EQUAL_INT(fail_parent_sync, restored_source_sync_failed);
+    TEST_ASSERT_EQUAL_INT(0, stat(source_path, &restored));
+    assert_bytes(source_path, payload);
+
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &refreshed));
+    TEST_ASSERT_EQUAL_INT64(before.st_ctim.tv_sec, refreshed.source_ctime_sec);
+    TEST_ASSERT_EQUAL_INT64(before.st_ctim.tv_nsec, refreshed.source_ctime_nsec);
+
+    char parent[MAX_PATH_LENGTH];
+    TEST_ASSERT_TRUE(snprintf(parent, sizeof(parent), "%s/camera", source_root)
+        < (int)sizeof(parent));
+    DIR *directory = opendir(parent);
+    TEST_ASSERT_NOT_NULL(directory);
+    struct dirent *entry;
+    bool retained_directory = false;
+    while ((entry = readdir(directory)) != NULL) {
+        if (strncmp(entry->d_name, ".migration-delete-", 18) != 0 ||
+            !strstr(entry->d_name, job.uuid)) continue;
+        char path[MAX_PATH_LENGTH];
+        TEST_ASSERT_TRUE(snprintf(path, sizeof(path), "%s/%s", parent, entry->d_name)
+            < (int)sizeof(path));
+        struct stat info;
+        TEST_ASSERT_EQUAL_INT(0, stat(path, &info));
+        TEST_ASSERT_TRUE(S_ISDIR(info.st_mode));
+        retained_directory = true;
+    }
+    TEST_ASSERT_EQUAL_INT(0, closedir(directory));
+    TEST_ASSERT_TRUE(retained_directory);
+
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_refresh_source_ctime(&refreshed,
+            restored.st_ctim.tv_sec, restored.st_ctim.tv_nsec));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &refreshed));
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_remove_verified_source(
+        &refreshed, accept_destination_during_source_cleanup, NULL,
+        source_path, error, NULL));
+    TEST_ASSERT_EQUAL_INT(-1, access(source_path, F_OK));
+}
+static void test_restored_source_refresh_failure_is_retryable(void) {
+    assert_restored_source_refresh_failure_is_retryable(false);
+}
+static void test_restored_source_sync_and_refresh_failure_is_retryable(void) {
+    assert_restored_source_refresh_failure_is_retryable(true);
 }
 static void test_restored_source_sync_failure_reports_new_identity(void) {
     storage_migration_job_t job;
@@ -1927,6 +2014,8 @@ int main(void) {
     RUN_TEST(test_source_changed_during_destination_check_is_retained);
     RUN_TEST(test_restored_source_sync_failure_reports_new_identity);
     RUN_TEST(test_restored_source_sync_failure_refreshes_migration_identity);
+    RUN_TEST(test_restored_source_refresh_failure_is_retryable);
+    RUN_TEST(test_restored_source_sync_and_refresh_failure_is_retryable);
     RUN_TEST(test_parent_replacement_with_same_file_inode_is_rejected);
     RUN_TEST(test_worker_start_waits_for_shutdown_join);
     int result = UNITY_END(); shutdown_database(); free(g_config.streams); g_config.streams = NULL;
