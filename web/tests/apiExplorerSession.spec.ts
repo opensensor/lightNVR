@@ -74,11 +74,12 @@ test('Swagger options remove authorization components and disable all vendor net
 });
 
 test('clears before verification, fetches without caching, then renders only after a second identity check', async () => {
+  const flush = () => new Promise<void>(resolve => setImmediate(resolve));
   let resolveVerify1: (value: SessionInfo) => void = () => undefined;
   let resolveVerify2: (value: SessionInfo) => void = () => undefined;
   let resolveFetch: (value: Response) => void = () => undefined;
 
-  const verify = jest.fn<Promise<SessionInfo>, Parameters<typeof validateSession>>()
+  const verify = jest.fn<Promise<SessionInfo>, [{ signal: AbortSignal; verifyUrl: string }]>()
     .mockImplementationOnce(() => new Promise<SessionInfo>(resolve => { resolveVerify1 = resolve; }))
     .mockImplementationOnce(() => new Promise<SessionInfo>(resolve => { resolveVerify2 = resolve; }));
   const fetcher = jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
@@ -88,26 +89,27 @@ test('clears before verification, fetches without caching, then renders only aft
   const reloading = h.session.reload();
 
   expect(h.clear).toHaveBeenCalledTimes(1);
-  expect(h.verify).toHaveBeenCalledTimes(1);
-  expect(h.fetcher).not.toHaveBeenCalled();
+  await flush();
+  expect(verify).toHaveBeenCalledTimes(1);
+  expect(fetcher).not.toHaveBeenCalled();
   expect(h.render).not.toHaveBeenCalled();
 
   resolveVerify1(admin);
-  await Promise.resolve();
-  expect(h.fetcher).toHaveBeenCalledWith('https://fixture.invalid/prefix/api/openapi.json', expect.objectContaining({
+  await flush();
+  expect(fetcher).toHaveBeenCalledWith('https://fixture.invalid/prefix/api/openapi.json', expect.objectContaining({
     credentials: 'same-origin', cache: 'no-store', redirect: 'error', method: 'GET',
   }));
   expect(h.render).not.toHaveBeenCalled();
 
   resolveFetch(response(minimal()));
-  await Promise.resolve();
-  expect(h.verify).toHaveBeenCalledTimes(2);
+  await flush();
+  expect(verify).toHaveBeenCalledTimes(2);
   expect(h.render).not.toHaveBeenCalled();
 
   resolveVerify2(admin);
   await reloading;
 
-  expect(h.verify.mock.calls[0]?.[0].verifyUrl).toBe('https://fixture.invalid/prefix/api/auth/verify');
+  expect(verify.mock.calls[0]?.[0]?.verifyUrl).toBe('https://fixture.invalid/prefix/api/auth/verify');
   expect(h.status.mock.calls.map(([state]) => state)).toEqual(['loading', 'partial']);
   expect(h.render).toHaveBeenCalledTimes(1);
   h.session.dispose();
