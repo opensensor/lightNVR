@@ -15,7 +15,10 @@ const __dirname = dirname(fileURLToPath(import.meta.url));
 
 const MISSING_APP_JS_IMPORTERS = ['streams.html'];
 const MIN_COMPRESSION_SIZE_BYTES = 1024;
-const sourcemapCleanupGlob = `${resolvedOutDir.replace(/\\/g, '/')}/**/*.map`;
+let resolveSourcemapCleanupGlob;
+const sourcemapCleanupGlob = new Promise((resolve) => {
+  resolveSourcemapCleanupGlob = resolve;
+});
 const legacyBrowserSupport = process.env.LIGHTNVR_WEB_LEGACY !== 'false';
 const swaggerVendorFiles = new Map([
   ['swagger-ui-bundle-5.36.0.js', 'swagger-ui-bundle.js'],
@@ -144,6 +147,7 @@ const outputDirPlugin = () => ({
   name: 'resolve-output-dir',
   configResolved(config) {
     resolvedOutDir = resolve(config.root || __dirname, config.build.outDir || 'dist');
+    resolveSourcemapCleanupGlob(`${resolvedOutDir.replace(/\\/g, '/')}/**/*.map`);
   },
 });
 
