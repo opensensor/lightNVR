@@ -209,7 +209,7 @@ test('lifecycle and broadcast listeners clear immediately, periodically revalida
 
 describe('standalone Swagger browser', () => {
   let browser: Browser; let context: BrowserContext; let page: Page;
-  let requested: string[];
+  let requested: Array<{ method: string; url: string }>;
   beforeAll(async () => {
     const root = path.resolve(__dirname, '../..');
     execFileSync(process.execPath, [path.join(root, 'scripts/extract_version.js')], { cwd: root, stdio: 'ignore' });
@@ -254,10 +254,12 @@ describe('standalone Swagger browser', () => {
     for (const req of requested) {
       expect(req.url.startsWith(`http://fixture.invalid${prefix}/`)).toBe(true);
       expect(req.method).toBe('GET');
-      expect(disallowedPath.test(new URL(req.url).pathname)).toBe(false);
-      expect(/validator|evil\.invalid/.test(new URL(req.url).hostname)).toBe(false);
+      const url = new URL(req.url);
+      expect(disallowedPath.test(url.pathname)).toBe(false);
+      expect(/validator|evil\.invalid/.test(url.hostname)).toBe(false);
       const key = `${req.method} ${req.url}`;
-      if (key === `GET http://fixture.invalid${prefix}/api/auth/verify` || key === `GET http://fixture.invalid${prefix}/api/openapi.json`) {
+      if (url.pathname.startsWith(`${prefix}/api/`)) {
+        expect(expectedApiRequests.has(key)).toBe(true);
         expectedApiRequests.delete(key);
       }
     }
@@ -282,6 +284,6 @@ describe('standalone Swagger browser', () => {
     await open('', { ...minimal(), components: { schemas: { Remote: { $ref: 'https://evil.invalid/private-schema' } } } });
     await page.getByRole('alert').waitFor();
     expect(await page.locator('#api-reference').textContent()).toBe('');
-    expect(requested.some(url => url.startsWith('https://evil.invalid'))).toBe(false);
+    expect(requested.some(req => req.url.startsWith('https://evil.invalid'))).toBe(false);
   });
 });
