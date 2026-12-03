@@ -223,7 +223,8 @@ describe('standalone Swagger browser', () => {
     context = await browser.newContext(); page = await context.newPage(); page.setDefaultTimeout(5000);
     requested = [];
     await context.route('**/*', async route => {
-      const url = new URL(route.request().url()); requested.push(url.href);
+      const req = route.request();
+      const url = new URL(req.url()); requested.push({ method: req.method(), url: url.href });
       if (url.origin !== 'http://fixture.invalid') { await route.abort(); return; }
       const pathname = url.pathname.slice(prefix.length);
       if (pathname === '/api/auth/verify') { await route.fulfill({ json: { authenticated: true, id: 1, username: 'fixture', role: 'admin' } }); return; }
@@ -245,10 +246,22 @@ describe('standalone Swagger browser', () => {
     expect(await page.getByRole('button', { name: /authorize|try it out|execute/i }).count()).toBe(0);
     expect(await page.locator('input[type=password]').count()).toBe(0);
     expect(await page.locator('#docs-status').innerText()).toContain('selected APIs');
-    expect(requested).toContain(`http://fixture.invalid${prefix}/api/auth/verify`);
-    expect(requested).toContain(`http://fixture.invalid${prefix}/api/openapi.json`);
-    expect(requested.filter(url => !url.startsWith(`http://fixture.invalid${prefix}/`))).toEqual([]);
-    expect(requested.some(url => /validator|evil\.invalid/.test(new URL(url).hostname))).toBe(false);
+    const expectedApiRequests = new Set([
+      `GET http://fixture.invalid${prefix}/api/auth/verify`,
+      `GET http://fixture.invalid${prefix}/api/openapi.json`,
+    ]);
+    const disallowedPath = /\/api\/streams(?:\/|$)|\/(?:validator|config)(?:\/|$)/i;
+    for (const req of requested) {
+      expect(req.url.startsWith(`http://fixture.invalid${prefix}/`)).toBe(true);
+      expect(req.method).toBe('GET');
+      expect(disallowedPath.test(new URL(req.url).pathname)).toBe(false);
+      expect(/validator|evil\.invalid/.test(new URL(req.url).hostname)).toBe(false);
+      const key = `${req.method} ${req.url}`;
+      if (key === `GET http://fixture.invalid${prefix}/api/auth/verify` || key === `GET http://fixture.invalid${prefix}/api/openapi.json`) {
+        expectedApiRequests.delete(key);
+      }
+    }
+    expect(expectedApiRequests.size).toBe(0);
     expect(await page.evaluate(() => localStorage.getItem('authorized'))).toBeNull();
   });
 
