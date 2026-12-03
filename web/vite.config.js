@@ -13,7 +13,6 @@ import * as fsPromises from 'fs/promises';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const MISSING_APP_JS_IMPORTERS = ['streams.html'];
 const MIN_COMPRESSION_SIZE_BYTES = 1024;
 let resolveSourcemapCleanupGlob;
 const sourcemapCleanupGlob = new Promise((resolve) => {
@@ -312,25 +311,6 @@ export default defineConfig({
         );
 
         return transformed;
-      }
-    },
-    {
-      name: 'handle-missing-app-js',
-      // List of HTML files that import a missing ./js/app.js and should be replaced with a no-op module
-      resolveId(id, importer) {
-        if (
-          id === './js/app.js' &&
-          importer &&
-          MISSING_APP_JS_IMPORTERS.includes(basename(importer))
-        ) {
-          // Resolve to a virtual empty module to avoid runtime 404/module load failure.
-          return '\0virtual:missing-app-js';
-        }
-      },
-      load(id) {
-        if (id === '\0virtual:missing-app-js') {
-          return 'export {};';
-        }
       }
     },
     // Custom plugin to copy CSS files
