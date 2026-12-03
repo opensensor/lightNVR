@@ -1978,6 +1978,36 @@ static void test_maintenance_worker_runs_after_start(void) {
     storage_migration_worker_shutdown();
     TEST_ASSERT_TRUE(atomic_load(&maintenance_calls) > 0);
 }
+static void run_test_maintenance_worker_runs_after_start_with_timeout(void) {
+    const int timeout_seconds = 5;
+    pid_t pid = fork();
+    TEST_ASSERT_TRUE_MESSAGE(pid >= 0, "fork failed for maintenance worker timeout wrapper");
+    if (pid == 0) {
+        test_maintenance_worker_runs_after_start();
+        _exit(0);
+    }
+
+    int status = 0;
+    bool finished = false;
+    for (int i = 0; i < timeout_seconds * 10; ++i) {
+        pid_t waited = waitpid(pid, &status, WNOHANG);
+        if (waited == pid) {
+            finished = true;
+            break;
+        }
+        struct timespec pause = {.tv_nsec = 100000000};
+        nanosleep(&pause, NULL);
+    }
+
+    if (!finished) {
+        kill(pid, SIGKILL);
+        (void)waitpid(pid, &status, 0);
+        TEST_FAIL_MESSAGE("test_maintenance_worker_runs_after_start timed out (possible worker shutdown hang)");
+    }
+
+    TEST_ASSERT_TRUE_MESSAGE(WIFEXITED(status), "maintenance worker subprocess did not exit normally");
+    TEST_ASSERT_EQUAL_INT_MESSAGE(0, WEXITSTATUS(status), "maintenance worker subprocess reported failure");
+}
 int main(void) {
     strcpy(root, "/tmp/lightnvr-storage-migration-publication-XXXXXX"); if (!mkdtemp(root)) return 2;
     snprintf(source_root, sizeof(source_root), "%s/source", root);
@@ -1994,6 +2024,7 @@ int main(void) {
     RUN_TEST(test_normal_move_commits_verified_destination_and_removes_source);
     RUN_TEST(test_missing_verified_source_reports_no_removal);
     RUN_TEST(test_source_replaced_after_commit_is_retained);
+    run_test_maintenance_worker_runs_after_start_with_timeout();
     RUN_TEST(test_source_path_replaced_after_commit_is_retained);
     RUN_TEST(test_recording_deletion_retains_replacement_source);
     RUN_TEST(test_deletion_ledger_retries_restored_verified_source);
