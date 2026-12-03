@@ -5,6 +5,7 @@ import type { ExplorerDocument, ExplorerStatus } from '../api/explorerSession.ts
 
 interface SwaggerInstance {
   specActions: { updateJsonSpec: (spec: object) => void; updateSpec: (spec: string) => void; updateResolved: (spec: object) => void };
+  destroy?: () => void;
 }
 type SwaggerFactory = (options: ReturnType<typeof readOnlySwaggerOptions>) => SwaggerInstance;
 declare global { interface Window { SwaggerUIBundle?: SwaggerFactory } }
@@ -55,9 +56,12 @@ function clearDocument(): void {
   const previous = instance;
   instance = undefined;
   if (previous) {
-    previous.specActions.updateJsonSpec({});
-    previous.specActions.updateSpec('');
-    previous.specActions.updateResolved({});
+    // The mount is already detached; a vendor cleanup error must not prevent
+    // the session from reporting its new status or clearing the remaining state.
+    try { previous.specActions.updateJsonSpec({}); } catch { /* Detached. */ }
+    try { previous.specActions.updateSpec(''); } catch { /* Detached. */ }
+    try { previous.specActions.updateResolved({}); } catch { /* Detached. */ }
+    try { previous.destroy?.(); } catch { /* Detached. */ }
   }
 }
 function loadVendor(): Promise<void> {
@@ -65,7 +69,15 @@ function loadVendor(): Promise<void> {
   if (!vendorLoad) vendorLoad = new Promise<void>((resolve, reject) => {
     const script = document.createElement('script');
     script.src = new URL('api-docs-vendor/swagger-ui-bundle-5.36.0.js', urls.base).href;
-    script.onload = () => window.SwaggerUIBundle ? resolve() : reject(new Error('API reference unavailable'));
+    script.onload = () => {
+      if (window.SwaggerUIBundle) {
+        resolve();
+      } else {
+        vendorLoad = undefined;
+        script.remove();
+        reject(new Error('API reference unavailable'));
+      }
+    };
     script.onerror = () => { vendorLoad = undefined; script.remove(); reject(new Error('API reference unavailable')); };
     document.head.append(script);
   });
