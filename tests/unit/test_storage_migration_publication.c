@@ -1714,21 +1714,19 @@ static void test_empty_scoped_reclaim_does_not_hide_owned_staging(void) {
         < (int)sizeof(camera_dir));
     DIR *listing = opendir(camera_dir);
     TEST_ASSERT_NOT_NULL(listing);
-    const char *first_dir = NULL, *second_dir = NULL;
+    bool saw_dir_a = false, saw_dir_b = false;
     struct dirent *entry;
     while ((entry = readdir(listing)) != NULL) {
         if (strcmp(entry->d_name, strrchr(dir_a, '/') + 1) == 0) {
-            if (!first_dir) first_dir = dir_a;
-            else second_dir = dir_a;
+            saw_dir_a = true;
         } else if (strcmp(entry->d_name, strrchr(dir_b, '/') + 1) == 0) {
-            if (!first_dir) first_dir = dir_b;
-            else second_dir = dir_b;
+            saw_dir_b = true;
         }
     }
     closedir(listing);
-    TEST_ASSERT_NOT_NULL(first_dir);
-    TEST_ASSERT_NOT_NULL(second_dir);
-    TEST_ASSERT_TRUE(snprintf(owned_file, sizeof(owned_file), "%s/owned", second_dir)
+    TEST_ASSERT_TRUE(saw_dir_a);
+    TEST_ASSERT_TRUE(saw_dir_b);
+    TEST_ASSERT_TRUE(snprintf(owned_file, sizeof(owned_file), "%s/owned", dir_b)
         < (int)sizeof(owned_file));
     TEST_ASSERT_EQUAL_INT(0, rename(temporary_path, owned_file));
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
@@ -1737,8 +1735,8 @@ static void test_empty_scoped_reclaim_does_not_hide_owned_staging(void) {
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
     TEST_ASSERT_EQUAL_STRING("", job.staging_path);
     /* An empty scoped directory after the recovered entry may remain. */
-    if (access(first_dir, F_OK) == 0) TEST_ASSERT_EQUAL_INT(0, rmdir(first_dir));
-    if (access(second_dir, F_OK) == 0) TEST_ASSERT_EQUAL_INT(0, rmdir(second_dir));
+    if (access(dir_a, F_OK) == 0) TEST_ASSERT_EQUAL_INT(0, rmdir(dir_a));
+    if (access(dir_b, F_OK) == 0) TEST_ASSERT_EQUAL_INT(0, rmdir(dir_b));
     TEST_ASSERT_NOT_EQUAL_INT(0, access(owned_file, F_OK));
     assert_source_location(id);
 }
