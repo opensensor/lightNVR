@@ -71,12 +71,37 @@ function loadVendor(): Promise<void> {
   });
   return vendorLoad;
 }
+function neutralizeExternalLinks(): void {
+  for (const anchor of referenceHost.querySelectorAll('a[href]')) {
+    if (!(anchor instanceof HTMLAnchorElement)) continue;
+    const href = anchor.getAttribute('href');
+    if (!href) continue;
+    let url: URL;
+    try {
+      url = new URL(href, window.location.href);
+    } catch {
+      anchor.setAttribute('href', '#');
+      anchor.setAttribute('aria-disabled', 'true');
+      anchor.removeAttribute('target');
+      anchor.removeAttribute('rel');
+      continue;
+    }
+    const isHttp = url.protocol === 'http:' || url.protocol === 'https:';
+    if (!isHttp || url.origin !== window.location.origin) {
+      anchor.setAttribute('href', '#');
+      anchor.setAttribute('aria-disabled', 'true');
+      anchor.removeAttribute('target');
+      anchor.removeAttribute('rel');
+    }
+  }
+}
 function renderDocument(spec: ExplorerDocument): void {
   const factory = window.SwaggerUIBundle;
   if (!factory) throw new Error('API reference unavailable');
   const mount = document.createElement('div');
   referenceHost.append(mount);
   instance = factory(readOnlySwaggerOptions(spec, mount));
+  neutralizeExternalLinks();
 }
 
 /** Local catalogs use the same preference as the app, resolved under this page's
@@ -118,7 +143,9 @@ document.getElementById('docs-logout')?.addEventListener('click', () => session.
 // The reference cannot navigate to third-party URLs embedded in descriptions.
 referenceHost.addEventListener('click', event => {
   const anchor = event.target instanceof Element ? event.target.closest('a[href]') : null;
-  if (anchor instanceof HTMLAnchorElement && anchor.origin !== window.location.origin) event.preventDefault();
+  if (!(anchor instanceof HTMLAnchorElement)) return;
+  const isHttp = anchor.protocol === 'http:' || anchor.protocol === 'https:';
+  if (!isHttp || anchor.origin !== window.location.origin) event.preventDefault();
 });
 window.addEventListener('languagechange', () => { void loadLanguage(); });
 window.addEventListener('storage', event => { if (event.key === 'lightnvr-locale-preference') void loadLanguage(); });
