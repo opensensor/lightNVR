@@ -348,8 +348,15 @@ describe('standalone Swagger browser', () => {
     await open(''); await page.locator('.swagger-ui .opblock').waitFor();
     await page.evaluate(() => window.dispatchEvent(new Event('lightnvr:auth-cleared')));
     expect(await page.locator('#api-reference').textContent()).toBe('');
+    const requestsBeforeReentry = requested.length;
+    await open('', { ...minimal(), info: { title: 'Re-entry fresh title', version: '1', description: 'Re-entry fresh status' } });
     await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
     await page.locator('.swagger-ui .opblock').waitFor();
+    expect(requested.length).toBeGreaterThan(requestsBeforeReentry);
+    expect(await page.evaluate(() => ({
+      title: document.title,
+      status: document.getElementById('docs-status')?.textContent,
+    }))).toMatchObject({ title: 'Re-entry fresh title — LightNVR', status: 'Re-entry fresh status' });
     const other = await context.newPage();
     await other.goto('http://fixture.invalid/empty.html');
     await other.evaluate(() => { const channel = new BroadcastChannel('lightnvr-auth'); channel.postMessage('cleared'); channel.close(); });
