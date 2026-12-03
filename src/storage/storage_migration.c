@@ -1235,6 +1235,92 @@ static int staged_source_exists(int parent, const char *job_uuid) {
     return result;
 }
 
+typedef struct {
+    uint64_t magic, dev, ino;
+    int64_t previous_sec, previous_nsec, restored_sec, restored_nsec;
+} restored_source_marker_t;
+
+#define RESTORED_SOURCE_MARKER_MAGIC UINT64_C(0x4c4e56525253544f)
+
+/* A failed database refresh must leave the observed post-rename identity on
+ * disk. The private directory is job scoped and survives a process restart. */
+static int persist_restored_source_marker(int private_fd, int parent,
+    const storage_migration_job_t *job, const struct stat *restored) {
+    restored_source_marker_t marker = {
+        .magic = RESTORED_SOURCE_MARKER_MAGIC,
+        .dev = (uint64_t)restored->st_dev,
+        .ino = (uint64_t)restored->st_ino,
+        .previous_sec = job->source_ctime_sec,
+        .previous_nsec = job->source_ctime_nsec,
+        .restored_sec = restored->st_ctim.tv_sec,
+        .restored_nsec = restored->st_ctim.tv_nsec,
+    };
+    int fd = openat(private_fd, "restored-identity", O_WRONLY | O_CREAT | O_EXCL |
+                    O_NOFOLLOW | O_CLOEXEC, 0600);
+    if (fd < 0) return -1;
+    int result = write_all(fd, (const unsigned char *)&marker, sizeof(marker));
+    if (result == 0) result = fsync(fd);
+    if (close(fd) != 0) result = -1;
+    if (result == 0) result = fsync(private_fd);
+    if (result == 0) result = fsync(parent);
+    return result;
+}
+
+static int recover_restored_source_identity(int parent,
+    const storage_migration_job_t *job, const struct stat *source,
+    int64_t *recovered_sec, int64_t *recovered_nsec) {
+    char prefix[LIGHTNVR_UUID_STRING_SIZE + 24];
+    int length = snprintf(prefix, sizeof(prefix), ".migration-delete-%s-", job->uuid);
+    if (length < 0 || (size_t)length >= sizeof(prefix)) return -1;
+    int scan_fd = dup(parent);
+    if (scan_fd < 0) return -1;
+    DIR *directory = fdopendir(scan_fd);
+    if (!directory) { close(scan_fd); return -1; }
+    int result = 0;
+    for (;;) {
+        errno = 0;
+        struct dirent *entry = readdir(directory);
+        if (!entry) { if (errno) result = -1; break; }
+        if (strncmp(entry->d_name, prefix, (size_t)length) != 0) continue;
+        int private_fd = openat(parent, entry->d_name,
+                                O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
+        if (private_fd < 0) { result = -1; break; }
+        struct stat dir_status, marker_status;
+        int fd = openat(private_fd, "restored-identity", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+        if (fd < 0 && errno == ENOENT) { close(private_fd); continue; }
+        restored_source_marker_t marker;
+        bool valid = fd >= 0 && fstat(private_fd, &dir_status) == 0 &&
+            dir_status.st_uid == geteuid() && (dir_status.st_mode & 0777) == 0700 &&
+            fstat(fd, &marker_status) == 0 && S_ISREG(marker_status.st_mode) &&
+            marker_status.st_uid == geteuid() && marker_status.st_size == (off_t)sizeof(marker) &&
+            read(fd, &marker, sizeof(marker)) == (ssize_t)sizeof(marker) &&
+            marker.magic == RESTORED_SOURCE_MARKER_MAGIC &&
+            marker.dev == (uint64_t)source->st_dev && marker.ino == (uint64_t)source->st_ino &&
+            marker.previous_sec == job->source_ctime_sec &&
+            marker.previous_nsec == job->source_ctime_nsec &&
+            marker.restored_sec == source->st_ctim.tv_sec &&
+            marker.restored_nsec == source->st_ctim.tv_nsec;
+        if (fd >= 0) close(fd);
+        if (!valid || db_storage_migration_refresh_source_ctime(job,
+                marker.restored_sec, marker.restored_nsec) != DB_STORAGE_MIGRATION_OK) {
+            close(private_fd);
+            result = -1;
+            break;
+        }
+        *recovered_sec = marker.restored_sec;
+        *recovered_nsec = marker.restored_nsec;
+        if (unlinkat(private_fd, "restored-identity", 0) != 0 ||
+            fsync(private_fd) != 0 ||
+            unlinkat(parent, entry->d_name, AT_REMOVEDIR) != 0 || fsync(parent) != 0)
+            log_warn("Restored source identity marker retained for cleanup: %s", entry->d_name);
+        close(private_fd);
+        result = 1;
+        break;
+    }
+    closedir(directory);
+    return result;
+}
+
 /* Keep the verified inode open while moving its directory entry out of the
  * recording namespace. Only the entry inside our private directory can be
  * removed; a replacement at the original path is never unlinked. */
@@ -1292,9 +1378,27 @@ int storage_migration_remove_verified_source(const storage_migration_job_t *job,
     }
     if (fstat(source, &before) != 0 || !S_ISREG(before.st_mode) ||
         (uint64_t)before.st_dev != job->source_dev ||
-        (uint64_t)before.st_ino != job->source_ino ||
-        before.st_ctim.tv_sec != job->source_ctime_sec ||
-        before.st_ctim.tv_nsec != job->source_ctime_nsec ||
+        (uint64_t)before.st_ino != job->source_ino) {
+        safe_strcpy(error, "Source identity/content changed before cleanup",
+                    STORAGE_MIGRATION_ERROR_MAX, 0);
+        goto done;
+    }
+    storage_migration_job_t recovered_job;
+    if (before.st_ctim.tv_sec != job->source_ctime_sec ||
+        before.st_ctim.tv_nsec != job->source_ctime_nsec) {
+        int64_t recovered_sec = 0, recovered_nsec = 0;
+        if (recover_restored_source_identity(parent, job, &before,
+                &recovered_sec, &recovered_nsec) != 1) {
+            safe_strcpy(error, "Source identity/content changed before cleanup",
+                        STORAGE_MIGRATION_ERROR_MAX, 0);
+            goto done;
+        }
+        recovered_job = *job;
+        recovered_job.source_ctime_sec = recovered_sec;
+        recovered_job.source_ctime_nsec = recovered_nsec;
+        job = &recovered_job;
+    }
+    if (
         fstatat(parent, leaf, &named, AT_SYMLINK_NOFOLLOW) != 0 ||
         !same_verified_file_unchanged(&before, &named)) {
         safe_strcpy(error, "Source identity/content changed before cleanup",
@@ -1382,8 +1486,20 @@ restore:
             if (fsync(parent) != 0) {
                 if (db_storage_migration_refresh_source_ctime(job,
                     restored_after.st_ctim.tv_sec,
-                    restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK && !cleanup)
+                    restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK) {
+                    if (!cleanup) {
+                        if (persist_restored_source_marker(private_fd, parent, job,
+                                &restored_after) != 0)
+                            log_warn("Could not persist restored source identity marker: %s", source_path);
+                        retained = true;
+                        safe_strcpy(error,
+                                    "Restored source identity persistence failed; retry cleanup",
+                                    STORAGE_MIGRATION_ERROR_MAX, 0);
+                        result = -1;
+                        goto done;
+                    }
                     log_warn("Restored source identity could not be persisted: %s", source_path);
+                }
                 safe_strcpy(error, "Restored source directory sync failed; retry cleanup",
                             STORAGE_MIGRATION_ERROR_MAX, 0);
                 result = -1;
@@ -1391,8 +1507,20 @@ restore:
             }
             if (db_storage_migration_refresh_source_ctime(job,
                 restored_after.st_ctim.tv_sec,
-                restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK && !cleanup)
+                restored_after.st_ctim.tv_nsec) != DB_STORAGE_MIGRATION_OK) {
+                if (!cleanup) {
+                    if (persist_restored_source_marker(private_fd, parent, job,
+                            &restored_after) != 0)
+                        log_warn("Could not persist restored source identity marker: %s", source_path);
+                    retained = true;
+                    safe_strcpy(error,
+                                "Restored source identity persistence failed; retry cleanup",
+                                STORAGE_MIGRATION_ERROR_MAX, 0);
+                    result = -1;
+                    goto done;
+                }
                 log_warn("Restored source identity could not be persisted: %s", source_path);
+            }
         } else {
             log_warn("Restored source identity verification failed: %s", source_path);
         }

@@ -35,6 +35,12 @@
     "j.destination_identity_known,j.destination_dev,j.destination_ino," \
     "j.destination_ctime_sec,j.destination_ctime_nsec "
 
+#define STORAGE_MIGRATION_RESERVATION_PREDICATE(job) \
+    job ".state NOT IN('completed','cleanup_pending') AND " \
+    job ".artifacts_cleaned=0 AND NOT EXISTS(" \
+    "SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=" \
+    job ".recording_id AND c.target_uuid=" job ".destination_target_uuid)"
+
 static db_storage_migration_result_t get_locked(
     sqlite3 *db, const char *uuid, storage_migration_job_t *job);
 
@@ -389,9 +395,8 @@ db_storage_migration_result_t db_storage_migration_create_operation(
         "SELECT enabled,health_status,root_path,migration_bandwidth_bps,"
         "archival_window_start_minute,archival_window_end_minute,target_type,"
         "archive_budget_bytes,recording_bytes+replica_bytes+COALESCE((SELECT sum(j.bytes_total) "
-        "FROM storage_migration_jobs j WHERE j.destination_target_uuid=storage_targets.uuid "
-        "AND j.state NOT IN('completed','cleanup_pending') AND j.artifacts_cleaned=0 AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c "
-        "WHERE c.recording_id=j.recording_id AND c.target_uuid=j.destination_target_uuid)),0) FROM storage_targets "
+        "FROM storage_migration_jobs j WHERE j.destination_target_uuid=storage_targets.uuid AND "
+        STORAGE_MIGRATION_RESERVATION_PREDICATE("j") "),0) FROM storage_targets "
         "WHERE uuid=? LIMIT 1;";
     result = sqlite3_prepare_v2(db, target_sql, -1, &statement, NULL);
     if (result == SQLITE_OK) {
@@ -467,9 +472,8 @@ db_storage_migration_result_t db_storage_migration_create_operation(
         "EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=?2 AND c.target_uuid=t.uuid) OR "
         "(?9<=t.archive_budget_bytes AND t.recording_bytes+t.replica_bytes+"
         "COALESCE((SELECT sum(j.bytes_total) FROM storage_migration_jobs j "
-        "WHERE j.destination_target_uuid=t.uuid AND j.state NOT IN('completed','cleanup_pending') "
-        "AND j.artifacts_cleaned=0 AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c "
-        "WHERE c.recording_id=j.recording_id AND c.target_uuid=j.destination_target_uuid)),0) "
+        "WHERE j.destination_target_uuid=t.uuid AND "
+        STORAGE_MIGRATION_RESERVATION_PREDICATE("j") "),0) "
         "<=t.archive_budget_bytes-?9));";
     result = sqlite3_prepare_v2(db, insert_sql, -1, &statement, NULL);
     if (result == SQLITE_OK) {
@@ -655,11 +659,8 @@ db_storage_migration_result_t db_storage_migration_update_progress(
         "(?5<=st.archive_budget_bytes AND "
         "COALESCE(st.recording_bytes,0)+COALESCE(st.replica_bytes,0)+"
         "COALESCE((SELECT SUM(other.bytes_total) FROM storage_migration_jobs other "
-        "WHERE other.destination_target_uuid=st.uuid AND other.uuid<>j.uuid "
-        "AND other.state NOT IN('completed','cleanup_pending') "
-        "AND other.artifacts_cleaned=0 AND NOT EXISTS("
-        "SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=other.recording_id "
-        "AND c.target_uuid=st.uuid)),0)<=st.archive_budget_bytes-?5))));";
+        "WHERE other.destination_target_uuid=st.uuid AND other.uuid<>j.uuid AND "
+        STORAGE_MIGRATION_RESERVATION_PREDICATE("other") "),0)<=st.archive_budget_bytes-?5))));";
     pthread_mutex_lock(mutex);
     sqlite3_stmt *statement = NULL;
     int result = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);
@@ -1127,11 +1128,8 @@ db_storage_migration_result_t db_storage_migration_retry(
         "WHERE existing.recording_id=r2.id AND existing.target_uuid=st.uuid) OR "
         "COALESCE(st.recording_bytes,0)+COALESCE(st.replica_bytes,0)+"
         "COALESCE((SELECT SUM(j2.bytes_total) FROM storage_migration_jobs j2 "
-        "WHERE j2.destination_target_uuid=st.uuid AND j2.uuid<>? "
-        "AND j2.state NOT IN('completed','cleanup_pending') "
-        "AND j2.artifacts_cleaned=0 AND NOT EXISTS("
-        "SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=j2.recording_id "
-        "AND c.target_uuid=st.uuid)),0)+COALESCE((SELECT jcur.bytes_total FROM storage_migration_jobs jcur WHERE jcur.uuid=?),0) "
+        "WHERE j2.destination_target_uuid=st.uuid AND j2.uuid<>? AND "
+        STORAGE_MIGRATION_RESERVATION_PREDICATE("j2") "),0)+COALESCE((SELECT jcur.bytes_total FROM storage_migration_jobs jcur WHERE jcur.uuid=?),0) "
         "<= st.archive_budget_bytes));";
     pthread_mutex_lock(mutex);
     sqlite3_stmt *statement = NULL;
