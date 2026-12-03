@@ -714,14 +714,13 @@ static void assert_restored_source_refresh_failure_is_retryable(bool fail_parent
     TEST_ASSERT_EQUAL_INT(0, closedir(directory));
     TEST_ASSERT_TRUE(retained_directory);
 
-    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
-        db_storage_migration_refresh_source_ctime(&refreshed,
-            restored.st_ctim.tv_sec, restored.st_ctim.tv_nsec));
-    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
-        db_storage_migration_get(job.uuid, &refreshed));
     TEST_ASSERT_EQUAL_INT(0, storage_migration_remove_verified_source(
         &refreshed, accept_destination_during_source_cleanup, NULL,
         source_path, error, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+        db_storage_migration_get(job.uuid, &refreshed));
+    TEST_ASSERT_EQUAL_INT64(restored.st_ctim.tv_sec, refreshed.source_ctime_sec);
+    TEST_ASSERT_EQUAL_INT64(restored.st_ctim.tv_nsec, refreshed.source_ctime_nsec);
     TEST_ASSERT_EQUAL_INT(-1, access(source_path, F_OK));
 }
 static void test_restored_source_refresh_failure_is_retryable(void) {
