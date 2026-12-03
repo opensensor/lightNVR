@@ -224,12 +224,12 @@ export default defineConfig({
     // Ensure CSS is properly extracted and included
     cssCodeSplit: true,
 
-    // Configure esbuild to handle "use client" directives
+    // Allow CommonJS conversion in modules that mix ESM and CommonJS syntax
     commonjsOptions: {
       transformMixedEsModules: true
     },
 
-    // Configure esbuild to ignore specific warnings
+    // Use esbuild for minification
     minify: 'esbuild',
     // Removed target: 'es2015' as it's handled by the legacy plugin
 
