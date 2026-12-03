@@ -274,7 +274,7 @@ export default defineConfig({
       org: 'opensensor-engineering', project: 'lightnvr-web',
       authToken: process.env.SENTRY_AUTH_TOKEN,
       release: { name: process.env.SENTRY_RELEASE },
-      sourcemaps: { filesToDeleteAfterUpload: [sourcemapCleanupGlob] },
+      sourcemaps: { filesToDeleteAfterUpload: sourcemapCleanupGlob },
     })] : []),
     // Preserve Preact Fast Refresh while Vite/Oxc handles JSX compilation.
     prefresh(),
