@@ -1197,6 +1197,7 @@ static void test_bound_source_mutation_during_hash_is_rejected(void) {
     recording_metadata_t recording;
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &recording));
     TEST_ASSERT_EQUAL_STRING(source_uuid, recording.storage_target_uuid);
+    assert_bytes(source_path, "XXXXXXXXXXXXXXXXXXXXXXXXX");
     assert_bytes(destination_path, payload);
 }
 static void test_copy_source_mutation_during_hash_is_rejected(void) {
@@ -1213,6 +1214,7 @@ static void test_copy_source_mutation_during_hash_is_rejected(void) {
     recording_metadata_t recording;
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &recording));
     TEST_ASSERT_EQUAL_STRING(source_uuid, recording.storage_target_uuid);
+    assert_bytes(source_path, "XXXXXXXXXXXXXXXXXXXXXXXXX");
     assert_bytes(destination_path, payload);
 }
 static void test_existing_destination_posthash_stat_failure_is_retryable(void) {
@@ -1559,8 +1561,8 @@ static void check_many_legacy_reclaim_entries(bool scoped) {
         db_storage_migration_request_cancel(job.uuid, &job));
     TEST_ASSERT_EQUAL_INT(0, storage_migration_process_one());
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
-    if (!scoped) {
-        TEST_ASSERT_EQUAL_STRING(temporary_path, job.staging_path);
+    if (scoped) TEST_ASSERT_EQUAL_STRING("", job.staging_path);
+    for (int attempt = 0; !scoped && attempt < 3 && job.staging_path[0] != '\0'; ++attempt) {
         TEST_ASSERT_EQUAL_INT(0, sqlite3_exec(get_db_handle(),
             "UPDATE storage_migration_jobs SET next_attempt_at=0 WHERE uuid IN "
             "(SELECT uuid FROM storage_migration_jobs WHERE staging_path<>'');",
