@@ -5,6 +5,7 @@ import type { ExplorerDocument, ExplorerStatus } from '../api/explorerSession.ts
 
 interface SwaggerInstance {
   specActions: { updateJsonSpec: (spec: object) => void; updateSpec: (spec: string) => void; updateResolved: (spec: object) => void };
+  destroy?: () => void;
 }
 type SwaggerFactory = (options: ReturnType<typeof readOnlySwaggerOptions>) => SwaggerInstance;
 declare global { interface Window { SwaggerUIBundle?: SwaggerFactory } }
@@ -55,9 +56,13 @@ function clearDocument(): void {
   const previous = instance;
   instance = undefined;
   if (previous) {
-    previous.specActions.updateJsonSpec({});
-    previous.specActions.updateSpec('');
-    previous.specActions.updateResolved({});
+    try {
+      previous.specActions.updateJsonSpec({});
+      previous.specActions.updateSpec('');
+      previous.specActions.updateResolved({});
+    } finally {
+      previous.destroy?.();
+    }
   }
 }
 function loadVendor(): Promise<void> {
