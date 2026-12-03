@@ -316,15 +316,20 @@ export default defineConfig({
     },
     {
       name: 'handle-missing-app-js',
-      // List of HTML files that import a missing ./js/app.js and should be treated as external
+      // List of HTML files that import a missing ./js/app.js and should be replaced with a no-op module
       resolveId(id, importer) {
         if (
           id === './js/app.js' &&
           importer &&
           MISSING_APP_JS_IMPORTERS.includes(basename(importer))
         ) {
-          // Mark this import as external so Vite/Rollup does not try to resolve it during build
-          return { id, external: true };
+          // Resolve to a virtual empty module to avoid runtime 404/module load failure.
+          return '\0virtual:missing-app-js';
+        }
+      },
+      load(id) {
+        if (id === '\0virtual:missing-app-js') {
+          return 'export {};';
         }
       }
     },
