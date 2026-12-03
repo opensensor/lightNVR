@@ -1286,11 +1286,17 @@ static int recover_restored_source_identity(int parent,
                                 O_RDONLY | O_DIRECTORY | O_NOFOLLOW | O_CLOEXEC);
         if (private_fd < 0) { result = -1; break; }
         struct stat dir_status, marker_status;
-        int fd = openat(private_fd, "restored-identity", O_RDONLY | O_NOFOLLOW | O_CLOEXEC);
+        if (fstat(private_fd, &dir_status) != 0 ||
+            dir_status.st_uid != geteuid() || (dir_status.st_mode & 0777) != 0700) {
+            close(private_fd);
+            result = -1;
+            break;
+        }
+        int fd = openat(private_fd, "restored-identity",
+                        O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
         if (fd < 0 && errno == ENOENT) { close(private_fd); continue; }
         restored_source_marker_t marker;
-        bool valid = fd >= 0 && fstat(private_fd, &dir_status) == 0 &&
-            dir_status.st_uid == geteuid() && (dir_status.st_mode & 0777) == 0700 &&
+        bool valid = fd >= 0 &&
             fstat(fd, &marker_status) == 0 && S_ISREG(marker_status.st_mode) &&
             marker_status.st_uid == geteuid() && marker_status.st_size == (off_t)sizeof(marker) &&
             read(fd, &marker, sizeof(marker)) == (ssize_t)sizeof(marker) &&
