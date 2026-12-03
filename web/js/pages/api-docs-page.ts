@@ -56,13 +56,12 @@ function clearDocument(): void {
   const previous = instance;
   instance = undefined;
   if (previous) {
-    try {
-      previous.specActions.updateJsonSpec({});
-      previous.specActions.updateSpec('');
-      previous.specActions.updateResolved({});
-    } finally {
-      previous.destroy?.();
-    }
+    // The mount is already detached; a vendor cleanup error must not prevent
+    // the session from reporting its new status or clearing the remaining state.
+    try { previous.specActions.updateJsonSpec({}); } catch { /* Detached. */ }
+    try { previous.specActions.updateSpec(''); } catch { /* Detached. */ }
+    try { previous.specActions.updateResolved({}); } catch { /* Detached. */ }
+    try { previous.destroy?.(); } catch { /* Detached. */ }
   }
 }
 function loadVendor(): Promise<void> {
