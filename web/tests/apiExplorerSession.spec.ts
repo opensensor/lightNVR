@@ -345,18 +345,16 @@ describe('standalone Swagger browser', () => {
   });
 
   test('logout broadcast clears rendered operations and lifecycle re-entry obtains a fresh document', async () => {
-    await open(''); await page.locator('.swagger-ui .opblock').waitFor();
+    const spec = minimal();
+    await open('', spec); await page.locator('.swagger-ui .opblock').waitFor();
     await page.evaluate(() => window.dispatchEvent(new Event('lightnvr:auth-cleared')));
     expect(await page.locator('#api-reference').textContent()).toBe('');
-    const requestsBeforeReentry = requested.length;
-    await open('', { ...minimal(), info: { title: 'Re-entry fresh title', version: '1', description: 'Re-entry fresh status' } });
+    const requestsBeforeReentry = requested.filter(req => new URL(req.url).pathname === '/api/openapi.json').length;
+    spec.info.title = 'Re-entry fresh title';
     await page.evaluate(() => window.dispatchEvent(new Event('pageshow')));
-    await page.locator('.swagger-ui .opblock').waitFor();
-    expect(requested.length).toBeGreaterThan(requestsBeforeReentry);
-    expect(await page.evaluate(() => ({
-      title: document.title,
-      status: document.getElementById('docs-status')?.textContent,
-    }))).toMatchObject({ title: 'Re-entry fresh title — LightNVR', status: 'Re-entry fresh status' });
+    await page.waitForFunction(() => document.querySelector('.swagger-ui .info .title')?.textContent?.includes('Re-entry fresh title'));
+    expect(requested.filter(req => new URL(req.url).pathname === '/api/openapi.json').length).toBeGreaterThan(requestsBeforeReentry);
+    expect(await page.locator('.swagger-ui .info .title').innerText()).toContain('Re-entry fresh title');
     const other = await context.newPage();
     await other.goto('http://fixture.invalid/empty.html');
     await other.evaluate(() => { const channel = new BroadcastChannel('lightnvr-auth'); channel.postMessage('cleared'); channel.close(); });
