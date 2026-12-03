@@ -605,9 +605,9 @@
     },
     {
       "c": "src/storage/storage_migration.c",
-      "c_sha256": "2dbdf9b74b5249087c80e09d87a0592110cda75cfae3ceb949fcba782bb46fa9",
+      "c_sha256": "e4ace72b728d21fd8bafc2ebf2c4eda181a486bb9f68aeeaf2b3046ae3d8f36d",
       "rust": "generated/src__storage__storage_migration.rs",
-      "rust_sha256": "6ef30906013ac9cdb63a6a2d3319f97450abf7933f329f60514d646e3fa6bd45",
+      "rust_sha256": "2f4bdac4aa0827c6b12ed1768883fce5bb745e813386b8499c23d9abc8a09c89",
       "adapted": true
     },
     {

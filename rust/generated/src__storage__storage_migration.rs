@@ -598,10 +598,12 @@ pub struct migration_worker_control_t {
     pub mutex: pthread_mutex_t,
     pub condition: pthread_cond_t,
     pub thread: pthread_t,
+    pub maintenance_thread: pthread_t,
     pub running: bool,
     pub stopping: bool,
     pub exited: bool,
 }
+pub type atomic_bool = bool;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct migration_publication_t {
@@ -649,7 +651,6 @@ pub struct storage_transfer_control_t {
 }
 pub type storage_transfer_cancel_fn =
     Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> bool>;
-pub type atomic_bool = bool;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct restored_source_marker_t {
@@ -813,6 +814,7 @@ static mut worker: migration_worker_control_t = migration_worker_control_t {
     },
     condition: PTHREAD_COND_INITIALIZER,
     thread: 0,
+    maintenance_thread: 0,
     running: r#false != 0,
     stopping: r#false != 0,
     exited: r#true != 0,
@@ -1418,9 +1420,7 @@ unsafe extern "C" fn verified_existing_destination(
         return -2 as ::core::ffi::c_int;
     }
     let mut source_checksum: [::core::ffi::c_char; 65] = [0; 65];
-    let mut destination_checksum: [::core::ffi::c_char; 65] = [0; 65];
     let mut source_size: uint64_t = 0 as uint64_t;
-    let mut destination_size: uint64_t = 0 as uint64_t;
     let mut hash_result: ::core::ffi::c_int = sha256_file(
         source_path,
         &raw mut source_size,
@@ -1431,32 +1431,6 @@ unsafe extern "C" fn verified_existing_destination(
     );
     if hash_result != 0 as ::core::ffi::c_int {
         return hash_result;
-    }
-    hash_result = sha256_file(
-        destination_path,
-        &raw mut destination_size,
-        job,
-        r#false != 0,
-        &raw mut destination_checksum as *mut ::core::ffi::c_char,
-        error,
-    );
-    if hash_result != 0 as ::core::ffi::c_int {
-        return hash_result;
-    }
-    if source_size != destination_size
-        || strcmp(
-            &raw mut source_checksum as *mut ::core::ffi::c_char,
-            &raw mut destination_checksum as *mut ::core::ffi::c_char,
-        ) != 0 as ::core::ffi::c_int
-    {
-        safe_strcpy(
-            error,
-            b"Destination path already contains different data\0".as_ptr()
-                as *const ::core::ffi::c_char,
-            STORAGE_MIGRATION_ERROR_MAX as size_t,
-            0 as size_t,
-        );
-        return -2 as ::core::ffi::c_int;
     }
     *bytes_total = source_size;
     safe_strcpy(
@@ -5269,7 +5243,7 @@ unsafe extern "C" fn recover_restored_source_identity(
                             restored_sec: 0,
                             restored_nsec: 0,
                         };
-                        let mut valid: bool = fd >= 0 as ::core::ffi::c_int
+                        let mut marker_readable: bool = fd >= 0 as ::core::ffi::c_int
                             && fstat(fd, &raw mut marker_status) == 0 as ::core::ffi::c_int
                             && marker_status.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t
                             && marker_status.st_uid == geteuid()
@@ -5279,57 +5253,63 @@ unsafe extern "C" fn recover_restored_source_identity(
                                 fd,
                                 &raw mut marker as *mut ::core::ffi::c_void,
                                 ::core::mem::size_of::<restored_source_marker_t>(),
-                            ) == ::core::mem::size_of::<restored_source_marker_t>() as ssize_t
-                            && marker.magic == 0x4c4e56525253544f as uint64_t
-                            && marker.dev == (*source).st_dev as uint64_t
-                            && marker.ino == (*source).st_ino as uint64_t
-                            && marker.previous_sec == (*job).source_ctime_sec
-                            && marker.previous_nsec == (*job).source_ctime_nsec
-                            && marker.restored_sec == (*source).st_ctim.tv_sec as int64_t
-                            && marker.restored_nsec == (*source).st_ctim.tv_nsec as int64_t;
+                            ) == ::core::mem::size_of::<restored_source_marker_t>() as ssize_t;
                         if fd >= 0 as ::core::ffi::c_int {
                             close(fd);
                         }
-                        if !valid
-                            || db_storage_migration_refresh_source_ctime(
+                        if !marker_readable || marker.magic != 0x4c4e56525253544f as uint64_t {
+                            close(private_fd);
+                            result = -1 as ::core::ffi::c_int;
+                            break;
+                        } else {
+                            let mut marker_matches: bool = marker.dev
+                                == (*source).st_dev as uint64_t
+                                && marker.ino == (*source).st_ino as uint64_t
+                                && marker.previous_sec == (*job).source_ctime_sec
+                                && marker.previous_nsec == (*job).source_ctime_nsec
+                                && marker.restored_sec == (*source).st_ctim.tv_sec as int64_t
+                                && marker.restored_nsec == (*source).st_ctim.tv_nsec as int64_t;
+                            if !marker_matches {
+                                close(private_fd);
+                            } else if db_storage_migration_refresh_source_ctime(
                                 job,
                                 marker.restored_sec,
                                 marker.restored_nsec,
                             )
                             .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
-                        {
-                            close(private_fd);
-                            result = -1 as ::core::ffi::c_int;
-                            break;
-                        } else {
-                            *recovered_sec = marker.restored_sec;
-                            *recovered_nsec = marker.restored_nsec;
-                            if unlinkat(
-                                private_fd,
-                                b"restored-identity\0".as_ptr() as *const ::core::ffi::c_char,
-                                0 as ::core::ffi::c_int,
-                            ) != 0 as ::core::ffi::c_int
-                                || fsync(private_fd) != 0 as ::core::ffi::c_int
-                                || unlinkat(
-                                    parent,
-                                    &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                                    AT_REMOVEDIR,
-                                ) != 0 as ::core::ffi::c_int
-                                || fsync(parent) != 0 as ::core::ffi::c_int
                             {
-                                _log_message_ctx(
-                                    log_level_t::LOG_LEVEL_WARN,
-                                    LOG_COMPONENT,
-                                    _log_stream_name,
-                                    b"Restored source identity marker retained for cleanup: %s\0"
-                                        .as_ptr()
-                                        as *const ::core::ffi::c_char,
-                                    &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                                );
+                                close(private_fd);
+                                result = -1 as ::core::ffi::c_int;
+                                break;
+                            } else {
+                                *recovered_sec = marker.restored_sec;
+                                *recovered_nsec = marker.restored_nsec;
+                                if unlinkat(
+                                    private_fd,
+                                    b"restored-identity\0".as_ptr() as *const ::core::ffi::c_char,
+                                    0 as ::core::ffi::c_int,
+                                ) != 0 as ::core::ffi::c_int
+                                    || fsync(private_fd) != 0 as ::core::ffi::c_int
+                                    || unlinkat(
+                                        parent,
+                                        &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                                        AT_REMOVEDIR,
+                                    ) != 0 as ::core::ffi::c_int
+                                    || fsync(parent) != 0 as ::core::ffi::c_int
+                                {
+                                    _log_message_ctx(
+                                        log_level_t::LOG_LEVEL_WARN,
+                                        LOG_COMPONENT,
+                                        _log_stream_name,
+                                        b"Restored source identity marker retained for cleanup: %s\0"
+                                            .as_ptr() as *const ::core::ffi::c_char,
+                                        &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                                    );
+                                }
+                                close(private_fd);
+                                result = 1 as ::core::ffi::c_int;
+                                break;
                             }
-                            close(private_fd);
-                            result = 1 as ::core::ffi::c_int;
-                            break;
                         }
                     }
                 }
@@ -12203,11 +12183,11 @@ pub unsafe extern "C" fn storage_migration_process_one() -> ::core::ffi::c_int {
     pthread_mutex_unlock(&raw mut migration_process_mutex);
     return result;
 }
-unsafe extern "C" fn migration_worker_main(
+unsafe extern "C" fn maintenance_worker_main(
     mut unused: *mut ::core::ffi::c_void,
 ) -> *mut ::core::ffi::c_void {
     log_set_thread_context(
-        b"StorageMigration\0".as_ptr() as *const ::core::ffi::c_char,
+        b"StorageMaintenance\0".as_ptr() as *const ::core::ffi::c_char,
         ::core::ptr::null::<::core::ffi::c_char>(),
     );
     let mut last_lifecycle_check: time_t = 0 as time_t;
@@ -12219,7 +12199,6 @@ unsafe extern "C" fn migration_worker_main(
         if !running {
             break;
         }
-        let mut result: ::core::ffi::c_int = storage_migration_process_one();
         let mut deletion_result: ::core::ffi::c_int = storage_deletion_process_one();
         let mut now: time_t = time(::core::ptr::null_mut::<time_t>());
         if now - last_archive_budget_check >= 10 as time_t {
@@ -12271,7 +12250,6 @@ unsafe extern "C" fn migration_worker_main(
                         as *const ::core::ffi::c_char,
                     scheduled,
                 );
-                continue;
             } else if scheduled < 0 as ::core::ffi::c_int || violations < 0 as ::core::ffi::c_int {
                 _log_message_ctx(
                     log_level_t::LOG_LEVEL_WARN,
@@ -12282,7 +12260,44 @@ unsafe extern "C" fn migration_worker_main(
                 );
             }
         }
-        if result > 0 as ::core::ffi::c_int || deletion_result > 0 as ::core::ffi::c_int {
+        pthread_mutex_lock(&raw mut worker.mutex);
+        if worker.running {
+            let mut deadline: timespec = timespec {
+                tv_sec: 0,
+                tv_nsec: 0,
+            };
+            clock_gettime(CLOCK_REALTIME, &raw mut deadline);
+            deadline.tv_sec += (if deletion_result < 0 as ::core::ffi::c_int {
+                5 as ::core::ffi::c_int
+            } else {
+                1 as ::core::ffi::c_int
+            }) as __time_t;
+            pthread_cond_timedwait(
+                &raw mut worker.condition,
+                &raw mut worker.mutex,
+                &raw mut deadline,
+            );
+        }
+        pthread_mutex_unlock(&raw mut worker.mutex);
+    }
+    return NULL;
+}
+unsafe extern "C" fn migration_worker_main(
+    mut unused: *mut ::core::ffi::c_void,
+) -> *mut ::core::ffi::c_void {
+    log_set_thread_context(
+        b"StorageMigration\0".as_ptr() as *const ::core::ffi::c_char,
+        ::core::ptr::null::<::core::ffi::c_char>(),
+    );
+    loop {
+        pthread_mutex_lock(&raw mut worker.mutex);
+        let mut running: bool = worker.running;
+        pthread_mutex_unlock(&raw mut worker.mutex);
+        if !running {
+            break;
+        }
+        let mut result: ::core::ffi::c_int = storage_migration_process_one();
+        if result > 0 as ::core::ffi::c_int {
             continue;
         }
         pthread_mutex_lock(&raw mut worker.mutex);
@@ -12338,6 +12353,33 @@ pub unsafe extern "C" fn storage_migration_worker_start() -> ::core::ffi::c_int 
         pthread_mutex_unlock(&raw mut worker.mutex);
         return -1 as ::core::ffi::c_int;
     }
+    if pthread_create(
+        &raw mut worker.maintenance_thread,
+        ::core::ptr::null::<pthread_attr_t>(),
+        Some(
+            maintenance_worker_main
+                as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> *mut ::core::ffi::c_void,
+        ),
+        NULL,
+    ) != 0 as ::core::ffi::c_int
+    {
+        worker.stopping = r#true != 0;
+        ::core::sync::atomic::AtomicBool::from_ptr(&raw mut stop_requested).store(true, ::core::sync::atomic::Ordering::SeqCst);
+        worker.running = r#false != 0;
+        pthread_cond_broadcast(&raw mut worker.condition);
+        let mut migration_thread: pthread_t = worker.thread;
+        pthread_mutex_unlock(&raw mut worker.mutex);
+        pthread_join(
+            migration_thread,
+            ::core::ptr::null_mut::<*mut ::core::ffi::c_void>(),
+        );
+        pthread_mutex_lock(&raw mut worker.mutex);
+        worker.stopping = r#false != 0;
+        worker.exited = r#true != 0;
+        pthread_cond_broadcast(&raw mut worker.condition);
+        pthread_mutex_unlock(&raw mut worker.mutex);
+        return -1 as ::core::ffi::c_int;
+    }
     pthread_mutex_unlock(&raw mut worker.mutex);
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,
@@ -12365,12 +12407,17 @@ pub unsafe extern "C" fn storage_migration_worker_shutdown() {
     }
     worker.stopping = r#true != 0;
     let mut thread_to_join: pthread_t = worker.thread;
+    let mut maintenance_thread_to_join: pthread_t = worker.maintenance_thread;
     ::core::sync::atomic::AtomicBool::from_ptr(&raw mut stop_requested).store(true, ::core::sync::atomic::Ordering::SeqCst);
     worker.running = r#false != 0;
     pthread_cond_broadcast(&raw mut worker.condition);
     pthread_mutex_unlock(&raw mut worker.mutex);
     pthread_join(
         thread_to_join,
+        ::core::ptr::null_mut::<*mut ::core::ffi::c_void>(),
+    );
+    pthread_join(
+        maintenance_thread_to_join,
         ::core::ptr::null_mut::<*mut ::core::ffi::c_void>(),
     );
     pthread_mutex_lock(&raw mut worker.mutex);
