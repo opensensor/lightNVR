@@ -34,12 +34,17 @@ static const char payload[] = "verified source recording";
 static char temporary_path[MAX_PATH_LENGTH], sentinel[256], verified_part[256];
 static char source_uuid[LIGHTNVR_UUID_STRING_SIZE], destination_uuid[LIGHTNVR_UUID_STRING_SIZE];
 static bool armed, injected;
-enum injection_scenario_kind {
-    INJECTION_SCENARIO_DESTINATION_CONCURRENT_DATA = 1,
-    INJECTION_SCENARIO_DESTINATION_SYMLINK = 2,
-    INJECTION_SCENARIO_DESTINATION_CHANGED_AFTER_BIND = 3,
-    INJECTION_SCENARIO_STAGING_MODIFIED_VERIFIED_INODE = 4,
-    INJECTION_SCENARIO_STAGING_CASE_ONLY_PAYLOAD_CHANGE = 5
+enum publication_injection_kind {
+    PUBLICATION_CONCURRENT_DATA = 1,
+    PUBLICATION_SYMLINK = 2,
+    PUBLICATION_REPLACE_STAGING = 3,
+    PUBLICATION_MODIFY_VERIFIED_INODE = 4,
+    PUBLICATION_CHANGE_PAYLOAD_CASE = 5
+};
+enum existing_bind_injection_kind {
+    BIND_REPLACE_WITH_SYMLINK = 1,
+    BIND_MUTATE_DESTINATION = 2,
+    BIND_REPLACE_AFTER_HASH = 3
 };
 static int replacement_kind, publication_error, destination_stat_error;
 static bool fail_part_unlinkat, part_unlinkat_failed;
@@ -348,15 +353,15 @@ static bool is_destination_open_parent(int parent, const char *name) {
 }
 int __real_openat(int, const char *, int, ...);
 int __wrap_openat(int parent, const char *name, int flags, ...) {
-    if ((existing_bind_injection == INJECTION_SCENARIO_DESTINATION_CONCURRENT_DATA ||
-         existing_bind_injection == INJECTION_SCENARIO_DESTINATION_SYMLINK) &&
+    if ((existing_bind_injection == BIND_REPLACE_WITH_SYMLINK ||
+         existing_bind_injection == BIND_MUTATE_DESTINATION) &&
         is_destination_open_parent(parent, name)) {
         int kind = existing_bind_injection;
         existing_bind_injection = 0;
-        if (kind == INJECTION_SCENARIO_DESTINATION_CONCURRENT_DATA) {
+        if (kind == BIND_REPLACE_WITH_SYMLINK) {
             TEST_ASSERT_EQUAL_INT(0, rename(destination_path, verified_part));
             TEST_ASSERT_EQUAL_INT(0, symlink(sentinel, destination_path));
-        } else if (kind == INJECTION_SCENARIO_DESTINATION_SYMLINK) {
+        } else if (kind == BIND_MUTATE_DESTINATION) {
             put_file(destination_path, "changed while binding");
         }
     }
@@ -376,7 +381,7 @@ int __wrap_fstatat(int parent, const char *name, struct stat *info, int flags) {
         errno = EIO;
         return -1;
     }
-    if (existing_bind_injection == INJECTION_SCENARIO_DESTINATION_CHANGED_AFTER_BIND &&
+    if (existing_bind_injection == BIND_REPLACE_AFTER_HASH &&
         is_destination_open_parent(parent, name)) {
         existing_bind_injection = 0;
         TEST_ASSERT_EQUAL_INT(0, rename(destination_path, verified_part));
@@ -386,10 +391,10 @@ int __wrap_fstatat(int parent, const char *name, struct stat *info, int flags) {
 }
 static void inject_before_publication(void) {
     armed = false; injected = true;
-    if (replacement_kind == INJECTION_SCENARIO_DESTINATION_CONCURRENT_DATA) put_file(destination_path, "concurrent destination data");
-    else if (replacement_kind == INJECTION_SCENARIO_DESTINATION_SYMLINK) TEST_ASSERT_EQUAL_INT(0, symlink(sentinel, destination_path));
-    else if (replacement_kind == INJECTION_SCENARIO_STAGING_MODIFIED_VERIFIED_INODE) put_file(temporary_path, "modified verified inode");
-    else if (replacement_kind == INJECTION_SCENARIO_STAGING_CASE_ONLY_PAYLOAD_CHANGE) {
+    if (replacement_kind == PUBLICATION_CONCURRENT_DATA) put_file(destination_path, "concurrent destination data");
+    else if (replacement_kind == PUBLICATION_SYMLINK) TEST_ASSERT_EQUAL_INT(0, symlink(sentinel, destination_path));
+    else if (replacement_kind == PUBLICATION_MODIFY_VERIFIED_INODE) put_file(temporary_path, "modified verified inode");
+    else if (replacement_kind == PUBLICATION_CHANGE_PAYLOAD_CASE) {
         struct stat original;
         TEST_ASSERT_EQUAL_INT(0, stat(temporary_path, &original));
         TEST_ASSERT_EQUAL_UINT(strlen(payload), strlen("Verified source recording"));
@@ -397,10 +402,10 @@ static void inject_before_publication(void) {
         struct timespec times[2] = {original.st_atim, original.st_mtim};
         TEST_ASSERT_EQUAL_INT(0, utimensat(AT_FDCWD, temporary_path, times, 0));
     }
-    else {
+    else if (replacement_kind == PUBLICATION_REPLACE_STAGING) {
         TEST_ASSERT_EQUAL_INT(0, rename(temporary_path, verified_part));
         put_file(temporary_path, "unverified replacement data");
-    }
+    } else TEST_FAIL_MESSAGE("Unknown publication injection kind");
 }
 int __real_lstat(const char *, struct stat *);
 int __wrap_lstat(const char *path, struct stat *info) {
@@ -1155,7 +1160,7 @@ static void test_normal_copy_keeps_source_and_verified_replica(void) {
 }
 static void test_regular_destination_appearing_after_check_is_not_overwritten(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
-    replacement_kind = 1; armed = true;
+    replacement_kind = PUBLICATION_CONCURRENT_DATA; armed = true;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one()); TEST_ASSERT_TRUE(injected);
     assert_bytes(destination_path, "concurrent destination data"); assert_source_location(id);
     TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK, db_storage_migration_get(job.uuid, &job));
@@ -1163,7 +1168,7 @@ static void test_regular_destination_appearing_after_check_is_not_overwritten(vo
 }
 static void test_symlink_destination_appearing_after_check_is_retained(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
-    replacement_kind = 2; armed = true;
+    replacement_kind = PUBLICATION_SYMLINK; armed = true;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one()); TEST_ASSERT_TRUE(injected);
     struct stat info; TEST_ASSERT_EQUAL_INT(0, lstat(destination_path, &info));
     TEST_ASSERT_TRUE(S_ISLNK(info.st_mode)); assert_bytes(sentinel, "sentinel unchanged");
@@ -1292,7 +1297,7 @@ static void test_matching_existing_destination_substitution_blocks_commit(void) 
 static void test_matching_destination_replaced_with_symlink_during_bind(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     put_file(destination_path, payload);
-    existing_bind_injection = 1;
+    existing_bind_injection = BIND_REPLACE_WITH_SYMLINK;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     assert_source_location(id);
     struct stat info;
@@ -1303,7 +1308,7 @@ static void test_matching_destination_replaced_with_symlink_during_bind(void) {
 static void test_matching_destination_mutated_during_bind(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     put_file(destination_path, payload);
-    existing_bind_injection = 2;
+    existing_bind_injection = BIND_MUTATE_DESTINATION;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     assert_source_location(id);
     assert_bytes(destination_path, "changed while binding");
@@ -1311,7 +1316,7 @@ static void test_matching_destination_mutated_during_bind(void) {
 static void test_matching_destination_replaced_after_hash(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
     put_file(destination_path, payload);
-    existing_bind_injection = 3;
+    existing_bind_injection = BIND_REPLACE_AFTER_HASH;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     assert_source_location(id);
     assert_bytes(verified_part, payload);
@@ -1319,7 +1324,7 @@ static void test_matching_destination_replaced_after_hash(void) {
 }
 static void test_unverified_temporary_replacement_is_not_committed(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
-    replacement_kind = 3; armed = true;
+    replacement_kind = PUBLICATION_REPLACE_STAGING; armed = true;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one()); TEST_ASSERT_TRUE(injected);
     assert_source_location(id);
     TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
@@ -1369,7 +1374,7 @@ static void test_private_publication_sync_failure_keeps_source_until_retry(void)
 }
 static void test_collision_cleanup_failure_never_overwrites_competing_destination(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
-    replacement_kind = 1; armed = fail_part_unlinkat = true;
+    replacement_kind = PUBLICATION_CONCURRENT_DATA; armed = fail_part_unlinkat = true;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one()); TEST_ASSERT_TRUE(injected);
     TEST_ASSERT_TRUE(part_unlinkat_failed);
     assert_bytes(destination_path, "concurrent destination data"); assert_source_location(id);
@@ -1804,7 +1809,7 @@ static void test_post_publication_substitution_is_rejected_before_commit(void) {
 }
 static void test_restore_collision_retains_private_entry_and_cleanup_debt(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
-    replacement_kind = 3; armed = restore_collision = true;
+    replacement_kind = PUBLICATION_REPLACE_STAGING; armed = restore_collision = true;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
     assert_source_location(id); assert_bytes(verified_part, payload);
     assert_bytes(temporary_path, "restore collision sentinel");
@@ -1844,14 +1849,14 @@ static void test_verified_temporary_read_error_is_retryable(void) {
 
 static void test_modified_verified_inode_is_rejected(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
-    replacement_kind = 4; armed = true;
+    replacement_kind = PUBLICATION_MODIFY_VERIFIED_INODE; armed = true;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one()); TEST_ASSERT_TRUE(injected);
     assert_source_location(id); TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
     TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
 }
 static void test_same_length_modified_verified_inode_is_rejected(void) {
     storage_migration_job_t job; uint64_t id = create_job(&job, "move");
-    replacement_kind = 5; armed = true;
+    replacement_kind = PUBLICATION_CHANGE_PAYLOAD_CASE; armed = true;
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one()); TEST_ASSERT_TRUE(injected);
     assert_source_location(id); TEST_ASSERT_NOT_EQUAL_INT(0, access(temporary_path, F_OK));
     TEST_ASSERT_EQUAL_INT(-1, access(destination_path, F_OK));
@@ -1976,29 +1981,32 @@ static void test_worker_start_waits_for_shutdown_join(void) {
     TEST_ASSERT_TRUE(atomic_load(&concurrent_start_returned));
     TEST_ASSERT_EQUAL_INT(0, atomic_load(&concurrent_start_result));
 }
-static void test_maintenance_worker_runs_after_start(void) {
+static int exercise_maintenance_worker(void) {
     atomic_store(&maintenance_calls, 0);
-    TEST_ASSERT_EQUAL_INT(0, storage_migration_worker_start());
+    if (storage_migration_worker_start() != 0) return 2;
     for (int attempt = 0; attempt < 200 && atomic_load(&maintenance_calls) == 0; ++attempt) {
         struct timespec pause = {.tv_nsec = 10000000};
         nanosleep(&pause, NULL);
     }
+    bool ran = atomic_load(&maintenance_calls) > 0;
     storage_migration_worker_shutdown();
-    TEST_ASSERT_TRUE(atomic_load(&maintenance_calls) > 0);
+    return ran ? 0 : 3;
 }
-static void run_test_maintenance_worker_runs_after_start_with_timeout(void) {
+static void test_maintenance_worker_runs_after_start(void) {
     const int timeout_seconds = 5;
     pid_t pid = fork();
     TEST_ASSERT_TRUE_MESSAGE(pid >= 0, "fork failed for maintenance worker timeout wrapper");
-    if (pid == 0) {
-        test_maintenance_worker_runs_after_start();
-        _exit(0);
-    }
+    if (pid == 0) _exit(exercise_maintenance_worker());
 
     int status = 0;
     bool finished = false;
     for (int i = 0; i < timeout_seconds * 10; ++i) {
         pid_t waited = waitpid(pid, &status, WNOHANG);
+        if (waited < 0) {
+            kill(pid, SIGKILL);
+            (void)waitpid(pid, &status, 0);
+            TEST_FAIL_MESSAGE("waitpid failed for maintenance worker");
+        }
         if (waited == pid) {
             finished = true;
             break;
@@ -2010,7 +2018,7 @@ static void run_test_maintenance_worker_runs_after_start_with_timeout(void) {
     if (!finished) {
         kill(pid, SIGKILL);
         (void)waitpid(pid, &status, 0);
-        TEST_FAIL_MESSAGE("test_maintenance_worker_runs_after_start timed out (possible worker shutdown hang)");
+        TEST_FAIL_MESSAGE("Maintenance worker start or shutdown timed out");
     }
 
     TEST_ASSERT_TRUE_MESSAGE(WIFEXITED(status), "maintenance worker subprocess did not exit normally");
@@ -2032,7 +2040,6 @@ int main(void) {
     RUN_TEST(test_normal_move_commits_verified_destination_and_removes_source);
     RUN_TEST(test_missing_verified_source_reports_no_removal);
     RUN_TEST(test_source_replaced_after_commit_is_retained);
-    run_test_maintenance_worker_runs_after_start_with_timeout();
     RUN_TEST(test_source_path_replaced_after_commit_is_retained);
     RUN_TEST(test_recording_deletion_retains_replacement_source);
     RUN_TEST(test_deletion_ledger_retries_restored_verified_source);
