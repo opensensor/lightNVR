@@ -55,6 +55,7 @@ typedef struct {
     pthread_mutex_t mutex;
     pthread_cond_t condition;
     pthread_t thread;
+    pthread_t maintenance_thread;
     bool running;
     bool stopping;
     bool exited;
@@ -1284,18 +1285,24 @@ static int recover_restored_source_identity(int parent,
                         O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
         if (fd < 0 && errno == ENOENT) { close(private_fd); continue; }
         restored_source_marker_t marker;
-        bool valid = fd >= 0 &&
+        bool marker_readable = fd >= 0 &&
             fstat(fd, &marker_status) == 0 && S_ISREG(marker_status.st_mode) &&
             marker_status.st_uid == geteuid() && marker_status.st_size == (off_t)sizeof(marker) &&
-            read(fd, &marker, sizeof(marker)) == (ssize_t)sizeof(marker) &&
-            marker.magic == RESTORED_SOURCE_MARKER_MAGIC &&
+            read(fd, &marker, sizeof(marker)) == (ssize_t)sizeof(marker);
+        if (fd >= 0) close(fd);
+        if (!marker_readable || marker.magic != RESTORED_SOURCE_MARKER_MAGIC) {
+            close(private_fd);
+            result = -1;
+            break;
+        }
+        bool marker_matches =
             marker.dev == (uint64_t)source->st_dev && marker.ino == (uint64_t)source->st_ino &&
             marker.previous_sec == job->source_ctime_sec &&
             marker.previous_nsec == job->source_ctime_nsec &&
             marker.restored_sec == source->st_ctim.tv_sec &&
             marker.restored_nsec == source->st_ctim.tv_nsec;
-        if (fd >= 0) close(fd);
-        if (!valid || db_storage_migration_refresh_source_ctime(job,
+        if (!marker_matches) { close(private_fd); continue; }
+        if (db_storage_migration_refresh_source_ctime(job,
                 marker.restored_sec, marker.restored_nsec) != DB_STORAGE_MIGRATION_OK) {
             close(private_fd);
             result = -1;
@@ -2281,9 +2288,9 @@ int storage_migration_process_one(void) {
     return result;
 }
 
-static void *migration_worker_main(void *unused) {
+static void *maintenance_worker_main(void *unused) {
     (void)unused;
-    log_set_thread_context("StorageMigration", NULL);
+    log_set_thread_context("StorageMaintenance", NULL);
     time_t last_lifecycle_check = 0;
     time_t last_archive_budget_check = 0;
     for (;;) {
@@ -2291,7 +2298,7 @@ static void *migration_worker_main(void *unused) {
         bool running = worker.running;
         pthread_mutex_unlock(&worker.mutex);
         if (!running) break;
-        int result = storage_migration_process_one();
+
         int deletion_result = storage_deletion_process_one();
         time_t now = time(NULL);
         if (now - last_archive_budget_check >= 10) {
@@ -2317,13 +2324,34 @@ static void *migration_worker_main(void *unused) {
             if (scheduled > 0) {
                 log_info("Scheduled %d policy-driven storage lifecycle job(s)",
                          scheduled);
-                continue;
-            }
-            if (scheduled < 0 || violations < 0) {
+            } else if (scheduled < 0 || violations < 0) {
                 log_warn("Could not refresh storage lifecycle policy state");
             }
         }
-        if (result > 0 || deletion_result > 0) continue;
+
+        pthread_mutex_lock(&worker.mutex);
+        if (worker.running) {
+            struct timespec deadline;
+            clock_gettime(CLOCK_REALTIME, &deadline);
+            deadline.tv_sec += deletion_result < 0 ? 5 : 1;
+            pthread_cond_timedwait(&worker.condition, &worker.mutex,
+                                   &deadline);
+        }
+        pthread_mutex_unlock(&worker.mutex);
+    }
+    return NULL;
+}
+
+static void *migration_worker_main(void *unused) {
+    (void)unused;
+    log_set_thread_context("StorageMigration", NULL);
+    for (;;) {
+        pthread_mutex_lock(&worker.mutex);
+        bool running = worker.running;
+        pthread_mutex_unlock(&worker.mutex);
+        if (!running) break;
+        int result = storage_migration_process_one();
+        if (result > 0) continue;
         pthread_mutex_lock(&worker.mutex);
         if (worker.running) {
             struct timespec deadline;
@@ -2357,6 +2385,21 @@ int storage_migration_worker_start(void) {
         pthread_mutex_unlock(&worker.mutex);
         return -1;
     }
+    if (pthread_create(&worker.maintenance_thread, NULL, maintenance_worker_main, NULL) != 0) {
+        worker.stopping = true;
+        atomic_store(&stop_requested, true);
+        worker.running = false;
+        pthread_cond_broadcast(&worker.condition);
+        pthread_t migration_thread = worker.thread;
+        pthread_mutex_unlock(&worker.mutex);
+        pthread_join(migration_thread, NULL);
+        pthread_mutex_lock(&worker.mutex);
+        worker.stopping = false;
+        worker.exited = true;
+        pthread_cond_broadcast(&worker.condition);
+        pthread_mutex_unlock(&worker.mutex);
+        return -1;
+    }
     pthread_mutex_unlock(&worker.mutex);
     log_info("Durable storage migration worker started");
     return 0;
@@ -2378,11 +2421,13 @@ void storage_migration_worker_shutdown(void) {
     }
     worker.stopping = true;
     pthread_t thread_to_join = worker.thread;
+    pthread_t maintenance_thread_to_join = worker.maintenance_thread;
     atomic_store(&stop_requested, true);
     worker.running = false;
     pthread_cond_broadcast(&worker.condition);
     pthread_mutex_unlock(&worker.mutex);
     pthread_join(thread_to_join, NULL);
+    pthread_join(maintenance_thread_to_join, NULL);
     pthread_mutex_lock(&worker.mutex);
     worker.stopping = false;
     worker.exited = true;
