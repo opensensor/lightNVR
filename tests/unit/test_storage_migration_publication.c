@@ -732,12 +732,7 @@ static void assert_restored_source_refresh_failure_is_retryable(bool fail_parent
             int rc = storage_migration_remove_verified_source(
                 &refreshed, accept_destination_during_source_cleanup, NULL,
                 source_path, error, NULL);
-            if (rc != -1) _exit(2);
-            assert_bytes(source_path, payload);
-            if (db_storage_migration_get(job.uuid, &refreshed) != DB_STORAGE_MIGRATION_OK) _exit(3);
-            if (before.st_ctim.tv_sec != refreshed.source_ctime_sec) _exit(4);
-            if (before.st_ctim.tv_nsec != refreshed.source_ctime_nsec) _exit(5);
-            _exit(0);
+            _exit(rc == -1 ? 0 : 2);
         }
         const int max_wait_iterations = 200;
         const useconds_t wait_interval_us = 10000;
@@ -756,6 +751,11 @@ static void assert_restored_source_refresh_failure_is_retryable(bool fail_parent
         }
         TEST_ASSERT_TRUE(WIFEXITED(status));
         TEST_ASSERT_EQUAL_INT(0, WEXITSTATUS(status));
+        assert_bytes(source_path, payload);
+        TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+            db_storage_migration_get(job.uuid, &refreshed));
+        TEST_ASSERT_EQUAL_INT64(before.st_ctim.tv_sec, refreshed.source_ctime_sec);
+        TEST_ASSERT_EQUAL_INT64(before.st_ctim.tv_nsec, refreshed.source_ctime_nsec);
         return;
     }
     TEST_ASSERT_EQUAL_INT(0, storage_migration_remove_verified_source(
