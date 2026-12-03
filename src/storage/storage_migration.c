@@ -1284,18 +1284,24 @@ static int recover_restored_source_identity(int parent,
                         O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC);
         if (fd < 0 && errno == ENOENT) { close(private_fd); continue; }
         restored_source_marker_t marker;
-        bool valid = fd >= 0 &&
+        bool marker_readable = fd >= 0 &&
             fstat(fd, &marker_status) == 0 && S_ISREG(marker_status.st_mode) &&
             marker_status.st_uid == geteuid() && marker_status.st_size == (off_t)sizeof(marker) &&
-            read(fd, &marker, sizeof(marker)) == (ssize_t)sizeof(marker) &&
-            marker.magic == RESTORED_SOURCE_MARKER_MAGIC &&
+            read(fd, &marker, sizeof(marker)) == (ssize_t)sizeof(marker);
+        if (fd >= 0) close(fd);
+        if (!marker_readable || marker.magic != RESTORED_SOURCE_MARKER_MAGIC) {
+            close(private_fd);
+            result = -1;
+            break;
+        }
+        bool marker_matches =
             marker.dev == (uint64_t)source->st_dev && marker.ino == (uint64_t)source->st_ino &&
             marker.previous_sec == job->source_ctime_sec &&
             marker.previous_nsec == job->source_ctime_nsec &&
             marker.restored_sec == source->st_ctim.tv_sec &&
             marker.restored_nsec == source->st_ctim.tv_nsec;
-        if (fd >= 0) close(fd);
-        if (!valid || db_storage_migration_refresh_source_ctime(job,
+        if (!marker_matches) { close(private_fd); continue; }
+        if (db_storage_migration_refresh_source_ctime(job,
                 marker.restored_sec, marker.restored_nsec) != DB_STORAGE_MIGRATION_OK) {
             close(private_fd);
             result = -1;
