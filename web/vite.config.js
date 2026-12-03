@@ -443,10 +443,10 @@ export default defineConfig({
       '@fonts': resolve(__dirname, 'fonts'),
 
       // Add React to Preact aliases
-      'react': '@preact/compat',
-      'react-dom': '@preact/compat',
-      'react-dom/test-utils': '@preact/compat/test-utils',
-      'react/jsx-runtime': '@preact/compat/jsx-runtime'
+      'react-dom/test-utils': 'preact/test-utils',
+      'react/jsx-runtime': 'preact/jsx-runtime',
+      'react-dom': 'preact/compat',
+      'react': 'preact/compat'
     },
   },
 });
