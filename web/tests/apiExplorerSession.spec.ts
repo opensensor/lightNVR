@@ -1,4 +1,3 @@
-import { readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { chromium } from '../../node_modules/playwright';
@@ -209,7 +208,7 @@ test('lifecycle and broadcast listeners clear immediately, periodically revalida
 
 describe('standalone Swagger browser', () => {
   let browser: Browser; let context: BrowserContext; let page: Page;
-  let requested: string[];
+  let requested: Array<{ method: string; url: string }>;
   beforeAll(async () => {
     const root = path.resolve(__dirname, '../..');
     execFileSync(process.execPath, [path.join(root, 'scripts/extract_version.js')], { cwd: root, stdio: 'ignore' });
@@ -223,7 +222,8 @@ describe('standalone Swagger browser', () => {
     context = await browser.newContext(); page = await context.newPage(); page.setDefaultTimeout(5000);
     requested = [];
     await context.route('**/*', async route => {
-      const url = new URL(route.request().url()); requested.push(url.href);
+      const req = route.request();
+      const url = new URL(req.url()); requested.push({ method: req.method(), url: url.href });
       if (url.origin !== 'http://fixture.invalid') { await route.abort(); return; }
       const pathname = url.pathname.slice(prefix.length);
       if (pathname === '/api/auth/verify') { await route.fulfill({ json: { authenticated: true, id: 1, username: 'fixture', role: 'admin' } }); return; }
@@ -245,10 +245,25 @@ describe('standalone Swagger browser', () => {
     expect(await page.getByRole('button', { name: /authorize|try it out|execute/i }).count()).toBe(0);
     expect(await page.locator('input[type=password]').count()).toBe(0);
     expect(await page.locator('#docs-status').innerText()).toContain('selected APIs');
-    expect(requested).toContain(`http://fixture.invalid${prefix}/api/auth/verify`);
-    expect(requested).toContain(`http://fixture.invalid${prefix}/api/openapi.json`);
-    expect(requested.filter(url => !url.startsWith(`http://fixture.invalid${prefix}/`))).toEqual([]);
-    expect(requested.some(url => /validator|evil\.invalid/.test(new URL(url).hostname))).toBe(false);
+    const allowedApiRequests = new Set([
+      `GET http://fixture.invalid${prefix}/api/auth/verify`,
+      `GET http://fixture.invalid${prefix}/api/openapi.json`,
+    ]);
+    const seenApiRequests = new Set<string>();
+    const disallowedPath = /\/api\/streams(?:\/|$)|\/(?:validator|config)(?:\/|$)/i;
+    for (const req of requested) {
+      expect(req.url.startsWith(`http://fixture.invalid${prefix}/`)).toBe(true);
+      expect(req.method).toBe('GET');
+      const url = new URL(req.url);
+      expect(disallowedPath.test(url.pathname)).toBe(false);
+      expect(/validator|evil\.invalid/.test(url.hostname)).toBe(false);
+      const key = `${req.method} ${req.url}`;
+      if (url.pathname.startsWith(`${prefix}/api/`)) {
+        if (!allowedApiRequests.has(key)) throw new Error(`Unexpected API request: ${key}`);
+        seenApiRequests.add(key);
+      }
+    }
+    expect(seenApiRequests).toEqual(allowedApiRequests);
     expect(await page.evaluate(() => localStorage.getItem('authorized'))).toBeNull();
   });
 
@@ -269,7 +284,7 @@ describe('standalone Swagger browser', () => {
     await open('', { ...minimal(), components: { schemas: { Remote: { $ref: 'https://evil.invalid/private-schema' } } } });
     await page.getByRole('alert').waitFor();
     expect(await page.locator('#api-reference').textContent()).toBe('');
-    expect(requested.some(url => url.startsWith('https://evil.invalid'))).toBe(false);
+    expect(requested.some(req => req.url.startsWith('https://evil.invalid'))).toBe(false);
   });
 
   test('asynchronously rendered external links are disabled, including later href changes', async () => {
@@ -291,6 +306,6 @@ describe('standalone Swagger browser', () => {
     });
     await link.evaluate(anchor => (anchor as HTMLAnchorElement).click());
     expect(page.url()).toContain('/api-docs.html');
-    expect(requested.some(url => url.startsWith('https://evil.invalid'))).toBe(false);
+    expect(requested.some(req => req.url.startsWith('https://evil.invalid'))).toBe(false);
   });
 });
