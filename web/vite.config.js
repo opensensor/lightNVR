@@ -287,35 +287,6 @@ export default defineConfig({
       targets: ['defaults', 'not IE 11'],
       modernPolyfills: true
     })] : []),
-    // Custom plugin to handle non-module scripts
-    {
-      name: 'handle-non-module-scripts',
-      transformIndexHtml: {
-        order: 'pre',
-        handler(html) {
-          // Replace dist/* references with ./* for Vite to process them in a single pass.
-          // Alternations: src="dist/js/ | href="dist/css/ | src="dist/img/ | href="dist/img/ |
-          //               src="dist/fonts/ | href="dist/fonts/ | href="css/ (no dist/ prefix)
-          const pathMap = {
-            'src="dist/js/': 'src="./js/',
-            'href="dist/css/': 'href="./css/',
-            'src="dist/img/': 'src="./img/',
-            'href="dist/img/': 'href="./img/',
-            'src="dist/fonts/': 'src="./fonts/',
-            'href="dist/fonts/': 'href="./fonts/',
-            // Also handle direct CSS references without dist/ prefix
-            'href="css/': 'href="./css/',
-          };
-
-          const transformed = html.replace(
-            /src="dist\/js\/|href="dist\/css\/|src="dist\/img\/|href="dist\/img\/|src="dist\/fonts\/|href="dist\/fonts\/|href="css\//g,
-            (match) => pathMap[match] || match
-          );
-
-          return transformed;
-        }
-      }
-    },
     // Custom plugin to copy CSS files
     {
       name: 'copy-css-files',
