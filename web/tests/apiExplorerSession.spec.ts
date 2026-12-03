@@ -386,8 +386,9 @@ describe('standalone Swagger browser', () => {
         .find(item => item.textContent?.includes('outside guide'));
       return anchor?.getAttribute('href') === '#';
     });
+    const urlBeforeClick = page.url();
     await link.evaluate(anchor => (anchor as HTMLAnchorElement).click());
-    expect(page.url()).toContain('/api-docs.html');
+    expect(page.url()).toBe(urlBeforeClick);
     expect(requested.some(req => req.url.startsWith('https://evil.invalid'))).toBe(false);
   });
 });
