@@ -212,7 +212,7 @@ export default defineConfig({
     // Output directory for the build (equivalent to Snowpack's out)
     outDir: 'dist',
 
-    // Enable source maps only if BUILD_SOURCEMAPS env var is set to 'true'
+    // Enable hidden source maps when SENTRY_AUTH_TOKEN is set; otherwise enable source maps only if BUILD_SOURCEMAPS is 'true'
     sourcemap: process.env.SENTRY_AUTH_TOKEN ? 'hidden' : process.env.BUILD_SOURCEMAPS === 'true',
 
     // Ensure assets are correctly referenced
