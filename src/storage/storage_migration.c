@@ -2281,9 +2281,9 @@ int storage_migration_process_one(void) {
     return result;
 }
 
-static void *migration_worker_main(void *unused) {
+static void *maintenance_worker_main(void *unused) {
     (void)unused;
-    log_set_thread_context("StorageMigration", NULL);
+    log_set_thread_context("StorageMaintenance", NULL);
     time_t last_lifecycle_check = 0;
     time_t last_archive_budget_check = 0;
     for (;;) {
@@ -2291,7 +2291,7 @@ static void *migration_worker_main(void *unused) {
         bool running = worker.running;
         pthread_mutex_unlock(&worker.mutex);
         if (!running) break;
-        int result = storage_migration_process_one();
+
         int deletion_result = storage_deletion_process_one();
         time_t now = time(NULL);
         if (now - last_archive_budget_check >= 10) {
@@ -2317,13 +2317,34 @@ static void *migration_worker_main(void *unused) {
             if (scheduled > 0) {
                 log_info("Scheduled %d policy-driven storage lifecycle job(s)",
                          scheduled);
-                continue;
-            }
-            if (scheduled < 0 || violations < 0) {
+            } else if (scheduled < 0 || violations < 0) {
                 log_warn("Could not refresh storage lifecycle policy state");
             }
         }
-        if (result > 0 || deletion_result > 0) continue;
+
+        pthread_mutex_lock(&worker.mutex);
+        if (worker.running) {
+            struct timespec deadline;
+            clock_gettime(CLOCK_REALTIME, &deadline);
+            deadline.tv_sec += deletion_result < 0 ? 5 : 1;
+            pthread_cond_timedwait(&worker.condition, &worker.mutex,
+                                   &deadline);
+        }
+        pthread_mutex_unlock(&worker.mutex);
+    }
+    return NULL;
+}
+
+static void *migration_worker_main(void *unused) {
+    (void)unused;
+    log_set_thread_context("StorageMigration", NULL);
+    for (;;) {
+        pthread_mutex_lock(&worker.mutex);
+        bool running = worker.running;
+        pthread_mutex_unlock(&worker.mutex);
+        if (!running) break;
+        int result = storage_migration_process_one();
+        if (result > 0) continue;
         pthread_mutex_lock(&worker.mutex);
         if (worker.running) {
             struct timespec deadline;
