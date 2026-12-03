@@ -286,4 +286,26 @@ describe('standalone Swagger browser', () => {
     expect(await page.locator('#api-reference').textContent()).toBe('');
     expect(requested.some(req => req.url.startsWith('https://evil.invalid'))).toBe(false);
   });
+
+  test('asynchronously rendered external links are disabled, including later href changes', async () => {
+    const spec = { ...minimal(), info: { title: 'Fixture reference', version: '1', description: '[outside guide](https://evil.invalid/guide)' } };
+    await open('', spec);
+    const link = page.locator('#api-reference a').filter({ hasText: 'outside guide' });
+    await link.waitFor();
+    await page.waitForFunction(() => {
+      const anchor = [...document.querySelectorAll<HTMLAnchorElement>('#api-reference a')]
+        .find(item => item.textContent?.includes('outside guide'));
+      return anchor?.getAttribute('href') === '#' && anchor.getAttribute('aria-disabled') === 'true';
+    });
+    expect(await link.getAttribute('target')).toBeNull();
+    await link.evaluate(anchor => anchor.setAttribute('href', 'javascript:alert(1)'));
+    await page.waitForFunction(() => {
+      const anchor = [...document.querySelectorAll<HTMLAnchorElement>('#api-reference a')]
+        .find(item => item.textContent?.includes('outside guide'));
+      return anchor?.getAttribute('href') === '#';
+    });
+    await link.evaluate(anchor => (anchor as HTMLAnchorElement).click());
+    expect(page.url()).toContain('/api-docs.html');
+    expect(requested.some(url => url.startsWith('https://evil.invalid'))).toBe(false);
+  });
 });
