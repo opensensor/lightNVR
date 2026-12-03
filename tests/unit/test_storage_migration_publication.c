@@ -1197,6 +1197,7 @@ static void test_bound_source_mutation_during_hash_is_rejected(void) {
     recording_metadata_t recording;
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &recording));
     TEST_ASSERT_EQUAL_STRING(source_uuid, recording.storage_target_uuid);
+    assert_bytes(source_path, "XXXXXXXXXXXXXXXXXXXXXXXX");
     assert_bytes(destination_path, payload);
 }
 static void test_copy_source_mutation_during_hash_is_rejected(void) {
@@ -1213,6 +1214,7 @@ static void test_copy_source_mutation_during_hash_is_rejected(void) {
     recording_metadata_t recording;
     TEST_ASSERT_EQUAL_INT(0, get_recording_metadata_by_id(id, &recording));
     TEST_ASSERT_EQUAL_STRING(source_uuid, recording.storage_target_uuid);
+    assert_bytes(source_path, "XXXXXXXXXXXXXXXXXXXXXXXX");
     assert_bytes(destination_path, payload);
 }
 static void test_existing_destination_posthash_stat_failure_is_retryable(void) {
