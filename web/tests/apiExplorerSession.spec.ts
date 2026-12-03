@@ -87,9 +87,16 @@ test('clears before verification, fetches without caching, then renders only aft
 });
 
 test.each([401, 403, 500])('discovery HTTP %i never renders the previous or error document', async status => {
-  const h = harness({ fetch: jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>().mockResolvedValue(response({ error: 'private server detail' }, status)) });
+  const h = harness({
+    fetch: jest.fn<ReturnType<typeof fetch>, Parameters<typeof fetch>>()
+      .mockResolvedValueOnce(response(minimal()))
+      .mockResolvedValueOnce(response({ error: 'private server detail' }, status)),
+  });
   await h.session.reload();
-  expect(h.render).not.toHaveBeenCalled();
+  expect(h.render).toHaveBeenCalledTimes(1);
+
+  await h.session.reload();
+  expect(h.render).toHaveBeenCalledTimes(1);
   expect(h.status).toHaveBeenLastCalledWith(status === 500 ? 'unavailable' : 'denied');
   h.session.dispose();
 });
