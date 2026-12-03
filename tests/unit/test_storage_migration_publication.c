@@ -3,6 +3,7 @@
 #include <errno.h>
 #include <dirent.h>
 #include <fcntl.h>
+#include <signal.h>
 #include <stdarg.h>
 #include <stdbool.h>
 #include <stdatomic.h>
@@ -12,6 +13,8 @@
 #include <string.h>
 #include <sys/stat.h>
 #include <sys/syscall.h>
+#include <sys/types.h>
+#include <sys/wait.h>
 #include <time.h>
 #include <unistd.h>
 #include "unity.h"
@@ -723,9 +726,31 @@ static void assert_restored_source_refresh_failure_is_retryable(bool fail_parent
     TEST_ASSERT_TRUE(retained_directory);
 
     if (replace_marker_with_fifo) {
-        TEST_ASSERT_EQUAL_INT(-1, storage_migration_remove_verified_source(
-            &refreshed, accept_destination_during_source_cleanup, NULL,
-            source_path, error, NULL));
+        pid_t pid = fork();
+        TEST_ASSERT_TRUE(pid >= 0);
+        if (pid == 0) {
+            int rc = storage_migration_remove_verified_source(
+                &refreshed, accept_destination_during_source_cleanup, NULL,
+                source_path, error, NULL);
+            _exit(rc == -1 ? 0 : 2);
+        }
+        const int max_wait_iterations = 200;
+        const useconds_t wait_interval_us = 10000;
+        int status = 0;
+        int waited = 0;
+        for (; waited < max_wait_iterations; ++waited) {
+            pid_t done = waitpid(pid, &status, WNOHANG);
+            TEST_ASSERT_TRUE(done >= 0);
+            if (done == pid) break;
+            usleep(wait_interval_us);
+        }
+        if (waited == max_wait_iterations) {
+            kill(pid, SIGKILL);
+            (void)waitpid(pid, &status, 0);
+            TEST_FAIL_MESSAGE("storage_migration_remove_verified_source blocked on FIFO marker");
+        }
+        TEST_ASSERT_TRUE(WIFEXITED(status));
+        TEST_ASSERT_EQUAL_INT(0, WEXITSTATUS(status));
         assert_bytes(source_path, payload);
         TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
             db_storage_migration_get(job.uuid, &refreshed));
