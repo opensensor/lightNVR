@@ -129,10 +129,12 @@ function renderDocument(spec: ExplorerDocument): void {
   neutralizeExternalLinks(mount);
 }
 
+let languageLoadGeneration = 0;
 /** Local catalogs use the same preference as the app, resolved under this page's
  * directory so a reverse-proxy prefix also works for translated status text.
  */
 async function loadLanguage(): Promise<void> {
+  const generation = ++languageLoadGeneration;
   const fetchJson = async (name: string): Promise<unknown> => {
     const response = await fetch(new URL(`locales/${name}`, urls.base), { credentials: 'same-origin', redirect: 'error' });
     return response.ok ? response.json() : null;
@@ -141,6 +143,8 @@ async function loadLanguage(): Promise<void> {
     if (value === null || typeof value !== 'object' || Array.isArray(value)) return {};
     return Object.fromEntries(Object.entries(value).filter((entry): entry is [string, string] => typeof entry[1] === 'string'));
   };
+  let nextStrings: Record<string, string> = {};
+  let nextLocale = 'en';
   try {
     const manifest = await fetchJson('manifest.json');
     const locales = manifest !== null && typeof manifest === 'object' && 'locales' in manifest && Array.isArray(manifest.locales)
@@ -151,10 +155,13 @@ async function loadLanguage(): Promise<void> {
     const locale = candidates.map(candidate => locales.find(code => code.toLowerCase() === candidate.toLowerCase()) ??
       locales.find(code => code.toLowerCase().split('-')[0] === candidate.toLowerCase().split('-')[0])).find(Boolean) ?? 'en';
     const english = table(await fetchJson('en.json'));
-    strings = locale === 'en' ? english : { ...english, ...table(await fetchJson(`${locale}.json`)) };
-    document.documentElement.lang = locale;
-    document.documentElement.dir = locale === 'ar' ? 'rtl' : 'ltr';
-  } catch { strings = {}; }
+    nextStrings = locale === 'en' ? english : { ...english, ...table(await fetchJson(`${locale}.json`)) };
+    nextLocale = locale;
+  } catch { /* Use the built-in English fallback. */ }
+  if (generation !== languageLoadGeneration) return;
+  strings = nextStrings;
+  document.documentElement.lang = nextLocale;
+  document.documentElement.dir = nextLocale === 'ar' ? 'rtl' : 'ltr';
   updateLabels();
 }
 

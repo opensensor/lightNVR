@@ -304,6 +304,46 @@ describe('standalone Swagger browser', () => {
     expect(await page.evaluate(() => localStorage.getItem('authorized'))).toBeNull();
   });
 
+  test('a late catalog response cannot replace a newer language selection', async () => {
+    await open('');
+    await page.locator('.swagger-ui .opblock').waitFor();
+    await page.waitForFunction(() => document.title.includes(' — LightNVR'));
+
+    let releaseOld!: () => void;
+    let oldRequested!: () => void;
+    const held = new Promise<void>(resolve => { releaseOld = resolve; });
+    const requestedOld = new Promise<void>(resolve => { oldRequested = resolve; });
+    let englishRequests = 0;
+    await context.route('**/locales/en.json', async route => {
+      if (++englishRequests === 1) { oldRequested(); await held; }
+      await route.fulfill({ json: { 'apiDocs.title': 'Older English title', 'apiDocs.partial': 'Older English status' } });
+    });
+    await context.route('**/locales/ar.json', async route => {
+      await route.fulfill({ json: { 'apiDocs.title': 'Newest Arabic title', 'apiDocs.partial': 'Newest Arabic status' } });
+    });
+
+    await page.evaluate(() => {
+      localStorage.setItem('lightnvr-locale-preference', 'en');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'lightnvr-locale-preference' }));
+    });
+    await requestedOld;
+    await page.evaluate(() => {
+      localStorage.setItem('lightnvr-locale-preference', 'ar');
+      window.dispatchEvent(new StorageEvent('storage', { key: 'lightnvr-locale-preference' }));
+    });
+    await page.waitForFunction(() => document.documentElement.lang === 'ar' && document.title.includes('Newest Arabic title'));
+    const oldResponse = page.waitForResponse(response => response.url().endsWith('/locales/en.json'));
+    releaseOld();
+    await oldResponse;
+    await page.evaluate(() => new Promise<void>(resolve => setTimeout(resolve, 0)));
+    expect(await page.evaluate(() => ({
+      lang: document.documentElement.lang,
+      dir: document.documentElement.dir,
+      title: document.title,
+      status: document.getElementById('docs-status')?.textContent,
+    }))).toMatchObject({ lang: 'ar', dir: 'rtl', title: 'Newest Arabic title — LightNVR', status: 'Newest Arabic status' });
+  });
+
   test('logout broadcast clears rendered operations and lifecycle re-entry obtains a fresh document', async () => {
     await open(''); await page.locator('.swagger-ui .opblock').waitFor();
     await page.evaluate(() => window.dispatchEvent(new Event('lightnvr:auth-cleared')));
