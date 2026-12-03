@@ -332,13 +332,10 @@ describe('standalone Swagger browser', () => {
       window.dispatchEvent(new StorageEvent('storage', { key: 'lightnvr-locale-preference' }));
     });
     await page.waitForFunction(() => document.documentElement.lang === 'ar' && document.title.includes('Newest Arabic title'));
+    const oldResponse = page.waitForResponse(response => response.url().endsWith('/locales/en.json'));
     releaseOld();
-    await page.waitForFunction(() => (
-      document.documentElement.lang === 'ar'
-      && document.documentElement.dir === 'rtl'
-      && document.title === 'Newest Arabic title — LightNVR'
-      && document.getElementById('docs-status')?.textContent === 'Newest Arabic status'
-    ));
+    await oldResponse;
+    await page.evaluate(() => new Promise<void>(resolve => setTimeout(resolve, 0)));
     expect(await page.evaluate(() => ({
       lang: document.documentElement.lang,
       dir: document.documentElement.dir,
