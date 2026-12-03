@@ -661,7 +661,8 @@ static int accept_destination_during_source_cleanup(const storage_migration_job_
     (void)unused;
     return 0;
 }
-static void assert_restored_source_refresh_failure_is_retryable(bool fail_parent_sync) {
+static void assert_restored_source_refresh_failure_is_retryable(bool fail_parent_sync,
+                                                                 bool replace_marker_with_fifo) {
     storage_migration_job_t job, refreshed;
     create_job(&job, "copy");
     TEST_ASSERT_EQUAL_INT(1, storage_migration_process_one());
@@ -709,11 +710,29 @@ static void assert_restored_source_refresh_failure_is_retryable(bool fail_parent
         struct stat info;
         TEST_ASSERT_EQUAL_INT(0, stat(path, &info));
         TEST_ASSERT_TRUE(S_ISDIR(info.st_mode));
+        if (replace_marker_with_fifo) {
+            char marker[MAX_PATH_LENGTH];
+            TEST_ASSERT_TRUE(snprintf(marker, sizeof(marker), "%s/restored-identity", path)
+                < (int)sizeof(marker));
+            TEST_ASSERT_EQUAL_INT(0, unlink(marker));
+            TEST_ASSERT_EQUAL_INT(0, mkfifo(marker, 0600));
+        }
         retained_directory = true;
     }
     TEST_ASSERT_EQUAL_INT(0, closedir(directory));
     TEST_ASSERT_TRUE(retained_directory);
 
+    if (replace_marker_with_fifo) {
+        TEST_ASSERT_EQUAL_INT(-1, storage_migration_remove_verified_source(
+            &refreshed, accept_destination_during_source_cleanup, NULL,
+            source_path, error, NULL));
+        assert_bytes(source_path, payload);
+        TEST_ASSERT_EQUAL_INT(DB_STORAGE_MIGRATION_OK,
+            db_storage_migration_get(job.uuid, &refreshed));
+        TEST_ASSERT_EQUAL_INT64(before.st_ctim.tv_sec, refreshed.source_ctime_sec);
+        TEST_ASSERT_EQUAL_INT64(before.st_ctim.tv_nsec, refreshed.source_ctime_nsec);
+        return;
+    }
     TEST_ASSERT_EQUAL_INT(0, storage_migration_remove_verified_source(
         &refreshed, accept_destination_during_source_cleanup, NULL,
         source_path, error, NULL));
@@ -724,10 +743,13 @@ static void assert_restored_source_refresh_failure_is_retryable(bool fail_parent
     TEST_ASSERT_EQUAL_INT(-1, access(source_path, F_OK));
 }
 static void test_restored_source_refresh_failure_is_retryable(void) {
-    assert_restored_source_refresh_failure_is_retryable(false);
+    assert_restored_source_refresh_failure_is_retryable(false, false);
 }
 static void test_restored_source_sync_and_refresh_failure_is_retryable(void) {
-    assert_restored_source_refresh_failure_is_retryable(true);
+    assert_restored_source_refresh_failure_is_retryable(true, false);
+}
+static void test_restore_marker_fifo_is_rejected_without_blocking(void) {
+    assert_restored_source_refresh_failure_is_retryable(false, true);
 }
 static void test_restored_source_sync_failure_reports_new_identity(void) {
     storage_migration_job_t job;
@@ -2015,6 +2037,7 @@ int main(void) {
     RUN_TEST(test_restored_source_sync_failure_refreshes_migration_identity);
     RUN_TEST(test_restored_source_refresh_failure_is_retryable);
     RUN_TEST(test_restored_source_sync_and_refresh_failure_is_retryable);
+    RUN_TEST(test_restore_marker_fifo_is_rejected_without_blocking);
     RUN_TEST(test_parent_replacement_with_same_file_inode_is_rejected);
     RUN_TEST(test_worker_start_waits_for_shutdown_join);
     int result = UNITY_END(); shutdown_database(); free(g_config.streams); g_config.streams = NULL;
