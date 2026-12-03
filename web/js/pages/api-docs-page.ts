@@ -65,7 +65,15 @@ function loadVendor(): Promise<void> {
   if (!vendorLoad) vendorLoad = new Promise<void>((resolve, reject) => {
     const script = document.createElement('script');
     script.src = new URL('api-docs-vendor/swagger-ui-bundle-5.36.0.js', urls.base).href;
-    script.onload = () => window.SwaggerUIBundle ? resolve() : reject(new Error('API reference unavailable'));
+    script.onload = () => {
+      if (window.SwaggerUIBundle) {
+        resolve();
+      } else {
+        vendorLoad = undefined;
+        script.remove();
+        reject(new Error('API reference unavailable'));
+      }
+    };
     script.onerror = () => { vendorLoad = undefined; script.remove(); reject(new Error('API reference unavailable')); };
     document.head.append(script);
   });
