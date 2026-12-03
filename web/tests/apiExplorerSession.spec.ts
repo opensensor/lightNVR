@@ -198,17 +198,18 @@ test('deadline clears the view even when a loader ignores abort', async () => {
 
 test('auth clear publishes only a nonpersistent notification and closes its temporary channel', () => {
   const previous = Object.fromEntries(['window', 'document', 'localStorage', 'BroadcastChannel'].map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
-  const postMessage = jest.fn(); const close = jest.fn();
+  const postMessage = jest.fn(); const close = jest.fn(); const setItem = jest.fn();
   class Channel { postMessage = postMessage; close = close; }
   Object.defineProperties(globalThis, {
     window: { configurable: true, value: new EventTarget() },
     document: { configurable: true, value: { cookie: '' } },
-    localStorage: { configurable: true, value: { removeItem: jest.fn() } },
+    localStorage: { configurable: true, value: { removeItem: jest.fn(), setItem } },
     BroadcastChannel: { configurable: true, value: Channel },
   });
   try {
     clearAuthState(); expect(postMessage).toHaveBeenCalledWith('cleared');
     expect(close).toHaveBeenCalledTimes(1);
+    expect(setItem).not.toHaveBeenCalled();
   } finally {
     for (const [key, descriptor] of Object.entries(previous)) {
       if (descriptor) Object.defineProperty(globalThis, key, descriptor); else Reflect.deleteProperty(globalThis, key);
@@ -386,8 +387,9 @@ describe('standalone Swagger browser', () => {
         .find(item => item.textContent?.includes('outside guide'));
       return anchor?.getAttribute('href') === '#';
     });
+    const urlBeforeClick = page.url();
     await link.evaluate(anchor => (anchor as HTMLAnchorElement).click());
-    expect(page.url()).toContain('/api-docs.html');
+    expect(page.url()).toBe(urlBeforeClick);
     expect(requested.some(req => req.url.startsWith('https://evil.invalid'))).toBe(false);
   });
 });
