@@ -1,4 +1,5 @@
-import { readFileSync, readdirSync } from 'node:fs';
+import { readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
 import path from 'node:path';
 import { chromium } from '../../node_modules/playwright';
 import type { Browser, BrowserContext, Page } from '../../node_modules/playwright';
@@ -207,19 +208,14 @@ test('lifecycle and broadcast listeners clear immediately, periodically revalida
 });
 
 describe('standalone Swagger browser', () => {
-  let browser: Browser; let context: BrowserContext; let page: Page; let bundle: string;
+  let browser: Browser; let context: BrowserContext; let page: Page;
   let requested: string[];
   beforeAll(async () => {
-    const distDir = path.resolve(__dirname, '../../dist');
-    const htmlPath = path.join(distDir, 'api-docs.html');
-    const html = readFileSync(htmlPath, 'utf8');
-    const scriptMatch = html.match(/<script[^>]+src="([^"]*api-docs[^"]*\.js)"[^>]*><\/script>/i);
-    if (!scriptMatch) throw new Error('Could not find Vite-emitted api-docs script in dist/api-docs.html');
-    const scriptSrc = scriptMatch[1]!.replace(/^\//, '');
-    const scriptPath = path.join(distDir, scriptSrc);
-    bundle = readFileSync(scriptPath, 'utf8');
+    const root = path.resolve(__dirname, '../..');
+    execFileSync(process.execPath, [path.join(root, 'scripts/extract_version.js')], { cwd: root, stdio: 'ignore' });
+    execFileSync('npm', ['--prefix', 'web', 'run', 'build'], { cwd: root, stdio: 'ignore', timeout: 120000 });
     browser = await chromium.launch({ headless: true });
-  });
+  }, 150000);
   afterAll(async () => browser?.close());
   afterEach(async () => context?.close());
 
@@ -232,25 +228,11 @@ describe('standalone Swagger browser', () => {
       const pathname = url.pathname.slice(prefix.length);
       if (pathname === '/api/auth/verify') { await route.fulfill({ json: { authenticated: true, id: 1, username: 'fixture', role: 'admin' } }); return; }
       if (pathname === '/api/openapi.json') { await route.fulfill({ json: spec, headers: { 'Cache-Control': 'private, no-store' } }); return; }
-      if (pathname === '/fixture.js') { await route.fulfill({ contentType: 'text/javascript', body: bundle }); return; }
-      if (pathname.startsWith('/locales/')) {
-        await route.fulfill({ contentType: 'application/json', body: readFileSync(path.resolve(__dirname, '../public', pathname.slice(1)), 'utf8') }); return;
-      }
-      if (pathname === '/api-docs-vendor/swagger-ui-bundle-5.36.0.js') {
-        await route.fulfill({ contentType: 'text/javascript', body: readFileSync(path.resolve(__dirname, '../node_modules/swagger-ui-dist/swagger-ui-bundle.js')) }); return;
-      }
-      if (pathname === '/api-docs-vendor/swagger-ui-5.36.0.css') {
-        await route.fulfill({ contentType: 'text/css', body: readFileSync(path.resolve(__dirname, '../node_modules/swagger-ui-dist/swagger-ui.css')) }); return;
-      }
-      if (pathname === '/css/api-docs.css') {
-        await route.fulfill({ contentType: 'text/css', body: readFileSync(path.resolve(__dirname, '../css/api-docs.css')) }); return;
-      }
-      if (pathname === '/api-docs.html') {
-        const html = readFileSync(path.resolve(__dirname, '../api-docs.html'), 'utf8')
-          .replace('__API_DOCS_LEGACY_HASHES__', '').replace('./js/pages/api-docs-page.ts', './fixture.js');
-        await route.fulfill({ contentType: 'text/html', body: html }); return;
-      }
-      await route.fulfill({ status: 404, body: '' });
+      const distDir = path.resolve(__dirname, '../dist');
+      const file = path.resolve(distDir, `.${pathname}`);
+      if (!file.startsWith(`${distDir}${path.sep}`)) { await route.abort(); return; }
+      try { await route.fulfill({ path: file }); }
+      catch { await route.fulfill({ status: 404, body: '' }); }
     });
     await page.goto(`http://fixture.invalid${prefix}/api-docs.html?url=https://evil.invalid/spec&configUrl=https://evil.invalid/config`);
   }
