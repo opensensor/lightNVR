@@ -55,6 +55,7 @@ typedef struct {
     pthread_mutex_t mutex;
     pthread_cond_t condition;
     pthread_t thread;
+    pthread_t maintenance_thread;
     bool running;
     bool stopping;
     bool exited;
@@ -2384,6 +2385,21 @@ int storage_migration_worker_start(void) {
         pthread_mutex_unlock(&worker.mutex);
         return -1;
     }
+    if (pthread_create(&worker.maintenance_thread, NULL, maintenance_worker_main, NULL) != 0) {
+        worker.stopping = true;
+        atomic_store(&stop_requested, true);
+        worker.running = false;
+        pthread_cond_broadcast(&worker.condition);
+        pthread_t migration_thread = worker.thread;
+        pthread_mutex_unlock(&worker.mutex);
+        pthread_join(migration_thread, NULL);
+        pthread_mutex_lock(&worker.mutex);
+        worker.stopping = false;
+        worker.exited = true;
+        pthread_cond_broadcast(&worker.condition);
+        pthread_mutex_unlock(&worker.mutex);
+        return -1;
+    }
     pthread_mutex_unlock(&worker.mutex);
     log_info("Durable storage migration worker started");
     return 0;
@@ -2405,11 +2421,13 @@ void storage_migration_worker_shutdown(void) {
     }
     worker.stopping = true;
     pthread_t thread_to_join = worker.thread;
+    pthread_t maintenance_thread_to_join = worker.maintenance_thread;
     atomic_store(&stop_requested, true);
     worker.running = false;
     pthread_cond_broadcast(&worker.condition);
     pthread_mutex_unlock(&worker.mutex);
     pthread_join(thread_to_join, NULL);
+    pthread_join(maintenance_thread_to_join, NULL);
     pthread_mutex_lock(&worker.mutex);
     worker.stopping = false;
     worker.exited = true;

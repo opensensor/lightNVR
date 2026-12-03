@@ -69,7 +69,14 @@ static bool hold_worker_join, worker_join_entered;
 static atomic_bool concurrent_start_returned;
 static atomic_bool concurrent_start_waiting;
 static atomic_int concurrent_start_result;
+static atomic_int maintenance_calls;
 static _Thread_local bool tracking_concurrent_start;
+
+int __real_storage_deletion_process_one(void);
+int __wrap_storage_deletion_process_one(void) {
+    atomic_fetch_add(&maintenance_calls, 1);
+    return __real_storage_deletion_process_one();
+}
 
 static void put_file(const char *path, const char *bytes);
 db_storage_migration_result_t __real_db_storage_migration_refresh_source_ctime(
@@ -1971,6 +1978,16 @@ static void test_worker_start_waits_for_shutdown_join(void) {
     TEST_ASSERT_TRUE(atomic_load(&concurrent_start_returned));
     TEST_ASSERT_EQUAL_INT(0, atomic_load(&concurrent_start_result));
 }
+static void test_maintenance_worker_runs_after_start(void) {
+    atomic_store(&maintenance_calls, 0);
+    TEST_ASSERT_EQUAL_INT(0, storage_migration_worker_start());
+    for (int attempt = 0; attempt < 200 && atomic_load(&maintenance_calls) == 0; ++attempt) {
+        struct timespec pause = {.tv_nsec = 10000000};
+        nanosleep(&pause, NULL);
+    }
+    storage_migration_worker_shutdown();
+    TEST_ASSERT_TRUE(atomic_load(&maintenance_calls) > 0);
+}
 int main(void) {
     strcpy(root, "/tmp/lightnvr-storage-migration-publication-XXXXXX"); if (!mkdtemp(root)) return 2;
     snprintf(source_root, sizeof(source_root), "%s/source", root);
@@ -2065,6 +2082,7 @@ int main(void) {
     RUN_TEST(test_restore_marker_fifo_is_rejected_without_blocking);
     RUN_TEST(test_parent_replacement_with_same_file_inode_is_rejected);
     RUN_TEST(test_worker_start_waits_for_shutdown_join);
+    RUN_TEST(test_maintenance_worker_runs_after_start);
     int result = UNITY_END(); shutdown_database(); free(g_config.streams); g_config.streams = NULL;
     remove_owned_tree(root); return result;
 }
