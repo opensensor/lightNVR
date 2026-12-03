@@ -158,11 +158,19 @@ async function loadLanguage(): Promise<void> {
     nextStrings = locale === 'en' ? english : { ...english, ...table(await fetchJson(`${locale}.json`)) };
     nextLocale = locale;
   } catch { /* Use the built-in English fallback. */ }
-  if (generation !== languageLoadGeneration) return;
+  if (generation !== languageLoadGeneration) {
+    window.dispatchEvent(new CustomEvent('lightnvr:api-docs-language-load-complete', {
+      detail: { generation, applied: false },
+    }));
+    return;
+  }
   strings = nextStrings;
   document.documentElement.lang = nextLocale;
   document.documentElement.dir = nextLocale === 'ar' ? 'rtl' : 'ltr';
   updateLabels();
+  window.dispatchEvent(new CustomEvent('lightnvr:api-docs-language-load-complete', {
+    detail: { generation, applied: true },
+  }));
 }
 
 const session = createExplorerSession({

@@ -329,14 +329,26 @@ describe('standalone Swagger browser', () => {
     });
     await requestedOld;
     await page.evaluate(() => {
+      const probe = window as Window & { __arabicLoadGeneration?: number; __staleCatalogFinished?: boolean };
+      probe.__arabicLoadGeneration = 0;
+      probe.__staleCatalogFinished = false;
+      window.addEventListener('lightnvr:api-docs-language-load-complete', event => {
+        const { generation, applied } = (event as CustomEvent<{ generation: number; applied: boolean }>).detail;
+        if (applied && document.documentElement.lang === 'ar') probe.__arabicLoadGeneration = generation;
+        if (!applied && generation === (probe.__arabicLoadGeneration ?? 0) - 1) probe.__staleCatalogFinished = true;
+      });
+    });
+    await page.evaluate(() => {
       localStorage.setItem('lightnvr-locale-preference', 'ar');
       window.dispatchEvent(new StorageEvent('storage', { key: 'lightnvr-locale-preference' }));
     });
-    await page.waitForFunction(() => document.documentElement.lang === 'ar' && document.title.includes('Newest Arabic title'));
+    await page.waitForFunction(() => document.documentElement.lang === 'ar'
+      && document.title.includes('Newest Arabic title')
+      && Number((window as Window & { __arabicLoadGeneration?: number }).__arabicLoadGeneration) > 0);
     const oldResponse = page.waitForResponse(response => response.url().endsWith('/locales/en.json'));
     releaseOld();
     await oldResponse;
-    await page.evaluate(() => new Promise<void>(resolve => setTimeout(resolve, 0)));
+    await page.waitForFunction(() => (window as Window & { __staleCatalogFinished?: boolean }).__staleCatalogFinished === true);
     expect(await page.evaluate(() => ({
       lang: document.documentElement.lang,
       dir: document.documentElement.dir,
@@ -381,13 +393,28 @@ describe('standalone Swagger browser', () => {
       return anchor?.getAttribute('href') === '#' && anchor.getAttribute('aria-disabled') === 'true';
     });
     expect(await link.getAttribute('target')).toBeNull();
-    await link.evaluate(anchor => anchor.setAttribute('href', 'javascript:alert(1)'));
+    const urlBeforeClick = page.url();
+    await page.evaluate(() => {
+      const probe = window as Window & { __xssProbe?: number; __unsafeClickPrevented?: boolean };
+      probe.__xssProbe = 0;
+      const anchor = [...document.querySelectorAll<HTMLAnchorElement>('#api-reference a')]
+        .find(item => item.textContent?.includes('outside guide'));
+      if (!anchor) throw new Error('outside guide link not found');
+      document.getElementById('api-reference')?.addEventListener('click', event => {
+        probe.__unsafeClickPrevented = event.defaultPrevented;
+      }, { once: true });
+      anchor.setAttribute('href', 'javascript:window.__xssProbe=1');
+      anchor.click();
+    });
+    await page.evaluate(() => new Promise<void>(resolve => setTimeout(resolve, 0)));
+    expect(page.url()).toBe(urlBeforeClick);
+    expect(await page.evaluate(() => (window as Window & { __unsafeClickPrevented?: boolean }).__unsafeClickPrevented)).toBe(true);
+    expect(await page.evaluate(() => (window as Window & { __xssProbe?: number }).__xssProbe)).toBe(0);
     await page.waitForFunction(() => {
       const anchor = [...document.querySelectorAll<HTMLAnchorElement>('#api-reference a')]
         .find(item => item.textContent?.includes('outside guide'));
       return anchor?.getAttribute('href') === '#';
     });
-    const urlBeforeClick = page.url();
     await link.evaluate(anchor => (anchor as HTMLAnchorElement).click());
     expect(page.url()).toBe(urlBeforeClick);
     expect(requested.some(req => req.url.startsWith('https://evil.invalid'))).toBe(false);
