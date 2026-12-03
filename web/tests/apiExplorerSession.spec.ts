@@ -1,6 +1,5 @@
-import { readFileSync } from 'node:fs';
+import { readFileSync, readdirSync } from 'node:fs';
 import path from 'node:path';
-import { build } from 'esbuild';
 import { chromium } from '../../node_modules/playwright';
 import type { Browser, BrowserContext, Page } from '../../node_modules/playwright';
 import {
@@ -211,11 +210,14 @@ describe('standalone Swagger browser', () => {
   let browser: Browser; let context: BrowserContext; let page: Page; let bundle: string;
   let requested: string[];
   beforeAll(async () => {
-    const result = await build({
-      entryPoints: [path.resolve(__dirname, '../js/pages/api-docs-page.ts')],
-      bundle: true, write: false, format: 'iife', platform: 'browser',
-    });
-    bundle = result.outputFiles[0]!.text;
+    const distDir = path.resolve(__dirname, '../../dist');
+    const htmlPath = path.join(distDir, 'api-docs.html');
+    const html = readFileSync(htmlPath, 'utf8');
+    const scriptMatch = html.match(/<script[^>]+src="([^"]*api-docs[^"]*\.js)"[^>]*><\/script>/i);
+    if (!scriptMatch) throw new Error('Could not find Vite-emitted api-docs script in dist/api-docs.html');
+    const scriptSrc = scriptMatch[1]!.replace(/^\//, '');
+    const scriptPath = path.join(distDir, scriptSrc);
+    bundle = readFileSync(scriptPath, 'utf8');
     browser = await chromium.launch({ headless: true });
   });
   afterAll(async () => browser?.close());
