@@ -246,10 +246,11 @@ describe('standalone Swagger browser', () => {
     expect(await page.getByRole('button', { name: /authorize|try it out|execute/i }).count()).toBe(0);
     expect(await page.locator('input[type=password]').count()).toBe(0);
     expect(await page.locator('#docs-status').innerText()).toContain('selected APIs');
-    const expectedApiRequests = new Set([
+    const allowedApiRequests = new Set([
       `GET http://fixture.invalid${prefix}/api/auth/verify`,
       `GET http://fixture.invalid${prefix}/api/openapi.json`,
     ]);
+    const seenApiRequests = new Set<string>();
     const disallowedPath = /\/api\/streams(?:\/|$)|\/(?:validator|config)(?:\/|$)/i;
     for (const req of requested) {
       expect(req.url.startsWith(`http://fixture.invalid${prefix}/`)).toBe(true);
@@ -259,11 +260,11 @@ describe('standalone Swagger browser', () => {
       expect(/validator|evil\.invalid/.test(url.hostname)).toBe(false);
       const key = `${req.method} ${req.url}`;
       if (url.pathname.startsWith(`${prefix}/api/`)) {
-        expect(expectedApiRequests.has(key)).toBe(true);
-        expectedApiRequests.delete(key);
+        if (!allowedApiRequests.has(key)) throw new Error(`Unexpected API request: ${key}`);
+        seenApiRequests.add(key);
       }
     }
-    expect(expectedApiRequests.size).toBe(0);
+    expect(seenApiRequests).toEqual(allowedApiRequests);
     expect(await page.evaluate(() => localStorage.getItem('authorized'))).toBeNull();
   });
 
@@ -306,6 +307,6 @@ describe('standalone Swagger browser', () => {
     });
     await link.evaluate(anchor => (anchor as HTMLAnchorElement).click());
     expect(page.url()).toContain('/api-docs.html');
-    expect(requested.some(url => url.startsWith('https://evil.invalid'))).toBe(false);
+    expect(requested.some(req => req.url.startsWith('https://evil.invalid'))).toBe(false);
   });
 });
