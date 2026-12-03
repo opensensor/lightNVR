@@ -6,6 +6,7 @@ import type { ExplorerDocument, ExplorerStatus } from '../api/explorerSession.ts
 interface SwaggerInstance {
   specActions: { updateJsonSpec: (spec: object) => void; updateSpec: (spec: string) => void; updateResolved: (spec: object) => void };
   destroy?: () => void;
+  destroy?: () => void;
 }
 type SwaggerFactory = (options: ReturnType<typeof readOnlySwaggerOptions>) => SwaggerInstance;
 declare global { interface Window { SwaggerUIBundle?: SwaggerFactory } }
@@ -55,9 +56,13 @@ function clearDocument(): void {
   referenceHost.replaceChildren();
   const previous = instance;
   instance = undefined;
-  if (previous) {
-    // The mount is already detached; a vendor cleanup error must not prevent
-    // the session from reporting its new status or clearing the remaining state.
+    try {
+      previous.specActions.updateJsonSpec({});
+      previous.specActions.updateSpec('');
+      previous.specActions.updateResolved({});
+    } finally {
+      previous.destroy?.();
+    }
     try { previous.specActions.updateJsonSpec({}); } catch { /* Detached. */ }
     try { previous.specActions.updateSpec(''); } catch { /* Detached. */ }
     try { previous.specActions.updateResolved({}); } catch { /* Detached. */ }
