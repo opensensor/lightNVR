@@ -138,43 +138,51 @@ const removeUseClientDirective = () => {
   };
 };
 
-const filterLocalesPlugin = () => ({
-  name: 'filter-locales',
-  async writeBundle() {
-    const localesDir = resolve(__dirname, 'dist/locales');
-    if (!(await pathExists(localesDir))) {
-      throw new Error(`Locale output directory not found: ${localesDir}`);
-    }
+const filterLocalesPlugin = () => {
+  let resolvedOutDir = resolve(__dirname, 'dist');
 
-    const manifestPath = resolve(localesDir, 'manifest.json');
-    const manifest = JSON.parse(await fsPromises.readFile(manifestPath, 'utf8'));
-    const availableCodes = new Set(
-      (manifest.locales || []).map((locale) => locale.code)
-    );
-    const unknownLocales = [...configuredLocales].filter(
-      (locale) => !availableCodes.has(locale)
-    );
-    if (unknownLocales.length > 0) {
-      throw new Error(`Unknown LIGHTNVR_WEB_LOCALES: ${unknownLocales.join(', ')}`);
-    }
-
-    manifest.locales = manifest.locales.filter(
-      (locale) => configuredLocales.has(locale.code)
-    );
-    await fsPromises.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
-
-    const entries = await fsPromises.readdir(localesDir, { withFileTypes: true });
-    await Promise.all(entries.map(async (entry) => {
-      if (!entry.isFile() || entry.name === 'manifest.json') {
-        return;
+  return {
+    name: 'filter-locales',
+    configResolved(config) {
+      const outDir = config?.build?.outDir || 'dist';
+      resolvedOutDir = resolve(config.root || __dirname, outDir);
+    },
+    async writeBundle() {
+      const localesDir = resolve(resolvedOutDir, 'locales');
+      if (!(await pathExists(localesDir))) {
+        throw new Error(`Locale output directory not found: ${localesDir}`);
       }
-      const localeCode = entry.name.replace(/\.(json|png)(\.gz)?$/, '');
-      if (localeCode !== entry.name && !configuredLocales.has(localeCode)) {
-        await fsPromises.unlink(resolve(localesDir, entry.name));
+
+      const manifestPath = resolve(localesDir, 'manifest.json');
+      const manifest = JSON.parse(await fsPromises.readFile(manifestPath, 'utf8'));
+      const availableCodes = new Set(
+        (manifest.locales || []).map((locale) => locale.code)
+      );
+      const unknownLocales = [...configuredLocales].filter(
+        (locale) => !availableCodes.has(locale)
+      );
+      if (unknownLocales.length > 0) {
+        throw new Error(`Unknown LIGHTNVR_WEB_LOCALES: ${unknownLocales.join(', ')}`);
       }
-    }));
-  },
-});
+
+      manifest.locales = manifest.locales.filter(
+        (locale) => configuredLocales.has(locale.code)
+      );
+      await fsPromises.writeFile(manifestPath, `${JSON.stringify(manifest, null, 2)}\n`);
+
+      const entries = await fsPromises.readdir(localesDir, { withFileTypes: true });
+      await Promise.all(entries.map(async (entry) => {
+        if (!entry.isFile() || entry.name === 'manifest.json') {
+          return;
+        }
+        const localeCode = entry.name.replace(/\.(json|png)(\.gz)?$/, '');
+        if (localeCode !== entry.name && !configuredLocales.has(localeCode)) {
+          await fsPromises.unlink(resolve(localesDir, entry.name));
+        }
+      }));
+    },
+  };
+};
 
 export default defineConfig({
   // Vite 8 uses Oxc for JSX transforms. Target Preact directly so the build
