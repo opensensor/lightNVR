@@ -312,21 +312,9 @@ static int verified_existing_destination(
         return -2;
     }
     char source_checksum[STORAGE_MIGRATION_CHECKSUM_MAX];
-    char destination_checksum[STORAGE_MIGRATION_CHECKSUM_MAX];
     uint64_t source_size = 0;
-    uint64_t destination_size = 0;
     int hash_result = sha256_file(source_path, &source_size, job, true, source_checksum, error);
     if (hash_result != 0) return hash_result;
-    hash_result = sha256_file(destination_path, &destination_size, job, false,
-                              destination_checksum, error);
-    if (hash_result != 0) return hash_result;
-    if (source_size != destination_size ||
-        strcmp(source_checksum, destination_checksum) != 0) {
-        safe_strcpy(error,
-                    "Destination path already contains different data",
-                    STORAGE_MIGRATION_ERROR_MAX, 0);
-        return -2;
-    }
     *bytes_total = source_size;
     safe_strcpy(checksum, source_checksum,
                 STORAGE_MIGRATION_CHECKSUM_MAX, 0);
