@@ -422,7 +422,6 @@ export default defineConfig({
   // Configure CSS
   css: {
     // PostCSS configuration is loaded from postcss.config.js
-    postcss: true,
   },
   dev: {
     sourcemap: { css: process.env.BUILD_SOURCEMAPS === 'true' },
