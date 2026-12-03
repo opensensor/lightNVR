@@ -138,15 +138,16 @@ const removeUseClientDirective = () => {
   };
 };
 
-const filterLocalesPlugin = () => {
-  let resolvedOutDir = resolve(__dirname, 'dist');
+let resolvedOutDir = resolve(__dirname, 'dist');
+const outputDirPlugin = () => ({
+  name: 'resolve-output-dir',
+  configResolved(config) {
+    resolvedOutDir = resolve(config.root || __dirname, config.build.outDir || 'dist');
+  },
+});
 
-  return {
+const filterLocalesPlugin = () => ({
     name: 'filter-locales',
-    configResolved(config) {
-      const outDir = config?.build?.outDir || 'dist';
-      resolvedOutDir = resolve(config.root || __dirname, outDir);
-    },
     async writeBundle() {
       const localesDir = resolve(resolvedOutDir, 'locales');
       if (!(await pathExists(localesDir))) {
@@ -181,8 +182,7 @@ const filterLocalesPlugin = () => {
         }
       }));
     },
-  };
-};
+});
 
 export default defineConfig({
   // Vite 8 uses Oxc for JSX transforms. Target Preact directly so the build
@@ -263,6 +263,7 @@ export default defineConfig({
 
   // Configure plugins
   plugins: [
+    outputDirPlugin(),
     apiDocsVendorPlugin(),
     ...(process.env.SENTRY_AUTH_TOKEN ? [sentryVitePlugin({
       org: 'opensensor-engineering', project: 'lightnvr-web',
@@ -328,7 +329,7 @@ export default defineConfig({
       async writeBundle() {
         try {
           // Create dist/css directory if it doesn't exist
-          const distCssDir = resolve(__dirname, 'dist/css');
+          const distCssDir = resolve(resolvedOutDir, 'css');
           await fsPromises.mkdir(distCssDir, { recursive: true });
 
           // Ensure source css directory exists before reading
@@ -362,11 +363,11 @@ export default defineConfig({
               }
               try {
                 await fsPromises.copyFile(srcPath, destPath);
-                const rel = destPath.slice(resolve(__dirname, 'dist').length + 1);
+                const rel = destPath.slice(resolvedOutDir.length + 1);
                 console.log(`Copied ${entry.name} to ${rel}`);
               } catch (copyError) {
                 console.error(`Error copying CSS file ${srcPath} to ${destPath}:`, copyError);
-                copyFailures.push({ srcPath, destPath, error: copyError });
+                copyFailures.push({ srcPath, destPath });
               }
             }
           }
@@ -394,7 +395,8 @@ export default defineConfig({
       async writeBundle() {
         try {
           // Create dist/img directory if it doesn't exist
-          await fsPromises.mkdir(resolve(__dirname, 'dist/img'), { recursive: true });
+          const distImgDir = resolve(resolvedOutDir, 'img');
+          await fsPromises.mkdir(distImgDir, { recursive: true });
 
           // Check if img directory exists using shared helper
           const imgDirExists = await pathExists(resolve(__dirname, 'img'));
@@ -405,6 +407,7 @@ export default defineConfig({
 
           // Read all entries from img (files and possibly subdirectories)
           const imgEntries = await fsPromises.readdir(resolve(__dirname, 'img'), { withFileTypes: true });
+          const copyFailures = [];
 
           // Copy each image file to dist/img, skipping subdirectories and non-file entries
           for (const entry of imgEntries) {
@@ -415,17 +418,20 @@ export default defineConfig({
             try {
               await fsPromises.copyFile(
                   resolve(__dirname, 'img', file),
-                  resolve(__dirname, 'dist/img', file)
+                  resolve(distImgDir, file)
               );
-              console.log(`Copied ${file} to dist/img/`);
+              console.log(`Copied ${file} to ${distImgDir}/`);
             } catch (err) {
-              console.error(`Failed to copy ${file} to dist/img/:`, err);
-              // Continue copying other files instead of failing the entire build step
-              // (execution naturally proceeds to the next iteration)
+              console.error(`Failed to copy ${file} to ${distImgDir}/:`, err);
+              copyFailures.push(file);
             }
+          }
+          if (copyFailures.length > 0) {
+            throw new Error(`Failed to copy ${copyFailures.length} image file(s): ${copyFailures.slice(0, 5).join(', ')}`);
           }
         } catch (error) {
           console.error('Error copying img files:', error);
+          throw error;
         }
       }
     },
