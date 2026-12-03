@@ -97,6 +97,7 @@ test.each([401, 403, 500])('discovery HTTP %i never renders the previous or erro
 
   await h.session.reload();
   expect(h.render).toHaveBeenCalledTimes(1);
+  expect(h.clear).toHaveBeenCalledTimes(2);
   expect(h.status).toHaveBeenLastCalledWith(status === 500 ? 'unavailable' : 'denied');
   h.session.dispose();
 });
