@@ -5244,87 +5244,93 @@ unsafe extern "C" fn recover_restored_source_identity(
                     },
                     __glibc_reserved: [0; 3],
                 };
-                let mut fd: ::core::ffi::c_int = openat(
-                    private_fd,
-                    b"restored-identity\0".as_ptr() as *const ::core::ffi::c_char,
-                    O_RDONLY | O_NOFOLLOW | O_CLOEXEC,
-                );
-                if fd < 0 as ::core::ffi::c_int && *__errno_location() == ENOENT {
+                if fstat(private_fd, &raw mut dir_status) != 0 as ::core::ffi::c_int
+                    || dir_status.st_uid != geteuid()
+                    || dir_status.st_mode & 0o777 as __mode_t != 0o700 as __mode_t
+                {
                     close(private_fd);
+                    result = -1 as ::core::ffi::c_int;
+                    break;
                 } else {
-                    let mut marker: restored_source_marker_t = restored_source_marker_t {
-                        magic: 0,
-                        dev: 0,
-                        ino: 0,
-                        previous_sec: 0,
-                        previous_nsec: 0,
-                        restored_sec: 0,
-                        restored_nsec: 0,
-                    };
-                    let mut valid: bool = fd >= 0 as ::core::ffi::c_int
-                        && fstat(private_fd, &raw mut dir_status) == 0 as ::core::ffi::c_int
-                        && dir_status.st_uid == geteuid()
-                        && dir_status.st_mode & 0o777 as __mode_t == 0o700 as __mode_t
-                        && fstat(fd, &raw mut marker_status) == 0 as ::core::ffi::c_int
-                        && marker_status.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t
-                        && marker_status.st_uid == geteuid()
-                        && marker_status.st_size
-                            == ::core::mem::size_of::<restored_source_marker_t>() as off_t
-                        && read(
-                            fd,
-                            &raw mut marker as *mut ::core::ffi::c_void,
-                            ::core::mem::size_of::<restored_source_marker_t>(),
-                        ) == ::core::mem::size_of::<restored_source_marker_t>() as ssize_t
-                        && marker.magic == 0x4c4e56525253544f as uint64_t
-                        && marker.dev == (*source).st_dev as uint64_t
-                        && marker.ino == (*source).st_ino as uint64_t
-                        && marker.previous_sec == (*job).source_ctime_sec
-                        && marker.previous_nsec == (*job).source_ctime_nsec
-                        && marker.restored_sec == (*source).st_ctim.tv_sec as int64_t
-                        && marker.restored_nsec == (*source).st_ctim.tv_nsec as int64_t;
-                    if fd >= 0 as ::core::ffi::c_int {
-                        close(fd);
-                    }
-                    if !valid
-                        || db_storage_migration_refresh_source_ctime(
-                            job,
-                            marker.restored_sec,
-                            marker.restored_nsec,
-                        )
-                        .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
-                    {
+                    let mut fd: ::core::ffi::c_int = openat(
+                        private_fd,
+                        b"restored-identity\0".as_ptr() as *const ::core::ffi::c_char,
+                        O_RDONLY | O_NONBLOCK | O_NOFOLLOW | O_CLOEXEC,
+                    );
+                    if fd < 0 as ::core::ffi::c_int && *__errno_location() == ENOENT {
                         close(private_fd);
-                        result = -1 as ::core::ffi::c_int;
-                        break;
                     } else {
-                        *recovered_sec = marker.restored_sec;
-                        *recovered_nsec = marker.restored_nsec;
-                        if unlinkat(
-                            private_fd,
-                            b"restored-identity\0".as_ptr() as *const ::core::ffi::c_char,
-                            0 as ::core::ffi::c_int,
-                        ) != 0 as ::core::ffi::c_int
-                            || fsync(private_fd) != 0 as ::core::ffi::c_int
-                            || unlinkat(
-                                parent,
-                                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                                AT_REMOVEDIR,
-                            ) != 0 as ::core::ffi::c_int
-                            || fsync(parent) != 0 as ::core::ffi::c_int
-                        {
-                            _log_message_ctx(
-                                log_level_t::LOG_LEVEL_WARN,
-                                LOG_COMPONENT,
-                                _log_stream_name,
-                                b"Restored source identity marker retained for cleanup: %s\0"
-                                    .as_ptr()
-                                    as *const ::core::ffi::c_char,
-                                &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
-                            );
+                        let mut marker: restored_source_marker_t = restored_source_marker_t {
+                            magic: 0,
+                            dev: 0,
+                            ino: 0,
+                            previous_sec: 0,
+                            previous_nsec: 0,
+                            restored_sec: 0,
+                            restored_nsec: 0,
+                        };
+                        let mut valid: bool = fd >= 0 as ::core::ffi::c_int
+                            && fstat(fd, &raw mut marker_status) == 0 as ::core::ffi::c_int
+                            && marker_status.st_mode & __S_IFMT as __mode_t == 0o100000 as __mode_t
+                            && marker_status.st_uid == geteuid()
+                            && marker_status.st_size
+                                == ::core::mem::size_of::<restored_source_marker_t>() as off_t
+                            && read(
+                                fd,
+                                &raw mut marker as *mut ::core::ffi::c_void,
+                                ::core::mem::size_of::<restored_source_marker_t>(),
+                            ) == ::core::mem::size_of::<restored_source_marker_t>() as ssize_t
+                            && marker.magic == 0x4c4e56525253544f as uint64_t
+                            && marker.dev == (*source).st_dev as uint64_t
+                            && marker.ino == (*source).st_ino as uint64_t
+                            && marker.previous_sec == (*job).source_ctime_sec
+                            && marker.previous_nsec == (*job).source_ctime_nsec
+                            && marker.restored_sec == (*source).st_ctim.tv_sec as int64_t
+                            && marker.restored_nsec == (*source).st_ctim.tv_nsec as int64_t;
+                        if fd >= 0 as ::core::ffi::c_int {
+                            close(fd);
                         }
-                        close(private_fd);
-                        result = 1 as ::core::ffi::c_int;
-                        break;
+                        if !valid
+                            || db_storage_migration_refresh_source_ctime(
+                                job,
+                                marker.restored_sec,
+                                marker.restored_nsec,
+                            )
+                            .0 != db_storage_migration_result_t::DB_STORAGE_MIGRATION_OK.0
+                        {
+                            close(private_fd);
+                            result = -1 as ::core::ffi::c_int;
+                            break;
+                        } else {
+                            *recovered_sec = marker.restored_sec;
+                            *recovered_nsec = marker.restored_nsec;
+                            if unlinkat(
+                                private_fd,
+                                b"restored-identity\0".as_ptr() as *const ::core::ffi::c_char,
+                                0 as ::core::ffi::c_int,
+                            ) != 0 as ::core::ffi::c_int
+                                || fsync(private_fd) != 0 as ::core::ffi::c_int
+                                || unlinkat(
+                                    parent,
+                                    &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                                    AT_REMOVEDIR,
+                                ) != 0 as ::core::ffi::c_int
+                                || fsync(parent) != 0 as ::core::ffi::c_int
+                            {
+                                _log_message_ctx(
+                                    log_level_t::LOG_LEVEL_WARN,
+                                    LOG_COMPONENT,
+                                    _log_stream_name,
+                                    b"Restored source identity marker retained for cleanup: %s\0"
+                                        .as_ptr()
+                                        as *const ::core::ffi::c_char,
+                                    &raw mut (*entry).d_name as *mut ::core::ffi::c_char,
+                                );
+                            }
+                            close(private_fd);
+                            result = 1 as ::core::ffi::c_int;
+                            break;
+                        }
                     }
                 }
             }
