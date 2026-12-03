@@ -182,7 +182,13 @@ const filterLocalesPlugin = () => ({
         }
         const localeCode = entry.name.replace(/\.(json|png)(\.gz)?$/, '');
         if (localeCode !== entry.name && !configuredLocales.has(localeCode)) {
-          await fsPromises.unlink(resolve(localesDir, entry.name));
+          try {
+            await fsPromises.unlink(resolve(localesDir, entry.name));
+          } catch (error) {
+            if (error?.code !== 'ENOENT') {
+              throw error;
+            }
+          }
         }
       }));
     },
