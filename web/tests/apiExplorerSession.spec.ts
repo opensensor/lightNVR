@@ -1,7 +1,7 @@
 import { execFileSync } from 'node:child_process';
 import path from 'node:path';
-import { chromium } from '../../node_modules/playwright';
-import type { Browser, BrowserContext, Page } from '../../node_modules/playwright';
+import { chromium } from 'playwright';
+import type { Browser, BrowserContext, Page } from 'playwright';
 import {
   bindExplorerLifecycle, createExplorerSession, explorerUrls,
   prepareExplorerDocument, readOnlySwaggerOptions,
