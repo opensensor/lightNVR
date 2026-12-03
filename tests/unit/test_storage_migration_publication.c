@@ -34,6 +34,13 @@ static const char payload[] = "verified source recording";
 static char temporary_path[MAX_PATH_LENGTH], sentinel[256], verified_part[256];
 static char source_uuid[LIGHTNVR_UUID_STRING_SIZE], destination_uuid[LIGHTNVR_UUID_STRING_SIZE];
 static bool armed, injected;
+enum injection_scenario_kind {
+    INJECTION_SCENARIO_DESTINATION_CONCURRENT_DATA = 1,
+    INJECTION_SCENARIO_DESTINATION_SYMLINK = 2,
+    INJECTION_SCENARIO_DESTINATION_CHANGED_AFTER_BIND = 3,
+    INJECTION_SCENARIO_STAGING_MODIFIED_VERIFIED_INODE = 4,
+    INJECTION_SCENARIO_STAGING_CASE_ONLY_PAYLOAD_CHANGE = 5
+};
 static int replacement_kind, publication_error, destination_stat_error;
 static bool fail_part_unlinkat, part_unlinkat_failed;
 static bool fail_source_unlinkat;
@@ -341,14 +348,15 @@ static bool is_destination_open_parent(int parent, const char *name) {
 }
 int __real_openat(int, const char *, int, ...);
 int __wrap_openat(int parent, const char *name, int flags, ...) {
-    if ((existing_bind_injection == 1 || existing_bind_injection == 2) &&
+    if ((existing_bind_injection == INJECTION_SCENARIO_DESTINATION_CONCURRENT_DATA ||
+         existing_bind_injection == INJECTION_SCENARIO_DESTINATION_SYMLINK) &&
         is_destination_open_parent(parent, name)) {
         int kind = existing_bind_injection;
         existing_bind_injection = 0;
-        if (kind == 1) {
+        if (kind == INJECTION_SCENARIO_DESTINATION_CONCURRENT_DATA) {
             TEST_ASSERT_EQUAL_INT(0, rename(destination_path, verified_part));
             TEST_ASSERT_EQUAL_INT(0, symlink(sentinel, destination_path));
-        } else if (kind == 2) {
+        } else if (kind == INJECTION_SCENARIO_DESTINATION_SYMLINK) {
             put_file(destination_path, "changed while binding");
         }
     }
@@ -368,7 +376,7 @@ int __wrap_fstatat(int parent, const char *name, struct stat *info, int flags) {
         errno = EIO;
         return -1;
     }
-    if (existing_bind_injection == 3 &&
+    if (existing_bind_injection == INJECTION_SCENARIO_DESTINATION_CHANGED_AFTER_BIND &&
         is_destination_open_parent(parent, name)) {
         existing_bind_injection = 0;
         TEST_ASSERT_EQUAL_INT(0, rename(destination_path, verified_part));
@@ -378,10 +386,10 @@ int __wrap_fstatat(int parent, const char *name, struct stat *info, int flags) {
 }
 static void inject_before_publication(void) {
     armed = false; injected = true;
-    if (replacement_kind == 1) put_file(destination_path, "concurrent destination data");
-    else if (replacement_kind == 2) TEST_ASSERT_EQUAL_INT(0, symlink(sentinel, destination_path));
-    else if (replacement_kind == 4) put_file(temporary_path, "modified verified inode");
-    else if (replacement_kind == 5) {
+    if (replacement_kind == INJECTION_SCENARIO_DESTINATION_CONCURRENT_DATA) put_file(destination_path, "concurrent destination data");
+    else if (replacement_kind == INJECTION_SCENARIO_DESTINATION_SYMLINK) TEST_ASSERT_EQUAL_INT(0, symlink(sentinel, destination_path));
+    else if (replacement_kind == INJECTION_SCENARIO_STAGING_MODIFIED_VERIFIED_INODE) put_file(temporary_path, "modified verified inode");
+    else if (replacement_kind == INJECTION_SCENARIO_STAGING_CASE_ONLY_PAYLOAD_CHANGE) {
         struct stat original;
         TEST_ASSERT_EQUAL_INT(0, stat(temporary_path, &original));
         TEST_ASSERT_EQUAL_UINT(strlen(payload), strlen("Verified source recording"));
