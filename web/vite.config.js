@@ -333,6 +333,8 @@ export default defineConfig({
             return;
           }
 
+          const copyFailures = [];
+
           // Recursively copy all *.css files under web/css/ to dist/css/,
           // preserving subdirectory structure. Needed so native @import paths
           // like './theme/scrollbar.css' (UXD T4) resolve at runtime from the
@@ -356,13 +358,25 @@ export default defineConfig({
                 console.log(`Copied ${entry.name} to ${rel}`);
               } catch (copyError) {
                 console.error(`Error copying CSS file ${srcPath} to ${destPath}:`, copyError);
+                copyFailures.push({ srcPath, destPath, error: copyError });
               }
             }
           }
 
           await copyCssTree(srcCssDir, distCssDir);
+
+          if (copyFailures.length > 0) {
+            const failedFiles = copyFailures
+              .slice(0, 5)
+              .map(({ srcPath, destPath }) => `"${srcPath}" -> "${destPath}"`)
+              .join(', ');
+            throw new Error(
+              `Failed to copy ${copyFailures.length} CSS file(s). Build output is incomplete. Examples: ${failedFiles}`
+            );
+          }
         } catch (error) {
           console.error('Error copying CSS files:', error);
+          throw error;
         }
       }
     },
