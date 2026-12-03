@@ -13,7 +13,6 @@ import * as fsPromises from 'fs/promises';
 
 const __dirname = dirname(fileURLToPath(import.meta.url));
 
-const MISSING_APP_JS_IMPORTERS = ['streams.html'];
 const MIN_COMPRESSION_SIZE_BYTES = 1024;
 let resolveSourcemapCleanupGlob;
 const sourcemapCleanupGlob = new Promise((resolve) => {
@@ -274,7 +273,7 @@ export default defineConfig({
       org: 'opensensor-engineering', project: 'lightnvr-web',
       authToken: process.env.SENTRY_AUTH_TOKEN,
       release: { name: process.env.SENTRY_RELEASE },
-      sourcemaps: { filesToDeleteAfterUpload: [sourcemapCleanupGlob] },
+      sourcemaps: { filesToDeleteAfterUpload: sourcemapCleanupGlob },
     })] : []),
     // Preserve Preact Fast Refresh while Vite/Oxc handles JSX compilation.
     prefresh(),
@@ -312,20 +311,6 @@ export default defineConfig({
         );
 
         return transformed;
-      }
-    },
-    {
-      name: 'handle-missing-app-js',
-      // List of HTML files that import a missing ./js/app.js and should be treated as external
-      resolveId(id, importer) {
-        if (
-          id === './js/app.js' &&
-          importer &&
-          MISSING_APP_JS_IMPORTERS.includes(basename(importer))
-        ) {
-          // Mark this import as external so Vite/Rollup does not try to resolve it during build
-          return { id, external: true };
-        }
       }
     },
     // Custom plugin to copy CSS files
