@@ -15,6 +15,8 @@ jobs:
     timeout-minutes: 245
     steps:
       - uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
       - name: Verify release tag and exact-commit CI
         if: github.ref_type == 'tag'
         env:

@@ -48,7 +48,35 @@ def versions(ref):
     return match.group(1), web
 
 
+def check_version_commit(ref, latest=False):
+    """A version-only commit must preserve every submodule pin."""
+    if latest:
+        ref = git('log', '-1', '--format=%H', ref, '--', 'CMakeLists.txt')
+    parents = git('rev-list', '--parents', '-n', '1', ref).split()
+    if len(parents) < 2:
+        return
+    parent = parents[1]
+    if git('show', f'{parent}:CMakeLists.txt') == git('show', f'{ref}:CMakeLists.txt'):
+        return
+    old_version = versions(parent)[0]
+    new_version = versions(ref)[0]
+    if old_version == new_version:
+        return
+    old_links = {line.split('\t', 1)[1]: line.split()[2]
+                 for line in git('ls-tree', '-r', parent).splitlines()
+                 if line.startswith('160000 commit ')}
+    new_links = {line.split('\t', 1)[1]: line.split()[2]
+                 for line in git('ls-tree', '-r', ref).splitlines()
+                 if line.startswith('160000 commit ')}
+    changed = sorted(path for path in old_links.keys() | new_links.keys()
+                     if old_links.get(path) != new_links.get(path))
+    if changed:
+        raise ReleaseError(f'Version commit {ref[:12]} also changes submodule pins: '
+                           f'{", ".join(changed)}. Make version commits without submodule changes.')
+
+
 def check_versions(ref, version, rust=False):
+    check_version_commit(ref, latest=True)
     if versions(ref) != (version, version):
         raise ReleaseError(f'CMake/web versions at {ref} do not both match {version}.')
     if rust:
@@ -173,7 +201,7 @@ def publish(repo, anchor, version, timeout):
 
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('version', help='MAJOR.MINOR.PATCH')
+    parser.add_argument('version', nargs='?', help='MAJOR.MINOR.PATCH')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--prepare-only', action='store_true',
                        help='bump, commit and push; do not wait or tag')
@@ -183,11 +211,16 @@ def main(argv=None):
                        help='bump and commit locally; do not push or create a tag')
     modes.add_argument('--verify-tag', metavar='TAG',
                        help='CI: verify an existing tag and wait for its exact commit; never write')
+    modes.add_argument('--check-version-commit', action='store_true',
+                       help='CI: reject submodule changes in a version bump at HEAD')
     parser.add_argument('--yes', action='store_true', help='skip the confirmation prompt')
     parser.add_argument('--timeout', type=int, default=14400,
                         help='maximum CI wait in seconds (default: 14400)')
     args = parser.parse_args(argv)
-    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', args.version) or args.timeout <= 0:
+    if args.check_version_commit:
+        check_version_commit('HEAD')
+        return
+    if not args.version or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', args.version) or args.timeout <= 0:
         raise ReleaseError('Use a MAJOR.MINOR.PATCH version and a positive timeout.')
     if args.verify_tag:
         if args.verify_tag not in (args.version, f'v{args.version}'):

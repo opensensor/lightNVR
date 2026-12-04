@@ -146,6 +146,29 @@ class RepositoryTests(unittest.TestCase):
         with self.assertRaisesRegex(release.ReleaseError, 'stale'):
             release.check_versions('HEAD', '1.2.3', rust=True)
 
+    def test_version_commit_rejects_submodule_pin_change(self):
+        old = self.anchor
+        release.git('update-index', '--add', '--cacheinfo', f'160000,{old},vendor/example')
+        release.git('commit', '-q', '-m', 'pin example')
+        (self.root / 'CMakeLists.txt').write_text('project(LightNVR VERSION 1.2.4 LANGUAGES C)\n')
+        release.git('add', 'CMakeLists.txt')
+        release.git('update-index', '--add', '--cacheinfo',
+                    f'160000,{release.git("rev-parse", "HEAD")},vendor/example')
+        release.git('commit', '-q', '-m', '1.2.4')
+        with self.assertRaisesRegex(release.ReleaseError, 'vendor/example'):
+            release.check_version_commit('HEAD')
+        with self.assertRaisesRegex(release.ReleaseError, 'vendor/example'):
+            release.check_versions('HEAD', '1.2.4')
+
+    def test_version_commit_preserves_submodule_pin(self):
+        release.git('update-index', '--add', '--cacheinfo',
+                    f'160000,{self.anchor},vendor/example')
+        release.git('commit', '-q', '-m', 'pin example')
+        (self.root / 'CMakeLists.txt').write_text('project(LightNVR VERSION 1.2.4 LANGUAGES C)\n')
+        release.git('add', 'CMakeLists.txt')
+        release.git('commit', '-q', '-m', '1.2.4')
+        release.check_version_commit('HEAD')
+
     def test_no_push_creates_no_tag(self):
         (self.root / 'local-notes.md').write_text('Keep these notes local.\n')
         with patch.object(release, 'publish') as publish:
