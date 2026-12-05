@@ -1368,6 +1368,42 @@ static void test_destination_loss_preserves_cleanup_source(void) {
     TEST_ASSERT_EQUAL_INT(1, scalar("SELECT count(*) FROM storage_migration_jobs WHERE state='cleanup_pending';"));
 }
 
+static void test_orphan_scan_excludes_unmounted_archive_target(void) {
+    uint64_t archived_id = recording(false);
+    char archive_root[512];
+    snprintf(archive_root, sizeof(archive_root), "%s/archive-mount", root);
+    TEST_ASSERT_EQUAL_INT(0, mkdir(archive_root, 0700));
+    storage_target_t target = {0};
+    safe_strcpy(target.name, "archive-mount", sizeof(target.name), 0);
+    safe_strcpy(target.target_type, "filesystem", sizeof(target.target_type), 0);
+    safe_strcpy(target.storage_class, "warm", sizeof(target.storage_class), 0);
+    safe_strcpy(target.root_path, archive_root, sizeof(target.root_path), 0);
+    target.enabled = true;
+    target.high_watermark_pct = 90;
+    target.low_watermark_pct = 80;
+    TEST_ASSERT_EQUAL_INT(DB_STORAGE_TARGET_OK, db_storage_target_create(&target));
+
+    char query[1024];
+    snprintf(query, sizeof(query),
+             "UPDATE recordings SET storage_target_uuid='%s',file_path='%s/clip.mp4' WHERE id=%llu;",
+             target.uuid, archive_root, (unsigned long long)archived_id);
+    sql(query);
+    uint64_t local_id = recording(false);
+    TEST_ASSERT_EQUAL_INT(0, unlink(source_path));
+
+    recording_metadata_t candidates[2] = {0};
+    int checked = -1;
+    TEST_ASSERT_EQUAL_INT(1, get_orphaned_db_entries(candidates, 2, &checked));
+    TEST_ASSERT_EQUAL_INT(1, checked);
+    TEST_ASSERT_EQUAL_UINT64(local_id, candidates[0].id);
+    recording(false);
+    TEST_ASSERT_EQUAL_INT(0, unlink(source_path));
+    checked = -1;
+    TEST_ASSERT_EQUAL_INT(1, get_orphaned_db_entries(candidates, 1, &checked));
+    TEST_ASSERT_EQUAL_INT(1, checked); // Ratio denominator is the bounded sample.
+    TEST_ASSERT_EQUAL_INT(0, rmdir(archive_root));
+}
+
 static void test_archive_range_proxy_and_disconnect(void) {
     uint64_t id = recording(false);
     storage_target_t target = archive_target("range-proxy", true);
@@ -3842,6 +3878,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_multipart_resume_after_restart);
     RUN_TEST(test_existing_archive_promotion_and_pressure);
     RUN_TEST(test_destination_loss_preserves_cleanup_source);
+    RUN_TEST(test_orphan_scan_excludes_unmounted_archive_target);
     RUN_TEST(test_archive_range_proxy_and_disconnect);
     RUN_TEST(test_retention_after_archive_and_indefinite_override);
     RUN_TEST(test_final_s3_cleanup_verify_failure_retains_source);
