@@ -50,8 +50,8 @@ async function openPlanBrowser() {
     return new Response('', { status: 404 });
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
-  window.mount = () => render(h(QueryClientProvider, { client },
-    h(LiveBuildingPlan, { streams: ${JSON.stringify(fixtureStreams)}, selectedPlanUuid: '10000000-0000-4000-8000-000000000001',
+  window.mount = (selectedPlanUuid = plan.uuid) => render(h(QueryClientProvider, { client },
+    h(LiveBuildingPlan, { streams: ${JSON.stringify(fixtureStreams)}, selectedPlanUuid,
       onSelectPlan: (uuid) => window.calls.selects.push(uuid), onOpenCamera: () => {} })), document.getElementById('root'));
  `,
     },
@@ -435,9 +435,7 @@ it('opens a sub-plan from its marker and repositions it while editing', async ()
     await page.getByRole('button', { name: 'common.cancel', exact: true }).click();
     await marker.click();
     expect(await page.evaluate(() => window.calls.selects)).toEqual([fixtureChild.uuid]);
-    expect(await page.locator('nav.live-plan-breadcrumbs button').allTextContents())
-      .toEqual(['live.plan.allPlans']);
-    expect(await page.locator('.live-plan-breadcrumb-current').textContent()).toBe('Orchard');
+    expect(await page.locator('nav.live-plan-breadcrumbs').count()).toBe(0);
 
     // Dragging the marker during an edit persists normalized coordinates.
     await page.getByRole('button', { name: 'live.plan.editLayout', exact: true }).click();
@@ -448,6 +446,11 @@ it('opens a sub-plan from its marker and repositions it while editing', async ()
     expect(body.parent_plan_uuid).toBe(fixturePlan.uuid);
     expect(body.parent_x).toBeCloseTo(0.3, 1);
     expect(body.parent_y).toBeCloseTo(0.6, 1);
+
+    await page.evaluate((uuid) => window.mount(uuid), fixtureChild.uuid);
+    expect(await page.locator('nav.live-plan-breadcrumbs button').allTextContents())
+      .toEqual([fixturePlan.name]);
+    expect(await page.locator('.live-plan-breadcrumb-current').textContent()).toBe(fixtureChild.name);
   } finally {
     await browser.close();
   }

@@ -252,10 +252,7 @@ export function planAncestors(plans: readonly Pick<FloorPlan, 'uuid' | 'parent_p
   return chain;
 }
 
-/**
- * Parent links into a forest: roots are plans with no resolvable parent, which
- * also keeps a corrupt cycle from hiding every plan behind an orphan root.
- */
+/** Parent links into a forest, including plans with corrupt cyclic links. */
 export function buildPlanTree(plans: readonly FloorPlan[] | null | undefined): PlanTreeNode[] {
   const byUuid = new Map<string, PlanTreeNode>();
   for (const plan of plans || []) {
@@ -264,10 +261,17 @@ export function buildPlanTree(plans: readonly FloorPlan[] | null | undefined): P
   const roots: PlanTreeNode[] = [];
   for (const node of byUuid.values()) {
     const parent = byUuid.get(node.parent_plan_uuid || '');
-    if (parent && parent !== node) parent.children.push(node);
+    // A cycle anywhere above this node has no root. Detach that link so the
+    // whole component remains visible alongside unrelated valid trees.
+    const seen = new Set([node.uuid]);
+    let cursor = parent;
+    while (cursor && !seen.has(cursor.uuid)) {
+      seen.add(cursor.uuid);
+      cursor = byUuid.get(cursor.parent_plan_uuid || '');
+    }
+    if (parent && !cursor) parent.children.push(node);
     else roots.push(node);
   }
-  if (roots.length === 0 && byUuid.size > 0) roots.push(...byUuid.values());
   const depth = (node: PlanTreeNode, level: number, seen: Set<string>): void => {
     node.depth = level;
     node.children.sort((a, b) => a.name.localeCompare(b.name));

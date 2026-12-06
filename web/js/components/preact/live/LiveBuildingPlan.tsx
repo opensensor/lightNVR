@@ -1074,7 +1074,7 @@ export function LiveBuildingPlan({
     };
   };
   const startChildMove = (event: PointerEvent, child: FloorPlan) => {
-    if (!editing || !canModify) return;
+    if (!editing || !canModify || busy) return;
     event.stopPropagation();
     event.preventDefault();
     const point = childMarkerPoint(child);
@@ -1085,19 +1085,23 @@ export function LiveBuildingPlan({
   };
   const moveChildMarker = (event: PointerEvent) => {
     if (!childMove) return;
+    event.stopPropagation();
     const point = pointFromEvent(event);
     if (!point) return;
     setChildMove({ ...childMove, ...point });
   };
   const finishChildMove = async (event: PointerEvent, child: FloorPlan) => {
     if (childMove?.uuid !== child.uuid) return;
+    event.stopPropagation();
     const move = childMove;
     const before = {
       x: Number.isFinite(child.parent_x) ? child.parent_x! : 0.5,
       y: Number.isFinite(child.parent_y) ? child.parent_y! : 0.5,
     };
     setChildMove(null);
-    (event.currentTarget as Element).releasePointerCapture?.(event.pointerId);
+    const marker = event.currentTarget as Element;
+    if (marker.hasPointerCapture?.(event.pointerId)) marker.releasePointerCapture(event.pointerId);
+    if (event.type === 'pointercancel') return;
     if (Math.abs(before.x - move.x) < 0.0001 && Math.abs(before.y - move.y) < 0.0001) return;
     setBusy(true);
     try {
@@ -1988,14 +1992,13 @@ export function LiveBuildingPlan({
       <header className="live-plan-toolbar">
         <div>
           <span className="live-plan-eyebrow">{t('live.plan.eyebrow')}</span>
-          {(planAncestry.length > 0 || children.length > 0) && (
+          {planAncestry.length > 0 && (
             <nav className="live-plan-breadcrumbs" aria-label={t('live.plan.breadcrumbs')}>
-              <button type="button" onClick={() => onSelectPlan('')}>{t('live.plan.allPlans')}</button>
               {planAncestry.map((ancestorUuid) => {
                 const ancestor = plansByUuid.get(ancestorUuid);
                 return ancestor ? (
                   <span key={ancestorUuid}>
-                    <span aria-hidden="true"> › </span>
+                    {ancestorUuid !== planAncestry[0] && <span aria-hidden="true"> › </span>}
                     <button type="button" onClick={() => onSelectPlan(ancestor.uuid)}>
                       {ancestor.name}
                     </button>

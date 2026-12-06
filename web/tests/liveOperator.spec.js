@@ -217,6 +217,14 @@ describe('Live operator navigator model', () => {
       { uuid: 'y', name: 'Y', parent_plan_uuid: 'x' },
     ]);
     expect(cyclic.map((node) => node.uuid).sort()).toEqual(['x', 'y']);
+    const mixed = buildPlanTree([
+      { uuid: 'root', name: 'Root', parent_plan_uuid: null },
+      { uuid: 'x', name: 'X', parent_plan_uuid: 'y' },
+      { uuid: 'y', name: 'Y', parent_plan_uuid: 'x' },
+      { uuid: 'z', name: 'Z', parent_plan_uuid: 'x' },
+    ]);
+    expect(flattenPlanTree(mixed).map((node) => node.uuid).sort())
+      .toEqual(['root', 'x', 'y', 'z']);
     expect(planAncestors([
       { uuid: 'x', parent_plan_uuid: 'y' },
       { uuid: 'y', parent_plan_uuid: 'x' },

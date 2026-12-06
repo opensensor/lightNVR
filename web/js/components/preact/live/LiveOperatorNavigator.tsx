@@ -247,6 +247,15 @@ export function LiveOperatorNavigator({
     didAutoExpandPlans.current = true;
     setPlansExpanded(new Set(planTree.map((node) => node.uuid)));
   }, [planTree]);
+  useEffect(() => {
+    if (!selectedPlanUuid) return;
+    const ancestors = planAncestors(plans, selectedPlanUuid);
+    if (ancestors.length === 0) return;
+    setPlansExpanded((current) => {
+      if (ancestors.every((uuid) => current.has(uuid))) return current;
+      return new Set([...current, ...ancestors]);
+    });
+  }, [plans, selectedPlanUuid]);
 
   const eventsQuery = useQuery<{ results: LiveEvent[] }>({
     queryKey: ['live-recent-events', effectiveCameraKey],
