@@ -247,11 +247,14 @@ uint64_t add_recording_metadata(const recording_metadata_t *metadata) {
 
     const char *sql = "INSERT INTO recordings (stream_name, file_path, start_time, end_time, "
                       "size_bytes, width, height, fps, codec, is_complete, trigger_type, "
-                      "retention_tier, disk_pressure_eligible, schedule_restricted, camera_uuid, "
-                      "storage_target_uuid, object_key, placement_reason, storage_policy_version) "
-                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                      "retention_tier, disk_pressure_eligible, schedule_restricted, protected, "
+                      "retention_override_days, camera_uuid, storage_target_uuid, object_key, "
+                      "placement_reason, storage_policy_uuid, storage_policy_version) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
+                      "COALESCE(NULLIF(?, 0), "
+                      "(SELECT retention_days FROM streams WHERE name = ?)), "
                       "COALESCE(NULLIF(?, ''), "
-                      "(SELECT camera_uuid FROM streams WHERE name = ?)), ?, ?, ?, ?);";
+                      "(SELECT camera_uuid FROM streams WHERE name = ?)), ?, ?, ?, NULLIF(?, ''), ?);";
 
     rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK) {
