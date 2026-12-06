@@ -2146,37 +2146,7 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
     // Only the default recording target (and legacy unattributed rows) belongs
     // to this cleanup. Archive targets can disappear temporarily; access() on
     // their paths cannot establish that an archived recording was deleted.
-    // Phase 1a: Get total count of eligible recordings (fast, index-only)
-    int total_count = 0;
     pthread_mutex_lock(db_mutex);
-
-    const char *count_sql =
-        "SELECT COUNT(*) FROM recordings "
-        "WHERE is_complete = 1 AND protected = 0 "
-        "AND deletion_pending=0 AND NOT EXISTS(SELECT 1 FROM storage_targets t WHERE "
-        "t.uuid=recordings.storage_target_uuid AND t.target_type='s3') "
-        "AND (storage_target_uuid IS NULL OR EXISTS(SELECT 1 FROM storage_targets t "
-        "WHERE t.uuid=recordings.storage_target_uuid AND t.is_default=1)) "
-        "AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=recordings.id) "
-        "AND NOT EXISTS(SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id "
-        "AND j.state<>'completed') "";";
-
-    rc = sqlite3_prepare_v2(db, count_sql, -1, &stmt, NULL);
-    if (rc != SQLITE_OK) {
-        log_error("Failed to prepare orphan count query: %s", sqlite3_errmsg(db));
-        pthread_mutex_unlock(db_mutex);
-        return -1;
-    }
-    if (sqlite3_step(stmt) == SQLITE_ROW) {
-        total_count = sqlite3_column_int(stmt, 0);
-    }
-    sqlite3_finalize(stmt);
-
-    if (total_count == 0) {
-        if (total_checked) *total_checked = 0;
-        pthread_mutex_unlock(db_mutex);
-        return 0;
-    }
 
     // Phase 1b: Fetch a limited batch of candidates (oldest first)
     // We fetch up to max_count candidates and will check them for orphans.
