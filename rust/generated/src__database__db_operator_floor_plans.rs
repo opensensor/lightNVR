@@ -140,6 +140,8 @@ pub struct operator_floor_plan_t {
     pub name: [::core::ffi::c_char; 128],
     pub location_uuid: [::core::ffi::c_char; 37],
     pub parent_plan_uuid: [::core::ffi::c_char; 37],
+    pub parent_x: ::core::ffi::c_double,
+    pub parent_y: ::core::ffi::c_double,
     pub canvas_width: ::core::ffi::c_int,
     pub canvas_height: ::core::ffi::c_int,
     pub background_mime: [::core::ffi::c_char; 16],
@@ -253,18 +255,20 @@ unsafe extern "C" fn populate_plan(
         statement,
         3 as ::core::ffi::c_int,
     );
-    (*plan).canvas_width = sqlite3_column_int(statement, 4 as ::core::ffi::c_int);
-    (*plan).canvas_height = sqlite3_column_int(statement, 5 as ::core::ffi::c_int);
+    (*plan).parent_x = sqlite3_column_double(statement, 4 as ::core::ffi::c_int);
+    (*plan).parent_y = sqlite3_column_double(statement, 5 as ::core::ffi::c_int);
+    (*plan).canvas_width = sqlite3_column_int(statement, 6 as ::core::ffi::c_int);
+    (*plan).canvas_height = sqlite3_column_int(statement, 7 as ::core::ffi::c_int);
     copy_column(
         &raw mut (*plan).background_mime as *mut ::core::ffi::c_char,
         ::core::mem::size_of::<[::core::ffi::c_char; 16]>(),
         statement,
-        6 as ::core::ffi::c_int,
+        8 as ::core::ffi::c_int,
     );
-    (*plan).revision = sqlite3_column_int64(statement, 7 as ::core::ffi::c_int) as int64_t;
-    (*plan).created_at = sqlite3_column_int64(statement, 8 as ::core::ffi::c_int) as int64_t;
-    (*plan).updated_at = sqlite3_column_int64(statement, 9 as ::core::ffi::c_int) as int64_t;
-    (*plan).sketch_bytes = sqlite3_column_int(statement, 10 as ::core::ffi::c_int);
+    (*plan).revision = sqlite3_column_int64(statement, 9 as ::core::ffi::c_int) as int64_t;
+    (*plan).created_at = sqlite3_column_int64(statement, 10 as ::core::ffi::c_int) as int64_t;
+    (*plan).updated_at = sqlite3_column_int64(statement, 11 as ::core::ffi::c_int) as int64_t;
+    (*plan).sketch_bytes = sqlite3_column_int(statement, 12 as ::core::ffi::c_int);
 }
 unsafe extern "C" fn valid_name(mut name: *const ::core::ffi::c_char) -> bool {
     let mut length: size_t = if !name.is_null() {
@@ -355,6 +359,12 @@ unsafe extern "C" fn valid_plan(
                 &raw const (*plan).uuid as *const ::core::ffi::c_char,
                 &raw const (*plan).parent_plan_uuid as *const ::core::ffi::c_char,
             ) != 0 as ::core::ffi::c_int)
+        && (*plan).parent_x.is_finite() as ::core::ffi::c_int != 0
+        && (*plan).parent_x >= 0.0f64
+        && (*plan).parent_x <= 1.0f64
+        && (*plan).parent_y.is_finite() as ::core::ffi::c_int != 0
+        && (*plan).parent_y >= 0.0f64
+        && (*plan).parent_y <= 1.0f64
         && (*plan).canvas_width >= 400 as ::core::ffi::c_int
         && (*plan).canvas_width <= 4000 as ::core::ffi::c_int
         && (*plan).canvas_height >= 300 as ::core::ffi::c_int
@@ -416,7 +426,7 @@ unsafe extern "C" fn get_locked(
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     let mut result: ::core::ffi::c_int = sqlite3_prepare_v2(
         database,
-        b"SELECT uuid,name,COALESCE(location_uuid,''),COALESCE(parent_plan_uuid,''),canvas_width,canvas_height,COALESCE(background_mime,''),revision,created_at,updated_at,COALESCE(length(CAST(sketch_json AS BLOB)),0) FROM operator_floor_plans WHERE uuid=? LIMIT 1;\0"
+        b"SELECT uuid,name,COALESCE(location_uuid,''),COALESCE(parent_plan_uuid,''),parent_x,parent_y,canvas_width,canvas_height,COALESCE(background_mime,''),revision,created_at,updated_at,COALESCE(length(CAST(sketch_json AS BLOB)),0) FROM operator_floor_plans WHERE uuid=? LIMIT 1;\0"
             .as_ptr() as *const ::core::ffi::c_char,
         -1 as ::core::ffi::c_int,
         &raw mut statement,
@@ -588,7 +598,7 @@ pub unsafe extern "C" fn db_operator_floor_plan_list(
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     let mut result: ::core::ffi::c_int = sqlite3_prepare_v2(
         database,
-        b"SELECT uuid,name,COALESCE(location_uuid,''),COALESCE(parent_plan_uuid,''),canvas_width,canvas_height,COALESCE(background_mime,''),revision,created_at,updated_at,COALESCE(length(CAST(sketch_json AS BLOB)),0) FROM operator_floor_plans ORDER BY name COLLATE NOCASE,uuid LIMIT ?;\0"
+        b"SELECT uuid,name,COALESCE(location_uuid,''),COALESCE(parent_plan_uuid,''),parent_x,parent_y,canvas_width,canvas_height,COALESCE(background_mime,''),revision,created_at,updated_at,COALESCE(length(CAST(sketch_json AS BLOB)),0) FROM operator_floor_plans ORDER BY name COLLATE NOCASE,uuid LIMIT ?;\0"
             .as_ptr() as *const ::core::ffi::c_char,
         -1 as ::core::ffi::c_int,
         &raw mut statement,
@@ -768,7 +778,7 @@ pub unsafe extern "C" fn db_operator_floor_plan_create(
     statement = ::core::ptr::null_mut::<sqlite3_stmt>();
     result = sqlite3_prepare_v2(
         database,
-        b"INSERT INTO operator_floor_plans(uuid,name,location_uuid,parent_plan_uuid,canvas_width,canvas_height,sketch_json) VALUES(?,?,?,?,?,?,?);\0"
+        b"INSERT INTO operator_floor_plans(uuid,name,location_uuid,parent_plan_uuid,parent_x,parent_y,canvas_width,canvas_height,sketch_json) VALUES(?,?,?,?,?,?,?,?,?);\0"
             .as_ptr() as *const ::core::ffi::c_char,
         -1 as ::core::ffi::c_int,
         &raw mut statement,
@@ -823,9 +833,11 @@ pub unsafe extern "C" fn db_operator_floor_plan_create(
         } else {
             sqlite3_bind_null(statement, 4 as ::core::ffi::c_int);
         }
-        sqlite3_bind_int(statement, 5 as ::core::ffi::c_int, (*plan).canvas_width);
-        sqlite3_bind_int(statement, 6 as ::core::ffi::c_int, (*plan).canvas_height);
-        bind_sketch(statement, 7 as ::core::ffi::c_int, sketch_json);
+        sqlite3_bind_double(statement, 5 as ::core::ffi::c_int, (*plan).parent_x);
+        sqlite3_bind_double(statement, 6 as ::core::ffi::c_int, (*plan).parent_y);
+        sqlite3_bind_int(statement, 7 as ::core::ffi::c_int, (*plan).canvas_width);
+        sqlite3_bind_int(statement, 8 as ::core::ffi::c_int, (*plan).canvas_height);
+        bind_sketch(statement, 9 as ::core::ffi::c_int, sketch_json);
         result = sqlite3_step(statement);
     }
     if !statement.is_null() {
@@ -907,6 +919,8 @@ pub unsafe extern "C" fn db_operator_floor_plan_update(
         name: [0; 128],
         location_uuid: [0; 37],
         parent_plan_uuid: [0; 37],
+        parent_x: 0.,
+        parent_y: 0.,
         canvas_width: 0,
         canvas_height: 0,
         background_mime: [0; 16],
@@ -951,10 +965,10 @@ pub unsafe extern "C" fn db_operator_floor_plan_update(
     let mut result: ::core::ffi::c_int = sqlite3_prepare_v2(
         database,
         if !sketch_json.is_null() {
-            b"UPDATE operator_floor_plans SET name=?,location_uuid=?,parent_plan_uuid=?,canvas_width=?,canvas_height=?,revision=revision+1,updated_at=strftime('%s','now'),sketch_json=? WHERE uuid=? AND revision=?;\0"
+            b"UPDATE operator_floor_plans SET name=?,location_uuid=?,parent_plan_uuid=?,parent_x=?,parent_y=?,canvas_width=?,canvas_height=?,revision=revision+1,updated_at=strftime('%s','now'),sketch_json=? WHERE uuid=? AND revision=?;\0"
                 .as_ptr() as *const ::core::ffi::c_char
         } else {
-            b"UPDATE operator_floor_plans SET name=?,location_uuid=?,parent_plan_uuid=?,canvas_width=?,canvas_height=?,revision=revision+1,updated_at=strftime('%s','now') WHERE uuid=? AND revision=?;\0"
+            b"UPDATE operator_floor_plans SET name=?,location_uuid=?,parent_plan_uuid=?,parent_x=?,parent_y=?,canvas_width=?,canvas_height=?,revision=revision+1,updated_at=strftime('%s','now') WHERE uuid=? AND revision=?;\0"
                 .as_ptr() as *const ::core::ffi::c_char
         },
         -1 as ::core::ffi::c_int,
@@ -962,7 +976,7 @@ pub unsafe extern "C" fn db_operator_floor_plan_update(
         ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
     );
     if result == SQLITE_OK {
-        let mut next: ::core::ffi::c_int = 6 as ::core::ffi::c_int;
+        let mut next: ::core::ffi::c_int = 8 as ::core::ffi::c_int;
         sqlite3_bind_text(
             statement,
             1 as ::core::ffi::c_int,
@@ -1001,8 +1015,10 @@ pub unsafe extern "C" fn db_operator_floor_plan_update(
         } else {
             sqlite3_bind_null(statement, 3 as ::core::ffi::c_int);
         }
-        sqlite3_bind_int(statement, 4 as ::core::ffi::c_int, (*plan).canvas_width);
-        sqlite3_bind_int(statement, 5 as ::core::ffi::c_int, (*plan).canvas_height);
+        sqlite3_bind_double(statement, 4 as ::core::ffi::c_int, (*plan).parent_x);
+        sqlite3_bind_double(statement, 5 as ::core::ffi::c_int, (*plan).parent_y);
+        sqlite3_bind_int(statement, 6 as ::core::ffi::c_int, (*plan).canvas_width);
+        sqlite3_bind_int(statement, 7 as ::core::ffi::c_int, (*plan).canvas_height);
         if !sketch_json.is_null() {
             let c2rust_fresh2 = next;
             next += 1;
@@ -1202,6 +1218,8 @@ pub unsafe extern "C" fn db_operator_floor_plan_set_background(
         name: [0; 128],
         location_uuid: [0; 37],
         parent_plan_uuid: [0; 37],
+        parent_x: 0.,
+        parent_y: 0.,
         canvas_width: 0,
         canvas_height: 0,
         background_mime: [0; 16],
