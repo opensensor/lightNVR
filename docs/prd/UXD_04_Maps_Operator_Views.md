@@ -1,6 +1,6 @@
 # PRD — Maps & Operator Views
 
-**Status**: Draft
+**Status**: Draft — P2 nested maps (map hierarchy, child markers, breadcrumbs) landed in the operator Live workspace; P3 remains.
 **Created**: 2026-08-22
 **Owner**: TBD
 **Priority**: 8c — spatial and role-oriented operation

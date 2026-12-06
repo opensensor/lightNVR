@@ -15,13 +15,16 @@ import {
   LIVE_AVAILABILITY_OPTIONS,
   buildLiveLayoutPayload,
   buildLocationTree,
+  buildPlanTree,
   buildRecentEventsRequests,
   cameraUuidsForLiveLayout,
   cameraUuidsForLocation,
   cameraUuidScopeKey,
   filterLiveOperatorStreams,
   flattenLocationTree,
+  flattenPlanTree,
   investigationHref,
+  planAncestors,
 } from './liveOperator.ts';
 import type { StreamAvailabilityFilter, WorkspacesResponse } from '../../../types/core.ts';
 import type {
@@ -130,6 +133,7 @@ export function LiveOperatorNavigator({
     return LIVE_AVAILABILITY_OPTIONS.includes(stored as StreamAvailabilityFilter) ? stored as string : 'live';
   });
   const [expanded, setExpanded] = useState<Set<string>>(() => new Set());
+  const [plansExpanded, setPlansExpanded] = useState<Set<string>>(() => new Set());
   const didAutoExpand = useRef(false);
   const [search, setSearch] = useState('');
   const [busy, setBusy] = useState(false);
@@ -226,6 +230,23 @@ export function LiveOperatorNavigator({
     }
     return result;
   }, [planGroups]);
+  // Plans nest like locations: a parented plan hangs under its parent marker.
+  const planTree = useMemo(() => buildPlanTree(plans), [plans]);
+  const planRows = useMemo(() => flattenPlanTree(planTree, plansExpanded), [planTree, plansExpanded]);
+  const didAutoExpandPlans = useRef(false);
+  const planNames = useMemo(() => new Map(
+    plans.map((plan) => [plan.uuid, plan.name]),
+  ), [plans]);
+  const planPathNames = useMemo(() => new Map(plans.map((plan) => [
+    plan.uuid,
+    [...planAncestors(plans, plan.uuid).map((uuid) => planNames.get(uuid) || ''),
+      plan.name].filter(Boolean).join(' › '),
+  ])), [plans, planNames]);
+  useEffect(() => {
+    if (planTree.length === 0 || didAutoExpandPlans.current) return;
+    didAutoExpandPlans.current = true;
+    setPlansExpanded(new Set(planTree.map((node) => node.uuid)));
+  }, [planTree]);
 
   const eventsQuery = useQuery<{ results: LiveEvent[] }>({
     queryKey: ['live-recent-events', effectiveCameraKey],
@@ -286,6 +307,14 @@ export function LiveOperatorNavigator({
   };
   const toggleExpanded = (uuid: string) => {
     setExpanded((current) => {
+      const next = new Set(current);
+      if (next.has(uuid)) next.delete(uuid);
+      else next.add(uuid);
+      return next;
+    });
+  };
+  const togglePlanExpanded = (uuid: string) => {
+    setPlansExpanded((current) => {
       const next = new Set(current);
       if (next.has(uuid)) next.delete(uuid);
       else next.add(uuid);
@@ -557,7 +586,7 @@ export function LiveOperatorNavigator({
                   title={t('live.navigator.planScopeHint')}
                   onClick={() => selectPlanScope(group)}
                   onDblClick={() => loadPlanScope(group)}>
-                  <span className="live-location-name"><span>⌖</span><span>{group.name}</span>
+                  <span className="live-location-name"><span>⌖</span><span>{planPathNames.get(group.uuid) || group.name}</span>
                     {group.locationName && <small>{group.locationName}</small>}</span>
                   <small>{group.live}/{group.cameraUuids.length}</small>
                 </button>
@@ -652,13 +681,25 @@ export function LiveOperatorNavigator({
         {tab === 'plans' && <>
 
           <p className="live-plan-navigator-help">{t('live.plan.navigatorHelp')}</p>
-          {(plansQuery.data?.plans || []).map((plan) => {
+          <div className="live-location-tree live-plan-tree">
+          {planRows.map((plan) => {
             const liveCount = (plan.cameras || []).filter((camera) =>
               streamsByUuid.get(camera.camera_uuid)?.availability === 'live').length;
+            const selected = selectedPlanUuid === plan.uuid;
             return (
               <div key={plan.uuid}
-                className={`live-layout-row ${selectedPlanUuid === plan.uuid ? 'is-selected' : ''}`}>
-                <button type="button" aria-current={selectedPlanUuid === plan.uuid ? 'true' : undefined}
+                className={`live-layout-row live-plan-row ${selected ? 'is-selected' : ''}`}
+                style={{ '--location-depth': plan.depth }}>
+                {plan.children.length > 0 && (
+                  <button type="button" className="live-plan-expand"
+                    aria-expanded={plansExpanded.has(plan.uuid)}
+                    aria-label={t('live.plan.toggleChildren', { name: plan.name })}
+                    onClick={() => togglePlanExpanded(plan.uuid)}>
+                    <span aria-hidden="true">{plansExpanded.has(plan.uuid) ? '▾' : '▸'}</span>
+                  </button>
+                )}
+                <button type="button" className="live-plan-select"
+                  aria-current={selected ? 'true' : undefined}
                   onClick={() => {
                     onSelectPlan(plan.uuid);
                     onSurfaceChange('plan');
@@ -672,6 +713,7 @@ export function LiveOperatorNavigator({
               </div>
             );
           })}
+          </div>
           {!plansQuery.isLoading && (plansQuery.data?.plans || []).length === 0 &&
             <p className="live-navigator-empty">{t('live.plan.noPlans')}</p>}
         </>}

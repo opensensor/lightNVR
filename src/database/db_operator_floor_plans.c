@@ -23,6 +23,7 @@
 
 #define PLAN_FIELDS \
     "uuid,name,COALESCE(location_uuid,''),COALESCE(parent_plan_uuid,'')," \
+    "parent_x,parent_y," \
     "canvas_width,canvas_height,COALESCE(background_mime,'')," \
     "revision,created_at,updated_at," \
     "COALESCE(length(CAST(sketch_json AS BLOB)),0)"
@@ -41,14 +42,16 @@ static void populate_plan(sqlite3_stmt *statement,
     copy_column(plan->location_uuid, sizeof(plan->location_uuid), statement, 2);
     copy_column(plan->parent_plan_uuid, sizeof(plan->parent_plan_uuid),
                 statement, 3);
-    plan->canvas_width = sqlite3_column_int(statement, 4);
-    plan->canvas_height = sqlite3_column_int(statement, 5);
+    plan->parent_x = sqlite3_column_double(statement, 4);
+    plan->parent_y = sqlite3_column_double(statement, 5);
+    plan->canvas_width = sqlite3_column_int(statement, 6);
+    plan->canvas_height = sqlite3_column_int(statement, 7);
     copy_column(plan->background_mime, sizeof(plan->background_mime),
-                statement, 6);
-    plan->revision = sqlite3_column_int64(statement, 7);
-    plan->created_at = sqlite3_column_int64(statement, 8);
-    plan->updated_at = sqlite3_column_int64(statement, 9);
-    plan->sketch_bytes = sqlite3_column_int(statement, 10);
+                statement, 8);
+    plan->revision = sqlite3_column_int64(statement, 9);
+    plan->created_at = sqlite3_column_int64(statement, 10);
+    plan->updated_at = sqlite3_column_int64(statement, 11);
+    plan->sketch_bytes = sqlite3_column_int(statement, 12);
 }
 
 static bool valid_name(const char *name) {
@@ -96,6 +99,10 @@ static bool valid_plan(const operator_floor_plan_t *plan, bool require_uuid) {
          lightnvr_uuid_is_valid(plan->parent_plan_uuid)) &&
         (plan->parent_plan_uuid[0] == '\0' || plan->uuid[0] == '\0' ||
          strcmp(plan->uuid, plan->parent_plan_uuid) != 0) &&
+        isfinite(plan->parent_x) && plan->parent_x >= 0.0 &&
+            plan->parent_x <= 1.0 &&
+        isfinite(plan->parent_y) && plan->parent_y >= 0.0 &&
+            plan->parent_y <= 1.0 &&
         plan->canvas_width >= 400 && plan->canvas_width <= 4000 &&
         plan->canvas_height >= 300 && plan->canvas_height <= 4000 &&
         valid_background_mime(plan->background_mime);
@@ -304,8 +311,9 @@ db_operator_floor_plan_result_t db_operator_floor_plan_create(
     result = sqlite3_prepare_v2(
         database,
         "INSERT INTO operator_floor_plans"
-        "(uuid,name,location_uuid,parent_plan_uuid,canvas_width,canvas_height,"
-        "sketch_json) VALUES(?,?,?,?,?,?,?);", -1, &statement, NULL);
+        "(uuid,name,location_uuid,parent_plan_uuid,parent_x,parent_y,"
+        "canvas_width,canvas_height,"
+        "sketch_json) VALUES(?,?,?,?,?,?,?,?,?);", -1, &statement, NULL);
     if (result == SQLITE_OK) {
         sqlite3_bind_text(statement, 1, plan->uuid, -1, SQLITE_TRANSIENT);
         sqlite3_bind_text(statement, 2, name, -1, SQLITE_TRANSIENT);
@@ -315,9 +323,11 @@ db_operator_floor_plan_result_t db_operator_floor_plan_create(
         if (plan->parent_plan_uuid[0]) sqlite3_bind_text(
             statement, 4, plan->parent_plan_uuid, -1, SQLITE_TRANSIENT);
         else sqlite3_bind_null(statement, 4);
-        sqlite3_bind_int(statement, 5, plan->canvas_width);
-        sqlite3_bind_int(statement, 6, plan->canvas_height);
-        bind_sketch(statement, 7, sketch_json);
+        sqlite3_bind_double(statement, 5, plan->parent_x);
+        sqlite3_bind_double(statement, 6, plan->parent_y);
+        sqlite3_bind_int(statement, 7, plan->canvas_width);
+        sqlite3_bind_int(statement, 8, plan->canvas_height);
+        bind_sketch(statement, 9, sketch_json);
         result = sqlite3_step(statement);
     }
     if (statement) sqlite3_finalize(statement);
@@ -374,15 +384,17 @@ db_operator_floor_plan_result_t db_operator_floor_plan_update(
         database,
         sketch_json
             ? "UPDATE operator_floor_plans SET name=?,location_uuid=?,"
-              "parent_plan_uuid=?,canvas_width=?,canvas_height=?,"
+              "parent_plan_uuid=?,parent_x=?,parent_y=?,canvas_width=?,"
+              "canvas_height=?,"
               "revision=revision+1,updated_at=strftime('%s','now'),"
               "sketch_json=? WHERE uuid=? AND revision=?;"
             : "UPDATE operator_floor_plans SET name=?,location_uuid=?,"
-              "parent_plan_uuid=?,canvas_width=?,canvas_height=?,"
+              "parent_plan_uuid=?,parent_x=?,parent_y=?,canvas_width=?,"
+              "canvas_height=?,"
               "revision=revision+1,updated_at=strftime('%s','now') "
               "WHERE uuid=? AND revision=?;", -1, &statement, NULL);
     if (result == SQLITE_OK) {
-        int next = 6;
+        int next = 8;
         sqlite3_bind_text(statement, 1, name, -1, SQLITE_TRANSIENT);
         if (plan->location_uuid[0]) sqlite3_bind_text(
             statement, 2, plan->location_uuid, -1, SQLITE_TRANSIENT);
@@ -390,8 +402,10 @@ db_operator_floor_plan_result_t db_operator_floor_plan_update(
         if (plan->parent_plan_uuid[0]) sqlite3_bind_text(
             statement, 3, plan->parent_plan_uuid, -1, SQLITE_TRANSIENT);
         else sqlite3_bind_null(statement, 3);
-        sqlite3_bind_int(statement, 4, plan->canvas_width);
-        sqlite3_bind_int(statement, 5, plan->canvas_height);
+        sqlite3_bind_double(statement, 4, plan->parent_x);
+        sqlite3_bind_double(statement, 5, plan->parent_y);
+        sqlite3_bind_int(statement, 6, plan->canvas_width);
+        sqlite3_bind_int(statement, 7, plan->canvas_height);
         if (sketch_json) bind_sketch(statement, next++, sketch_json);
         sqlite3_bind_text(statement, next++, plan->uuid, -1, SQLITE_TRANSIENT);
         sqlite3_bind_int64(statement, next, expected_revision);

@@ -1,6 +1,7 @@
 import {
   buildLiveLayoutPayload,
   buildLocationTree,
+  buildPlanTree,
   buildRecentEventsRequests,
   cameraUuidsForLiveLayout,
   cameraUuidsForLocation,
@@ -8,11 +9,15 @@ import {
   filterLiveNavigatorInventory,
   filterLiveOperatorStreams,
   flattenLocationTree,
+  flattenPlanTree,
   clusterFloorPlanCameras,
   coverageWedgePath,
   floorPlanCanvasFromImage,
   floorPlanPayload,
   normalizeCoverage,
+  planAncestors,
+  planDescendantUuids,
+  planUuidScopeKey,
 } from '../js/components/preact/live/liveOperator.ts';
 
 const locations = [
@@ -178,6 +183,55 @@ describe('Live operator navigator model', () => {
         name: 'Building', revision: 3,
         cameras: [{ camera_uuid: 'camera-a', x: 0, y: 1, rotation: 180, fov: 1 }],
       });
+  });
+
+  test('builds a plan forest with depths and cycle-safe ancestors', () => {
+    const plans = [
+      { uuid: 'site', name: 'Site', parent_plan_uuid: null },
+      { uuid: 'north', name: 'North wing', parent_plan_uuid: 'site' },
+      { uuid: 'roof', name: 'Roof', parent_plan_uuid: 'north' },
+      { uuid: 'annex', name: 'Annex', parent_plan_uuid: null },
+    ];
+    const tree = buildPlanTree(plans);
+    expect(tree.map((node) => node.uuid)).toEqual(['annex', 'site']);
+    expect(tree[1].children[0].depth).toBe(1);
+    expect(tree[1].children[0].children[0].depth).toBe(2);
+    expect(flattenPlanTree(tree).map((node) => node.uuid))
+      .toEqual(['annex', 'site', 'north', 'roof']);
+    expect(flattenPlanTree(tree, new Set(['site'])).map((node) => node.uuid))
+      .toEqual(['annex', 'site', 'north']);
+    expect([...planDescendantUuids(plans, 'site')]).toEqual(['site', 'north', 'roof']);
+    expect(planAncestors(plans, 'roof')).toEqual(['site', 'north']);
+    expect(planAncestors(plans, 'site')).toEqual([]);
+    expect(planUuidScopeKey([{ uuid: 'b' }, { uuid: 'a' }])).toBe('a,b');
+  });
+
+  test('keeps orphaned or cyclic plans reachable from the root', () => {
+    const orphans = buildPlanTree([
+      { uuid: 'a', name: 'A', parent_plan_uuid: 'missing' },
+      { uuid: 'b', name: 'B', parent_plan_uuid: null },
+    ]);
+    expect(orphans.map((node) => node.uuid)).toEqual(['a', 'b']);
+    const cyclic = buildPlanTree([
+      { uuid: 'x', name: 'X', parent_plan_uuid: 'y' },
+      { uuid: 'y', name: 'Y', parent_plan_uuid: 'x' },
+    ]);
+    expect(cyclic.map((node) => node.uuid).sort()).toEqual(['x', 'y']);
+    expect(planAncestors([
+      { uuid: 'x', parent_plan_uuid: 'y' },
+      { uuid: 'y', parent_plan_uuid: 'x' },
+    ], 'x')).toEqual(['y']);
+  });
+
+  test('carries the parent link and marker defaults in plan payloads', () => {
+    expect(floorPlanPayload({
+      name: 'Floor', canvas_width: 1200, canvas_height: 800, revision: 1,
+      parent_plan_uuid: 'site', parent_x: 0.2, parent_y: 0.3,
+    }, []))
+      .toMatchObject({ parent_plan_uuid: 'site', parent_x: 0.2, parent_y: 0.3 });
+    expect(floorPlanPayload({
+      name: 'Top', canvas_width: 1200, canvas_height: 800, revision: 1,
+    }, [])).toMatchObject({ parent_plan_uuid: null, parent_x: 0.5, parent_y: 0.5 });
   });
 
   test('clamps payload coverage at the API bounds', () => {

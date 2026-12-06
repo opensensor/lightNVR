@@ -37048,6 +37048,18 @@
               }
             ]
           },
+          "parent_x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted."
+          },
+          "parent_y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted."
+          },
           "canvas_width": {
             "type": "integer",
             "minimum": 400,
@@ -37108,6 +37120,18 @@
                 "type": "null"
               }
             ]
+          },
+          "parent_x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted."
+          },
+          "parent_y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted."
           },
           "canvas_width": {
             "type": "integer",
@@ -37176,6 +37200,18 @@
               }
             ]
           },
+          "parent_x": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted."
+          },
+          "parent_y": {
+            "type": "number",
+            "minimum": 0,
+            "maximum": 1,
+            "description": "Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted."
+          },
           "canvas_width": {
             "type": "integer",
             "minimum": 400,
@@ -37240,6 +37276,8 @@
           "name",
           "location_uuid",
           "parent_plan_uuid",
+          "parent_x",
+          "parent_y",
           "canvas_width",
           "canvas_height",
           "sketch",

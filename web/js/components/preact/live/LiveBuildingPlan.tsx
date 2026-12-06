@@ -7,12 +7,16 @@ import { ConfirmDialog, TextInputDialog } from '../common/ModalDialog.tsx';
 import { t as translate, useI18n } from '../../../i18n.ts';
 import {
   buildLocationTree,
+  buildPlanTree,
   clusterFloorPlanCameras,
   flattenLocationTree,
+  flattenPlanTree,
   coverageWedgePath,
   floorPlanCanvasFromImage,
   floorPlanPayload,
   normalizeCoverage,
+  planAncestors,
+  planDescendantUuids,
 } from './liveOperator.ts';
 import {
   SKETCH_LIMITS,
@@ -191,6 +195,13 @@ function isFormField(target?: HTMLElement | null) {
 const BACKGROUND_MAX_BYTES = 768 * 1024;
 const BACKGROUND_TYPES = ['image/png', 'image/jpeg'];
 
+/** Live drag state for a sub-plan marker on the current plan. */
+interface ChildMove {
+  uuid: string;
+  x: number;
+  y: number;
+}
+
 function clamp(value: number, minimum: number, maximum: number) {
   return Math.max(minimum, Math.min(maximum, value));
 }
@@ -350,6 +361,9 @@ export function LiveBuildingPlan({
   const setSelectedShapeId = (shapeId: string) => setSelectedShapeIds(shapeId ? [shapeId] : []);
   const [marquee, setMarquee] = useState<{ start: PlanPoint; current: PlanPoint } | null>(null);
   const [draftLocationUuid, setDraftLocationUuid] = useState('');
+  const [draftParentUuid, setDraftParentUuid] = useState('');
+  const [createParentUuid, setCreateParentUuid] = useState('');
+  const [childMove, setChildMove] = useState<ChildMove | null>(null);
   const [drawing, setDrawing] = useState<SketchDrawing | null>(null);
   const [snap, setSnap] = useState(true);
   const [toolLock, setToolLock] = useState(false);
@@ -387,6 +401,22 @@ export function LiveBuildingPlan({
   const plans = plansQuery.data?.plans || [];
   const plan = plans.find((item) => item.uuid === selectedPlanUuid) || plans[0] || null;
   const canModify = Boolean(plansQuery.data?.can_modify);
+  const planTree = useMemo(() => buildPlanTree(plans), [plans]);
+  const planAncestry = useMemo(
+    () => planAncestors(plans, plan?.uuid) || [], [plans, plan?.uuid]);
+  const plansByUuid = useMemo(() => new Map(
+    plans.map((item) => [item.uuid, item]),
+  ), [plans]);
+  const children = useMemo(() => plans
+    .filter((item) => plan && item.parent_plan_uuid === plan.uuid)
+    .sort((a, b) => a.name.localeCompare(b.name)), [plans, plan?.uuid]);
+  // Candidate parents exclude this plan and its descendants so a save never
+  // reports a cycle that a disabled option would have prevented.
+  const parentOptions = useMemo(() => {
+    const descendants = planDescendantUuids(plans, plan?.uuid);
+    return flattenPlanTree(planTree, new Set(plans.map((item) => item.uuid)))
+      .filter((item) => !descendants.has(item.uuid) && item.uuid !== plan?.uuid);
+  }, [plans, planTree, plan?.uuid]);
   const streamsByUuid = useMemo(() => new Map(
     (streams || []).map((stream) => [stream.camera_uuid, stream]),
   ), [streams]);
@@ -401,6 +431,9 @@ export function LiveBuildingPlan({
     setDraftRevision(null);
     setSelectedCameraUuid('');
     setPlacementCameraUuid('');
+    setDraftParentUuid('');
+    setCreateParentUuid('');
+    setChildMove(null);
     interactionRef.current = null;
     setPanning(false);
     setZoom(1);
@@ -527,12 +560,15 @@ export function LiveBuildingPlan({
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          name, canvas_width: 1200, canvas_height: 800, cameras: [],
+          name, parent_plan_uuid: createParentUuid || null,
+          parent_x: 0.5, parent_y: 0.5,
+          canvas_width: 1200, canvas_height: 800, cameras: [],
         }),
         timeout: 15000,
         retries: 0,
       });
       await queryClient.invalidateQueries({ queryKey: ['operator-floor-plans'] });
+      setCreateParentUuid('');
       onSelectPlan(created.uuid);
       showStatusMessage(t('live.plan.created', { name }), 'success', 2500);
       return true;
@@ -1027,11 +1063,67 @@ export function LiveBuildingPlan({
     }
   };
 
+  // Sub-plan markers carry the child plan's stored parent_x/parent_y. During
+  // an edit drag the local childMove wins; release persists it with the child's
+  // own revision so the parent plan draft stays untouched.
+  const childMarkerPoint = (child: FloorPlan): PlanPoint => {
+    if (childMove?.uuid === child.uuid) return { x: childMove.x, y: childMove.y };
+    return {
+      x: Number.isFinite(child.parent_x) ? clamp(child.parent_x!, 0.025, 0.975) : 0.5,
+      y: Number.isFinite(child.parent_y) ? clamp(child.parent_y!, 0.025, 0.975) : 0.5,
+    };
+  };
+  const startChildMove = (event: PointerEvent, child: FloorPlan) => {
+    if (!editing || !canModify) return;
+    event.stopPropagation();
+    event.preventDefault();
+    const point = childMarkerPoint(child);
+    (event.currentTarget as Element).setPointerCapture(event.pointerId);
+    setSelectedCameraUuid('');
+    setPlacementCameraUuid('');
+    setChildMove({ uuid: child.uuid, ...point });
+  };
+  const moveChildMarker = (event: PointerEvent) => {
+    if (!childMove) return;
+    const point = pointFromEvent(event);
+    if (!point) return;
+    setChildMove({ ...childMove, ...point });
+  };
+  const finishChildMove = async (event: PointerEvent, child: FloorPlan) => {
+    if (childMove?.uuid !== child.uuid) return;
+    const move = childMove;
+    const before = {
+      x: Number.isFinite(child.parent_x) ? child.parent_x! : 0.5,
+      y: Number.isFinite(child.parent_y) ? child.parent_y! : 0.5,
+    };
+    setChildMove(null);
+    (event.currentTarget as Element).releasePointerCapture?.(event.pointerId);
+    if (Math.abs(before.x - move.x) < 0.0001 && Math.abs(before.y - move.y) < 0.0001) return;
+    setBusy(true);
+    try {
+      const updated = await fleetWriteJSON<FloorPlan>(`/api/live/plans/${child.uuid}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(floorPlanPayload(
+          { ...child, parent_x: move.x, parent_y: move.y }, child.cameras)),
+        timeout: 15000,
+        retries: 0,
+      });
+      replacePlanInCache(updated);
+      showStatusMessage(t('live.plan.subPlanMoved', { name: child.name }), 'success', 2000);
+    } catch (error) {
+      showStatusMessage((error as Error).message, 'error', 5000);
+    } finally {
+      setBusy(false);
+    }
+  };
   const resetEditorState = () => {
     setEditing(false);
     setDraftHistory(createHistory(EMPTY_DRAFT));
     setDraftSize(null);
     setDraftRevision(null);
+    setDraftParentUuid('');
+    setChildMove(null);
     setPlacementCameraUuid('');
     setSelectedShapeId('');
     setDrawingNow(null);
@@ -1047,6 +1139,7 @@ export function LiveBuildingPlan({
     editStartDraftRef.current = initial;
     setDraftHistory(createHistory(initial));
     setDraftLocationUuid(plan.location_uuid || '');
+    setDraftParentUuid(plan.parent_plan_uuid || '');
     setDraftSize(null);
     setDraftRevision(plan.revision);
     setSelectedShapeId('');
@@ -1057,7 +1150,8 @@ export function LiveBuildingPlan({
   const cancelEditing = () => resetEditorState();
   const hasDraftChanges = editing &&
     (draftHistory.present !== editStartDraftRef.current || draftSize !== null ||
-      draftLocationUuid !== (plan.location_uuid || ''));
+      draftLocationUuid !== (plan.location_uuid || '') ||
+      draftParentUuid !== (plan.parent_plan_uuid || ''));
   const requestCancelEditing = () => {
     if (hasDraftChanges) setDiscardOpen(true);
     else cancelEditing();
@@ -1065,6 +1159,8 @@ export function LiveBuildingPlan({
   const savePlan = async () => {
     setBusy(true);
     try {
+      const previousParent = plan.parent_plan_uuid || '';
+      const parentChanged = draftParentUuid !== previousParent;
       const updated = await fleetWriteJSON<FloorPlan>(`/api/live/plans/${plan.uuid}`, {
         method: 'PUT',
         headers: { 'Content-Type': 'application/json' },
@@ -1073,6 +1169,9 @@ export function LiveBuildingPlan({
             ...plan,
             ...sizeForSave,
             location_uuid: draftLocationUuid || null,
+            parent_plan_uuid: draftParentUuid || null,
+            parent_x: parentChanged ? 0.5 : plan.parent_x,
+            parent_y: parentChanged ? 0.5 : plan.parent_y,
             revision: draftRevision ?? plan.revision,
           }, draftCameras),
           sketch: sketchPayload(draftSketch),
@@ -1889,6 +1988,24 @@ export function LiveBuildingPlan({
       <header className="live-plan-toolbar">
         <div>
           <span className="live-plan-eyebrow">{t('live.plan.eyebrow')}</span>
+          {(planAncestry.length > 0 || children.length > 0) && (
+            <nav className="live-plan-breadcrumbs" aria-label={t('live.plan.breadcrumbs')}>
+              <button type="button" onClick={() => onSelectPlan('')}>{t('live.plan.allPlans')}</button>
+              {planAncestry.map((ancestorUuid) => {
+                const ancestor = plansByUuid.get(ancestorUuid);
+                return ancestor ? (
+                  <span key={ancestorUuid}>
+                    <span aria-hidden="true"> › </span>
+                    <button type="button" onClick={() => onSelectPlan(ancestor.uuid)}>
+                      {ancestor.name}
+                    </button>
+                  </span>
+                ) : null;
+              })}
+              <span aria-hidden="true"> › </span>
+              <span className="live-plan-breadcrumb-current">{plan.name}</span>
+            </nav>
+          )}
           <h3>{plan.name}</h3>
           <small>{t('live.plan.placedSummary', { 
             placed: cameras.length,
@@ -1939,7 +2056,14 @@ export function LiveBuildingPlan({
               <button type="button" onClick={() => setDeleteOpen(true)} disabled={busy}>
                 {t('common.delete')}
               </button>
-              <button type="button" onClick={() => setCreatePlanOpen(true)} disabled={busy}>{t('live.plan.newPlan')}</button>
+              <button type="button" onClick={() => {
+                setCreateParentUuid(plan.uuid);
+                setCreatePlanOpen(true);
+              }} disabled={busy}>{t('live.plan.newSubPlan')}</button>
+              <button type="button" onClick={() => {
+                setCreateParentUuid('');
+                setCreatePlanOpen(true);
+              }} disabled={busy}>{t('live.plan.newPlan')}</button>
               <button type="button" className="btn-primary" onClick={() => startEditing()}
                 disabled={busy}>{t('live.plan.editLayout')}</button>
             </>
@@ -2144,6 +2268,41 @@ export function LiveBuildingPlan({
                 </g>
               );
             })}
+            {children.map((child) => {
+              const point = childMarkerPoint(child);
+              const liveCount = (child.cameras || []).filter((camera) =>
+                streamsByUuid.get(camera.camera_uuid)?.availability === 'live').length;
+              const selectChild = () => onSelectPlan(child.uuid);
+              return (
+                <g key={`plan-${child.uuid}`} tabindex={0} role="button"
+                  className={`live-plan-subplan ${editing ? 'is-draggable' : ''} ${childMove?.uuid === child.uuid ? 'is-dragging' : ''}`}
+                  aria-label={t('live.plan.subPlanMarkerLabel', {
+                    name: child.name, live: liveCount, total: (child.cameras || []).length,
+                  })}
+                  transform={`translate(${point.x * width} ${point.y * height}) scale(${markerScale})`}
+                  onPointerDown={(event) => startChildMove(event, child)}
+                  onPointerMove={moveChildMarker}
+                  onPointerUp={(event) => { void finishChildMove(event, child); }}
+                  onPointerCancel={(event) => { void finishChildMove(event, child); }}
+                  onKeyDown={(event) => { if (!editing) handleMarkerKeyDown(event, selectChild); }}
+                  onClick={(event) => {
+                    event.stopPropagation();
+                    if (!editing) selectChild();
+                  }}>
+                  <rect x="-30" y="-24" width="60" height="48" rx="9"
+                    className="live-plan-subplan-bg" />
+                  <text x="0" y="-6" textAnchor="middle" dy="5"
+                    className="live-plan-subplan-icon" aria-hidden="true">▦</text>
+                  <text x="0" y="15" textAnchor="middle" dy="4"
+                    className="live-plan-subplan-label">{child.name}</text>
+                  <text x="24" y="-18" textAnchor="middle" dy="4"
+                    className="live-plan-subplan-count">{liveCount}/{(child.cameras || []).length}</text>
+                  <title>{t('live.plan.subPlanMarkerLabel', {
+                    name: child.name, live: liveCount, total: (child.cameras || []).length,
+                  })}</title>
+                </g>
+              );
+            })}
           </svg>
           {!plan.background_mime && !editing && viewSketch.length === 0 && (
             <div className="live-plan-background-hint">
@@ -2206,6 +2365,18 @@ export function LiveBuildingPlan({
                 </select>
               </label>
               <small>{t('live.plan.locationHint')}</small>
+              <label className="live-plan-location-field">{t('live.plan.parentPlan')}
+                <select value={draftParentUuid}
+                  onChange={(event) => setDraftParentUuid(event.currentTarget.value)}>
+                  <option value="">{t('live.plan.noParent')}</option>
+                  {parentOptions.map((option) => (
+                    <option key={option.uuid} value={option.uuid}>
+                      {`${'\u00a0\u00a0'.repeat(option.depth)}${option.name}`}
+                    </option>
+                  ))}
+                </select>
+              </label>
+              <small>{t('live.plan.parentHint')}</small>
             </div>
           )}
           {!editing && canModify && planLocation && unassignedPlanStreams.length > 0 && (
@@ -2272,6 +2443,30 @@ export function LiveBuildingPlan({
               <span>{editing
                 ? t('live.plan.selectHintEditing')
                 : t('live.plan.selectHint')}</span>
+            </div>
+          )}
+
+          {(children.length > 0 || (canModify && editing)) && (
+            <div className="live-plan-subplans">
+              <div><strong>{t('live.plan.subPlans')}</strong><small>{children.length}</small></div>
+              {editing && <p>{t('live.plan.subPlansEditHint')}</p>}
+              <div>
+                {children.map((child) => (
+                  <button key={child.uuid} type="button"
+                    onClick={() => onSelectPlan(child.uuid)}>
+                    <span aria-hidden="true">▦</span>
+                    <span>{child.name}</span>
+                  </button>
+                ))}
+                {canModify && (
+                  <button type="button" className="live-plan-new-subplan"
+                    disabled={busy}
+                    onClick={() => {
+                      setCreateParentUuid(plan.uuid);
+                      setCreatePlanOpen(true);
+                    }}>＋ {t('live.plan.newSubPlan')}</button>
+                )}
+              </div>
             </div>
           )}
 

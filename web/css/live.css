@@ -384,6 +384,81 @@
     font-weight: 700;
 }
 
+.live-plan-breadcrumbs {
+    display: flex;
+    flex-wrap: wrap;
+    align-items: baseline;
+    gap: 0.15rem 0.3rem;
+    min-width: 0;
+    margin: 0.1rem 0 0.15rem;
+    color: hsl(var(--muted-foreground));
+    font-size: 0.72rem;
+}
+.live-plan-breadcrumbs button {
+    padding: 0 0.15rem;
+    border-radius: 0.25rem;
+    color: hsl(var(--primary));
+    text-decoration: underline;
+    text-underline-offset: 2px;
+}
+.live-plan-breadcrumbs button:hover { background: hsl(var(--muted)); }
+.live-plan-breadcrumb-current { color: hsl(var(--foreground)); font-weight: 600; }
+
+.live-plan-tree { display: grid; gap: 0.1rem; }
+.live-plan-row {
+    padding-inline-start: calc(var(--location-depth, 0) * 0.8rem);
+    gap: 0.2rem;
+}
+.live-plan-row .live-layout-row,
+.live-plan-row.live-layout-row { background: none; }
+.live-plan-row .live-plan-select { flex: 1 1 auto; }
+.live-plan-expand {
+    flex: 0 0 auto;
+    width: 1.5rem;
+    min-height: 2.5rem;
+    color: hsl(var(--muted-foreground));
+}
+.live-plan-select {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 0.35rem 0.4rem;
+    border-radius: 0.4rem;
+    text-align: start;
+}
+.live-plan-select:hover { background: hsl(var(--muted)); }
+.live-plan-select[aria-current="true"] { background: hsl(var(--primary) / 0.14); }
+
+.live-plan-subplans {
+    margin-bottom: 0.75rem;
+    padding-bottom: 0.65rem;
+    border-bottom: 1px solid hsl(var(--border));
+}
+.live-plan-subplans > div:first-child {
+    display: flex;
+    justify-content: space-between;
+    gap: 0.5rem;
+    font-size: 0.75rem;
+}
+.live-plan-subplans p {
+    margin: 0.35rem 0;
+    color: hsl(var(--muted-foreground));
+    font-size: 0.72rem;
+}
+.live-plan-subplans > div:last-child { display: grid; gap: 0.15rem; }
+.live-plan-subplans button {
+    min-height: 2.5rem;
+    display: flex;
+    align-items: center;
+    gap: 0.45rem;
+    padding: 0.35rem 0.4rem;
+    border-radius: 0.4rem;
+    text-align: start;
+    font-size: 0.75rem;
+}
+.live-plan-subplans button:hover { background: hsl(var(--muted)); }
+.live-plan-new-subplan { color: hsl(var(--primary)); }
+
 .live-plan-toolbar-actions,
 .live-plan-zoom {
     display: flex;
@@ -881,6 +956,44 @@
     fill: hsl(var(--primary-foreground));
     font-size: 17px;
     font-weight: 800;
+}
+
+/* Sub-plan link markers sit above camera markers; dragging only while editing. */
+.live-plan-subplan { cursor: pointer; outline: none; color: #a855f7; }
+.live-plan-subplan.is-draggable { cursor: grab; }
+.live-plan-subplan.is-dragging { cursor: grabbing; }
+.live-plan-subplan-bg {
+    fill: #1e1030;
+    stroke: currentColor;
+    stroke-width: 3.5;
+}
+.live-plan-subplan-icon {
+    fill: currentColor;
+    font-size: 22px;
+    font-weight: 700;
+}
+.live-plan-subplan-label {
+    fill: #f8fafc;
+    stroke: #1e1030;
+    stroke-width: 4;
+    paint-order: stroke;
+    font-size: 15px;
+    font-weight: 700;
+}
+.live-plan-subplan-count {
+    fill: #f8fafc;
+    stroke: #1e1030;
+    stroke-width: 4;
+    paint-order: stroke;
+    font-size: 14px;
+    font-weight: 800;
+}
+.live-plan-subplan:hover .live-plan-subplan-bg,
+.live-plan-subplan:focus .live-plan-subplan-bg,
+.live-plan-subplan.is-dragging .live-plan-subplan-bg {
+    stroke: #fff;
+    stroke-width: 5;
+    filter: drop-shadow(0 0 7px currentColor);
 }
 
 .live-plan-legend {

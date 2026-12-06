@@ -24,6 +24,9 @@ typedef struct {
     char name[OPERATOR_FLOOR_PLAN_NAME_MAX];
     char location_uuid[CAMERA_UUID_STRING_SIZE];
     char parent_plan_uuid[CAMERA_UUID_STRING_SIZE];
+    // Marker position of this plan on its parent, normalized 0..1.
+    double parent_x;
+    double parent_y;
     int canvas_width;
     int canvas_height;
     char background_mime[16];

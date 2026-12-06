@@ -5391,6 +5391,10 @@ export interface components {
             location_uuid: components["schemas"]["CameraUuid"] | null;
             name: string;
             parent_plan_uuid: components["schemas"]["CameraUuid"] | null;
+            /** @description Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted. */
+            parent_x: number;
+            /** @description Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted. */
+            parent_y: number;
             partially_authorized: boolean;
             revision: number;
             sketch: components["schemas"]["FloorSketch"] | null;
@@ -5418,6 +5422,10 @@ export interface components {
             location_uuid?: components["schemas"]["CameraUuid"] | null;
             name: string;
             parent_plan_uuid?: components["schemas"]["CameraUuid"] | null;
+            /** @description Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted. */
+            parent_x?: number;
+            /** @description Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted. */
+            parent_y?: number;
             sketch?: components["schemas"]["FloorSketch"] | null;
         };
         FloorPlanDeletion: {
@@ -5435,6 +5443,10 @@ export interface components {
             location_uuid?: components["schemas"]["CameraUuid"] | null;
             name: string;
             parent_plan_uuid?: components["schemas"]["CameraUuid"] | null;
+            /** @description Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted. */
+            parent_x?: number;
+            /** @description Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted. */
+            parent_y?: number;
             revision: number;
             sketch?: components["schemas"]["FloorSketch"] | null;
         };

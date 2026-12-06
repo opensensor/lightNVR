@@ -195,6 +195,61 @@ void test_sketch_is_stored_kept_and_cleared_with_revision(void) {
             "00000000-0000-4000-8000-000000000000", &loaded));
 }
 
+void test_nests_plans_with_marker_position_and_rejects_cycles(void) {
+    operator_floor_plan_t parent = make_plan("Site");
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_OK,
+        db_operator_floor_plan_create(&parent, NULL, 0, NULL));
+
+    operator_floor_plan_t child = make_plan("North wing");
+    safe_strcpy(child.parent_plan_uuid, parent.uuid,
+                sizeof(child.parent_plan_uuid), 0);
+    child.parent_x = 0.25;
+    child.parent_y = 0.75;
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_OK,
+        db_operator_floor_plan_create(&child, NULL, 0, NULL));
+
+    operator_floor_plan_t loaded;
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_OK,
+        db_operator_floor_plan_get(child.uuid, &loaded));
+    TEST_ASSERT_EQUAL_STRING(parent.uuid, loaded.parent_plan_uuid);
+    TEST_ASSERT_EQUAL_INT(250, (int)(loaded.parent_x * 1000.0 + 0.5));
+    TEST_ASSERT_EQUAL_INT(750, (int)(loaded.parent_y * 1000.0 + 0.5));
+
+    // Repositioning the marker is an ordinary update.
+    child.parent_x = 0.7;
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_OK,
+        db_operator_floor_plan_update(&child, NULL, 0, child.revision, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_OK,
+        db_operator_floor_plan_get(child.uuid, &loaded));
+    TEST_ASSERT_EQUAL_INT(700, (int)(loaded.parent_x * 1000.0 + 0.5));
+
+    // Pointing the site at its own child closes a cycle.
+    safe_strcpy(parent.parent_plan_uuid, child.uuid,
+                sizeof(parent.parent_plan_uuid), 0);
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_CONFLICT,
+        db_operator_floor_plan_update(&parent, NULL, 0, parent.revision, NULL));
+
+    // A plan cannot be its own parent.
+    parent.parent_plan_uuid[0] = '\0';
+    safe_strcpy(parent.parent_plan_uuid, parent.uuid,
+                sizeof(parent.parent_plan_uuid), 0);
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_INVALID,
+        db_operator_floor_plan_update(&parent, NULL, 0, parent.revision, NULL));
+
+    // Unknown parents fail through the foreign key.
+    operator_floor_plan_t orphan = make_plan("Orphan");
+    safe_strcpy(orphan.parent_plan_uuid,
+                "00000000-0000-4000-8000-000000000000",
+                sizeof(orphan.parent_plan_uuid), 0);
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_CONFLICT,
+        db_operator_floor_plan_create(&orphan, NULL, 0, NULL));
+
+    // Out-of-range marker positions are rejected before storage.
+    orphan.parent_x = 1.5;
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_INVALID,
+        db_operator_floor_plan_create(&orphan, NULL, 0, NULL));
+}
+
 int main(void) {
     unlink(TEST_DB_PATH);
     if (init_database(TEST_DB_PATH) != 0) {
@@ -206,6 +261,7 @@ int main(void) {
     RUN_TEST(test_rejects_duplicate_or_out_of_bounds_placements);
     RUN_TEST(test_set_and_clear_background_without_revision_bump);
     RUN_TEST(test_sketch_is_stored_kept_and_cleared_with_revision);
+    RUN_TEST(test_nests_plans_with_marker_position_and_rejects_cycles);
     int result = UNITY_END();
     shutdown_database();
     unlink(TEST_DB_PATH);

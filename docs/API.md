@@ -22,6 +22,10 @@ session and trusted-device management (`/api/auth/sessions`, `/api/auth/trusted-
 first-run setup (`/api/setup/status`), storage health and cleanup, and multi-recording
 ZIP downloads (`/api/recordings/batch-download`).
 
+Floor plans nest: `parent_plan_uuid` points at another plan, and `parent_x`/`parent_y`
+(0..1) place the plan's link marker on its parent canvas. A create or update whose parent
+chain would loop returns `409`; an unknown parent is a relationship conflict too.
+
 Authenticated `GET /api/openapi.json` returns a document projected for the current
 session, Basic credential, legacy key or scoped token. Operation eligibility and
 conditional response models use the server's effective action/resource policy.

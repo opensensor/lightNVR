@@ -10,6 +10,11 @@ const fixturePlan = floorPlan({
   uuid: '10000000-0000-4000-8000-000000000001', name: 'Orchard', revision: 1, canvas_width: 1200, canvas_height: 800,
   cameras: [], sketch: null, background_mime: null, updated_at: 1,
 });
+const fixtureChild = floorPlan({
+  uuid: '10000000-0000-4000-8000-000000000002', name: 'Annex', revision: 1, canvas_width: 1200, canvas_height: 800,
+  parent_plan_uuid: fixturePlan.uuid, parent_x: 0.7, parent_y: 0.3,
+  cameras: [], sketch: null, background_mime: null, updated_at: 1,
+});
 const fixtureStreams = [{ camera_uuid: '30000000-0000-4000-8000-000000000001', name: 'Front gate', availability: 'live' }];
 
 async function openPlanBrowser() {
@@ -25,16 +30,18 @@ async function openPlanBrowser() {
   import { QueryClient, QueryClientProvider } from './js/query-client.ts';
   import { LiveBuildingPlan } from './js/components/preact/live/LiveBuildingPlan.tsx';
   const plan = ${JSON.stringify(fixturePlan)};
-  window.calls = { puts: [], locations: [] };
+  const child = ${JSON.stringify(fixtureChild)};
+  window.calls = { puts: [], locations: [], selects: [] };
   const json = (body) => new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } });
   window.fetch = async (url, options = {}) => {
     const target = String(url);
-    if (target.startsWith('/api/live/plans/10000000-0000-4000-8000-000000000001') && options.method === 'PUT') {
+    if (target.startsWith('/api/live/plans/') && options.method === 'PUT') {
       const body = JSON.parse(options.body);
-      window.calls.puts.push(body);
-      return json({ ...plan, ...body, revision: plan.revision + 1 });
+      const source = target.endsWith(child.uuid) ? child : plan;
+      window.calls.puts.push({ url: target, body });
+      return json({ ...source, ...body, revision: source.revision + 1 });
     }
-    if (target.startsWith('/api/live/plans')) return json({ plans: [plan], can_modify: true });
+    if (target.startsWith('/api/live/plans')) return json({ plans: [plan, child], can_modify: true });
     if (target === '/api/locations') return json(${JSON.stringify(fleetLocations([{ uuid: '00000000-0000-4000-8000-000000000001', name: 'Orchard' }]))});
     if (target.startsWith('/api/cameras/') && options.method === 'PUT') {
       window.calls.locations.push({ url: target, body: JSON.parse(options.body) });
@@ -45,7 +52,7 @@ async function openPlanBrowser() {
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
   window.mount = () => render(h(QueryClientProvider, { client },
     h(LiveBuildingPlan, { streams: ${JSON.stringify(fixtureStreams)}, selectedPlanUuid: '10000000-0000-4000-8000-000000000001',
-      onSelectPlan: () => {}, onOpenCamera: () => {} })), document.getElementById('root'));
+      onSelectPlan: (uuid) => window.calls.selects.push(uuid), onOpenCamera: () => {} })), document.getElementById('root'));
  `,
     },
     bundle: true,
@@ -222,7 +229,7 @@ it('places a camera by pressing and aims it by dragging, then re-aims with the k
 
     await page.getByRole('button', { name: 'live.plan.save', exact: true }).click();
     await page.waitForFunction(() => window.calls.puts.length === 1);
-    const [body] = await page.evaluate(() => window.calls.puts);
+    const [{ body }] = await page.evaluate(() => window.calls.puts);
     expect(body.cameras).toEqual([expect.objectContaining({
       camera_uuid: '30000000-0000-4000-8000-000000000001', rotation: 90, x: expect.closeTo(0.3, 1), y: expect.closeTo(0.3, 1),
     })]);
@@ -315,10 +322,10 @@ it('widens the field of view from the wedge handle and links the plan to a locat
     await page.keyboard.press('=');
     expect(await fieldNumber(page, '-fov-number', 125)).toBe(125);
 
-    await page.locator('.live-plan-location-field select').selectOption('00000000-0000-4000-8000-000000000001');
+    await page.locator('.live-plan-location-field select').first().selectOption('00000000-0000-4000-8000-000000000001');
     await page.getByRole('button', { name: 'live.plan.save', exact: true }).click();
     await page.waitForFunction(() => window.calls.puts.length === 1);
-    const [body] = await page.evaluate(() => window.calls.puts);
+    const [{ body }] = await page.evaluate(() => window.calls.puts);
     expect(body.location_uuid).toBe('00000000-0000-4000-8000-000000000001');
     expect(body.cameras[0]).toMatchObject({ camera_uuid: '30000000-0000-4000-8000-000000000001', fov: 125 });
 
@@ -413,6 +420,34 @@ it('activates camera markers from the keyboard without blocking edit shortcuts',
     expect(await eventually(() => page.locator('svg.live-plan-canvas.is-pan-ready').count(),
       (value) => value === 1)).toBe(1);
     await page.keyboard.up(' ');
+  } finally {
+    await browser.close();
+  }
+}, 30000);
+
+it('opens a sub-plan from its marker and repositions it while editing', async () => {
+  const { browser, page } = await openPlanBrowser();
+  try {
+    const marker = page.locator('g.live-plan-subplan');
+    expect(await eventually(() => marker.count(), (value) => value === 1)).toBe(1);
+
+    // Leave edit mode, then a marker click selects the child plan.
+    await page.getByRole('button', { name: 'common.cancel', exact: true }).click();
+    await marker.click();
+    expect(await page.evaluate(() => window.calls.selects)).toEqual([fixtureChild.uuid]);
+    expect(await page.locator('nav.live-plan-breadcrumbs button').allTextContents())
+      .toEqual(['live.plan.allPlans']);
+    expect(await page.locator('.live-plan-breadcrumb-current').textContent()).toBe('Orchard');
+
+    // Dragging the marker during an edit persists normalized coordinates.
+    await page.getByRole('button', { name: 'live.plan.editLayout', exact: true }).click();
+    await drag(page, await planPoint(page, 0.7, 0.3), await planPoint(page, 0.3, 0.6));
+    await page.waitForFunction(() => window.calls.puts.length === 1);
+    const [{ url, body }] = await page.evaluate(() => window.calls.puts);
+    expect(url.endsWith(fixtureChild.uuid)).toBe(true);
+    expect(body.parent_plan_uuid).toBe(fixturePlan.uuid);
+    expect(body.parent_x).toBeCloseTo(0.3, 1);
+    expect(body.parent_y).toBeCloseTo(0.6, 1);
   } finally {
     await browser.close();
   }

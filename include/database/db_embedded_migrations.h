@@ -2438,6 +2438,19 @@ static const char migration_0102_up[] =
 static const char migration_0102_down[] =
     "ALTER TABLE storage_migration_jobs DROP COLUMN legacy_staging_scan_cursor;";
 
+static const char migration_0103_up[] =
+    "ALTER TABLE operator_floor_plans\n"
+    "ADD COLUMN parent_x REAL NOT NULL DEFAULT 0.5\n"
+    "CHECK (parent_x >= 0.0 AND parent_x <= 1.0);\n"
+    "\n"
+    "ALTER TABLE operator_floor_plans\n"
+    "ADD COLUMN parent_y REAL NOT NULL DEFAULT 0.5\n"
+    "CHECK (parent_y >= 0.0 AND parent_y <= 1.0);";
+
+static const char migration_0103_down[] =
+    "ALTER TABLE operator_floor_plans DROP COLUMN parent_y;\n"
+    "ALTER TABLE operator_floor_plans DROP COLUMN parent_x;";
+
 static const migration_t embedded_migrations_data[] = {
     {
         .version = "0001",
@@ -3153,8 +3166,15 @@ static const migration_t embedded_migrations_data[] = {
         .sql_down = migration_0102_down,
         .is_embedded = true
     },
+    {
+        .version = "0103",
+        .description = "add_floor_plan_parent_position",
+        .sql_up = migration_0103_up,
+        .sql_down = migration_0103_down,
+        .is_embedded = true
+    },
 };
 
-#define EMBEDDED_MIGRATIONS_COUNT 102
+#define EMBEDDED_MIGRATIONS_COUNT 103
 
 #endif /* DB_EMBEDDED_MIGRATIONS_H */

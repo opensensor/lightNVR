@@ -329,6 +329,63 @@ void test_upload_replace_and_remove_background(void) {
     TEST_ASSERT_NOT_EQUAL(0, access(png_path, F_OK));
 }
 
+void test_nested_plans_round_trip_and_reject_cycles(void) {
+    cJSON *parent = call(handle_post_operator_floor_plan, HTTP_METHOD_POST,
+                         "/api/live/plans", "{\"name\":\"Site\"}", 201);
+    char parent_uuid[CAMERA_UUID_STRING_SIZE];
+    safe_strcpy(parent_uuid, cJSON_GetObjectItemCaseSensitive(
+        parent, "uuid")->valuestring, sizeof(parent_uuid), 0);
+    TEST_ASSERT_TRUE(cJSON_IsNull(
+        cJSON_GetObjectItemCaseSensitive(parent, "parent_plan_uuid")));
+    TEST_ASSERT_EQUAL_INT(500, (int)(cJSON_GetObjectItemCaseSensitive(
+        parent, "parent_x")->valuedouble * 1000.0 + 0.5));
+    cJSON_Delete(parent);
+
+    char body[512];
+    snprintf(body, sizeof(body),
+             "{\"name\":\"North wing\",\"parent_plan_uuid\":\"%s\","
+             "\"parent_x\":0.25,\"parent_y\":0.75}", parent_uuid);
+    cJSON *child = call(handle_post_operator_floor_plan, HTTP_METHOD_POST,
+                        "/api/live/plans", body, 201);
+    char child_uuid[CAMERA_UUID_STRING_SIZE];
+    safe_strcpy(child_uuid, cJSON_GetObjectItemCaseSensitive(
+        child, "uuid")->valuestring, sizeof(child_uuid), 0);
+    TEST_ASSERT_EQUAL_STRING(parent_uuid, cJSON_GetObjectItemCaseSensitive(
+        child, "parent_plan_uuid")->valuestring);
+    TEST_ASSERT_EQUAL_INT(250, (int)(cJSON_GetObjectItemCaseSensitive(
+        child, "parent_x")->valuedouble * 1000.0 + 0.5));
+    cJSON_Delete(child);
+
+    // Pointing the site at its child closes the parent chain and conflicts.
+    char parent_path[128];
+    snprintf(parent_path, sizeof(parent_path), "/api/live/plans/%s",
+             parent_uuid);
+    snprintf(body, sizeof(body),
+             "{\"name\":\"Site\",\"parent_plan_uuid\":\"%s\","
+             "\"revision\":1,\"cameras\":[]}", child_uuid);
+    cJSON *conflict = call(handle_put_operator_floor_plan, HTTP_METHOD_PUT,
+                           parent_path, body, 409);
+    cJSON_Delete(conflict);
+
+    // Marker coordinates stay inside the unit square.
+    char child_path[128];
+    snprintf(child_path, sizeof(child_path), "/api/live/plans/%s",
+             child_uuid);
+    cJSON *invalid = call(handle_put_operator_floor_plan, HTTP_METHOD_PUT,
+                          child_path, "{\"name\":\"North wing\","
+                          "\"parent_x\":1.5,\"revision\":1,\"cameras\":[]}",
+                          400);
+    cJSON_Delete(invalid);
+
+    // Unknown parents surface as a relationship conflict.
+    snprintf(body, sizeof(body),
+             "{\"name\":\"Orphan\",\"parent_plan_uuid\":"
+             "\"00000000-0000-4000-8000-000000000000\"}");
+    cJSON *orphan = call(handle_post_operator_floor_plan, HTTP_METHOD_POST,
+                         "/api/live/plans", body, 409);
+    cJSON_Delete(orphan);
+}
+
 int main(void) {
     unlink(TEST_DB_PATH);
     if (init_database(TEST_DB_PATH) != 0) {
@@ -345,6 +402,7 @@ int main(void) {
     RUN_TEST(test_rejects_unknown_camera_placement);
     RUN_TEST(test_sketch_round_trips_canonically_and_rejects_bad_shapes);
     RUN_TEST(test_upload_replace_and_remove_background);
+    RUN_TEST(test_nested_plans_round_trip_and_reject_cycles);
     int result = UNITY_END();
     shutdown_database();
     unlink(TEST_DB_PATH);

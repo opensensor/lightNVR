@@ -412,6 +412,8 @@ export interface FloorPlan extends FloorPlanCanvasSize {
   name: string;
   location_uuid?: string | null;
   parent_plan_uuid?: string | null;
+  parent_x?: number;
+  parent_y?: number;
   background_mime?: string | null;
   sketch?: FloorPlanSketch | null;
   cameras?: FloorPlanCamera[];
