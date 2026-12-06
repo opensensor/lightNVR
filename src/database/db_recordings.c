@@ -2482,17 +2482,13 @@ static int get_pressure_cleanup_recordings(
         "AND NOT EXISTS (SELECT 1 FROM storage_migration_jobs j WHERE " \
         "j.recording_id=recordings.id AND " \
         "j.state NOT IN ('completed','failed','cancelled')) " \
-        "AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 " \
-        "AND p.uuid=substr(COALESCE(placement_reason,'')," \
-        "instr(COALESCE(placement_reason,''),':')+1) AND (" \
+        "AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND (" \
         "(p.migration_target_uuid IS NOT NULL AND (p.archive_after_seconds>=0 OR " \
         "p.archive_protected=1 OR p.archive_on_pressure=1 OR p.migration_after_days>0)) OR " \
         "p.required_copy_count>1 OR (p.minimum_retention_days>0 AND " \
         "start_time>=strftime('%s','now')-p.minimum_retention_days*86400))) "
 #define POLICY_PRESSURE_ORDER \
-        "COALESCE((SELECT p.pressure_priority FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND " \
-        "p.uuid=substr(COALESCE(placement_reason,'')," \
-        "instr(COALESCE(placement_reason,''),':')+1)),100) ASC, "
+        "COALESCE((SELECT p.pressure_priority FROM storage_recording_policies p WHERE p.recording_id=recordings.id),100) ASC, "
 
     const char *global_sql =
         "SELECT id, stream_name, file_path, start_time, end_time, "
