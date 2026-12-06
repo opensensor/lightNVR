@@ -2119,10 +2119,9 @@ int get_recordings_for_quota_enforcement(const char *stream_name,
  *
  * @param recordings Array to fill with recording metadata
  * @param max_count Maximum number of recordings to return
- * @param total_checked If non-NULL, receives the total number of unprotected
- *                      complete recordings in the database.  The caller can
- *                      use this together with the return value to compute an
- *                      orphan ratio for safety thresholding.
+ * @param total_checked If non-NULL, receives the number of candidates whose
+ *                      paths were checked. The caller uses this for the orphan
+ *                      safety ratio.
  * @return Number of orphaned recordings found, or -1 on error
  */
 int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
@@ -2144,6 +2143,9 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
         return -1;
     }
 
+    // Only the default recording target (and legacy unattributed rows) belongs
+    // to this cleanup. Archive targets can disappear temporarily; access() on
+    // their paths cannot establish that an archived recording was deleted.
     // Phase 1a: Get total count of eligible recordings (fast, index-only)
     int total_count = 0;
     pthread_mutex_lock(db_mutex);
@@ -2153,6 +2155,8 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
         "WHERE is_complete = 1 AND protected = 0 "
         "AND deletion_pending=0 AND NOT EXISTS(SELECT 1 FROM storage_targets t WHERE "
         "t.uuid=recordings.storage_target_uuid AND t.target_type='s3') "
+        "AND (storage_target_uuid IS NULL OR EXISTS(SELECT 1 FROM storage_targets t "
+        "WHERE t.uuid=recordings.storage_target_uuid AND t.is_default=1)) "
         "AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=recordings.id) "
         "AND NOT EXISTS(SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id "
         "AND j.state<>'completed') "";";
@@ -2168,11 +2172,8 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
     }
     sqlite3_finalize(stmt);
 
-    if (total_checked) {
-        *total_checked = total_count;
-    }
-
     if (total_count == 0) {
+        if (total_checked) *total_checked = 0;
         pthread_mutex_unlock(db_mutex);
         return 0;
     }
@@ -2187,6 +2188,8 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
         "AND protected = 0 "
         "AND deletion_pending=0 AND NOT EXISTS(SELECT 1 FROM storage_targets t WHERE "
         "t.uuid=recordings.storage_target_uuid AND t.target_type='s3') "
+        "AND (storage_target_uuid IS NULL OR EXISTS(SELECT 1 FROM storage_targets t "
+        "WHERE t.uuid=recordings.storage_target_uuid AND t.is_default=1)) "
         "AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=recordings.id) "
         "AND NOT EXISTS(SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id "
         "AND j.state<>'completed') "
@@ -2255,6 +2258,7 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
 
     sqlite3_finalize(stmt);
     pthread_mutex_unlock(db_mutex);
+    if (total_checked) *total_checked = candidates;
     // --- db_mutex released: filesystem I/O below does not block DB writers ---
 
     // Phase 2: Check which candidates are orphaned (file missing on disk)
