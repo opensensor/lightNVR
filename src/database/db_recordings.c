@@ -1923,7 +1923,12 @@ int get_recordings_for_retention(const char *stream_name,
     sqlite3_bind_int64(stmt, 5, (sqlite3_int64)detection_cutoff);
     sqlite3_bind_int(stmt, 6, max_count);
 
-    while (sqlite3_step(stmt) == SQLITE_ROW && count < max_count) {
+    while (count < max_count) {
+        rc = sqlite3_step(stmt);
+        if (rc != SQLITE_ROW) {
+            break;
+        }
+
         recordings[count].id = (uint64_t)sqlite3_column_int64(stmt, 0);
 
         const char *stream = (const char *)sqlite3_column_text(stmt, 1);
