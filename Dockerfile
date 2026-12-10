@@ -168,7 +168,7 @@ RUN if [ "$DEB_BUILD" != "true" ]; then \
       CONFIGURE_TARGET=""; \
     fi && \
     ./configure $CONFIGURE_TARGET --prefix=/usr --libdir=/usr/lib \
-      --disable-static --disable-static-shell --soname=legacy && \
+      --disable-static --soname=legacy && \
     make -j"$(nproc)" && \
     make install && \
     if [ "$TARGETARCH/$TARGETVARIANT" = "arm/v7" ]; then \
@@ -450,7 +450,7 @@ COPY --from=builder /usr/lib/libllhttp.so* /usr/lib/
 COPY --from=builder /usr/lib/libsod.so* /usr/lib/
 
 # Keep Debian's CLI and library together when it meets the bundled SQLite version.
-# Debian's CLI embeds SQLite, so install both upstream artifacts on older suites.
+# Each CLI embeds SQLite, so install both upstream artifacts on older suites.
 ARG DEB_BUILD
 RUN --mount=type=bind,from=builder,source=/usr/lib,target=/mnt/builder-lib \
     --mount=type=bind,from=builder,source=/usr/bin/sqlite3,target=/mnt/builder-sqlite3 \
