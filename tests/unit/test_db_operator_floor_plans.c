@@ -230,10 +230,9 @@ void test_nests_plans_with_marker_position_and_rejects_cycles(void) {
         db_operator_floor_plan_update(&parent, NULL, 0, parent.revision, NULL));
 
     // A plan cannot be its own parent.
-    parent.parent_plan_uuid[0] = '\0';
     safe_strcpy(parent.parent_plan_uuid, parent.uuid,
                 sizeof(parent.parent_plan_uuid), 0);
-    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_INVALID,
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_CONFLICT,
         db_operator_floor_plan_update(&parent, NULL, 0, parent.revision, NULL));
 
     // Unknown parents fail through the foreign key.

@@ -97,8 +97,6 @@ static bool valid_plan(const operator_floor_plan_t *plan, bool require_uuid) {
          lightnvr_uuid_is_valid(plan->location_uuid)) &&
         (plan->parent_plan_uuid[0] == '\0' ||
          lightnvr_uuid_is_valid(plan->parent_plan_uuid)) &&
-        (plan->parent_plan_uuid[0] == '\0' || plan->uuid[0] == '\0' ||
-         strcmp(plan->uuid, plan->parent_plan_uuid) != 0) &&
         isfinite(plan->parent_x) && plan->parent_x >= 0.0 &&
             plan->parent_x <= 1.0 &&
         isfinite(plan->parent_y) && plan->parent_y >= 0.0 &&
@@ -186,7 +184,7 @@ static bool parent_would_cycle_locked(sqlite3 *database,
     int result = sqlite3_prepare_v2(
         database,
         "WITH RECURSIVE ancestors(uuid) AS ("
-        "SELECT ? UNION ALL SELECT p.parent_plan_uuid "
+        "SELECT ? UNION SELECT p.parent_plan_uuid "
         "FROM operator_floor_plans p JOIN ancestors a ON p.uuid=a.uuid "
         "WHERE p.parent_plan_uuid IS NOT NULL) "
         "SELECT 1 FROM ancestors WHERE uuid=? LIMIT 1;",
@@ -196,7 +194,7 @@ static bool parent_would_cycle_locked(sqlite3 *database,
         sqlite3_bind_text(statement, 2, plan_uuid, -1, SQLITE_TRANSIENT);
         result = sqlite3_step(statement);
     }
-    bool cycle = result == SQLITE_ROW || result != SQLITE_DONE;
+    bool cycle = result != SQLITE_DONE;
     if (statement) sqlite3_finalize(statement);
     return cycle;
 }

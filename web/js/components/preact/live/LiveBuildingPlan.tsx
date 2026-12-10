@@ -403,7 +403,7 @@ export function LiveBuildingPlan({
   const canModify = Boolean(plansQuery.data?.can_modify);
   const planTree = useMemo(() => buildPlanTree(plans), [plans]);
   const planAncestry = useMemo(
-    () => planAncestors(plans, plan?.uuid) || [], [plans, plan?.uuid]);
+    () => planAncestors(plans, plan?.uuid), [plans, plan?.uuid]);
   const plansByUuid = useMemo(() => new Map(
     plans.map((item) => [item.uuid, item]),
   ), [plans]);
