@@ -439,8 +439,6 @@ void test_recording_count_matches_paginated_rows_for_combined_filters(void) {
     TEST_ASSERT_TRUE(add_recording_metadata(&a0) > 0);
     uint64_t a1_id = add_recording_metadata(&a1);
     TEST_ASSERT_TRUE(a1_id > 0);
-    /* add_recording_metadata() does not persist the protected flag; protection
-     * is applied afterwards through set_recording_protected(). */
     TEST_ASSERT_EQUAL_INT(0, set_recording_protected(a1_id, true));
     TEST_ASSERT_TRUE(add_recording_metadata(&a2) > 0);
     TEST_ASSERT_TRUE(add_recording_metadata(&b0) > 0);

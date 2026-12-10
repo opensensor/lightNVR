@@ -247,14 +247,12 @@ uint64_t add_recording_metadata(const recording_metadata_t *metadata) {
 
     const char *sql = "INSERT INTO recordings (stream_name, file_path, start_time, end_time, "
                       "size_bytes, width, height, fps, codec, is_complete, trigger_type, "
-                      "retention_tier, disk_pressure_eligible, schedule_restricted, protected, "
-                      "retention_override_days, camera_uuid, storage_target_uuid, object_key, "
-                      "placement_reason, storage_policy_uuid, storage_policy_version) "
-                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-                      "COALESCE(NULLIF(?, 0), "
-                      "(SELECT retention_days FROM streams WHERE name = ?)), "
+                      "retention_tier, disk_pressure_eligible, schedule_restricted, camera_uuid, "
+                      "storage_target_uuid, object_key, placement_reason, storage_policy_version, "
+                      "protected, retention_override_days) "
+                      "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
                       "COALESCE(NULLIF(?, ''), "
-                      "(SELECT camera_uuid FROM streams WHERE name = ?)), ?, ?, ?, NULLIF(?, ''), ?);";
+                      "(SELECT camera_uuid FROM streams WHERE name = ?)), ?, ?, ?, ?, ?, ?);";
 
     rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK) {
@@ -321,6 +319,14 @@ uint64_t add_recording_metadata(const recording_metadata_t *metadata) {
     }
     if (policy_version > 0) sqlite3_bind_int64(stmt, 20, policy_version);
     else sqlite3_bind_null(stmt, 20);
+    sqlite3_bind_int(stmt, 21, metadata->protected ? 1 : 0);
+    // Most callers zero-initialize metadata. Apply an indefinite override
+    // through set_recording_retention_override(), which accepts explicit zero.
+    if (metadata->retention_override_days > 0) {
+        sqlite3_bind_int(stmt, 22, metadata->retention_override_days);
+    } else {
+        sqlite3_bind_null(stmt, 22);
+    }
 
     // Execute statement
     rc = sqlite3_step(stmt);
@@ -1926,12 +1932,7 @@ int get_recordings_for_retention(const char *stream_name,
     sqlite3_bind_int64(stmt, 5, (sqlite3_int64)detection_cutoff);
     sqlite3_bind_int(stmt, 6, max_count);
 
-    while (count < max_count) {
-        rc = sqlite3_step(stmt);
-        if (rc != SQLITE_ROW) {
-            break;
-        }
-
+    while (count < max_count && (rc = sqlite3_step(stmt)) == SQLITE_ROW) {
         recordings[count].id = (uint64_t)sqlite3_column_int64(stmt, 0);
 
         const char *stream = (const char *)sqlite3_column_text(stmt, 1);
@@ -1988,10 +1989,12 @@ int get_recordings_for_retention(const char *stream_name,
         count++;
     }
 
+    bool failed = rc != SQLITE_DONE && rc != SQLITE_ROW;
+    if (failed) log_error("Failed to read retention candidates: %s", sqlite3_errmsg(db));
     sqlite3_finalize(stmt);
     db_close_readonly_connection(db);
 
-    return count;
+    return failed ? -1 : count;
 }
 
 /**
@@ -2122,7 +2125,7 @@ int get_recordings_for_quota_enforcement(const char *stream_name,
  * Protected recordings are excluded (never considered orphaned).
  *
  * Uses a two-phase approach to avoid holding db_mutex during filesystem I/O:
- *   Phase 1: Under lock — get total count + fetch a limited batch of candidates
+ *   Phase 1: Under lock — fetch a limited batch of candidates
  *   Phase 2: Without lock — check access() on each candidate path
  *
  * @param recordings Array to fill with recording metadata
@@ -2156,8 +2159,7 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
     // their paths cannot establish that an archived recording was deleted.
     pthread_mutex_lock(db_mutex);
 
-    // Phase 1b: Fetch a limited batch of candidates (oldest first)
-    // We fetch up to max_count candidates and will check them for orphans.
+    // Phase 1: Fetch a limited batch of candidates (oldest first).
     const char *sql =
         "SELECT id, stream_name, file_path, start_time, end_time, "
         "size_bytes, width, height, fps, codec, is_complete, trigger_type "
@@ -2185,7 +2187,7 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
 
     // Read all candidates into the output buffer (reuse it as scratch space)
     int candidates = 0;
-    while (sqlite3_step(stmt) == SQLITE_ROW && candidates < max_count) {
+    while (candidates < max_count && (rc = sqlite3_step(stmt)) == SQLITE_ROW) {
         recordings[candidates].id = (uint64_t)sqlite3_column_int64(stmt, 0);
 
         const char *stream = (const char *)sqlite3_column_text(stmt, 1);
@@ -2234,9 +2236,12 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
         candidates++;
     }
 
+    bool failed = rc != SQLITE_DONE && rc != SQLITE_ROW;
+    if (failed) log_error("Failed to read orphan candidates: %s", sqlite3_errmsg(db));
     sqlite3_finalize(stmt);
     pthread_mutex_unlock(db_mutex);
-    if (total_checked) *total_checked = candidates;
+    if (total_checked) *total_checked = failed ? 0 : candidates;
+    if (failed) return -1;
     // --- db_mutex released: filesystem I/O below does not block DB writers ---
 
     // Phase 2: Check which candidates are orphaned (file missing on disk)
@@ -2252,8 +2257,7 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
         }
     }
 
-    log_info("Orphan check: %d candidates checked, %d orphaned (total recordings: %d)",
-             candidates, count, total_count);
+    log_info("Orphan check: %d candidates checked, %d orphaned", candidates, count);
     return count;
 }
 
