@@ -118,7 +118,7 @@ bool go2rtc_stream_init(const char *binary_path, const char *config_dir, int api
  */
 static bool go2rtc_rtsp_fragment_key_supported(const char *key, size_t len) {
     static const char *const known[] = {
-        "transport", "timeout", "backchannel", "media",
+        "transport", "timeout", "media",
         "pkt_size", "log_level", "source", "mp4", "weak_timeout"
     };
     for (size_t i = 0; i < sizeof(known) / sizeof(known[0]); i++) {
@@ -163,6 +163,9 @@ static bool go2rtc_sanitize_rtsp_fragments(char *url, size_t url_size,
             suppress_audio = true;
             log_info("Stream %s: '#noaudio' in source URL -> suppressing go2rtc audio producer",
                      stream_id);
+        } else if (key_len == sizeof("backchannel") - 1 &&
+                   strncmp(tok, "backchannel", key_len) == 0) {
+            // The caller appends the effective LightNVR talkback setting.
         } else if (force_video_only && key_len == 5 &&
                    strncasecmp(tok, "media", 5) == 0) {
             // Replace any operator-supplied media selector with the enforced
@@ -322,13 +325,17 @@ static bool go2rtc_stream_register_locked(const char *stream_id, const char *str
                                "#media=video");
         }
 
-        if (backchannel_enabled) {
-            snprintf(fragment_params + offset, sizeof(fragment_params) - offset, "#backchannel=1");
-        }
+        // go2rtc 1.10+ requests ONVIF talkback unless explicitly disabled.
+        snprintf(fragment_params + offset, sizeof(fragment_params) - offset,
+                 "#backchannel=%d", backchannel_enabled ? 1 : 0);
 
-        char new_url[URL_BUFFER_SIZE];
-        snprintf(new_url, URL_BUFFER_SIZE, "%s%s", modified_url, fragment_params);
-        safe_strcpy(modified_url, new_url, URL_BUFFER_SIZE, 0);
+        size_t url_len = strlen(modified_url);
+        size_t remaining = sizeof(modified_url) - url_len;
+        int appended = snprintf(modified_url + url_len, remaining, "%s", fragment_params);
+        if (appended < 0 || (size_t)appended >= remaining) {
+            log_error("RTSP URL is too long after adding go2rtc options for stream %s", stream_id);
+            return false;
+        }
     } else {
         log_info("Non-RTSP source URL for stream %s, skipping RTSP fragment parameters", stream_id);
     }
