@@ -397,7 +397,7 @@
       "c": "src/database/db_migrations.c",
       "c_sha256": "b78ed025c94d3dd9f07a0512e67c4174f02dab07d9061a1cfcb10be5dcf1f52f",
       "rust": "generated/src__database__db_migrations.rs",
-      "rust_sha256": "2ffceb5083e307b7e419b0e5973e51434a071ee71930999ac38451429c8bd94c",
+      "rust_sha256": "c0acc1d58ba676698e86d47a7d85ce371703522b0184fba04937f85862992cfe",
       "adapted": false
     },
     {
@@ -430,9 +430,9 @@
     },
     {
       "c": "src/database/db_operator_floor_plans.c",
-      "c_sha256": "36b0a19661b76e4d69c5380935325ddefb52be197859e3cb5a708755f730a358",
+      "c_sha256": "7a389879e3283512eeb3440e26b525103e3eb55419bb825d6fdab4a41795b32f",
       "rust": "generated/src__database__db_operator_floor_plans.rs",
-      "rust_sha256": "ea5d171ff41d6ce9378478384ab8f29cf6bc24aa54fab8c429fad1c0d5a2d035",
+      "rust_sha256": "bdc0a0fe8bcfff14e246da4f2d18c56564bd86d3658569451c56d0579dac8ede",
       "adapted": false
     },
     {
@@ -1552,14 +1552,14 @@
       "c": "src/web/api_handlers_openapi.c",
       "c_sha256": "24a7f45bda510214f89f5d12cf395fe8df2b97b28dfc920fa73705fe18d3fbe5",
       "rust": "generated/src__web__api_handlers_openapi.rs",
-      "rust_sha256": "bcae82cc88eddc9b4955f810d1d26e0b2f314781ec2060553edcbe6fb8652d9d",
+      "rust_sha256": "5d1503cedb134c86bbdb30287cc6a20b2813449d231c01b951bcd3b97fade8be",
       "adapted": false
     },
     {
       "c": "src/web/api_handlers_operator_floor_plans.c",
-      "c_sha256": "62ffcfa7c612ad925bf0b50194c512524d4bcf1a7aa9cbfc0d8cb2201b1cf8c3",
+      "c_sha256": "e02269c4563e148cbf2299a66777ed503f015e04b3578f0144526080ab022dde",
       "rust": "generated/src__web__api_handlers_operator_floor_plans.rs",
-      "rust_sha256": "fe70653dbe4a62c7b9d0a9e2204bfaddf0ed0526df69242843838a0335e3630c",
+      "rust_sha256": "079d33f2f28cfad48eacb69cbc9857a06a491bcd7b4e9531d6334d09af009107",
       "adapted": false
     },
     {

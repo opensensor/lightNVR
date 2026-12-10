@@ -277,8 +277,8 @@ target_link_options(test_api_handlers_observations PRIVATE
 target_compile_definitions(test_api_handlers_observations PRIVATE
     OBS_FIXTURE_DIR="${CMAKE_SOURCE_DIR}/tests/fixtures/integrations/observations")
 set_tests_properties(test_api_handlers_observations PROPERTIES TIMEOUT 60)
-add_layer2_test(test_db_operator_floor_plans)
-add_layer2_test(test_api_handlers_operator_floor_plans)
+add_layer2_test(test_db_operator_floor_plans CI_UNIT CI_SANITIZER)
+add_layer2_test(test_api_handlers_operator_floor_plans CI_UNIT CI_SANITIZER)
 add_layer2_test(test_floor_plan_background_publication CI_UNIT CI_SANITIZER)
 target_link_options(test_floor_plan_background_publication PRIVATE -Wl,--wrap=mkstemp -Wl,--wrap=openat -Wl,--wrap=fstat -Wl,--wrap=syscall -Wl,--wrap=mkdtemp -Wl,--wrap=access -Wl,--wrap=rename -Wl,--wrap=db_operator_floor_plan_set_background)
 set_tests_properties(test_floor_plan_background_publication PROPERTIES TIMEOUT 30)

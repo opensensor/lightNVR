@@ -30,7 +30,8 @@ module.exports = { fleetLocations };
 function floorPlan(overrides) {
   const value = {
     uuid: '10000000-0000-4000-8000-000000000001', name: 'Owned plan',
-    location_uuid: null, parent_plan_uuid: null, canvas_width: 1200, canvas_height: 800,
+    location_uuid: null, parent_plan_uuid: null, parent_x: 0.5, parent_y: 0.5,
+    canvas_width: 1200, canvas_height: 800,
     cameras: [], sketch: null, background_mime: null, partially_authorized: false,
     revision: 1, created_at: 1, updated_at: 1, ...overrides,
   };

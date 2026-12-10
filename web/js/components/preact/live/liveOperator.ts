@@ -22,7 +22,7 @@ interface LiveLayoutPayloadOptions {
   streams?: readonly LiveStream[];
 }
 
-type FloorPlanPayloadSource = Pick<FloorPlan, 'name' | 'location_uuid' | 'parent_plan_uuid' | 'canvas_width' | 'canvas_height' | 'revision'>;
+type FloorPlanPayloadSource = Pick<FloorPlan, 'name' | 'location_uuid' | 'parent_plan_uuid' | 'parent_x' | 'parent_y' | 'canvas_width' | 'canvas_height' | 'revision'>;
 
 export const LIVE_AVAILABILITY_OPTIONS = Object.freeze([
   'live', 'offline', 'never_connected', 'disabled', 'all',
@@ -206,6 +206,99 @@ export function clusterFloorPlanCameras(cameras: readonly FloorPlanCamera[] | nu
   });
 }
 
+/** A stored plan plus the ancestor/descendant links used by the plan tree. */
+export interface PlanTreeNode extends FloorPlan {
+  children: PlanTreeNode[];
+  depth: number;
+}
+
+/** Stable helper for hook dependencies: plan identities cannot be Set-keyed. */
+export function planUuidScopeKey(plans: readonly Pick<FloorPlan, 'uuid'>[] | null | undefined): string {
+  return (plans || []).map((plan) => plan.uuid).sort().join(',');
+}
+
+/** Every plan below rootUuid in the parent chain, root included. */
+export function planDescendantUuids(plans: readonly Pick<FloorPlan, 'uuid' | 'parent_plan_uuid'>[] | null | undefined, rootUuid?: string | null): Set<string> {
+  if (!rootUuid) return new Set();
+  const children = new Map<string, string[]>();
+  for (const plan of plans || []) {
+    const parent = plan.parent_plan_uuid || '';
+    if (!children.has(parent)) children.set(parent, []);
+    children.get(parent)!.push(plan.uuid);
+  }
+  const result = new Set<string>();
+  const pending = [rootUuid];
+  while (pending.length > 0) {
+    const uuid = pending.pop();
+    if (!uuid || result.has(uuid)) continue;
+    result.add(uuid);
+    pending.push(...(children.get(uuid) || []));
+  }
+  return result;
+}
+
+/** Root-first ancestors of uuid, excluding uuid itself. */
+export function planAncestors(plans: readonly Pick<FloorPlan, 'uuid' | 'parent_plan_uuid'>[] | null | undefined, uuid?: string | null): string[] {
+  if (!uuid) return [];
+  const byUuid = new Map((plans || []).map((plan) => [plan.uuid, plan]));
+  const chain: string[] = [];
+  const seen = new Set([uuid]);
+  let current = byUuid.get(uuid)?.parent_plan_uuid || '';
+  while (current && !seen.has(current)) {
+    seen.add(current);
+    chain.unshift(current);
+    current = byUuid.get(current)?.parent_plan_uuid || '';
+  }
+  return chain;
+}
+
+/** Parent links into a forest, including plans with corrupt cyclic links. */
+export function buildPlanTree(plans: readonly FloorPlan[] | null | undefined): PlanTreeNode[] {
+  const byUuid = new Map<string, PlanTreeNode>();
+  for (const plan of plans || []) {
+    byUuid.set(plan.uuid, { ...plan, children: [], depth: 0 });
+  }
+  const roots: PlanTreeNode[] = [];
+  for (const node of byUuid.values()) {
+    const parent = byUuid.get(node.parent_plan_uuid || '');
+    // A cycle anywhere above this node has no root. Detach that link so the
+    // whole component remains visible alongside unrelated valid trees.
+    const seen = new Set([node.uuid]);
+    let cursor = parent;
+    while (cursor && !seen.has(cursor.uuid)) {
+      seen.add(cursor.uuid);
+      cursor = byUuid.get(cursor.parent_plan_uuid || '');
+    }
+    if (parent && !cursor) parent.children.push(node);
+    else roots.push(node);
+  }
+  const depth = (node: PlanTreeNode, level: number, seen: Set<string>): void => {
+    node.depth = level;
+    node.children.sort((a, b) => a.name.localeCompare(b.name));
+    for (const child of node.children) {
+      if (seen.has(child.uuid)) continue;
+      seen.add(child.uuid);
+      depth(child, level + 1, seen);
+    }
+  };
+  return roots
+    .sort((a, b) => a.name.localeCompare(b.name))
+    .map((root) => { depth(root, 0, new Set([root.uuid])); return root; });
+}
+
+export function flattenPlanTree(roots: PlanTreeNode[] | null | undefined, expandedUuids: Set<string> | null = null): PlanTreeNode[] {
+  const rows: PlanTreeNode[] = [];
+  const seen = new Set<string>();
+  const visit = (node: PlanTreeNode) => {
+    if (seen.has(node.uuid)) return;
+    seen.add(node.uuid);
+    rows.push(node);
+    if (!expandedUuids || expandedUuids.has(node.uuid)) node.children.forEach(visit);
+  };
+  (roots || []).forEach(visit);
+  return rows;
+}
+
 /**
  * Fit an uploaded background image into a valid plan canvas: the long side
  * targets 2000 px while aspect ratio is preserved and both sides respect the
@@ -263,6 +356,8 @@ export function floorPlanPayload(plan: FloorPlanPayloadSource, cameras: readonly
     name: plan.name,
     location_uuid: plan.location_uuid || null,
     parent_plan_uuid: plan.parent_plan_uuid || null,
+    parent_x: Number.isFinite(plan.parent_x) ? plan.parent_x : 0.5,
+    parent_y: Number.isFinite(plan.parent_y) ? plan.parent_y : 0.5,
     canvas_width: plan.canvas_width,
     canvas_height: plan.canvas_height,
     revision: plan.revision,

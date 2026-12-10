@@ -13,7 +13,10 @@
 #include <sqlite3.h>
 
 #include "unity.h"
+#include "core/authorization.h"
 #include "core/config.h"
+#include "database/db_auth.h"
+#include "database/db_authorization.h"
 #include "database/db_core.h"
 #include "database/db_streams.h"
 #include "utils/strings.h"
@@ -23,6 +26,7 @@
 #define TEST_DB_PATH "/tmp/lightnvr_unit_api_operator_floor_plans.db"
 
 static char test_storage_path[MAX_PATH_LENGTH];
+static char test_api_key[128];
 
 static cJSON *call_raw(
     void (*handler)(const http_request_t *, http_response_t *),
@@ -45,6 +49,11 @@ static cJSON *call_raw(
                     sizeof(request.headers[0].value), 0);
         request.num_headers = 1;
     }
+    if (test_api_key[0]) {
+        http_header_t *header = &request.headers[request.num_headers++];
+        safe_strcpy(header->name, "X-API-Key", sizeof(header->name), 0);
+        safe_strcpy(header->value, test_api_key, sizeof(header->value), 0);
+    }
     handler(&request, &response);
     if (response.status_code != expected_status) {
         fprintf(stderr, "floor plan API expected %d, got %d: %s\n",
@@ -66,10 +75,10 @@ static cJSON *call(void (*handler)(const http_request_t *, http_response_t *),
                     body ? "application/json" : NULL, expected_status);
 }
 
-static stream_config_t create_camera(void) {
+static stream_config_t create_camera(const char *name) {
     stream_config_t stream;
     memset(&stream, 0, sizeof(stream));
-    safe_strcpy(stream.name, "Rear door", sizeof(stream.name), 0);
+    safe_strcpy(stream.name, name, sizeof(stream.name), 0);
     safe_strcpy(stream.url, "rtsp://camera/rear", sizeof(stream.url), 0);
     safe_strcpy(stream.codec, "h264", sizeof(stream.codec), 0);
     stream.enabled = true;
@@ -83,6 +92,7 @@ static stream_config_t create_camera(void) {
 }
 
 void setUp(void) {
+    test_api_key[0] = '\0';
     g_config.web_auth_enabled = false;
     g_config.demo_mode = false;
     sqlite3_exec(get_db_handle(), "DELETE FROM operator_floor_plans;",
@@ -93,7 +103,7 @@ void setUp(void) {
 void tearDown(void) {}
 
 void test_create_list_update_and_delete_authorized_plan(void) {
-    stream_config_t camera = create_camera();
+    stream_config_t camera = create_camera("Rear door");
     char body[1024];
     snprintf(body, sizeof(body),
              "{\"name\":\"House\",\"canvas_width\":1000,"
@@ -329,6 +339,139 @@ void test_upload_replace_and_remove_background(void) {
     TEST_ASSERT_NOT_EQUAL(0, access(png_path, F_OK));
 }
 
+void test_nested_plans_round_trip_and_reject_cycles(void) {
+    cJSON *parent = call(handle_post_operator_floor_plan, HTTP_METHOD_POST,
+                         "/api/live/plans", "{\"name\":\"Site\"}", 201);
+    char parent_uuid[CAMERA_UUID_STRING_SIZE];
+    safe_strcpy(parent_uuid, cJSON_GetObjectItemCaseSensitive(
+        parent, "uuid")->valuestring, sizeof(parent_uuid), 0);
+    TEST_ASSERT_TRUE(cJSON_IsNull(
+        cJSON_GetObjectItemCaseSensitive(parent, "parent_plan_uuid")));
+    TEST_ASSERT_EQUAL_INT(500, (int)(cJSON_GetObjectItemCaseSensitive(
+        parent, "parent_x")->valuedouble * 1000.0 + 0.5));
+    cJSON_Delete(parent);
+
+    char body[512];
+    snprintf(body, sizeof(body),
+             "{\"name\":\"North wing\",\"parent_plan_uuid\":\"%s\","
+             "\"parent_x\":0.25,\"parent_y\":0.75}", parent_uuid);
+    cJSON *child = call(handle_post_operator_floor_plan, HTTP_METHOD_POST,
+                        "/api/live/plans", body, 201);
+    char child_uuid[CAMERA_UUID_STRING_SIZE];
+    safe_strcpy(child_uuid, cJSON_GetObjectItemCaseSensitive(
+        child, "uuid")->valuestring, sizeof(child_uuid), 0);
+    TEST_ASSERT_EQUAL_STRING(parent_uuid, cJSON_GetObjectItemCaseSensitive(
+        child, "parent_plan_uuid")->valuestring);
+    TEST_ASSERT_EQUAL_INT(250, (int)(cJSON_GetObjectItemCaseSensitive(
+        child, "parent_x")->valuedouble * 1000.0 + 0.5));
+    cJSON_Delete(child);
+
+    // Pointing the site at its child closes the parent chain and conflicts.
+    char parent_path[128];
+    snprintf(parent_path, sizeof(parent_path), "/api/live/plans/%s",
+             parent_uuid);
+    snprintf(body, sizeof(body),
+             "{\"name\":\"Site\",\"parent_plan_uuid\":\"%s\","
+             "\"revision\":1,\"cameras\":[]}", child_uuid);
+    cJSON *conflict = call(handle_put_operator_floor_plan, HTTP_METHOD_PUT,
+                           parent_path, body, 409);
+    cJSON_Delete(conflict);
+
+    snprintf(body, sizeof(body),
+             "{\"name\":\"Site\",\"parent_plan_uuid\":\"%s\","
+             "\"revision\":1,\"cameras\":[]}", parent_uuid);
+    conflict = call(handle_put_operator_floor_plan, HTTP_METHOD_PUT,
+                    parent_path, body, 409);
+    cJSON_Delete(conflict);
+
+    // Marker coordinates stay inside the unit square.
+    char child_path[128];
+    snprintf(child_path, sizeof(child_path), "/api/live/plans/%s",
+             child_uuid);
+    cJSON *invalid = call(handle_put_operator_floor_plan, HTTP_METHOD_PUT,
+                          child_path, "{\"name\":\"North wing\","
+                          "\"parent_x\":1.5,\"revision\":1,\"cameras\":[]}",
+                          400);
+    cJSON_Delete(invalid);
+
+    // Unknown parents surface as a relationship conflict.
+    snprintf(body, sizeof(body),
+             "{\"name\":\"Orphan\",\"parent_plan_uuid\":"
+             "\"00000000-0000-4000-8000-000000000000\"}");
+    cJSON *orphan = call(handle_post_operator_floor_plan, HTTP_METHOD_POST,
+                         "/api/live/plans", body, 409);
+    cJSON_Delete(orphan);
+}
+
+void test_scoped_editor_preserves_hidden_floor_plan_placements(void) {
+    stream_config_t visible = create_camera("Rear door");
+    stream_config_t hidden = create_camera("Hidden camera");
+    char body[768];
+    snprintf(body, sizeof(body),
+             "{\"name\":\"Site\",\"cameras\":["
+             "{\"camera_uuid\":\"%s\",\"x\":0.2,\"y\":0.3},"
+             "{\"camera_uuid\":\"%s\",\"x\":0.75,\"y\":0.5}]}",
+             visible.camera_uuid, hidden.camera_uuid);
+    cJSON *created = call(handle_post_operator_floor_plan, HTTP_METHOD_POST,
+                          "/api/live/plans", body, 201);
+    char path[128];
+    snprintf(path, sizeof(path), "/api/live/plans/%s",
+             cJSON_GetObjectItemCaseSensitive(created, "uuid")->valuestring);
+    TEST_ASSERT_EQUAL_INT(2, cJSON_GetArraySize(
+        cJSON_GetObjectItemCaseSensitive(created, "cameras")));
+    cJSON_Delete(created);
+
+    int64_t user_id, version, next;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("scoped-plan-editor",
+        "password123", NULL, USER_ROLE_USER, true, &user_id));
+    TEST_ASSERT_EQUAL_INT(0, db_authorization_set_user_mode(user_id, "policy"));
+    authorization_role_t configure = {0};
+    safe_strcpy(configure.name, "Floor plan configure", sizeof(configure.name), 0);
+    configure.action_mask = authorization_action_bit(AUTHZ_CAMERA_CONFIGURE);
+    TEST_ASSERT_EQUAL_INT(0, db_authorization_get_policy_version(&version));
+    TEST_ASSERT_EQUAL_INT(0, db_authorization_role_create(&configure, version, &next));
+    TEST_ASSERT_EQUAL_INT(0, db_authorization_create_user_grant(
+        user_id, configure.uuid, "all", NULL, NULL, NULL));
+    char selector[256];
+    snprintf(selector, sizeof(selector), "{\"version\":1,\"expression\":"
+             "{\"op\":\"camera_uuid\",\"values\":[\"%s\"]}}", visible.camera_uuid);
+    TEST_ASSERT_EQUAL_INT(0, db_authorization_create_user_grant(
+        user_id, "00000000-0000-4000-8000-000000000003",
+        "selector", selector, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_generate_api_key(
+        user_id, test_api_key, sizeof(test_api_key)));
+    g_config.web_auth_enabled = true;
+
+    snprintf(body, sizeof(body),
+             "{\"name\":\"Site\",\"revision\":1,\"cameras\":["
+             "{\"camera_uuid\":\"%s\",\"x\":0.5,\"y\":0.3}]}",
+             visible.camera_uuid);
+    cJSON *updated = call(handle_put_operator_floor_plan, HTTP_METHOD_PUT,
+                          path, body, 200);
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetArraySize(
+        cJSON_GetObjectItemCaseSensitive(updated, "cameras")));
+    cJSON_Delete(updated);
+
+    updated = call(handle_put_operator_floor_plan, HTTP_METHOD_PUT, path,
+                   "{\"name\":\"Site\",\"revision\":2,\"cameras\":[]}", 200);
+    TEST_ASSERT_EQUAL_INT(0, cJSON_GetArraySize(
+        cJSON_GetObjectItemCaseSensitive(updated, "cameras")));
+    cJSON_Delete(updated);
+
+    g_config.web_auth_enabled = false;
+    test_api_key[0] = '\0';
+    cJSON *stored = call(handle_get_operator_floor_plan, HTTP_METHOD_GET, path,
+                         NULL, 200);
+    cJSON *cameras = cJSON_GetObjectItemCaseSensitive(stored, "cameras");
+    TEST_ASSERT_EQUAL_INT(1, cJSON_GetArraySize(cameras));
+    cJSON *camera = cJSON_GetArrayItem(cameras, 0);
+    TEST_ASSERT_EQUAL_STRING(hidden.camera_uuid, cJSON_GetObjectItemCaseSensitive(
+        camera, "camera_uuid")->valuestring);
+    TEST_ASSERT_EQUAL_INT(750, (int)(cJSON_GetObjectItemCaseSensitive(
+        camera, "x")->valuedouble * 1000.0 + 0.5));
+    cJSON_Delete(stored);
+}
+
 int main(void) {
     unlink(TEST_DB_PATH);
     if (init_database(TEST_DB_PATH) != 0) {
@@ -345,6 +488,8 @@ int main(void) {
     RUN_TEST(test_rejects_unknown_camera_placement);
     RUN_TEST(test_sketch_round_trips_canonically_and_rejects_bad_shapes);
     RUN_TEST(test_upload_replace_and_remove_background);
+    RUN_TEST(test_nested_plans_round_trip_and_reject_cycles);
+    RUN_TEST(test_scoped_editor_preserves_hidden_floor_plan_placements);
     int result = UNITY_END();
     shutdown_database();
     unlink(TEST_DB_PATH);

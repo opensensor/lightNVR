@@ -53520,6 +53520,18 @@ var __contract_FloorPlan = validate253, schema275 = {
         type: "null"
       } ]
     },
+    parent_x: {
+      type: "number",
+      minimum: 0,
+      maximum: 1,
+      description: "Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted."
+    },
+    parent_y: {
+      type: "number",
+      minimum: 0,
+      maximum: 1,
+      description: "Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted."
+    },
     canvas_width: {
       type: "integer",
       minimum: 400,
@@ -53570,7 +53582,7 @@ var __contract_FloorPlan = validate253, schema275 = {
       type: "boolean"
     }
   },
-  required: [ "name", "location_uuid", "parent_plan_uuid", "canvas_width", "canvas_height", "sketch", "cameras", "uuid", "background_mime", "partially_authorized", "revision", "created_at", "updated_at" ],
+  required: [ "name", "location_uuid", "parent_plan_uuid", "parent_x", "parent_y", "canvas_width", "canvas_height", "sketch", "cameras", "uuid", "background_mime", "partially_authorized", "revision", "created_at", "updated_at" ],
   additionalProperties: !1
 }, schema256 = {
   type: "object",
@@ -55504,6 +55516,22 @@ function validate253(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "parent_plan_uuid"
       }
     } ], !1;
+    if (void 0 === data.parent_x) return validate253.errors = [ {
+      instancePath: instancePath,
+      schemaPath: "#/required",
+      keyword: "required",
+      params: {
+        missingProperty: "parent_x"
+      }
+    } ], !1;
+    if (void 0 === data.parent_y) return validate253.errors = [ {
+      instancePath: instancePath,
+      schemaPath: "#/required",
+      keyword: "required",
+      params: {
+        missingProperty: "parent_y"
+      }
+    } ], !1;
     if (void 0 === data.canvas_width) return validate253.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
@@ -55730,272 +55758,340 @@ function validate253(data, {instancePath: instancePath = "", parentData: parentD
               var valid4 = _errs11 === errors;
             } else valid4 = !0;
             if (valid4) {
-              if (void 0 !== data.canvas_width) {
-                let data3 = data.canvas_width, _errs18 = errors;
-                if ("number" != typeof data3 || data3 % 1 || isNaN(data3) || !isFinite(data3)) return validate253.errors = [ {
-                  instancePath: instancePath + "/canvas_width",
-                  schemaPath: "#/properties/canvas_width/type",
-                  keyword: "type",
-                  params: {
-                    type: "integer"
-                  }
-                } ], !1;
-                if (errors === _errs18 && "number" == typeof data3 && isFinite(data3)) {
-                  if (data3 > 4e3 || isNaN(data3)) return validate253.errors = [ {
-                    instancePath: instancePath + "/canvas_width",
-                    schemaPath: "#/properties/canvas_width/maximum",
+              if (void 0 !== data.parent_x) {
+                let data3 = data.parent_x, _errs18 = errors;
+                if (errors === _errs18) {
+                  if ("number" != typeof data3 || !isFinite(data3)) return validate253.errors = [ {
+                    instancePath: instancePath + "/parent_x",
+                    schemaPath: "#/properties/parent_x/type",
+                    keyword: "type",
+                    params: {
+                      type: "number"
+                    }
+                  } ], !1;
+                  if (data3 > 1 || isNaN(data3)) return validate253.errors = [ {
+                    instancePath: instancePath + "/parent_x",
+                    schemaPath: "#/properties/parent_x/maximum",
                     keyword: "maximum",
                     params: {
                       comparison: "<=",
-                      limit: 4e3
+                      limit: 1
                     }
                   } ], !1;
-                  if (data3 < 400 || isNaN(data3)) return validate253.errors = [ {
-                    instancePath: instancePath + "/canvas_width",
-                    schemaPath: "#/properties/canvas_width/minimum",
+                  if (data3 < 0 || isNaN(data3)) return validate253.errors = [ {
+                    instancePath: instancePath + "/parent_x",
+                    schemaPath: "#/properties/parent_x/minimum",
                     keyword: "minimum",
                     params: {
                       comparison: ">=",
-                      limit: 400
+                      limit: 0
                     }
                   } ], !1;
                 }
                 var valid7 = _errs18 === errors;
               } else valid7 = !0;
               if (valid7) {
-                if (void 0 !== data.canvas_height) {
-                  let data4 = data.canvas_height, _errs20 = errors;
-                  if ("number" != typeof data4 || data4 % 1 || isNaN(data4) || !isFinite(data4)) return validate253.errors = [ {
-                    instancePath: instancePath + "/canvas_height",
-                    schemaPath: "#/properties/canvas_height/type",
-                    keyword: "type",
-                    params: {
-                      type: "integer"
-                    }
-                  } ], !1;
-                  if (errors === _errs20 && "number" == typeof data4 && isFinite(data4)) {
-                    if (data4 > 4e3 || isNaN(data4)) return validate253.errors = [ {
-                      instancePath: instancePath + "/canvas_height",
-                      schemaPath: "#/properties/canvas_height/maximum",
+                if (void 0 !== data.parent_y) {
+                  let data4 = data.parent_y, _errs20 = errors;
+                  if (errors === _errs20) {
+                    if ("number" != typeof data4 || !isFinite(data4)) return validate253.errors = [ {
+                      instancePath: instancePath + "/parent_y",
+                      schemaPath: "#/properties/parent_y/type",
+                      keyword: "type",
+                      params: {
+                        type: "number"
+                      }
+                    } ], !1;
+                    if (data4 > 1 || isNaN(data4)) return validate253.errors = [ {
+                      instancePath: instancePath + "/parent_y",
+                      schemaPath: "#/properties/parent_y/maximum",
                       keyword: "maximum",
                       params: {
                         comparison: "<=",
-                        limit: 4e3
+                        limit: 1
                       }
                     } ], !1;
-                    if (data4 < 300 || isNaN(data4)) return validate253.errors = [ {
-                      instancePath: instancePath + "/canvas_height",
-                      schemaPath: "#/properties/canvas_height/minimum",
+                    if (data4 < 0 || isNaN(data4)) return validate253.errors = [ {
+                      instancePath: instancePath + "/parent_y",
+                      schemaPath: "#/properties/parent_y/minimum",
                       keyword: "minimum",
                       params: {
                         comparison: ">=",
-                        limit: 300
+                        limit: 0
                       }
                     } ], !1;
                   }
                   var valid8 = _errs20 === errors;
                 } else valid8 = !0;
                 if (valid8) {
-                  if (void 0 !== data.sketch) {
-                    let data5 = data.sketch, _errs22 = errors, _errs23 = errors, valid10 = !1, _errs24 = errors;
-                    validate244(data5, {
-                      instancePath: instancePath + "/sketch",
-                      parentData: data,
-                      parentDataProperty: "sketch",
-                      rootData: rootData,
-                      dynamicAnchors: dynamicAnchors
-                    }) || (vErrors = vErrors.concat(validate244.errors), errors = vErrors.length);
-                    var _valid2 = _errs24 === errors;
-                    valid10 = valid10 || _valid2;
-                    let _errs25 = errors;
-                    if (null !== data5) {
-                      let err8 = {
-                        instancePath: instancePath + "/sketch",
-                        schemaPath: "#/properties/sketch/anyOf/1/type",
-                        keyword: "type",
+                  if (void 0 !== data.canvas_width) {
+                    let data5 = data.canvas_width, _errs22 = errors;
+                    if ("number" != typeof data5 || data5 % 1 || isNaN(data5) || !isFinite(data5)) return validate253.errors = [ {
+                      instancePath: instancePath + "/canvas_width",
+                      schemaPath: "#/properties/canvas_width/type",
+                      keyword: "type",
+                      params: {
+                        type: "integer"
+                      }
+                    } ], !1;
+                    if (errors === _errs22 && "number" == typeof data5 && isFinite(data5)) {
+                      if (data5 > 4e3 || isNaN(data5)) return validate253.errors = [ {
+                        instancePath: instancePath + "/canvas_width",
+                        schemaPath: "#/properties/canvas_width/maximum",
+                        keyword: "maximum",
                         params: {
-                          type: "null"
+                          comparison: "<=",
+                          limit: 4e3
                         }
-                      };
-                      vErrors.push(err8), errors++;
+                      } ], !1;
+                      if (data5 < 400 || isNaN(data5)) return validate253.errors = [ {
+                        instancePath: instancePath + "/canvas_width",
+                        schemaPath: "#/properties/canvas_width/minimum",
+                        keyword: "minimum",
+                        params: {
+                          comparison: ">=",
+                          limit: 400
+                        }
+                      } ], !1;
                     }
-                    if (_valid2 = _errs25 === errors, valid10 = valid10 || _valid2, !valid10) {
-                      let err9 = {
-                        instancePath: instancePath + "/sketch",
-                        schemaPath: "#/properties/sketch/anyOf",
-                        keyword: "anyOf",
-                        params: {}
-                      };
-                      return vErrors.push(err9), errors++, validate253.errors = vErrors, !1;
-                    }
-                    errors = _errs23, vErrors.length = _errs23;
                     var valid9 = _errs22 === errors;
                   } else valid9 = !0;
                   if (valid9) {
-                    if (void 0 !== data.cameras) {
-                      let data6 = data.cameras, _errs27 = errors;
-                      if (errors === _errs27) {
-                        if (!Array.isArray(data6)) return validate253.errors = [ {
-                          instancePath: instancePath + "/cameras",
-                          schemaPath: "#/properties/cameras/type",
-                          keyword: "type",
-                          params: {
-                            type: "array"
-                          }
-                        } ], !1;
-                        if (data6.length > 1e3) return validate253.errors = [ {
-                          instancePath: instancePath + "/cameras",
-                          schemaPath: "#/properties/cameras/maxItems",
-                          keyword: "maxItems",
-                          params: {
-                            limit: 1e3
-                          }
-                        } ], !1;
-                        {
-                          let len0 = data6.length;
-                          for (let i0 = 0; i0 < len0; i0++) {
-                            let _errs29 = errors;
-                            if (validate245(data6[i0], {
-                              instancePath: instancePath + "/cameras/" + i0,
-                              parentData: data6,
-                              parentDataProperty: i0,
-                              rootData: rootData,
-                              dynamicAnchors: dynamicAnchors
-                            }) || (vErrors = vErrors.concat(validate245.errors), errors = vErrors.length), _errs29 !== errors) break;
-                          }
+                    if (void 0 !== data.canvas_height) {
+                      let data6 = data.canvas_height, _errs24 = errors;
+                      if ("number" != typeof data6 || data6 % 1 || isNaN(data6) || !isFinite(data6)) return validate253.errors = [ {
+                        instancePath: instancePath + "/canvas_height",
+                        schemaPath: "#/properties/canvas_height/type",
+                        keyword: "type",
+                        params: {
+                          type: "integer"
                         }
+                      } ], !1;
+                      if (errors === _errs24 && "number" == typeof data6 && isFinite(data6)) {
+                        if (data6 > 4e3 || isNaN(data6)) return validate253.errors = [ {
+                          instancePath: instancePath + "/canvas_height",
+                          schemaPath: "#/properties/canvas_height/maximum",
+                          keyword: "maximum",
+                          params: {
+                            comparison: "<=",
+                            limit: 4e3
+                          }
+                        } ], !1;
+                        if (data6 < 300 || isNaN(data6)) return validate253.errors = [ {
+                          instancePath: instancePath + "/canvas_height",
+                          schemaPath: "#/properties/canvas_height/minimum",
+                          keyword: "minimum",
+                          params: {
+                            comparison: ">=",
+                            limit: 300
+                          }
+                        } ], !1;
                       }
-                      var valid11 = _errs27 === errors;
-                    } else valid11 = !0;
-                    if (valid11) {
-                      if (void 0 !== data.uuid) {
-                        let data8 = data.uuid, _errs30 = errors;
-                        if ("string" != typeof data8) return validate253.errors = [ {
-                          instancePath: instancePath + "/uuid",
-                          schemaPath: "#/$defs/CameraUuid/type",
-                          keyword: "type",
-                          params: {
-                            type: "string"
-                          }
-                        } ], !1;
-                        if (!pattern4.test(data8)) return validate253.errors = [ {
-                          instancePath: instancePath + "/uuid",
-                          schemaPath: "#/$defs/CameraUuid/pattern",
-                          keyword: "pattern",
-                          params: {
-                            pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
-                          }
-                        } ], !1;
-                        var valid13 = _errs30 === errors;
-                      } else valid13 = !0;
-                      if (valid13) {
-                        if (void 0 !== data.background_mime) {
-                          let data9 = data.background_mime, _errs33 = errors;
-                          if ("string" != typeof data9 && null !== data9) return validate253.errors = [ {
-                            instancePath: instancePath + "/background_mime",
-                            schemaPath: "#/properties/background_mime/type",
+                      var valid10 = _errs24 === errors;
+                    } else valid10 = !0;
+                    if (valid10) {
+                      if (void 0 !== data.sketch) {
+                        let data7 = data.sketch, _errs26 = errors, _errs27 = errors, valid12 = !1, _errs28 = errors;
+                        validate244(data7, {
+                          instancePath: instancePath + "/sketch",
+                          parentData: data,
+                          parentDataProperty: "sketch",
+                          rootData: rootData,
+                          dynamicAnchors: dynamicAnchors
+                        }) || (vErrors = vErrors.concat(validate244.errors), errors = vErrors.length);
+                        var _valid2 = _errs28 === errors;
+                        valid12 = valid12 || _valid2;
+                        let _errs29 = errors;
+                        if (null !== data7) {
+                          let err8 = {
+                            instancePath: instancePath + "/sketch",
+                            schemaPath: "#/properties/sketch/anyOf/1/type",
                             keyword: "type",
                             params: {
-                              type: schema275.properties.background_mime.type
+                              type: "null"
                             }
-                          } ], !1;
-                          if ("image/png" !== data9 && "image/jpeg" !== data9 && null !== data9) return validate253.errors = [ {
-                            instancePath: instancePath + "/background_mime",
-                            schemaPath: "#/properties/background_mime/enum",
-                            keyword: "enum",
-                            params: {
-                              allowedValues: schema275.properties.background_mime.enum
-                            }
-                          } ], !1;
-                          var valid15 = _errs33 === errors;
-                        } else valid15 = !0;
-                        if (valid15) {
-                          if (void 0 !== data.partially_authorized) {
-                            let _errs35 = errors;
-                            if ("boolean" != typeof data.partially_authorized) return validate253.errors = [ {
-                              instancePath: instancePath + "/partially_authorized",
-                              schemaPath: "#/properties/partially_authorized/type",
+                          };
+                          vErrors.push(err8), errors++;
+                        }
+                        if (_valid2 = _errs29 === errors, valid12 = valid12 || _valid2, !valid12) {
+                          let err9 = {
+                            instancePath: instancePath + "/sketch",
+                            schemaPath: "#/properties/sketch/anyOf",
+                            keyword: "anyOf",
+                            params: {}
+                          };
+                          return vErrors.push(err9), errors++, validate253.errors = vErrors, !1;
+                        }
+                        errors = _errs27, vErrors.length = _errs27;
+                        var valid11 = _errs26 === errors;
+                      } else valid11 = !0;
+                      if (valid11) {
+                        if (void 0 !== data.cameras) {
+                          let data8 = data.cameras, _errs31 = errors;
+                          if (errors === _errs31) {
+                            if (!Array.isArray(data8)) return validate253.errors = [ {
+                              instancePath: instancePath + "/cameras",
+                              schemaPath: "#/properties/cameras/type",
                               keyword: "type",
                               params: {
-                                type: "boolean"
+                                type: "array"
                               }
                             } ], !1;
-                            var valid16 = _errs35 === errors;
-                          } else valid16 = !0;
-                          if (valid16) {
-                            if (void 0 !== data.revision) {
-                              let data11 = data.revision, _errs37 = errors;
-                              if ("number" != typeof data11 || data11 % 1 || isNaN(data11) || !isFinite(data11)) return validate253.errors = [ {
-                                instancePath: instancePath + "/revision",
-                                schemaPath: "#/properties/revision/type",
+                            if (data8.length > 1e3) return validate253.errors = [ {
+                              instancePath: instancePath + "/cameras",
+                              schemaPath: "#/properties/cameras/maxItems",
+                              keyword: "maxItems",
+                              params: {
+                                limit: 1e3
+                              }
+                            } ], !1;
+                            {
+                              let len0 = data8.length;
+                              for (let i0 = 0; i0 < len0; i0++) {
+                                let _errs33 = errors;
+                                if (validate245(data8[i0], {
+                                  instancePath: instancePath + "/cameras/" + i0,
+                                  parentData: data8,
+                                  parentDataProperty: i0,
+                                  rootData: rootData,
+                                  dynamicAnchors: dynamicAnchors
+                                }) || (vErrors = vErrors.concat(validate245.errors), errors = vErrors.length), _errs33 !== errors) break;
+                              }
+                            }
+                          }
+                          var valid13 = _errs31 === errors;
+                        } else valid13 = !0;
+                        if (valid13) {
+                          if (void 0 !== data.uuid) {
+                            let data10 = data.uuid, _errs34 = errors;
+                            if ("string" != typeof data10) return validate253.errors = [ {
+                              instancePath: instancePath + "/uuid",
+                              schemaPath: "#/$defs/CameraUuid/type",
+                              keyword: "type",
+                              params: {
+                                type: "string"
+                              }
+                            } ], !1;
+                            if (!pattern4.test(data10)) return validate253.errors = [ {
+                              instancePath: instancePath + "/uuid",
+                              schemaPath: "#/$defs/CameraUuid/pattern",
+                              keyword: "pattern",
+                              params: {
+                                pattern: "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+                              }
+                            } ], !1;
+                            var valid15 = _errs34 === errors;
+                          } else valid15 = !0;
+                          if (valid15) {
+                            if (void 0 !== data.background_mime) {
+                              let data11 = data.background_mime, _errs37 = errors;
+                              if ("string" != typeof data11 && null !== data11) return validate253.errors = [ {
+                                instancePath: instancePath + "/background_mime",
+                                schemaPath: "#/properties/background_mime/type",
                                 keyword: "type",
                                 params: {
-                                  type: "integer"
+                                  type: schema275.properties.background_mime.type
                                 }
                               } ], !1;
-                              if (errors === _errs37 && "number" == typeof data11 && isFinite(data11) && (data11 < 1 || isNaN(data11))) return validate253.errors = [ {
-                                instancePath: instancePath + "/revision",
-                                schemaPath: "#/properties/revision/minimum",
-                                keyword: "minimum",
+                              if ("image/png" !== data11 && "image/jpeg" !== data11 && null !== data11) return validate253.errors = [ {
+                                instancePath: instancePath + "/background_mime",
+                                schemaPath: "#/properties/background_mime/enum",
+                                keyword: "enum",
                                 params: {
-                                  comparison: ">=",
-                                  limit: 1
+                                  allowedValues: schema275.properties.background_mime.enum
                                 }
                               } ], !1;
                               var valid17 = _errs37 === errors;
                             } else valid17 = !0;
                             if (valid17) {
-                              if (void 0 !== data.created_at) {
-                                let data12 = data.created_at, _errs39 = errors;
-                                if ("number" != typeof data12 || data12 % 1 || isNaN(data12) || !isFinite(data12)) return validate253.errors = [ {
-                                  instancePath: instancePath + "/created_at",
-                                  schemaPath: "#/properties/created_at/type",
-                                  keyword: "type",
-                                  params: {
-                                    type: "integer"
-                                  }
-                                } ], !1;
-                                if (errors === _errs39 && "number" == typeof data12 && isFinite(data12) && (data12 < 0 || isNaN(data12))) return validate253.errors = [ {
-                                  instancePath: instancePath + "/created_at",
-                                  schemaPath: "#/properties/created_at/minimum",
-                                  keyword: "minimum",
-                                  params: {
-                                    comparison: ">=",
-                                    limit: 0
-                                  }
-                                } ], !1;
-                                var valid18 = _errs39 === errors;
-                              } else valid18 = !0;
-                              if (valid18) {
-                                if (void 0 !== data.updated_at) {
-                                  let data13 = data.updated_at, _errs41 = errors;
-                                  if ("number" != typeof data13 || data13 % 1 || isNaN(data13) || !isFinite(data13)) return validate253.errors = [ {
-                                    instancePath: instancePath + "/updated_at",
-                                    schemaPath: "#/properties/updated_at/type",
-                                    keyword: "type",
-                                    params: {
-                                      type: "integer"
-                                    }
-                                  } ], !1;
-                                  if (errors === _errs41 && "number" == typeof data13 && isFinite(data13) && (data13 < 0 || isNaN(data13))) return validate253.errors = [ {
-                                    instancePath: instancePath + "/updated_at",
-                                    schemaPath: "#/properties/updated_at/minimum",
-                                    keyword: "minimum",
-                                    params: {
-                                      comparison: ">=",
-                                      limit: 0
-                                    }
-                                  } ], !1;
-                                  var valid19 = _errs41 === errors;
-                                } else valid19 = !0;
-                                if (valid19 && void 0 !== data.can_modify && "boolean" != typeof data.can_modify) return validate253.errors = [ {
-                                  instancePath: instancePath + "/can_modify",
-                                  schemaPath: "#/properties/can_modify/type",
+                              if (void 0 !== data.partially_authorized) {
+                                let _errs39 = errors;
+                                if ("boolean" != typeof data.partially_authorized) return validate253.errors = [ {
+                                  instancePath: instancePath + "/partially_authorized",
+                                  schemaPath: "#/properties/partially_authorized/type",
                                   keyword: "type",
                                   params: {
                                     type: "boolean"
                                   }
                                 } ], !1;
+                                var valid18 = _errs39 === errors;
+                              } else valid18 = !0;
+                              if (valid18) {
+                                if (void 0 !== data.revision) {
+                                  let data13 = data.revision, _errs41 = errors;
+                                  if ("number" != typeof data13 || data13 % 1 || isNaN(data13) || !isFinite(data13)) return validate253.errors = [ {
+                                    instancePath: instancePath + "/revision",
+                                    schemaPath: "#/properties/revision/type",
+                                    keyword: "type",
+                                    params: {
+                                      type: "integer"
+                                    }
+                                  } ], !1;
+                                  if (errors === _errs41 && "number" == typeof data13 && isFinite(data13) && (data13 < 1 || isNaN(data13))) return validate253.errors = [ {
+                                    instancePath: instancePath + "/revision",
+                                    schemaPath: "#/properties/revision/minimum",
+                                    keyword: "minimum",
+                                    params: {
+                                      comparison: ">=",
+                                      limit: 1
+                                    }
+                                  } ], !1;
+                                  var valid19 = _errs41 === errors;
+                                } else valid19 = !0;
+                                if (valid19) {
+                                  if (void 0 !== data.created_at) {
+                                    let data14 = data.created_at, _errs43 = errors;
+                                    if ("number" != typeof data14 || data14 % 1 || isNaN(data14) || !isFinite(data14)) return validate253.errors = [ {
+                                      instancePath: instancePath + "/created_at",
+                                      schemaPath: "#/properties/created_at/type",
+                                      keyword: "type",
+                                      params: {
+                                        type: "integer"
+                                      }
+                                    } ], !1;
+                                    if (errors === _errs43 && "number" == typeof data14 && isFinite(data14) && (data14 < 0 || isNaN(data14))) return validate253.errors = [ {
+                                      instancePath: instancePath + "/created_at",
+                                      schemaPath: "#/properties/created_at/minimum",
+                                      keyword: "minimum",
+                                      params: {
+                                        comparison: ">=",
+                                        limit: 0
+                                      }
+                                    } ], !1;
+                                    var valid20 = _errs43 === errors;
+                                  } else valid20 = !0;
+                                  if (valid20) {
+                                    if (void 0 !== data.updated_at) {
+                                      let data15 = data.updated_at, _errs45 = errors;
+                                      if ("number" != typeof data15 || data15 % 1 || isNaN(data15) || !isFinite(data15)) return validate253.errors = [ {
+                                        instancePath: instancePath + "/updated_at",
+                                        schemaPath: "#/properties/updated_at/type",
+                                        keyword: "type",
+                                        params: {
+                                          type: "integer"
+                                        }
+                                      } ], !1;
+                                      if (errors === _errs45 && "number" == typeof data15 && isFinite(data15) && (data15 < 0 || isNaN(data15))) return validate253.errors = [ {
+                                        instancePath: instancePath + "/updated_at",
+                                        schemaPath: "#/properties/updated_at/minimum",
+                                        keyword: "minimum",
+                                        params: {
+                                          comparison: ">=",
+                                          limit: 0
+                                        }
+                                      } ], !1;
+                                      var valid21 = _errs45 === errors;
+                                    } else valid21 = !0;
+                                    if (valid21 && void 0 !== data.can_modify && "boolean" != typeof data.can_modify) return validate253.errors = [ {
+                                      instancePath: instancePath + "/can_modify",
+                                      schemaPath: "#/properties/can_modify/type",
+                                      keyword: "type",
+                                      params: {
+                                        type: "boolean"
+                                      }
+                                    } ], !1;
+                                  }
+                                }
                               }
                             }
                           }
@@ -56222,7 +56318,68 @@ validate246.evaluated = {
   dynamicItems: !1
 };
 
-var __contract_FloorPlanCreate = validate247;
+var __contract_FloorPlanCreate = validate247, schema269 = {
+  type: "object",
+  properties: {
+    name: {
+      type: "string",
+      minLength: 1,
+      maxLength: 127
+    },
+    location_uuid: {
+      anyOf: [ {
+        $ref: "#/$defs/CameraUuid"
+      }, {
+        type: "null"
+      } ]
+    },
+    parent_plan_uuid: {
+      anyOf: [ {
+        $ref: "#/$defs/CameraUuid"
+      }, {
+        type: "null"
+      } ]
+    },
+    parent_x: {
+      type: "number",
+      minimum: 0,
+      maximum: 1,
+      description: "Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted."
+    },
+    parent_y: {
+      type: "number",
+      minimum: 0,
+      maximum: 1,
+      description: "Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted."
+    },
+    canvas_width: {
+      type: "integer",
+      minimum: 400,
+      maximum: 4e3
+    },
+    canvas_height: {
+      type: "integer",
+      minimum: 300,
+      maximum: 4e3
+    },
+    sketch: {
+      anyOf: [ {
+        $ref: "#/$defs/FloorSketch"
+      }, {
+        type: "null"
+      } ]
+    },
+    cameras: {
+      type: "array",
+      items: {
+        $ref: "#/$defs/FloorPlanCameraRequest"
+      },
+      maxItems: 1e3
+    }
+  },
+  required: [ "name" ],
+  additionalProperties: !1
+};
 
 function validate247(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
   let vErrors = [], errors = 0, evaluated0 = validate247.evaluated;
@@ -56246,7 +56403,7 @@ function validate247(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if ("name" !== key0 && "location_uuid" !== key0 && "parent_plan_uuid" !== key0 && "canvas_width" !== key0 && "canvas_height" !== key0 && "sketch" !== key0 && "cameras" !== key0) return validate247.errors = [ {
+      for (let key0 in data) if (!func7.call(schema269.properties, key0)) return validate247.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -56390,136 +56547,204 @@ function validate247(data, {instancePath: instancePath = "", parentData: parentD
               var valid4 = _errs11 === errors;
             } else valid4 = !0;
             if (valid4) {
-              if (void 0 !== data.canvas_width) {
-                let data3 = data.canvas_width, _errs18 = errors;
-                if ("number" != typeof data3 || data3 % 1 || isNaN(data3) || !isFinite(data3)) return validate247.errors = [ {
-                  instancePath: instancePath + "/canvas_width",
-                  schemaPath: "#/properties/canvas_width/type",
-                  keyword: "type",
-                  params: {
-                    type: "integer"
-                  }
-                } ], !1;
-                if (errors === _errs18 && "number" == typeof data3 && isFinite(data3)) {
-                  if (data3 > 4e3 || isNaN(data3)) return validate247.errors = [ {
-                    instancePath: instancePath + "/canvas_width",
-                    schemaPath: "#/properties/canvas_width/maximum",
+              if (void 0 !== data.parent_x) {
+                let data3 = data.parent_x, _errs18 = errors;
+                if (errors === _errs18) {
+                  if ("number" != typeof data3 || !isFinite(data3)) return validate247.errors = [ {
+                    instancePath: instancePath + "/parent_x",
+                    schemaPath: "#/properties/parent_x/type",
+                    keyword: "type",
+                    params: {
+                      type: "number"
+                    }
+                  } ], !1;
+                  if (data3 > 1 || isNaN(data3)) return validate247.errors = [ {
+                    instancePath: instancePath + "/parent_x",
+                    schemaPath: "#/properties/parent_x/maximum",
                     keyword: "maximum",
                     params: {
                       comparison: "<=",
-                      limit: 4e3
+                      limit: 1
                     }
                   } ], !1;
-                  if (data3 < 400 || isNaN(data3)) return validate247.errors = [ {
-                    instancePath: instancePath + "/canvas_width",
-                    schemaPath: "#/properties/canvas_width/minimum",
+                  if (data3 < 0 || isNaN(data3)) return validate247.errors = [ {
+                    instancePath: instancePath + "/parent_x",
+                    schemaPath: "#/properties/parent_x/minimum",
                     keyword: "minimum",
                     params: {
                       comparison: ">=",
-                      limit: 400
+                      limit: 0
                     }
                   } ], !1;
                 }
                 var valid7 = _errs18 === errors;
               } else valid7 = !0;
               if (valid7) {
-                if (void 0 !== data.canvas_height) {
-                  let data4 = data.canvas_height, _errs20 = errors;
-                  if ("number" != typeof data4 || data4 % 1 || isNaN(data4) || !isFinite(data4)) return validate247.errors = [ {
-                    instancePath: instancePath + "/canvas_height",
-                    schemaPath: "#/properties/canvas_height/type",
-                    keyword: "type",
-                    params: {
-                      type: "integer"
-                    }
-                  } ], !1;
-                  if (errors === _errs20 && "number" == typeof data4 && isFinite(data4)) {
-                    if (data4 > 4e3 || isNaN(data4)) return validate247.errors = [ {
-                      instancePath: instancePath + "/canvas_height",
-                      schemaPath: "#/properties/canvas_height/maximum",
+                if (void 0 !== data.parent_y) {
+                  let data4 = data.parent_y, _errs20 = errors;
+                  if (errors === _errs20) {
+                    if ("number" != typeof data4 || !isFinite(data4)) return validate247.errors = [ {
+                      instancePath: instancePath + "/parent_y",
+                      schemaPath: "#/properties/parent_y/type",
+                      keyword: "type",
+                      params: {
+                        type: "number"
+                      }
+                    } ], !1;
+                    if (data4 > 1 || isNaN(data4)) return validate247.errors = [ {
+                      instancePath: instancePath + "/parent_y",
+                      schemaPath: "#/properties/parent_y/maximum",
                       keyword: "maximum",
                       params: {
                         comparison: "<=",
-                        limit: 4e3
+                        limit: 1
                       }
                     } ], !1;
-                    if (data4 < 300 || isNaN(data4)) return validate247.errors = [ {
-                      instancePath: instancePath + "/canvas_height",
-                      schemaPath: "#/properties/canvas_height/minimum",
+                    if (data4 < 0 || isNaN(data4)) return validate247.errors = [ {
+                      instancePath: instancePath + "/parent_y",
+                      schemaPath: "#/properties/parent_y/minimum",
                       keyword: "minimum",
                       params: {
                         comparison: ">=",
-                        limit: 300
+                        limit: 0
                       }
                     } ], !1;
                   }
                   var valid8 = _errs20 === errors;
                 } else valid8 = !0;
                 if (valid8) {
-                  if (void 0 !== data.sketch) {
-                    let data5 = data.sketch, _errs22 = errors, _errs23 = errors, valid10 = !1, _errs24 = errors;
-                    validate244(data5, {
-                      instancePath: instancePath + "/sketch",
-                      parentData: data,
-                      parentDataProperty: "sketch",
-                      rootData: rootData,
-                      dynamicAnchors: dynamicAnchors
-                    }) || (vErrors = vErrors.concat(validate244.errors), errors = vErrors.length);
-                    var _valid2 = _errs24 === errors;
-                    valid10 = valid10 || _valid2;
-                    let _errs25 = errors;
-                    if (null !== data5) {
-                      let err8 = {
-                        instancePath: instancePath + "/sketch",
-                        schemaPath: "#/properties/sketch/anyOf/1/type",
-                        keyword: "type",
-                        params: {
-                          type: "null"
-                        }
-                      };
-                      vErrors.push(err8), errors++;
-                    }
-                    if (_valid2 = _errs25 === errors, valid10 = valid10 || _valid2, !valid10) {
-                      let err9 = {
-                        instancePath: instancePath + "/sketch",
-                        schemaPath: "#/properties/sketch/anyOf",
-                        keyword: "anyOf",
-                        params: {}
-                      };
-                      return vErrors.push(err9), errors++, validate247.errors = vErrors, !1;
-                    }
-                    errors = _errs23, vErrors.length = _errs23;
-                    var valid9 = _errs22 === errors;
-                  } else valid9 = !0;
-                  if (valid9 && void 0 !== data.cameras) {
-                    let data6 = data.cameras;
-                    if (!Array.isArray(data6)) return validate247.errors = [ {
-                      instancePath: instancePath + "/cameras",
-                      schemaPath: "#/properties/cameras/type",
+                  if (void 0 !== data.canvas_width) {
+                    let data5 = data.canvas_width, _errs22 = errors;
+                    if ("number" != typeof data5 || data5 % 1 || isNaN(data5) || !isFinite(data5)) return validate247.errors = [ {
+                      instancePath: instancePath + "/canvas_width",
+                      schemaPath: "#/properties/canvas_width/type",
                       keyword: "type",
                       params: {
-                        type: "array"
+                        type: "integer"
                       }
                     } ], !1;
-                    if (data6.length > 1e3) return validate247.errors = [ {
-                      instancePath: instancePath + "/cameras",
-                      schemaPath: "#/properties/cameras/maxItems",
-                      keyword: "maxItems",
-                      params: {
-                        limit: 1e3
+                    if (errors === _errs22 && "number" == typeof data5 && isFinite(data5)) {
+                      if (data5 > 4e3 || isNaN(data5)) return validate247.errors = [ {
+                        instancePath: instancePath + "/canvas_width",
+                        schemaPath: "#/properties/canvas_width/maximum",
+                        keyword: "maximum",
+                        params: {
+                          comparison: "<=",
+                          limit: 4e3
+                        }
+                      } ], !1;
+                      if (data5 < 400 || isNaN(data5)) return validate247.errors = [ {
+                        instancePath: instancePath + "/canvas_width",
+                        schemaPath: "#/properties/canvas_width/minimum",
+                        keyword: "minimum",
+                        params: {
+                          comparison: ">=",
+                          limit: 400
+                        }
+                      } ], !1;
+                    }
+                    var valid9 = _errs22 === errors;
+                  } else valid9 = !0;
+                  if (valid9) {
+                    if (void 0 !== data.canvas_height) {
+                      let data6 = data.canvas_height, _errs24 = errors;
+                      if ("number" != typeof data6 || data6 % 1 || isNaN(data6) || !isFinite(data6)) return validate247.errors = [ {
+                        instancePath: instancePath + "/canvas_height",
+                        schemaPath: "#/properties/canvas_height/type",
+                        keyword: "type",
+                        params: {
+                          type: "integer"
+                        }
+                      } ], !1;
+                      if (errors === _errs24 && "number" == typeof data6 && isFinite(data6)) {
+                        if (data6 > 4e3 || isNaN(data6)) return validate247.errors = [ {
+                          instancePath: instancePath + "/canvas_height",
+                          schemaPath: "#/properties/canvas_height/maximum",
+                          keyword: "maximum",
+                          params: {
+                            comparison: "<=",
+                            limit: 4e3
+                          }
+                        } ], !1;
+                        if (data6 < 300 || isNaN(data6)) return validate247.errors = [ {
+                          instancePath: instancePath + "/canvas_height",
+                          schemaPath: "#/properties/canvas_height/minimum",
+                          keyword: "minimum",
+                          params: {
+                            comparison: ">=",
+                            limit: 300
+                          }
+                        } ], !1;
                       }
-                    } ], !1;
-                    {
-                      let len0 = data6.length;
-                      for (let i0 = 0; i0 < len0; i0++) {
-                        let _errs29 = errors;
-                        if (validate246(data6[i0], {
-                          instancePath: instancePath + "/cameras/" + i0,
-                          parentData: data6,
-                          parentDataProperty: i0,
+                      var valid10 = _errs24 === errors;
+                    } else valid10 = !0;
+                    if (valid10) {
+                      if (void 0 !== data.sketch) {
+                        let data7 = data.sketch, _errs26 = errors, _errs27 = errors, valid12 = !1, _errs28 = errors;
+                        validate244(data7, {
+                          instancePath: instancePath + "/sketch",
+                          parentData: data,
+                          parentDataProperty: "sketch",
                           rootData: rootData,
                           dynamicAnchors: dynamicAnchors
-                        }) || (vErrors = vErrors.concat(validate246.errors), errors = vErrors.length), _errs29 !== errors) break;
+                        }) || (vErrors = vErrors.concat(validate244.errors), errors = vErrors.length);
+                        var _valid2 = _errs28 === errors;
+                        valid12 = valid12 || _valid2;
+                        let _errs29 = errors;
+                        if (null !== data7) {
+                          let err8 = {
+                            instancePath: instancePath + "/sketch",
+                            schemaPath: "#/properties/sketch/anyOf/1/type",
+                            keyword: "type",
+                            params: {
+                              type: "null"
+                            }
+                          };
+                          vErrors.push(err8), errors++;
+                        }
+                        if (_valid2 = _errs29 === errors, valid12 = valid12 || _valid2, !valid12) {
+                          let err9 = {
+                            instancePath: instancePath + "/sketch",
+                            schemaPath: "#/properties/sketch/anyOf",
+                            keyword: "anyOf",
+                            params: {}
+                          };
+                          return vErrors.push(err9), errors++, validate247.errors = vErrors, !1;
+                        }
+                        errors = _errs27, vErrors.length = _errs27;
+                        var valid11 = _errs26 === errors;
+                      } else valid11 = !0;
+                      if (valid11 && void 0 !== data.cameras) {
+                        let data8 = data.cameras;
+                        if (!Array.isArray(data8)) return validate247.errors = [ {
+                          instancePath: instancePath + "/cameras",
+                          schemaPath: "#/properties/cameras/type",
+                          keyword: "type",
+                          params: {
+                            type: "array"
+                          }
+                        } ], !1;
+                        if (data8.length > 1e3) return validate247.errors = [ {
+                          instancePath: instancePath + "/cameras",
+                          schemaPath: "#/properties/cameras/maxItems",
+                          keyword: "maxItems",
+                          params: {
+                            limit: 1e3
+                          }
+                        } ], !1;
+                        {
+                          let len0 = data8.length;
+                          for (let i0 = 0; i0 < len0; i0++) {
+                            let _errs33 = errors;
+                            if (validate246(data8[i0], {
+                              instancePath: instancePath + "/cameras/" + i0,
+                              parentData: data8,
+                              parentDataProperty: i0,
+                              rootData: rootData,
+                              dynamicAnchors: dynamicAnchors
+                            }) || (vErrors = vErrors.concat(validate246.errors), errors = vErrors.length), _errs33 !== errors) break;
+                          }
+                        }
                       }
                     }
                   }
@@ -56600,7 +56825,72 @@ validate258.evaluated = {
   dynamicItems: !1
 };
 
-var __contract_FloorPlanUpdate = validate250;
+var __contract_FloorPlanUpdate = validate250, schema272 = {
+  type: "object",
+  properties: {
+    name: {
+      type: "string",
+      minLength: 1,
+      maxLength: 127
+    },
+    location_uuid: {
+      anyOf: [ {
+        $ref: "#/$defs/CameraUuid"
+      }, {
+        type: "null"
+      } ]
+    },
+    parent_plan_uuid: {
+      anyOf: [ {
+        $ref: "#/$defs/CameraUuid"
+      }, {
+        type: "null"
+      } ]
+    },
+    parent_x: {
+      type: "number",
+      minimum: 0,
+      maximum: 1,
+      description: "Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted."
+    },
+    parent_y: {
+      type: "number",
+      minimum: 0,
+      maximum: 1,
+      description: "Marker position of this plan's link on its parent plan, 0-1. Defaults to 0.5 when omitted."
+    },
+    canvas_width: {
+      type: "integer",
+      minimum: 400,
+      maximum: 4e3
+    },
+    canvas_height: {
+      type: "integer",
+      minimum: 300,
+      maximum: 4e3
+    },
+    sketch: {
+      anyOf: [ {
+        $ref: "#/$defs/FloorSketch"
+      }, {
+        type: "null"
+      } ]
+    },
+    cameras: {
+      type: "array",
+      items: {
+        $ref: "#/$defs/FloorPlanCameraRequest"
+      },
+      maxItems: 1e3
+    },
+    revision: {
+      type: "integer",
+      minimum: 1
+    }
+  },
+  required: [ "name", "cameras", "revision" ],
+  additionalProperties: !1
+};
 
 function validate250(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
   let vErrors = [], errors = 0, evaluated0 = validate250.evaluated;
@@ -56640,7 +56930,7 @@ function validate250(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if ("name" !== key0 && "location_uuid" !== key0 && "parent_plan_uuid" !== key0 && "canvas_width" !== key0 && "canvas_height" !== key0 && "sketch" !== key0 && "cameras" !== key0 && "revision" !== key0) return validate250.errors = [ {
+      for (let key0 in data) if (!func7.call(schema272.properties, key0)) return validate250.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -56784,162 +57074,230 @@ function validate250(data, {instancePath: instancePath = "", parentData: parentD
               var valid4 = _errs11 === errors;
             } else valid4 = !0;
             if (valid4) {
-              if (void 0 !== data.canvas_width) {
-                let data3 = data.canvas_width, _errs18 = errors;
-                if ("number" != typeof data3 || data3 % 1 || isNaN(data3) || !isFinite(data3)) return validate250.errors = [ {
-                  instancePath: instancePath + "/canvas_width",
-                  schemaPath: "#/properties/canvas_width/type",
-                  keyword: "type",
-                  params: {
-                    type: "integer"
-                  }
-                } ], !1;
-                if (errors === _errs18 && "number" == typeof data3 && isFinite(data3)) {
-                  if (data3 > 4e3 || isNaN(data3)) return validate250.errors = [ {
-                    instancePath: instancePath + "/canvas_width",
-                    schemaPath: "#/properties/canvas_width/maximum",
+              if (void 0 !== data.parent_x) {
+                let data3 = data.parent_x, _errs18 = errors;
+                if (errors === _errs18) {
+                  if ("number" != typeof data3 || !isFinite(data3)) return validate250.errors = [ {
+                    instancePath: instancePath + "/parent_x",
+                    schemaPath: "#/properties/parent_x/type",
+                    keyword: "type",
+                    params: {
+                      type: "number"
+                    }
+                  } ], !1;
+                  if (data3 > 1 || isNaN(data3)) return validate250.errors = [ {
+                    instancePath: instancePath + "/parent_x",
+                    schemaPath: "#/properties/parent_x/maximum",
                     keyword: "maximum",
                     params: {
                       comparison: "<=",
-                      limit: 4e3
+                      limit: 1
                     }
                   } ], !1;
-                  if (data3 < 400 || isNaN(data3)) return validate250.errors = [ {
-                    instancePath: instancePath + "/canvas_width",
-                    schemaPath: "#/properties/canvas_width/minimum",
+                  if (data3 < 0 || isNaN(data3)) return validate250.errors = [ {
+                    instancePath: instancePath + "/parent_x",
+                    schemaPath: "#/properties/parent_x/minimum",
                     keyword: "minimum",
                     params: {
                       comparison: ">=",
-                      limit: 400
+                      limit: 0
                     }
                   } ], !1;
                 }
                 var valid7 = _errs18 === errors;
               } else valid7 = !0;
               if (valid7) {
-                if (void 0 !== data.canvas_height) {
-                  let data4 = data.canvas_height, _errs20 = errors;
-                  if ("number" != typeof data4 || data4 % 1 || isNaN(data4) || !isFinite(data4)) return validate250.errors = [ {
-                    instancePath: instancePath + "/canvas_height",
-                    schemaPath: "#/properties/canvas_height/type",
-                    keyword: "type",
-                    params: {
-                      type: "integer"
-                    }
-                  } ], !1;
-                  if (errors === _errs20 && "number" == typeof data4 && isFinite(data4)) {
-                    if (data4 > 4e3 || isNaN(data4)) return validate250.errors = [ {
-                      instancePath: instancePath + "/canvas_height",
-                      schemaPath: "#/properties/canvas_height/maximum",
+                if (void 0 !== data.parent_y) {
+                  let data4 = data.parent_y, _errs20 = errors;
+                  if (errors === _errs20) {
+                    if ("number" != typeof data4 || !isFinite(data4)) return validate250.errors = [ {
+                      instancePath: instancePath + "/parent_y",
+                      schemaPath: "#/properties/parent_y/type",
+                      keyword: "type",
+                      params: {
+                        type: "number"
+                      }
+                    } ], !1;
+                    if (data4 > 1 || isNaN(data4)) return validate250.errors = [ {
+                      instancePath: instancePath + "/parent_y",
+                      schemaPath: "#/properties/parent_y/maximum",
                       keyword: "maximum",
                       params: {
                         comparison: "<=",
-                        limit: 4e3
+                        limit: 1
                       }
                     } ], !1;
-                    if (data4 < 300 || isNaN(data4)) return validate250.errors = [ {
-                      instancePath: instancePath + "/canvas_height",
-                      schemaPath: "#/properties/canvas_height/minimum",
+                    if (data4 < 0 || isNaN(data4)) return validate250.errors = [ {
+                      instancePath: instancePath + "/parent_y",
+                      schemaPath: "#/properties/parent_y/minimum",
                       keyword: "minimum",
                       params: {
                         comparison: ">=",
-                        limit: 300
+                        limit: 0
                       }
                     } ], !1;
                   }
                   var valid8 = _errs20 === errors;
                 } else valid8 = !0;
                 if (valid8) {
-                  if (void 0 !== data.sketch) {
-                    let data5 = data.sketch, _errs22 = errors, _errs23 = errors, valid10 = !1, _errs24 = errors;
-                    validate244(data5, {
-                      instancePath: instancePath + "/sketch",
-                      parentData: data,
-                      parentDataProperty: "sketch",
-                      rootData: rootData,
-                      dynamicAnchors: dynamicAnchors
-                    }) || (vErrors = vErrors.concat(validate244.errors), errors = vErrors.length);
-                    var _valid2 = _errs24 === errors;
-                    valid10 = valid10 || _valid2;
-                    let _errs25 = errors;
-                    if (null !== data5) {
-                      let err8 = {
-                        instancePath: instancePath + "/sketch",
-                        schemaPath: "#/properties/sketch/anyOf/1/type",
-                        keyword: "type",
+                  if (void 0 !== data.canvas_width) {
+                    let data5 = data.canvas_width, _errs22 = errors;
+                    if ("number" != typeof data5 || data5 % 1 || isNaN(data5) || !isFinite(data5)) return validate250.errors = [ {
+                      instancePath: instancePath + "/canvas_width",
+                      schemaPath: "#/properties/canvas_width/type",
+                      keyword: "type",
+                      params: {
+                        type: "integer"
+                      }
+                    } ], !1;
+                    if (errors === _errs22 && "number" == typeof data5 && isFinite(data5)) {
+                      if (data5 > 4e3 || isNaN(data5)) return validate250.errors = [ {
+                        instancePath: instancePath + "/canvas_width",
+                        schemaPath: "#/properties/canvas_width/maximum",
+                        keyword: "maximum",
                         params: {
-                          type: "null"
+                          comparison: "<=",
+                          limit: 4e3
                         }
-                      };
-                      vErrors.push(err8), errors++;
+                      } ], !1;
+                      if (data5 < 400 || isNaN(data5)) return validate250.errors = [ {
+                        instancePath: instancePath + "/canvas_width",
+                        schemaPath: "#/properties/canvas_width/minimum",
+                        keyword: "minimum",
+                        params: {
+                          comparison: ">=",
+                          limit: 400
+                        }
+                      } ], !1;
                     }
-                    if (_valid2 = _errs25 === errors, valid10 = valid10 || _valid2, !valid10) {
-                      let err9 = {
-                        instancePath: instancePath + "/sketch",
-                        schemaPath: "#/properties/sketch/anyOf",
-                        keyword: "anyOf",
-                        params: {}
-                      };
-                      return vErrors.push(err9), errors++, validate250.errors = vErrors, !1;
-                    }
-                    errors = _errs23, vErrors.length = _errs23;
                     var valid9 = _errs22 === errors;
                   } else valid9 = !0;
                   if (valid9) {
-                    if (void 0 !== data.cameras) {
-                      let data6 = data.cameras, _errs27 = errors;
-                      if (errors === _errs27) {
-                        if (!Array.isArray(data6)) return validate250.errors = [ {
-                          instancePath: instancePath + "/cameras",
-                          schemaPath: "#/properties/cameras/type",
-                          keyword: "type",
-                          params: {
-                            type: "array"
-                          }
-                        } ], !1;
-                        if (data6.length > 1e3) return validate250.errors = [ {
-                          instancePath: instancePath + "/cameras",
-                          schemaPath: "#/properties/cameras/maxItems",
-                          keyword: "maxItems",
-                          params: {
-                            limit: 1e3
-                          }
-                        } ], !1;
-                        {
-                          let len0 = data6.length;
-                          for (let i0 = 0; i0 < len0; i0++) {
-                            let _errs29 = errors;
-                            if (validate246(data6[i0], {
-                              instancePath: instancePath + "/cameras/" + i0,
-                              parentData: data6,
-                              parentDataProperty: i0,
-                              rootData: rootData,
-                              dynamicAnchors: dynamicAnchors
-                            }) || (vErrors = vErrors.concat(validate246.errors), errors = vErrors.length), _errs29 !== errors) break;
-                          }
-                        }
-                      }
-                      var valid11 = _errs27 === errors;
-                    } else valid11 = !0;
-                    if (valid11 && void 0 !== data.revision) {
-                      let data8 = data.revision, _errs30 = errors;
-                      if ("number" != typeof data8 || data8 % 1 || isNaN(data8) || !isFinite(data8)) return validate250.errors = [ {
-                        instancePath: instancePath + "/revision",
-                        schemaPath: "#/properties/revision/type",
+                    if (void 0 !== data.canvas_height) {
+                      let data6 = data.canvas_height, _errs24 = errors;
+                      if ("number" != typeof data6 || data6 % 1 || isNaN(data6) || !isFinite(data6)) return validate250.errors = [ {
+                        instancePath: instancePath + "/canvas_height",
+                        schemaPath: "#/properties/canvas_height/type",
                         keyword: "type",
                         params: {
                           type: "integer"
                         }
                       } ], !1;
-                      if (errors === _errs30 && "number" == typeof data8 && isFinite(data8) && (data8 < 1 || isNaN(data8))) return validate250.errors = [ {
-                        instancePath: instancePath + "/revision",
-                        schemaPath: "#/properties/revision/minimum",
-                        keyword: "minimum",
-                        params: {
-                          comparison: ">=",
-                          limit: 1
+                      if (errors === _errs24 && "number" == typeof data6 && isFinite(data6)) {
+                        if (data6 > 4e3 || isNaN(data6)) return validate250.errors = [ {
+                          instancePath: instancePath + "/canvas_height",
+                          schemaPath: "#/properties/canvas_height/maximum",
+                          keyword: "maximum",
+                          params: {
+                            comparison: "<=",
+                            limit: 4e3
+                          }
+                        } ], !1;
+                        if (data6 < 300 || isNaN(data6)) return validate250.errors = [ {
+                          instancePath: instancePath + "/canvas_height",
+                          schemaPath: "#/properties/canvas_height/minimum",
+                          keyword: "minimum",
+                          params: {
+                            comparison: ">=",
+                            limit: 300
+                          }
+                        } ], !1;
+                      }
+                      var valid10 = _errs24 === errors;
+                    } else valid10 = !0;
+                    if (valid10) {
+                      if (void 0 !== data.sketch) {
+                        let data7 = data.sketch, _errs26 = errors, _errs27 = errors, valid12 = !1, _errs28 = errors;
+                        validate244(data7, {
+                          instancePath: instancePath + "/sketch",
+                          parentData: data,
+                          parentDataProperty: "sketch",
+                          rootData: rootData,
+                          dynamicAnchors: dynamicAnchors
+                        }) || (vErrors = vErrors.concat(validate244.errors), errors = vErrors.length);
+                        var _valid2 = _errs28 === errors;
+                        valid12 = valid12 || _valid2;
+                        let _errs29 = errors;
+                        if (null !== data7) {
+                          let err8 = {
+                            instancePath: instancePath + "/sketch",
+                            schemaPath: "#/properties/sketch/anyOf/1/type",
+                            keyword: "type",
+                            params: {
+                              type: "null"
+                            }
+                          };
+                          vErrors.push(err8), errors++;
                         }
-                      } ], !1;
+                        if (_valid2 = _errs29 === errors, valid12 = valid12 || _valid2, !valid12) {
+                          let err9 = {
+                            instancePath: instancePath + "/sketch",
+                            schemaPath: "#/properties/sketch/anyOf",
+                            keyword: "anyOf",
+                            params: {}
+                          };
+                          return vErrors.push(err9), errors++, validate250.errors = vErrors, !1;
+                        }
+                        errors = _errs27, vErrors.length = _errs27;
+                        var valid11 = _errs26 === errors;
+                      } else valid11 = !0;
+                      if (valid11) {
+                        if (void 0 !== data.cameras) {
+                          let data8 = data.cameras, _errs31 = errors;
+                          if (errors === _errs31) {
+                            if (!Array.isArray(data8)) return validate250.errors = [ {
+                              instancePath: instancePath + "/cameras",
+                              schemaPath: "#/properties/cameras/type",
+                              keyword: "type",
+                              params: {
+                                type: "array"
+                              }
+                            } ], !1;
+                            if (data8.length > 1e3) return validate250.errors = [ {
+                              instancePath: instancePath + "/cameras",
+                              schemaPath: "#/properties/cameras/maxItems",
+                              keyword: "maxItems",
+                              params: {
+                                limit: 1e3
+                              }
+                            } ], !1;
+                            {
+                              let len0 = data8.length;
+                              for (let i0 = 0; i0 < len0; i0++) {
+                                let _errs33 = errors;
+                                if (validate246(data8[i0], {
+                                  instancePath: instancePath + "/cameras/" + i0,
+                                  parentData: data8,
+                                  parentDataProperty: i0,
+                                  rootData: rootData,
+                                  dynamicAnchors: dynamicAnchors
+                                }) || (vErrors = vErrors.concat(validate246.errors), errors = vErrors.length), _errs33 !== errors) break;
+                              }
+                            }
+                          }
+                          var valid13 = _errs31 === errors;
+                        } else valid13 = !0;
+                        if (valid13 && void 0 !== data.revision) {
+                          let data10 = data.revision, _errs34 = errors;
+                          if ("number" != typeof data10 || data10 % 1 || isNaN(data10) || !isFinite(data10)) return validate250.errors = [ {
+                            instancePath: instancePath + "/revision",
+                            schemaPath: "#/properties/revision/type",
+                            keyword: "type",
+                            params: {
+                              type: "integer"
+                            }
+                          } ], !1;
+                          if (errors === _errs34 && "number" == typeof data10 && isFinite(data10) && (data10 < 1 || isNaN(data10))) return validate250.errors = [ {
+                            instancePath: instancePath + "/revision",
+                            schemaPath: "#/properties/revision/minimum",
+                            keyword: "minimum",
+                            params: {
+                              comparison: ">=",
+                              limit: 1
+                            }
+                          } ], !1;
+                        }
+                      }
                     }
                   }
                 }

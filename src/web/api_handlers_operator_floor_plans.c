@@ -428,6 +428,8 @@ static bool parse_plan(
                        sizeof(plan->location_uuid)) ||
         !optional_uuid(body, "parent_plan_uuid", plan->parent_plan_uuid,
                        sizeof(plan->parent_plan_uuid)) ||
+        !number_field(body, "parent_x", 0.0, 1.0, 0.5, &plan->parent_x) ||
+        !number_field(body, "parent_y", 0.0, 1.0, 0.5, &plan->parent_y) ||
         !integer_field(body, "canvas_width", 400, 4000, 1200,
                        &plan->canvas_width) ||
         !integer_field(body, "canvas_height", 300, 4000, 800,
@@ -512,6 +514,8 @@ static cJSON *plan_json(
     } else {
         cJSON_AddNullToObject(root, "parent_plan_uuid");
     }
+    cJSON_AddNumberToObject(root, "parent_x", plan->parent_x);
+    cJSON_AddNumberToObject(root, "parent_y", plan->parent_y);
     cJSON_AddNumberToObject(root, "canvas_width", plan->canvas_width);
     cJSON_AddNumberToObject(root, "canvas_height", plan->canvas_height);
     if (plan->background_mime[0]) {
@@ -731,6 +735,64 @@ static bool placements_allowed(
     return allowed;
 }
 
+// GET omits cameras outside the operator's live-view scope. Preserve those
+// placements during a full PUT, since the client cannot include what it
+// cannot see. The submitted placements have already passed configure checks.
+static bool preserve_hidden_placements(
+    const user_t *user, const char *plan_uuid,
+    operator_floor_plan_camera_t **placements, int *placement_count,
+    http_response_t *res) {
+    operator_floor_plan_camera_t *stored = calloc(
+        OPERATOR_FLOOR_PLAN_MAX_CAMERAS, sizeof(*stored));
+    fleet_camera_t *visible = NULL;
+    int visible_count = 0;
+    int stored_count = stored ? db_operator_floor_plan_camera_list(
+        plan_uuid, stored, OPERATOR_FLOOR_PLAN_MAX_CAMERAS) : -1;
+    if (stored_count < 0 || !load_authorized_cameras(
+            user, AUTHZ_LIVE_VIEW, &visible, &visible_count)) {
+        free(stored);
+        free(visible);
+        http_response_set_json_error(res, 500, "Failed to load floor plan cameras");
+        return false;
+    }
+    int hidden_count = 0;
+    for (int index = 0; index < stored_count; index++) {
+        if (camera_allowed(stored[index].camera_uuid, visible,
+                           visible_count)) continue;
+        bool submitted = false;
+        for (int placement = 0; placement < *placement_count; placement++) {
+            if (strcmp(stored[index].camera_uuid,
+                       (*placements)[placement].camera_uuid) == 0) {
+                submitted = true;
+                break;
+            }
+        }
+        if (!submitted) stored[hidden_count++] = stored[index];
+    }
+    free(visible);
+    if (*placement_count + hidden_count > OPERATOR_FLOOR_PLAN_MAX_CAMERAS) {
+        free(stored);
+        http_response_set_json_error(res, 400, "Too many floor plan cameras");
+        return false;
+    }
+    if (hidden_count > 0) {
+        operator_floor_plan_camera_t *combined = realloc(
+            *placements, (size_t)(*placement_count + hidden_count) *
+                sizeof(**placements));
+        if (!combined) {
+            free(stored);
+            http_response_set_json_error(res, 500, "Memory allocation failed");
+            return false;
+        }
+        *placements = combined;
+        memcpy(combined + *placement_count, stored,
+               (size_t)hidden_count * sizeof(*stored));
+        *placement_count += hidden_count;
+    }
+    free(stored);
+    return true;
+}
+
 void handle_post_operator_floor_plan(const http_request_t *req,
                                      http_response_t *res) {
     user_t user;
@@ -790,6 +852,13 @@ void handle_put_operator_floor_plan(const http_request_t *req,
         return;
     }
     safe_strcpy(plan.uuid, uuid, sizeof(plan.uuid), 0);
+    if (!preserve_hidden_placements(&user, uuid, &placements,
+                                    &placement_count, res)) {
+        free(sketch_json);
+        free(placements);
+        cJSON_Delete(body);
+        return;
+    }
     db_operator_floor_plan_result_t result = db_operator_floor_plan_update(
         &plan, placements, placement_count, revision, sketch_json);
     free(sketch_json);
