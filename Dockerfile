@@ -155,6 +155,7 @@ RUN if [ "$DEB_BUILD" = "true" ]; then \
     fi
 
 # Build upstream SQLite (skipped for .deb builds which use system libsqlite3)
+# Use Debian's SQLite SONAME so the runtime can load either compatible library.
 RUN if [ "$DEB_BUILD" != "true" ]; then \
     cd /tmp && \
     wget -q "https://www.sqlite.org/${SQLITE_YEAR}/sqlite-autoconf-${SQLITE_AUTOCONF_VERSION}.tar.gz" && \
@@ -166,7 +167,8 @@ RUN if [ "$DEB_BUILD" != "true" ]; then \
     else \
       CONFIGURE_TARGET=""; \
     fi && \
-    ./configure $CONFIGURE_TARGET --prefix=/usr --libdir=/usr/lib --disable-static --disable-static-shell && \
+    ./configure $CONFIGURE_TARGET --prefix=/usr --libdir=/usr/lib \
+      --disable-static --disable-static-shell --soname=legacy && \
     make -j"$(nproc)" && \
     make install && \
     if [ "$TARGETARCH/$TARGETVARIANT" = "arm/v7" ]; then \
