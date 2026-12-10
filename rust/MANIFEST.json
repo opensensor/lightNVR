@@ -451,9 +451,9 @@
     },
     {
       "c": "src/database/db_recordings.c",
-      "c_sha256": "9255790616e7195708d4cd1ca1639aa8e294230d6aea9d22836ef2104b371f14",
+      "c_sha256": "f7d9aed1b366829ceba655d32401dab5dbce384f59b3390232ef0aa63333a17f",
       "rust": "generated/src__database__db_recordings.rs",
-      "rust_sha256": "75bd2f62aae02985498054ecce2d9e9d8de61201481d1510e33f19e67f74f3cc",
+      "rust_sha256": "59978c99825778f4e8ad8f5367a9fbfa1a072a764e37510a97be6ee543850f1a",
       "adapted": false
     },
     {

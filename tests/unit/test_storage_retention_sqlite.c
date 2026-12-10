@@ -116,9 +116,6 @@ void test_protected_recording_is_never_returned(void) {
     uint64_t id = add_recording_metadata(&m);
     TEST_ASSERT_NOT_EQUAL(0, id);
 
-    /* Mark as protected via the setter too, for belt-and-suspenders */
-    set_recording_protected(id, true);
-
     recording_metadata_t out[10];
     int n = get_recordings_for_retention("cam1", 7, 14, out, 10);
     TEST_ASSERT_EQUAL_INT(0, n);
@@ -248,9 +245,9 @@ void test_tiered_retention_respects_retention_override_days(void) {
 
     recording_metadata_t keep = make_recording("cam4", "/rec/override-keep.mp4",
                                                now - 20 * 86400, "scheduled", false);
+    keep.retention_override_days = 30;
     uint64_t keep_id = add_recording_metadata(&keep);
     TEST_ASSERT_NOT_EQUAL(0, keep_id);
-    TEST_ASSERT_EQUAL_INT(0, set_recording_retention_override(keep_id, 30));
 
     recording_metadata_t delete_me = make_recording("cam4", "/rec/override-delete.mp4",
                                                     now - 21 * 86400, "scheduled", false);
@@ -260,6 +257,7 @@ void test_tiered_retention_respects_retention_override_days(void) {
 
     recording_metadata_t plain = make_recording("cam4", "/rec/no-override.mp4",
                                                 now - 22 * 86400, "scheduled", false);
+    plain.retention_override_days = 0; // An unset value in zero-initialized metadata.
     add_recording_metadata(&plain);
 
     recording_metadata_t out[10];

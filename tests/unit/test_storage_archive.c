@@ -828,11 +828,19 @@ static void create_history_policy(void) {
 }
 
 static void test_policy_view_preserves_revision_and_legacy_fallback(void) {
-    recording(false);
+    uint64_t id = recording(false);
     create_history_policy();
     sql("UPDATE storage_policies SET revision=2,maximum_retention_days=7;");
     TEST_ASSERT_EQUAL_INT(1, scalar("SELECT maximum_retention_days FROM storage_recording_policies;"));
     TEST_ASSERT_EQUAL_INT(1, scalar("SELECT count(*) FROM storage_recording_policies;"));
+    const double multipliers[] = {1.0, 1.0, 1.0, 1.0};
+    recording_metadata_t candidate;
+    TEST_ASSERT_EQUAL_INT(1, get_recordings_for_tiered_retention(
+        "archive-camera", 30, multipliers, &candidate, 1));
+    TEST_ASSERT_EQUAL_UINT64(id, candidate.id);
+    TEST_ASSERT_EQUAL_INT(1, get_recordings_for_tiered_retention(
+        NULL, 30, multipliers, &candidate, 1));
+    TEST_ASSERT_EQUAL_UINT64(id, candidate.id);
     sql("UPDATE recordings SET storage_policy_version=NULL;");
     TEST_ASSERT_EQUAL_INT(7, scalar("SELECT maximum_retention_days FROM storage_recording_policies;"));
     sql("UPDATE recordings SET storage_policy_uuid=NULL,placement_reason='policy-primary:11111111-1111-4111-8111-111111111111';");

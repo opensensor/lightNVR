@@ -248,10 +248,11 @@ uint64_t add_recording_metadata(const recording_metadata_t *metadata) {
     const char *sql = "INSERT INTO recordings (stream_name, file_path, start_time, end_time, "
                       "size_bytes, width, height, fps, codec, is_complete, trigger_type, "
                       "retention_tier, disk_pressure_eligible, schedule_restricted, camera_uuid, "
-                      "storage_target_uuid, object_key, placement_reason, storage_policy_version) "
+                      "storage_target_uuid, object_key, placement_reason, storage_policy_version, "
+                      "protected, retention_override_days) "
                       "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
                       "COALESCE(NULLIF(?, ''), "
-                      "(SELECT camera_uuid FROM streams WHERE name = ?)), ?, ?, ?, ?);";
+                      "(SELECT camera_uuid FROM streams WHERE name = ?)), ?, ?, ?, ?, ?, ?);";
 
     rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
     if (rc != SQLITE_OK) {
@@ -318,6 +319,14 @@ uint64_t add_recording_metadata(const recording_metadata_t *metadata) {
     }
     if (policy_version > 0) sqlite3_bind_int64(stmt, 20, policy_version);
     else sqlite3_bind_null(stmt, 20);
+    sqlite3_bind_int(stmt, 21, metadata->protected ? 1 : 0);
+    // Most callers zero-initialize metadata. Apply an indefinite override
+    // through set_recording_retention_override(), which accepts explicit zero.
+    if (metadata->retention_override_days > 0) {
+        sqlite3_bind_int(stmt, 22, metadata->retention_override_days);
+    } else {
+        sqlite3_bind_null(stmt, 22);
+    }
 
     // Execute statement
     rc = sqlite3_step(stmt);
@@ -1923,7 +1932,7 @@ int get_recordings_for_retention(const char *stream_name,
     sqlite3_bind_int64(stmt, 5, (sqlite3_int64)detection_cutoff);
     sqlite3_bind_int(stmt, 6, max_count);
 
-    while (sqlite3_step(stmt) == SQLITE_ROW && count < max_count) {
+    while (count < max_count && (rc = sqlite3_step(stmt)) == SQLITE_ROW) {
         recordings[count].id = (uint64_t)sqlite3_column_int64(stmt, 0);
 
         const char *stream = (const char *)sqlite3_column_text(stmt, 1);
@@ -1980,10 +1989,12 @@ int get_recordings_for_retention(const char *stream_name,
         count++;
     }
 
+    bool failed = rc != SQLITE_DONE && rc != SQLITE_ROW;
+    if (failed) log_error("Failed to read retention candidates: %s", sqlite3_errmsg(db));
     sqlite3_finalize(stmt);
     db_close_readonly_connection(db);
 
-    return count;
+    return failed ? -1 : count;
 }
 
 /**
@@ -2114,7 +2125,7 @@ int get_recordings_for_quota_enforcement(const char *stream_name,
  * Protected recordings are excluded (never considered orphaned).
  *
  * Uses a two-phase approach to avoid holding db_mutex during filesystem I/O:
- *   Phase 1: Under lock — get total count + fetch a limited batch of candidates
+ *   Phase 1: Under lock — fetch a limited batch of candidates
  *   Phase 2: Without lock — check access() on each candidate path
  *
  * @param recordings Array to fill with recording metadata
@@ -2146,40 +2157,9 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
     // Only the default recording target (and legacy unattributed rows) belongs
     // to this cleanup. Archive targets can disappear temporarily; access() on
     // their paths cannot establish that an archived recording was deleted.
-    // Phase 1a: Get total count of eligible recordings (fast, index-only)
-    int total_count = 0;
     pthread_mutex_lock(db_mutex);
 
-    const char *count_sql =
-        "SELECT COUNT(*) FROM recordings "
-        "WHERE is_complete = 1 AND protected = 0 "
-        "AND deletion_pending=0 AND NOT EXISTS(SELECT 1 FROM storage_targets t WHERE "
-        "t.uuid=recordings.storage_target_uuid AND t.target_type='s3') "
-        "AND (storage_target_uuid IS NULL OR EXISTS(SELECT 1 FROM storage_targets t "
-        "WHERE t.uuid=recordings.storage_target_uuid AND t.is_default=1)) "
-        "AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=recordings.id) "
-        "AND NOT EXISTS(SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id "
-        "AND j.state<>'completed') "";";
-
-    rc = sqlite3_prepare_v2(db, count_sql, -1, &stmt, NULL);
-    if (rc != SQLITE_OK) {
-        log_error("Failed to prepare orphan count query: %s", sqlite3_errmsg(db));
-        pthread_mutex_unlock(db_mutex);
-        return -1;
-    }
-    if (sqlite3_step(stmt) == SQLITE_ROW) {
-        total_count = sqlite3_column_int(stmt, 0);
-    }
-    sqlite3_finalize(stmt);
-
-    if (total_count == 0) {
-        if (total_checked) *total_checked = 0;
-        pthread_mutex_unlock(db_mutex);
-        return 0;
-    }
-
-    // Phase 1b: Fetch a limited batch of candidates (oldest first)
-    // We fetch up to max_count candidates and will check them for orphans.
+    // Phase 1: Fetch a limited batch of candidates (oldest first).
     const char *sql =
         "SELECT id, stream_name, file_path, start_time, end_time, "
         "size_bytes, width, height, fps, codec, is_complete, trigger_type "
@@ -2207,7 +2187,7 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
 
     // Read all candidates into the output buffer (reuse it as scratch space)
     int candidates = 0;
-    while (sqlite3_step(stmt) == SQLITE_ROW && candidates < max_count) {
+    while (candidates < max_count && (rc = sqlite3_step(stmt)) == SQLITE_ROW) {
         recordings[candidates].id = (uint64_t)sqlite3_column_int64(stmt, 0);
 
         const char *stream = (const char *)sqlite3_column_text(stmt, 1);
@@ -2256,9 +2236,12 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
         candidates++;
     }
 
+    bool failed = rc != SQLITE_DONE && rc != SQLITE_ROW;
+    if (failed) log_error("Failed to read orphan candidates: %s", sqlite3_errmsg(db));
     sqlite3_finalize(stmt);
     pthread_mutex_unlock(db_mutex);
-    if (total_checked) *total_checked = candidates;
+    if (total_checked) *total_checked = failed ? 0 : candidates;
+    if (failed) return -1;
     // --- db_mutex released: filesystem I/O below does not block DB writers ---
 
     // Phase 2: Check which candidates are orphaned (file missing on disk)
@@ -2274,8 +2257,7 @@ int get_orphaned_db_entries(recording_metadata_t *recordings, int max_count,
         }
     }
 
-    log_info("Orphan check: %d candidates checked, %d orphaned (total recordings: %d)",
-             candidates, count, total_count);
+    log_info("Orphan check: %d candidates checked, %d orphaned", candidates, count);
     return count;
 }
 
@@ -2335,13 +2317,11 @@ int get_recordings_for_tiered_retention(const char *stream_name,
               "  (retention_tier = 2 AND start_time < ?) OR "
               "  (retention_tier = 3 AND start_time < ?)"
               ") OR EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 "
-              "AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1) "
               "AND p.maximum_retention_days>0 AND start_time < "
               "strftime('%s','now')-p.maximum_retention_days*86400)) "
               "AND (retention_override_days IS NULL OR retention_override_days<0 "
               "  OR (retention_override_days>0 AND start_time < (strftime('%s', 'now') - retention_override_days * 86400))) "
               "AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 "
-              "AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1) "
               "AND p.minimum_retention_days>0 AND start_time >= "
               "strftime('%s','now')-p.minimum_retention_days*86400) "
               "ORDER BY retention_tier DESC, start_time ASC "
@@ -2362,13 +2342,11 @@ int get_recordings_for_tiered_retention(const char *stream_name,
               "  (retention_tier = 2 AND start_time < ?) OR "
               "  (retention_tier = 3 AND start_time < ?)"
               ") OR EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 "
-              "AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1) "
               "AND p.maximum_retention_days>0 AND start_time < "
               "strftime('%s','now')-p.maximum_retention_days*86400)) "
               "AND (retention_override_days IS NULL OR retention_override_days<0 "
               "  OR (retention_override_days>0 AND start_time < (strftime('%s', 'now') - retention_override_days * 86400))) "
               "AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 "
-              "AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1) "
               "AND p.minimum_retention_days>0 AND start_time >= "
               "strftime('%s','now')-p.minimum_retention_days*86400) "
               "ORDER BY retention_tier DESC, start_time ASC "
@@ -2482,17 +2460,13 @@ static int get_pressure_cleanup_recordings(
         "AND NOT EXISTS (SELECT 1 FROM storage_migration_jobs j WHERE " \
         "j.recording_id=recordings.id AND " \
         "j.state NOT IN ('completed','failed','cancelled')) " \
-        "AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 " \
-        "AND p.uuid=substr(COALESCE(placement_reason,'')," \
-        "instr(COALESCE(placement_reason,''),':')+1) AND (" \
+        "AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND (" \
         "(p.migration_target_uuid IS NOT NULL AND (p.archive_after_seconds>=0 OR " \
         "p.archive_protected=1 OR p.archive_on_pressure=1 OR p.migration_after_days>0)) OR " \
         "p.required_copy_count>1 OR (p.minimum_retention_days>0 AND " \
         "start_time>=strftime('%s','now')-p.minimum_retention_days*86400))) "
 #define POLICY_PRESSURE_ORDER \
-        "COALESCE((SELECT p.pressure_priority FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND " \
-        "p.uuid=substr(COALESCE(placement_reason,'')," \
-        "instr(COALESCE(placement_reason,''),':')+1)),100) ASC, "
+        "COALESCE((SELECT p.pressure_priority FROM storage_recording_policies p WHERE p.recording_id=recordings.id),100) ASC, "
 
     const char *global_sql =
         "SELECT id, stream_name, file_path, start_time, end_time, "

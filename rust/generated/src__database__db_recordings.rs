@@ -1090,7 +1090,7 @@ pub unsafe extern "C" fn add_recording_metadata(
         );
     }
     pthread_mutex_lock(db_mutex);
-    let mut sql: *const ::core::ffi::c_char = b"INSERT INTO recordings (stream_name, file_path, start_time, end_time, size_bytes, width, height, fps, codec, is_complete, trigger_type, retention_tier, disk_pressure_eligible, schedule_restricted, camera_uuid, storage_target_uuid, object_key, placement_reason, storage_policy_version) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), (SELECT camera_uuid FROM streams WHERE name = ?)), ?, ?, ?, ?);\0"
+    let mut sql: *const ::core::ffi::c_char = b"INSERT INTO recordings (stream_name, file_path, start_time, end_time, size_bytes, width, height, fps, codec, is_complete, trigger_type, retention_tier, disk_pressure_eligible, schedule_restricted, camera_uuid, storage_target_uuid, object_key, placement_reason, storage_policy_version, protected, retention_override_days) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, COALESCE(NULLIF(?, ''), (SELECT camera_uuid FROM streams WHERE name = ?)), ?, ?, ?, ?, ?, ?);\0"
         .as_ptr() as *const ::core::ffi::c_char;
     rc = sqlite3_prepare_v2(
         db,
@@ -1262,6 +1262,24 @@ pub unsafe extern "C" fn add_recording_metadata(
         );
     } else {
         sqlite3_bind_null(stmt, 20 as ::core::ffi::c_int);
+    }
+    sqlite3_bind_int(
+        stmt,
+        21 as ::core::ffi::c_int,
+        if (*metadata).protected as ::core::ffi::c_int != 0 {
+            1 as ::core::ffi::c_int
+        } else {
+            0 as ::core::ffi::c_int
+        },
+    );
+    if (*metadata).retention_override_days > 0 as ::core::ffi::c_int {
+        sqlite3_bind_int(
+            stmt,
+            22 as ::core::ffi::c_int,
+            (*metadata).retention_override_days,
+        );
+    } else {
+        sqlite3_bind_null(stmt, 22 as ::core::ffi::c_int);
     }
     rc = sqlite3_step(stmt);
     if rc != SQLITE_DONE {
@@ -5594,7 +5612,10 @@ pub unsafe extern "C" fn get_recordings_for_retention(
         detection_cutoff as sqlite3_int64,
     );
     sqlite3_bind_int(stmt, 6 as ::core::ffi::c_int, max_count);
-    while sqlite3_step(stmt) == SQLITE_ROW && count < max_count {
+    while count < max_count && {
+        rc = sqlite3_step(stmt);
+        rc == SQLITE_ROW
+    } {
         (*recordings.offset(count as isize)).id =
             sqlite3_column_int64(stmt, 0 as ::core::ffi::c_int) as uint64_t;
         let mut stream: *const ::core::ffi::c_char =
@@ -5681,9 +5702,23 @@ pub unsafe extern "C" fn get_recordings_for_retention(
         }
         count += 1;
     }
+    let mut failed: bool = rc != SQLITE_DONE && rc != SQLITE_ROW;
+    if failed {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_ERROR,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Failed to read retention candidates: %s\0".as_ptr() as *const ::core::ffi::c_char,
+            sqlite3_errmsg(db),
+        );
+    }
     sqlite3_finalize(stmt);
     db_close_readonly_connection(db);
-    return count;
+    return if failed as ::core::ffi::c_int != 0 {
+        -1 as ::core::ffi::c_int
+    } else {
+        count
+    };
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn get_recordings_for_quota_enforcement(
@@ -5865,39 +5900,7 @@ pub unsafe extern "C" fn get_orphaned_db_entries(
         );
         return -1 as ::core::ffi::c_int;
     }
-    let mut total_count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     pthread_mutex_lock(db_mutex);
-    let mut count_sql: *const ::core::ffi::c_char = b"SELECT COUNT(*) FROM recordings WHERE is_complete = 1 AND protected = 0 AND deletion_pending=0 AND NOT EXISTS(SELECT 1 FROM storage_targets t WHERE t.uuid=recordings.storage_target_uuid AND t.target_type='s3') AND (storage_target_uuid IS NULL OR EXISTS(SELECT 1 FROM storage_targets t WHERE t.uuid=recordings.storage_target_uuid AND t.is_default=1)) AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=recordings.id) AND NOT EXISTS(SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id AND j.state<>'completed') ;\0"
-        .as_ptr() as *const ::core::ffi::c_char;
-    rc = sqlite3_prepare_v2(
-        db,
-        count_sql,
-        -1 as ::core::ffi::c_int,
-        &raw mut stmt,
-        ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
-    );
-    if rc != SQLITE_OK {
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_ERROR,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"Failed to prepare orphan count query: %s\0".as_ptr() as *const ::core::ffi::c_char,
-            sqlite3_errmsg(db),
-        );
-        pthread_mutex_unlock(db_mutex);
-        return -1 as ::core::ffi::c_int;
-    }
-    if sqlite3_step(stmt) == SQLITE_ROW {
-        total_count = sqlite3_column_int(stmt, 0 as ::core::ffi::c_int);
-    }
-    sqlite3_finalize(stmt);
-    if total_count == 0 as ::core::ffi::c_int {
-        if !total_checked.is_null() {
-            *total_checked = 0 as ::core::ffi::c_int;
-        }
-        pthread_mutex_unlock(db_mutex);
-        return 0 as ::core::ffi::c_int;
-    }
     let mut sql: *const ::core::ffi::c_char = b"SELECT id, stream_name, file_path, start_time, end_time, size_bytes, width, height, fps, codec, is_complete, trigger_type FROM recordings WHERE is_complete = 1 AND protected = 0 AND deletion_pending=0 AND NOT EXISTS(SELECT 1 FROM storage_targets t WHERE t.uuid=recordings.storage_target_uuid AND t.target_type='s3') AND (storage_target_uuid IS NULL OR EXISTS(SELECT 1 FROM storage_targets t WHERE t.uuid=recordings.storage_target_uuid AND t.is_default=1)) AND NOT EXISTS(SELECT 1 FROM storage_recording_copies c WHERE c.recording_id=recordings.id) AND NOT EXISTS(SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id AND j.state<>'completed') ORDER BY start_time ASC LIMIT ?;\0"
         .as_ptr() as *const ::core::ffi::c_char;
     rc = sqlite3_prepare_v2(
@@ -5921,7 +5924,10 @@ pub unsafe extern "C" fn get_orphaned_db_entries(
     }
     sqlite3_bind_int(stmt, 1 as ::core::ffi::c_int, max_count);
     let mut candidates: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while sqlite3_step(stmt) == SQLITE_ROW && candidates < max_count {
+    while candidates < max_count && {
+        rc = sqlite3_step(stmt);
+        rc == SQLITE_ROW
+    } {
         (*recordings.offset(candidates as isize)).id =
             sqlite3_column_int64(stmt, 0 as ::core::ffi::c_int) as uint64_t;
         let mut stream: *const ::core::ffi::c_char =
@@ -6004,10 +6010,27 @@ pub unsafe extern "C" fn get_orphaned_db_entries(
         }
         candidates += 1;
     }
+    let mut failed: bool = rc != SQLITE_DONE && rc != SQLITE_ROW;
+    if failed {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_ERROR,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Failed to read orphan candidates: %s\0".as_ptr() as *const ::core::ffi::c_char,
+            sqlite3_errmsg(db),
+        );
+    }
     sqlite3_finalize(stmt);
     pthread_mutex_unlock(db_mutex);
     if !total_checked.is_null() {
-        *total_checked = candidates;
+        *total_checked = if failed as ::core::ffi::c_int != 0 {
+            0 as ::core::ffi::c_int
+        } else {
+            candidates
+        };
+    }
+    if failed {
+        return -1 as ::core::ffi::c_int;
     }
     let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     while i < candidates {
@@ -6029,11 +6052,10 @@ pub unsafe extern "C" fn get_orphaned_db_entries(
         log_level_t::LOG_LEVEL_INFO,
         LOG_COMPONENT,
         _log_stream_name,
-        b"Orphan check: %d candidates checked, %d orphaned (total recordings: %d)\0".as_ptr()
+        b"Orphan check: %d candidates checked, %d orphaned\0".as_ptr()
             as *const ::core::ffi::c_char,
         candidates,
         count,
-        total_count,
     );
     return count;
 }
@@ -6089,10 +6111,10 @@ pub unsafe extern "C" fn get_recordings_for_tiered_retention(
     }
     let mut sql: *const ::core::ffi::c_char = ::core::ptr::null::<::core::ffi::c_char>();
     if !stream_name.is_null() {
-        sql = b"SELECT id, stream_name, file_path, start_time, end_time, size_bytes, width, height, fps, codec, is_complete, trigger_type, protected, retention_override_days, retention_tier, disk_pressure_eligible, schedule_restricted FROM recordings WHERE stream_name = ? AND protected = 0 AND deletion_pending=0 AND is_complete = 1 AND NOT EXISTS (SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id AND j.state NOT IN ('completed','failed','cancelled')) AND ((  (retention_tier = 0 AND start_time < ?) OR   (retention_tier = 1 AND start_time < ?) OR   (retention_tier = 2 AND start_time < ?) OR   (retention_tier = 3 AND start_time < ?)) OR EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1) AND p.maximum_retention_days>0 AND start_time < strftime('%s','now')-p.maximum_retention_days*86400)) AND (retention_override_days IS NULL OR retention_override_days<0   OR (retention_override_days>0 AND start_time < (strftime('%s', 'now') - retention_override_days * 86400))) AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1) AND p.minimum_retention_days>0 AND start_time >= strftime('%s','now')-p.minimum_retention_days*86400) ORDER BY retention_tier DESC, start_time ASC LIMIT ?;\0"
+        sql = b"SELECT id, stream_name, file_path, start_time, end_time, size_bytes, width, height, fps, codec, is_complete, trigger_type, protected, retention_override_days, retention_tier, disk_pressure_eligible, schedule_restricted FROM recordings WHERE stream_name = ? AND protected = 0 AND deletion_pending=0 AND is_complete = 1 AND NOT EXISTS (SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id AND j.state NOT IN ('completed','failed','cancelled')) AND ((  (retention_tier = 0 AND start_time < ?) OR   (retention_tier = 1 AND start_time < ?) OR   (retention_tier = 2 AND start_time < ?) OR   (retention_tier = 3 AND start_time < ?)) OR EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND p.maximum_retention_days>0 AND start_time < strftime('%s','now')-p.maximum_retention_days*86400)) AND (retention_override_days IS NULL OR retention_override_days<0   OR (retention_override_days>0 AND start_time < (strftime('%s', 'now') - retention_override_days * 86400))) AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND p.minimum_retention_days>0 AND start_time >= strftime('%s','now')-p.minimum_retention_days*86400) ORDER BY retention_tier DESC, start_time ASC LIMIT ?;\0"
             .as_ptr() as *const ::core::ffi::c_char;
     } else {
-        sql = b"SELECT id, stream_name, file_path, start_time, end_time, size_bytes, width, height, fps, codec, is_complete, trigger_type, protected, retention_override_days, retention_tier, disk_pressure_eligible, schedule_restricted FROM recordings WHERE protected = 0 AND deletion_pending=0 AND is_complete = 1 AND NOT EXISTS (SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id AND j.state NOT IN ('completed','failed','cancelled')) AND ((  (retention_tier = 0 AND start_time < ?) OR   (retention_tier = 1 AND start_time < ?) OR   (retention_tier = 2 AND start_time < ?) OR   (retention_tier = 3 AND start_time < ?)) OR EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1) AND p.maximum_retention_days>0 AND start_time < strftime('%s','now')-p.maximum_retention_days*86400)) AND (retention_override_days IS NULL OR retention_override_days<0   OR (retention_override_days>0 AND start_time < (strftime('%s', 'now') - retention_override_days * 86400))) AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1) AND p.minimum_retention_days>0 AND start_time >= strftime('%s','now')-p.minimum_retention_days*86400) ORDER BY retention_tier DESC, start_time ASC LIMIT ?;\0"
+        sql = b"SELECT id, stream_name, file_path, start_time, end_time, size_bytes, width, height, fps, codec, is_complete, trigger_type, protected, retention_override_days, retention_tier, disk_pressure_eligible, schedule_restricted FROM recordings WHERE protected = 0 AND deletion_pending=0 AND is_complete = 1 AND NOT EXISTS (SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id AND j.state NOT IN ('completed','failed','cancelled')) AND ((  (retention_tier = 0 AND start_time < ?) OR   (retention_tier = 1 AND start_time < ?) OR   (retention_tier = 2 AND start_time < ?) OR   (retention_tier = 3 AND start_time < ?)) OR EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND p.maximum_retention_days>0 AND start_time < strftime('%s','now')-p.maximum_retention_days*86400)) AND (retention_override_days IS NULL OR retention_override_days<0   OR (retention_override_days>0 AND start_time < (strftime('%s', 'now') - retention_override_days * 86400))) AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND p.minimum_retention_days>0 AND start_time >= strftime('%s','now')-p.minimum_retention_days*86400) ORDER BY retention_tier DESC, start_time ASC LIMIT ?;\0"
             .as_ptr() as *const ::core::ffi::c_char;
     }
     rc = sqlite3_prepare_v2(
@@ -6290,11 +6312,11 @@ unsafe extern "C" fn get_pressure_cleanup_recordings(
         );
         return -1 as ::core::ffi::c_int;
     }
-    let mut global_sql: *const ::core::ffi::c_char = b"SELECT id, stream_name, file_path, start_time, end_time, size_bytes, width, height, fps, codec, is_complete, trigger_type, protected, retention_override_days, retention_tier, disk_pressure_eligible, schedule_restricted, COALESCE(storage_target_uuid,''), COALESCE(object_key,''), COALESCE(placement_reason,''), COALESCE(storage_policy_version,0) FROM recordings WHERE protected = 0 AND deletion_pending=0 AND disk_pressure_eligible = 1 AND is_complete = 1 AND deletion_pending=0 AND NOT EXISTS (SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id AND j.state NOT IN ('completed','failed','cancelled')) AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1) AND ((p.migration_target_uuid IS NOT NULL AND (p.archive_after_seconds>=0 OR p.archive_protected=1 OR p.archive_on_pressure=1 OR p.migration_after_days>0)) OR p.required_copy_count>1 OR (p.minimum_retention_days>0 AND start_time>=strftime('%s','now')-p.minimum_retention_days*86400))) ORDER BY COALESCE((SELECT p.pressure_priority FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1)),100) ASC, retention_tier DESC, CASE WHEN retention_override_days IS NULL OR retention_override_days < 0 THEN 0 ELSE 1 END ASC, CASE WHEN trigger_type = 'detection' THEN 1 ELSE 0 END ASC, start_time ASC LIMIT ?;\0"
+    let mut global_sql: *const ::core::ffi::c_char = b"SELECT id, stream_name, file_path, start_time, end_time, size_bytes, width, height, fps, codec, is_complete, trigger_type, protected, retention_override_days, retention_tier, disk_pressure_eligible, schedule_restricted, COALESCE(storage_target_uuid,''), COALESCE(object_key,''), COALESCE(placement_reason,''), COALESCE(storage_policy_version,0) FROM recordings WHERE protected = 0 AND deletion_pending=0 AND disk_pressure_eligible = 1 AND is_complete = 1 AND deletion_pending=0 AND NOT EXISTS (SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id AND j.state NOT IN ('completed','failed','cancelled')) AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND ((p.migration_target_uuid IS NOT NULL AND (p.archive_after_seconds>=0 OR p.archive_protected=1 OR p.archive_on_pressure=1 OR p.migration_after_days>0)) OR p.required_copy_count>1 OR (p.minimum_retention_days>0 AND start_time>=strftime('%s','now')-p.minimum_retention_days*86400))) ORDER BY COALESCE((SELECT p.pressure_priority FROM storage_recording_policies p WHERE p.recording_id=recordings.id),100) ASC, retention_tier DESC, CASE WHEN retention_override_days IS NULL OR retention_override_days < 0 THEN 0 ELSE 1 END ASC, CASE WHEN trigger_type = 'detection' THEN 1 ELSE 0 END ASC, start_time ASC LIMIT ?;\0"
         .as_ptr() as *const ::core::ffi::c_char;
-    let mut target_sql: *const ::core::ffi::c_char = b"SELECT id, stream_name, file_path, start_time, end_time, size_bytes, width, height, fps, codec, is_complete, trigger_type, protected, retention_override_days, retention_tier, disk_pressure_eligible, schedule_restricted, COALESCE(storage_target_uuid,''), COALESCE(object_key,''), COALESCE(placement_reason,''), COALESCE(storage_policy_version,0) FROM recordings WHERE protected = 0 AND deletion_pending=0 AND disk_pressure_eligible = 1 AND is_complete = 1 AND storage_target_uuid = ? AND deletion_pending=0 AND NOT EXISTS (SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id AND j.state NOT IN ('completed','failed','cancelled')) AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1) AND ((p.migration_target_uuid IS NOT NULL AND (p.archive_after_seconds>=0 OR p.archive_protected=1 OR p.archive_on_pressure=1 OR p.migration_after_days>0)) OR p.required_copy_count>1 OR (p.minimum_retention_days>0 AND start_time>=strftime('%s','now')-p.minimum_retention_days*86400))) ORDER BY COALESCE((SELECT p.pressure_priority FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1)),100) ASC, retention_tier DESC, CASE WHEN retention_override_days IS NULL OR retention_override_days < 0 THEN 0 ELSE 1 END ASC, CASE WHEN trigger_type = 'detection' THEN 1 ELSE 0 END ASC, start_time ASC LIMIT ?;\0"
+    let mut target_sql: *const ::core::ffi::c_char = b"SELECT id, stream_name, file_path, start_time, end_time, size_bytes, width, height, fps, codec, is_complete, trigger_type, protected, retention_override_days, retention_tier, disk_pressure_eligible, schedule_restricted, COALESCE(storage_target_uuid,''), COALESCE(object_key,''), COALESCE(placement_reason,''), COALESCE(storage_policy_version,0) FROM recordings WHERE protected = 0 AND deletion_pending=0 AND disk_pressure_eligible = 1 AND is_complete = 1 AND storage_target_uuid = ? AND deletion_pending=0 AND NOT EXISTS (SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id AND j.state NOT IN ('completed','failed','cancelled')) AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND ((p.migration_target_uuid IS NOT NULL AND (p.archive_after_seconds>=0 OR p.archive_protected=1 OR p.archive_on_pressure=1 OR p.migration_after_days>0)) OR p.required_copy_count>1 OR (p.minimum_retention_days>0 AND start_time>=strftime('%s','now')-p.minimum_retention_days*86400))) ORDER BY COALESCE((SELECT p.pressure_priority FROM storage_recording_policies p WHERE p.recording_id=recordings.id),100) ASC, retention_tier DESC, CASE WHEN retention_override_days IS NULL OR retention_override_days < 0 THEN 0 ELSE 1 END ASC, CASE WHEN trigger_type = 'detection' THEN 1 ELSE 0 END ASC, start_time ASC LIMIT ?;\0"
         .as_ptr() as *const ::core::ffi::c_char;
-    let mut default_target_sql: *const ::core::ffi::c_char = b"SELECT id, stream_name, file_path, start_time, end_time, size_bytes, width, height, fps, codec, is_complete, trigger_type, protected, retention_override_days, retention_tier, disk_pressure_eligible, schedule_restricted, COALESCE(storage_target_uuid,''), COALESCE(object_key,''), COALESCE(placement_reason,''), COALESCE(storage_policy_version,0) FROM recordings WHERE protected = 0 AND deletion_pending=0 AND disk_pressure_eligible = 1 AND is_complete = 1 AND (storage_target_uuid = ? OR storage_target_uuid IS NULL) AND deletion_pending=0 AND NOT EXISTS (SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id AND j.state NOT IN ('completed','failed','cancelled')) AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1) AND ((p.migration_target_uuid IS NOT NULL AND (p.archive_after_seconds>=0 OR p.archive_protected=1 OR p.archive_on_pressure=1 OR p.migration_after_days>0)) OR p.required_copy_count>1 OR (p.minimum_retention_days>0 AND start_time>=strftime('%s','now')-p.minimum_retention_days*86400))) ORDER BY COALESCE((SELECT p.pressure_priority FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.uuid=substr(COALESCE(placement_reason,''),instr(COALESCE(placement_reason,''),':')+1)),100) ASC, retention_tier DESC, CASE WHEN retention_override_days IS NULL OR retention_override_days < 0 THEN 0 ELSE 1 END ASC, CASE WHEN trigger_type = 'detection' THEN 1 ELSE 0 END ASC, start_time ASC LIMIT ?;\0"
+    let mut default_target_sql: *const ::core::ffi::c_char = b"SELECT id, stream_name, file_path, start_time, end_time, size_bytes, width, height, fps, codec, is_complete, trigger_type, protected, retention_override_days, retention_tier, disk_pressure_eligible, schedule_restricted, COALESCE(storage_target_uuid,''), COALESCE(object_key,''), COALESCE(placement_reason,''), COALESCE(storage_policy_version,0) FROM recordings WHERE protected = 0 AND deletion_pending=0 AND disk_pressure_eligible = 1 AND is_complete = 1 AND (storage_target_uuid = ? OR storage_target_uuid IS NULL) AND deletion_pending=0 AND NOT EXISTS (SELECT 1 FROM storage_migration_jobs j WHERE j.recording_id=recordings.id AND j.state NOT IN ('completed','failed','cancelled')) AND NOT EXISTS (SELECT 1 FROM storage_recording_policies p WHERE p.recording_id=recordings.id AND p.enabled=1 AND ((p.migration_target_uuid IS NOT NULL AND (p.archive_after_seconds>=0 OR p.archive_protected=1 OR p.archive_on_pressure=1 OR p.migration_after_days>0)) OR p.required_copy_count>1 OR (p.minimum_retention_days>0 AND start_time>=strftime('%s','now')-p.minimum_retention_days*86400))) ORDER BY COALESCE((SELECT p.pressure_priority FROM storage_recording_policies p WHERE p.recording_id=recordings.id),100) ASC, retention_tier DESC, CASE WHEN retention_override_days IS NULL OR retention_override_days < 0 THEN 0 ELSE 1 END ASC, CASE WHEN trigger_type = 'detection' THEN 1 ELSE 0 END ASC, start_time ASC LIMIT ?;\0"
         .as_ptr() as *const ::core::ffi::c_char;
     let mut selected_sql: *const ::core::ffi::c_char = global_sql;
     if !storage_target_uuid.is_null() {
