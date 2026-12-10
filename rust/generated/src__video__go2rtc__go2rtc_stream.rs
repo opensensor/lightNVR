@@ -1255,10 +1255,9 @@ unsafe extern "C" fn go2rtc_rtsp_fragment_key_supported(
     mut key: *const ::core::ffi::c_char,
     mut len: size_t,
 ) -> bool {
-    static mut known: [*const ::core::ffi::c_char; 9] = [
+    static mut known: [*const ::core::ffi::c_char; 8] = [
         b"transport\0".as_ptr() as *const ::core::ffi::c_char,
         b"timeout\0".as_ptr() as *const ::core::ffi::c_char,
-        b"backchannel\0".as_ptr() as *const ::core::ffi::c_char,
         b"media\0".as_ptr() as *const ::core::ffi::c_char,
         b"pkt_size\0".as_ptr() as *const ::core::ffi::c_char,
         b"log_level\0".as_ptr() as *const ::core::ffi::c_char,
@@ -1267,7 +1266,7 @@ unsafe extern "C" fn go2rtc_rtsp_fragment_key_supported(
         b"weak_timeout\0".as_ptr() as *const ::core::ffi::c_char,
     ];
     let mut i: size_t = 0 as size_t;
-    while i < ::core::mem::size_of::<[*const ::core::ffi::c_char; 9]>()
+    while i < ::core::mem::size_of::<[*const ::core::ffi::c_char; 8]>()
         .wrapping_div(::core::mem::size_of::<*const ::core::ffi::c_char>())
     {
         if strlen(known[i]) == len && strncmp(known[i], key, len) == 0 as ::core::ffi::c_int {
@@ -1341,42 +1340,51 @@ unsafe extern "C" fn go2rtc_sanitize_rtsp_fragments(
                     .as_ptr() as *const ::core::ffi::c_char,
                 stream_id,
             );
-        } else if !(force_video_only as ::core::ffi::c_int != 0
-            && key_len == 5 as size_t
-            && strncasecmp(
+        } else if !(key_len
+            == ::core::mem::size_of::<[::core::ffi::c_char; 12]>().wrapping_sub(1usize)
+            && strncmp(
                 tok,
-                b"media\0".as_ptr() as *const ::core::ffi::c_char,
-                5 as size_t,
+                b"backchannel\0".as_ptr() as *const ::core::ffi::c_char,
+                key_len,
             ) == 0 as ::core::ffi::c_int)
         {
-            if go2rtc_rtsp_fragment_key_supported(tok, key_len) {
-                if out.wrapping_add(tok_len).wrapping_add(1 as size_t) < url_size
-                    && out.wrapping_add(tok_len).wrapping_add(1 as size_t)
-                        < ::core::mem::size_of::<[::core::ffi::c_char; 2048]>()
-                {
-                    let c2rust_fresh5 = out;
-                    out = out.wrapping_add(1);
-                    rebuilt[c2rust_fresh5] = '#' as ::core::ffi::c_char;
-                    memcpy(
-                        (&raw mut rebuilt as *mut ::core::ffi::c_char).offset(out as isize)
-                            as *mut ::core::ffi::c_void,
-                        tok as *const ::core::ffi::c_void,
-                        tok_len,
-                    );
-                    out = out.wrapping_add(tok_len);
-                    rebuilt[out] = '\0' as ::core::ffi::c_char;
-                }
-            } else {
-                _log_message_ctx(
-                    log_level_t::LOG_LEVEL_WARN,
-                    LOG_COMPONENT,
-                    _log_stream_name,
-                    b"Stream %s: dropping unsupported RTSP source fragment '#%.*s' (value redacted; go2rtc would ignore it)\0"
-                        .as_ptr() as *const ::core::ffi::c_char,
-                    stream_id,
-                    key_len as ::core::ffi::c_int,
+            if !(force_video_only as ::core::ffi::c_int != 0
+                && key_len == 5 as size_t
+                && strncasecmp(
                     tok,
-                );
+                    b"media\0".as_ptr() as *const ::core::ffi::c_char,
+                    5 as size_t,
+                ) == 0 as ::core::ffi::c_int)
+            {
+                if go2rtc_rtsp_fragment_key_supported(tok, key_len) {
+                    if out.wrapping_add(tok_len).wrapping_add(1 as size_t) < url_size
+                        && out.wrapping_add(tok_len).wrapping_add(1 as size_t)
+                            < ::core::mem::size_of::<[::core::ffi::c_char; 2048]>()
+                    {
+                        let c2rust_fresh5 = out;
+                        out = out.wrapping_add(1);
+                        rebuilt[c2rust_fresh5] = '#' as ::core::ffi::c_char;
+                        memcpy(
+                            (&raw mut rebuilt as *mut ::core::ffi::c_char).offset(out as isize)
+                                as *mut ::core::ffi::c_void,
+                            tok as *const ::core::ffi::c_void,
+                            tok_len,
+                        );
+                        out = out.wrapping_add(tok_len);
+                        rebuilt[out] = '\0' as ::core::ffi::c_char;
+                    }
+                } else {
+                    _log_message_ctx(
+                        log_level_t::LOG_LEVEL_WARN,
+                        LOG_COMPONENT,
+                        _log_stream_name,
+                        b"Stream %s: dropping unsupported RTSP source fragment '#%.*s' (value redacted; go2rtc would ignore it)\0"
+                            .as_ptr() as *const ::core::ffi::c_char,
+                        stream_id,
+                        key_len as ::core::ffi::c_int,
+                        tok,
+                    );
+                }
             }
         }
         if end.is_null() {
@@ -1917,27 +1925,36 @@ unsafe extern "C" fn go2rtc_stream_register_locked(
                 b"#media=video\0".as_ptr() as *const ::core::ffi::c_char,
             );
         }
-        if backchannel_enabled {
-            snprintf(
-                (&raw mut fragment_params as *mut ::core::ffi::c_char).offset(offset as isize),
-                ::core::mem::size_of::<[::core::ffi::c_char; 256]>().wrapping_sub(offset as size_t),
-                b"#backchannel=1\0".as_ptr() as *const ::core::ffi::c_char,
-            );
-        }
-        let mut new_url: [::core::ffi::c_char; 2048] = [0; 2048];
         snprintf(
-            &raw mut new_url as *mut ::core::ffi::c_char,
-            URL_BUFFER_SIZE as size_t,
-            b"%s%s\0".as_ptr() as *const ::core::ffi::c_char,
-            &raw mut modified_url as *mut ::core::ffi::c_char,
+            (&raw mut fragment_params as *mut ::core::ffi::c_char).offset(offset as isize),
+            ::core::mem::size_of::<[::core::ffi::c_char; 256]>().wrapping_sub(offset as size_t),
+            b"#backchannel=%d\0".as_ptr() as *const ::core::ffi::c_char,
+            if backchannel_enabled as ::core::ffi::c_int != 0 {
+                1 as ::core::ffi::c_int
+            } else {
+                0 as ::core::ffi::c_int
+            },
+        );
+        let mut url_len: size_t = strlen(&raw mut modified_url as *mut ::core::ffi::c_char);
+        let mut remaining: size_t =
+            ::core::mem::size_of::<[::core::ffi::c_char; 2048]>().wrapping_sub(url_len);
+        let mut appended: ::core::ffi::c_int = snprintf(
+            (&raw mut modified_url as *mut ::core::ffi::c_char).offset(url_len as isize),
+            remaining,
+            b"%s\0".as_ptr() as *const ::core::ffi::c_char,
             &raw mut fragment_params as *mut ::core::ffi::c_char,
         );
-        safe_strcpy(
-            &raw mut modified_url as *mut ::core::ffi::c_char,
-            &raw mut new_url as *mut ::core::ffi::c_char,
-            URL_BUFFER_SIZE as size_t,
-            0 as size_t,
-        );
+        if appended < 0 as ::core::ffi::c_int || appended as size_t >= remaining {
+            _log_message_ctx(
+                log_level_t::LOG_LEVEL_ERROR,
+                LOG_COMPONENT,
+                _log_stream_name,
+                b"RTSP URL is too long after adding go2rtc options for stream %s\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+                stream_id,
+            );
+            return r#false != 0;
+        }
     } else {
         _log_message_ctx(
             log_level_t::LOG_LEVEL_INFO,

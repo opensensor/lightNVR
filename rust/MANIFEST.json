@@ -1004,9 +1004,9 @@
     },
     {
       "c": "src/video/go2rtc/go2rtc_stream.c",
-      "c_sha256": "99771db2618d331fe7d2b48091b959666d0862a25cbffa6299139e98b35ce441",
+      "c_sha256": "cd9d6ae047354c3aeff3450fbe136f39b4ddc610e6f00f2171822603ca36201e",
       "rust": "generated/src__video__go2rtc__go2rtc_stream.rs",
-      "rust_sha256": "2290c77078753b6ad74ff14c2baea091cddec61593f725078144dccf0ac10823",
+      "rust_sha256": "5f1899e4fb074e282691757e02942ba6771627ff3c231407925c84e8050f1c2c",
       "adapted": false
     },
     {
