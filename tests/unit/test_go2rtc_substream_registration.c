@@ -107,7 +107,7 @@ void test_substream_keeps_video_fallback_after_h264_main_registration(void) {
     TEST_ASSERT_EQUAL_STRING("Front Gate_sub", registered_name);
     TEST_ASSERT_EQUAL_INT(2, source_count);
     TEST_ASSERT_EQUAL_STRING(
-        "rtsp://viewer:secret@camera/stream8#transport=tcp#timeout=30",
+        "rtsp://viewer:secret@camera/stream8#transport=tcp#timeout=30#backchannel=0",
         registered_sources[0]);
     TEST_ASSERT_EQUAL_STRING("ffmpeg:Front Gate_sub#video=h264", registered_sources[1]);
 }
@@ -117,7 +117,7 @@ void test_substream_fallback_respects_hardware_opt_in_and_udp(void) {
     TEST_ASSERT_TRUE(go2rtc_stream_register_substream("camera_sub",
         "rtsp://camera/sub", NULL, NULL, STREAM_PROTOCOL_UDP));
     TEST_ASSERT_EQUAL_INT(3, source_count);
-    TEST_ASSERT_EQUAL_STRING("rtsp://camera/sub#transport=udp", registered_sources[0]);
+    TEST_ASSERT_EQUAL_STRING("rtsp://camera/sub#transport=udp#backchannel=0", registered_sources[0]);
     TEST_ASSERT_EQUAL_STRING("ffmpeg:camera_sub#video=h264#hardware", registered_sources[1]);
     TEST_ASSERT_EQUAL_STRING("ffmpeg:camera_sub#video=h264", registered_sources[2]);
 }
@@ -130,7 +130,8 @@ void test_hardware_preview_keeps_original_and_software_fallback(void) {
     TEST_ASSERT_TRUE(go2rtc_stream_register("camera", "rtsp://camera/main",
         NULL, NULL, false, STREAM_PROTOCOL_TCP, true, "hevc"));
     TEST_ASSERT_EQUAL_INT(4, source_count);
-    TEST_ASSERT_EQUAL_STRING("rtsp://camera/main#transport=tcp#timeout=30", registered_sources[0]);
+    TEST_ASSERT_EQUAL_STRING("rtsp://camera/main#transport=tcp#timeout=30#backchannel=0",
+                             registered_sources[0]);
     TEST_ASSERT_EQUAL_STRING("ffmpeg:camera#audio=aac#audio=opus", registered_sources[1]);
     TEST_ASSERT_EQUAL_STRING("ffmpeg:camera#video=h264#hardware#width=1920#height=540", registered_sources[2]);
     TEST_ASSERT_EQUAL_STRING("ffmpeg:camera#video=h264", registered_sources[3]);
@@ -160,7 +161,7 @@ void test_substream_fallback_preserves_instance_audio_policy(void) {
     TEST_ASSERT_TRUE(go2rtc_stream_register_substream("camera_sub",
         "rtsp://camera/sub#media=audio", NULL, NULL, STREAM_PROTOCOL_TCP));
     TEST_ASSERT_EQUAL_INT(2, source_count);
-    TEST_ASSERT_EQUAL_STRING("rtsp://camera/sub#transport=tcp#timeout=30#media=video",
+    TEST_ASSERT_EQUAL_STRING("rtsp://camera/sub#transport=tcp#timeout=30#media=video#backchannel=0",
                              registered_sources[0]);
     TEST_ASSERT_EQUAL_STRING("ffmpeg:camera_sub#video=h264", registered_sources[1]);
 }
@@ -191,16 +192,32 @@ void test_noaudio_fragment_suppresses_live_opus_source(void) {
 
 void test_audio_policy_suppresses_live_opus_source(void) {
     g_config.audio_disabled = true;
-    TEST_ASSERT_TRUE(go2rtc_stream_register("camera", "rtsp://camera/main",
-        NULL, NULL, false, STREAM_PROTOCOL_TCP, false, "h264"));
+    TEST_ASSERT_TRUE(go2rtc_stream_register("camera", "rtsp://camera/main#backchannel=1",
+        NULL, NULL, true, STREAM_PROTOCOL_TCP, false, "h264"));
     TEST_ASSERT_EQUAL_INT(1, source_count);
+    TEST_ASSERT_EQUAL_STRING("rtsp://camera/main#transport=tcp#timeout=30#media=video#backchannel=0",
+                             registered_sources[0]);
+}
+
+void test_rtsp_backchannel_follows_stream_settings(void) {
+    TEST_ASSERT_TRUE(go2rtc_stream_register("camera", "rtsps://camera/main#backchannel=1#backchannel=0",
+        NULL, NULL, false, STREAM_PROTOCOL_TCP, false, "h264"));
+    TEST_ASSERT_EQUAL_STRING("rtsps://camera/main#transport=tcp#timeout=30#backchannel=0",
+                             registered_sources[0]);
+
+    TEST_ASSERT_TRUE(go2rtc_stream_register("camera", "rtsps://camera/main#backchannel=0",
+        NULL, NULL, true, STREAM_PROTOCOL_TCP, false, "h264"));
+    TEST_ASSERT_EQUAL_STRING("rtsps://camera/main#transport=tcp#timeout=30#backchannel=1",
+                             registered_sources[0]);
 }
 
 /* #437: grid sub-streams must not gain a per-tile audio transcoder. */
 void test_substream_has_no_live_opus_source(void) {
     TEST_ASSERT_TRUE(go2rtc_stream_register_substream("camera_sub",
-        "rtsp://camera/sub", NULL, NULL, STREAM_PROTOCOL_TCP));
+        "rtsp://camera/sub#backchannel=1", NULL, NULL, STREAM_PROTOCOL_TCP));
     TEST_ASSERT_EQUAL_INT(2, source_count);
+    TEST_ASSERT_EQUAL_STRING("rtsp://camera/sub#transport=tcp#timeout=30#backchannel=0",
+                             registered_sources[0]);
     TEST_ASSERT_EQUAL_STRING("ffmpeg:camera_sub#video=h264", registered_sources[1]);
 }
 
@@ -221,6 +238,7 @@ int main(void) {
     RUN_TEST(test_main_stream_without_record_audio_keeps_live_opus_source);
     RUN_TEST(test_noaudio_fragment_suppresses_live_opus_source);
     RUN_TEST(test_audio_policy_suppresses_live_opus_source);
+    RUN_TEST(test_rtsp_backchannel_follows_stream_settings);
     RUN_TEST(test_substream_has_no_live_opus_source);
     RUN_TEST(test_substream_reports_registration_failure);
     return UNITY_END();
