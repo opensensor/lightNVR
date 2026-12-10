@@ -353,12 +353,6 @@ unsafe extern "C" fn valid_plan(
                 &raw const (*plan).parent_plan_uuid as *const ::core::ffi::c_char,
             ) as ::core::ffi::c_int
                 != 0)
-        && ((*plan).parent_plan_uuid[0usize] as ::core::ffi::c_int == '\0' as ::core::ffi::c_int
-            || (*plan).uuid[0usize] as ::core::ffi::c_int == '\0' as ::core::ffi::c_int
-            || strcmp(
-                &raw const (*plan).uuid as *const ::core::ffi::c_char,
-                &raw const (*plan).parent_plan_uuid as *const ::core::ffi::c_char,
-            ) != 0 as ::core::ffi::c_int)
         && (*plan).parent_x.is_finite() as ::core::ffi::c_int != 0
         && (*plan).parent_x >= 0.0f64
         && (*plan).parent_x <= 1.0f64
@@ -544,7 +538,7 @@ unsafe extern "C" fn parent_would_cycle_locked(
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     let mut result: ::core::ffi::c_int = sqlite3_prepare_v2(
         database,
-        b"WITH RECURSIVE ancestors(uuid) AS (SELECT ? UNION ALL SELECT p.parent_plan_uuid FROM operator_floor_plans p JOIN ancestors a ON p.uuid=a.uuid WHERE p.parent_plan_uuid IS NOT NULL) SELECT 1 FROM ancestors WHERE uuid=? LIMIT 1;\0"
+        b"WITH RECURSIVE ancestors(uuid) AS (SELECT ? UNION SELECT p.parent_plan_uuid FROM operator_floor_plans p JOIN ancestors a ON p.uuid=a.uuid WHERE p.parent_plan_uuid IS NOT NULL) SELECT 1 FROM ancestors WHERE uuid=? LIMIT 1;\0"
             .as_ptr() as *const ::core::ffi::c_char,
         -1 as ::core::ffi::c_int,
         &raw mut statement,
@@ -573,7 +567,7 @@ unsafe extern "C" fn parent_would_cycle_locked(
         );
         result = sqlite3_step(statement);
     }
-    let mut cycle: bool = result == SQLITE_ROW || result != SQLITE_DONE;
+    let mut cycle: bool = result != SQLITE_DONE;
     if !statement.is_null() {
         sqlite3_finalize(statement);
     }
