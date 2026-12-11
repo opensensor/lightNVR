@@ -739,8 +739,19 @@ pub unsafe extern "C" fn db_operator_floor_plan_create(
         return db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_INVALID;
     }
     pthread_mutex_lock(mutex);
+    let mut result: ::core::ffi::c_int = sqlite3_exec(
+        database,
+        b"BEGIN IMMEDIATE;\0".as_ptr() as *const ::core::ffi::c_char,
+        None,
+        NULL,
+        ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+    );
+    if result != SQLITE_OK {
+        pthread_mutex_unlock(mutex);
+        return db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_ERROR;
+    }
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-    let mut result: ::core::ffi::c_int = sqlite3_prepare_v2(
+    result = sqlite3_prepare_v2(
         database,
         b"SELECT COUNT(*) FROM operator_floor_plans;\0".as_ptr() as *const ::core::ffi::c_char,
         -1 as ::core::ffi::c_int,
@@ -755,6 +766,13 @@ pub unsafe extern "C" fn db_operator_floor_plan_create(
         sqlite3_finalize(statement);
     }
     if plan_count < 0 as ::core::ffi::c_int || plan_count >= OPERATOR_FLOOR_PLAN_MAX_VISIBLE {
+        sqlite3_exec(
+            database,
+            b"ROLLBACK;\0".as_ptr() as *const ::core::ffi::c_char,
+            None,
+            NULL,
+            ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+        );
         pthread_mutex_unlock(mutex);
         return db_operator_floor_plan_result_t(if plan_count < 0 as ::core::ffi::c_int {
             db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_ERROR.0
@@ -762,13 +780,6 @@ pub unsafe extern "C" fn db_operator_floor_plan_create(
             db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_LIMIT.0
         });
     }
-    sqlite3_exec(
-        database,
-        b"BEGIN IMMEDIATE;\0".as_ptr() as *const ::core::ffi::c_char,
-        None,
-        NULL,
-        ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
-    );
     statement = ::core::ptr::null_mut::<sqlite3_stmt>();
     result = sqlite3_prepare_v2(
         database,
@@ -860,13 +871,24 @@ pub unsafe extern "C" fn db_operator_floor_plan_create(
             db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_ERROR.0
         });
     }
-    sqlite3_exec(
+    result = sqlite3_exec(
         database,
         b"COMMIT;\0".as_ptr() as *const ::core::ffi::c_char,
         None,
         NULL,
         ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
     );
+    if result != SQLITE_OK {
+        sqlite3_exec(
+            database,
+            b"ROLLBACK;\0".as_ptr() as *const ::core::ffi::c_char,
+            None,
+            NULL,
+            ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+        );
+        pthread_mutex_unlock(mutex);
+        return db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_ERROR;
+    }
     safe_strcpy(
         &raw mut (*plan).name as *mut ::core::ffi::c_char,
         &raw mut name as *mut ::core::ffi::c_char,
@@ -908,6 +930,17 @@ pub unsafe extern "C" fn db_operator_floor_plan_update(
         return db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_INVALID;
     }
     pthread_mutex_lock(mutex);
+    let mut result: ::core::ffi::c_int = sqlite3_exec(
+        database,
+        b"BEGIN IMMEDIATE;\0".as_ptr() as *const ::core::ffi::c_char,
+        None,
+        NULL,
+        ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+    );
+    if result != SQLITE_OK {
+        pthread_mutex_unlock(mutex);
+        return db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_ERROR;
+    }
     let mut existing: operator_floor_plan_t = operator_floor_plan_t {
         uuid: [0; 37],
         name: [0; 128],
@@ -931,6 +964,13 @@ pub unsafe extern "C" fn db_operator_floor_plan_update(
     if outcome.0 != db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_OK.0
         || existing.revision != expected_revision
     {
+        sqlite3_exec(
+            database,
+            b"ROLLBACK;\0".as_ptr() as *const ::core::ffi::c_char,
+            None,
+            NULL,
+            ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+        );
         pthread_mutex_unlock(mutex);
         return db_operator_floor_plan_result_t(
             if outcome.0 == db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_OK.0 {
@@ -945,18 +985,18 @@ pub unsafe extern "C" fn db_operator_floor_plan_update(
         &raw mut (*plan).uuid as *mut ::core::ffi::c_char,
         &raw mut (*plan).parent_plan_uuid as *mut ::core::ffi::c_char,
     ) {
+        sqlite3_exec(
+            database,
+            b"ROLLBACK;\0".as_ptr() as *const ::core::ffi::c_char,
+            None,
+            NULL,
+            ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+        );
         pthread_mutex_unlock(mutex);
         return db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_CONFLICT;
     }
-    sqlite3_exec(
-        database,
-        b"BEGIN IMMEDIATE;\0".as_ptr() as *const ::core::ffi::c_char,
-        None,
-        NULL,
-        ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
-    );
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-    let mut result: ::core::ffi::c_int = sqlite3_prepare_v2(
+    result = sqlite3_prepare_v2(
         database,
         if !sketch_json.is_null() {
             b"UPDATE operator_floor_plans SET name=?,location_uuid=?,parent_plan_uuid=?,parent_x=?,parent_y=?,canvas_width=?,canvas_height=?,revision=revision+1,updated_at=strftime('%s','now'),sketch_json=? WHERE uuid=? AND revision=?;\0"
@@ -1102,13 +1142,24 @@ pub unsafe extern "C" fn db_operator_floor_plan_update(
             db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_ERROR.0
         });
     }
-    sqlite3_exec(
+    result = sqlite3_exec(
         database,
         b"COMMIT;\0".as_ptr() as *const ::core::ffi::c_char,
         None,
         NULL,
         ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
     );
+    if result != SQLITE_OK {
+        sqlite3_exec(
+            database,
+            b"ROLLBACK;\0".as_ptr() as *const ::core::ffi::c_char,
+            None,
+            NULL,
+            ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+        );
+        pthread_mutex_unlock(mutex);
+        return db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_ERROR;
+    }
     safe_strcpy(
         &raw mut (*plan).name as *mut ::core::ffi::c_char,
         &raw mut name as *mut ::core::ffi::c_char,

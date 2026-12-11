@@ -90,6 +90,45 @@ void test_create_update_and_delete_plan_camera_placements(void) {
         db_operator_floor_plan_delete(plan.uuid, plan.revision));
 }
 
+static int reject_commit(void *context) {
+    (void)context;
+    return 1;
+}
+
+void test_plan_writes_require_a_successful_transaction(void) {
+    sqlite3 *database = get_db_handle();
+    operator_floor_plan_t existing = make_plan("Existing plan");
+    operator_floor_plan_t new_plan = make_plan("New plan");
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_OK,
+        db_operator_floor_plan_create(&existing, NULL, 0, NULL));
+
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK,
+        sqlite3_exec(database, "BEGIN;", NULL, NULL, NULL));
+    db_operator_floor_plan_result_t create_result =
+        db_operator_floor_plan_create(&new_plan, NULL, 0, NULL);
+    db_operator_floor_plan_result_t update_result =
+        db_operator_floor_plan_update(&existing, NULL, 0, 1, NULL);
+    int outer_transaction_active = !sqlite3_get_autocommit(database);
+    sqlite3_exec(database, "ROLLBACK;", NULL, NULL, NULL);
+    TEST_ASSERT_TRUE(outer_transaction_active);
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_ERROR, create_result);
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_ERROR, update_result);
+
+    sqlite3_commit_hook(database, reject_commit, NULL);
+    create_result = db_operator_floor_plan_create(&new_plan, NULL, 0, NULL);
+    update_result = db_operator_floor_plan_update(&existing, NULL, 0, 1, NULL);
+    sqlite3_commit_hook(database, NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_ERROR, create_result);
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_ERROR, update_result);
+    TEST_ASSERT_TRUE(sqlite3_get_autocommit(database));
+    operator_floor_plan_t loaded;
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_NOT_FOUND,
+        db_operator_floor_plan_get(new_plan.uuid, &loaded));
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_OK,
+        db_operator_floor_plan_get(existing.uuid, &loaded));
+    TEST_ASSERT_EQUAL_INT64(1, loaded.revision);
+}
+
 void test_rejects_duplicate_or_out_of_bounds_placements(void) {
     stream_config_t camera = create_camera("Hallway");
     operator_floor_plan_t plan = make_plan("Invalid plan");
@@ -257,6 +296,7 @@ int main(void) {
     }
     UNITY_BEGIN();
     RUN_TEST(test_create_update_and_delete_plan_camera_placements);
+    RUN_TEST(test_plan_writes_require_a_successful_transaction);
     RUN_TEST(test_rejects_duplicate_or_out_of_bounds_placements);
     RUN_TEST(test_set_and_clear_background_without_revision_bump);
     RUN_TEST(test_sketch_is_stored_kept_and_cleared_with_revision);

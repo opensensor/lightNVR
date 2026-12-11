@@ -290,8 +290,13 @@ db_operator_floor_plan_result_t db_operator_floor_plan_create(
         return DB_OPERATOR_FLOOR_PLAN_INVALID;
     }
     pthread_mutex_lock(mutex);
+    int result = sqlite3_exec(database, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
+    if (result != SQLITE_OK) {
+        pthread_mutex_unlock(mutex);
+        return DB_OPERATOR_FLOOR_PLAN_ERROR;
+    }
     sqlite3_stmt *statement = NULL;
-    int result = sqlite3_prepare_v2(
+    result = sqlite3_prepare_v2(
         database, "SELECT COUNT(*) FROM operator_floor_plans;",
         -1, &statement, NULL);
     int plan_count = -1;
@@ -300,11 +305,11 @@ db_operator_floor_plan_result_t db_operator_floor_plan_create(
     }
     if (statement) sqlite3_finalize(statement);
     if (plan_count < 0 || plan_count >= OPERATOR_FLOOR_PLAN_MAX_VISIBLE) {
+        sqlite3_exec(database, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
         return plan_count < 0 ? DB_OPERATOR_FLOOR_PLAN_ERROR
                               : DB_OPERATOR_FLOOR_PLAN_LIMIT;
     }
-    sqlite3_exec(database, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
     statement = NULL;
     result = sqlite3_prepare_v2(
         database,
@@ -340,7 +345,12 @@ db_operator_floor_plan_result_t db_operator_floor_plan_create(
             ? DB_OPERATOR_FLOOR_PLAN_CONFLICT
             : DB_OPERATOR_FLOOR_PLAN_ERROR;
     }
-    sqlite3_exec(database, "COMMIT;", NULL, NULL, NULL);
+    result = sqlite3_exec(database, "COMMIT;", NULL, NULL, NULL);
+    if (result != SQLITE_OK) {
+        sqlite3_exec(database, "ROLLBACK;", NULL, NULL, NULL);
+        pthread_mutex_unlock(mutex);
+        return DB_OPERATOR_FLOOR_PLAN_ERROR;
+    }
     safe_strcpy(plan->name, name, sizeof(plan->name), 0);
     db_operator_floor_plan_result_t outcome = get_locked(
         database, plan->uuid, plan);
@@ -362,23 +372,29 @@ db_operator_floor_plan_result_t db_operator_floor_plan_update(
         return DB_OPERATOR_FLOOR_PLAN_INVALID;
     }
     pthread_mutex_lock(mutex);
+    int result = sqlite3_exec(database, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
+    if (result != SQLITE_OK) {
+        pthread_mutex_unlock(mutex);
+        return DB_OPERATOR_FLOOR_PLAN_ERROR;
+    }
     operator_floor_plan_t existing;
     db_operator_floor_plan_result_t outcome = get_locked(
         database, plan->uuid, &existing);
     if (outcome != DB_OPERATOR_FLOOR_PLAN_OK ||
         existing.revision != expected_revision) {
+        sqlite3_exec(database, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
         return outcome == DB_OPERATOR_FLOOR_PLAN_OK
             ? DB_OPERATOR_FLOOR_PLAN_STALE : outcome;
     }
     if (parent_would_cycle_locked(database, plan->uuid,
                                   plan->parent_plan_uuid)) {
+        sqlite3_exec(database, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
         return DB_OPERATOR_FLOOR_PLAN_CONFLICT;
     }
-    sqlite3_exec(database, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
     sqlite3_stmt *statement = NULL;
-    int result = sqlite3_prepare_v2(
+    result = sqlite3_prepare_v2(
         database,
         sketch_json
             ? "UPDATE operator_floor_plans SET name=?,location_uuid=?,"
@@ -440,7 +456,12 @@ db_operator_floor_plan_result_t db_operator_floor_plan_update(
             ? DB_OPERATOR_FLOOR_PLAN_CONFLICT
             : DB_OPERATOR_FLOOR_PLAN_ERROR;
     }
-    sqlite3_exec(database, "COMMIT;", NULL, NULL, NULL);
+    result = sqlite3_exec(database, "COMMIT;", NULL, NULL, NULL);
+    if (result != SQLITE_OK) {
+        sqlite3_exec(database, "ROLLBACK;", NULL, NULL, NULL);
+        pthread_mutex_unlock(mutex);
+        return DB_OPERATOR_FLOOR_PLAN_ERROR;
+    }
     safe_strcpy(plan->name, name, sizeof(plan->name), 0);
     outcome = get_locked(database, plan->uuid, plan);
     pthread_mutex_unlock(mutex);
