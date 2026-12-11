@@ -98,15 +98,6 @@ unsafe extern "C" {
         manifest: *const ::core::ffi::c_void,
         manifest_size: size_t,
     );
-    unsafe fn go2rtc_websocket_validate(
-        req: *const http_request_t,
-        res: *mut http_response_t,
-    ) -> bool;
-    unsafe fn go2rtc_websocket_start(
-        conn: *mut libuv_connection_t,
-        url: *const ::core::ffi::c_char,
-        lease: *const ::core::ffi::c_char,
-    );
     unsafe fn httpd_secure_cookies() -> bool;
     unsafe fn httpd_request_auth_fingerprint(
         req: *const http_request_t,
@@ -123,6 +114,15 @@ unsafe extern "C" {
     unsafe fn log_set_thread_context(
         component: *const ::core::ffi::c_char,
         stream_name: *const ::core::ffi::c_char,
+    );
+    unsafe fn go2rtc_websocket_validate(
+        req: *const http_request_t,
+        res: *mut http_response_t,
+    ) -> bool;
+    unsafe fn go2rtc_websocket_start(
+        conn: *mut libuv_connection_t,
+        url: *const ::core::ffi::c_char,
+        lease: *const ::core::ffi::c_char,
     );
     unsafe fn safe_calloc(nmemb: size_t, size: size_t) -> *mut ::core::ffi::c_void;
     unsafe fn safe_free(ptr: *mut ::core::ffi::c_void);
