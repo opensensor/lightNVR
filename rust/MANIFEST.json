@@ -430,9 +430,9 @@
     },
     {
       "c": "src/database/db_operator_floor_plans.c",
-      "c_sha256": "c01ecbfa3eef855c294ad722ed96584683a0c11fcbcea3ab671ca2cd34d058bf",
+      "c_sha256": "7c3c25dd57a11d3ab0d399615941f1087db6b92451a23319b505b4b65eea4d4b",
       "rust": "generated/src__database__db_operator_floor_plans.rs",
-      "rust_sha256": "61242dcf183b248763923e639bd87e661655727e8c5d09706051b656cd7f2fe4",
+      "rust_sha256": "bea1aff20acbb1c32aa74fb83e99f3d6d383c4c153024388a3941700e70dec6e",
       "adapted": false
     },
     {

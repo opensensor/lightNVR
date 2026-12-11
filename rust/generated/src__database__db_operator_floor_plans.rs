@@ -458,6 +458,9 @@ unsafe extern "C" fn insert_cameras_locked(
     mut cameras: *const operator_floor_plan_camera_t,
     mut camera_count: ::core::ffi::c_int,
 ) -> ::core::ffi::c_int {
+    if camera_count == 0 as ::core::ffi::c_int {
+        return SQLITE_OK;
+    }
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     let mut result: ::core::ffi::c_int = sqlite3_prepare_v2(
         database,
@@ -519,21 +522,21 @@ unsafe extern "C" fn insert_cameras_locked(
     if !statement.is_null() {
         sqlite3_finalize(statement);
     }
-    return if camera_count == 0 as ::core::ffi::c_int || result == SQLITE_DONE {
+    return if result == SQLITE_DONE {
         SQLITE_OK
     } else {
         result
     };
 }
-unsafe extern "C" fn parent_would_cycle_locked(
+unsafe extern "C" fn check_parent_cycle_locked(
     mut database: *mut sqlite3,
     mut plan_uuid: *const ::core::ffi::c_char,
     mut parent_uuid: *const ::core::ffi::c_char,
-) -> bool {
+) -> db_operator_floor_plan_result_t {
     if parent_uuid.is_null()
         || *parent_uuid.offset(0isize) as ::core::ffi::c_int == '\0' as ::core::ffi::c_int
     {
-        return r#false != 0;
+        return db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_OK;
     }
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     let mut result: ::core::ffi::c_int = sqlite3_prepare_v2(
@@ -567,11 +570,16 @@ unsafe extern "C" fn parent_would_cycle_locked(
         );
         result = sqlite3_step(statement);
     }
-    let mut cycle: bool = result != SQLITE_DONE;
     if !statement.is_null() {
         sqlite3_finalize(statement);
     }
-    return cycle;
+    if result == SQLITE_ROW {
+        return db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_CONFLICT;
+    }
+    if result == SQLITE_DONE {
+        return db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_OK;
+    }
+    return db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_ERROR;
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn db_operator_floor_plan_list(
@@ -980,11 +988,12 @@ pub unsafe extern "C" fn db_operator_floor_plan_update(
             },
         );
     }
-    if parent_would_cycle_locked(
+    outcome = check_parent_cycle_locked(
         database,
         &raw mut (*plan).uuid as *mut ::core::ffi::c_char,
         &raw mut (*plan).parent_plan_uuid as *mut ::core::ffi::c_char,
-    ) {
+    );
+    if outcome.0 != db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_OK.0 {
         sqlite3_exec(
             database,
             b"ROLLBACK;\0".as_ptr() as *const ::core::ffi::c_char,
@@ -993,7 +1002,7 @@ pub unsafe extern "C" fn db_operator_floor_plan_update(
             ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
         );
         pthread_mutex_unlock(mutex);
-        return db_operator_floor_plan_result_t::DB_OPERATOR_FLOOR_PLAN_CONFLICT;
+        return outcome;
     }
     let mut statement: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     result = sqlite3_prepare_v2(
