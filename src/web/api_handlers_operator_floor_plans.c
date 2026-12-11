@@ -676,7 +676,14 @@ void handle_get_operator_floor_plans(const http_request_t *req,
         int placement_count = db_operator_floor_plan_camera_list(
             plans[index].uuid, placements,
             OPERATOR_FLOOR_PLAN_MAX_CAMERAS);
-        if (placement_count < 0) continue;
+        if (placement_count < 0) {
+            cJSON_Delete(root);
+            free(placements);
+            free(plans);
+            free(authorized);
+            http_response_set_json_error(res, 500, "Failed to list floor plans");
+            return;
+        }
         char *sketch_json = NULL;
         if (plans[index].sketch_bytes > 0) {
             db_operator_floor_plan_sketch_load(plans[index].uuid,
