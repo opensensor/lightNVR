@@ -1483,6 +1483,22 @@ unsafe extern "C" fn parse_sketch(
     } else {
         ::core::ptr::null_mut::<cJSON>()
     };
+    let mut version: *const cJSON = if cJSON_IsObject(sketch) != 0 {
+        cJSON_GetObjectItemCaseSensitive(
+            sketch,
+            b"version\0".as_ptr() as *const ::core::ffi::c_char,
+        )
+    } else {
+        ::core::ptr::null_mut::<cJSON>()
+    };
+    if !version.is_null() && (cJSON_IsNumber(version) == 0 || (*version).valuedouble != 1.0f64) {
+        http_response_set_json_error(
+            res,
+            400 as ::core::ffi::c_int,
+            b"Invalid floor plan sketch\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        return r#false != 0;
+    }
     if cJSON_IsNull(sketch) != 0
         || cJSON_IsObject(sketch) != 0 && shapes.is_null()
         || cJSON_IsArray(shapes) != 0 && cJSON_GetArraySize(shapes) == 0 as ::core::ffi::c_int
@@ -1498,18 +1514,7 @@ unsafe extern "C" fn parse_sketch(
         }
         return r#true != 0;
     }
-    let mut version: *const cJSON = if cJSON_IsObject(sketch) != 0 {
-        cJSON_GetObjectItemCaseSensitive(
-            sketch,
-            b"version\0".as_ptr() as *const ::core::ffi::c_char,
-        )
-    } else {
-        ::core::ptr::null_mut::<cJSON>()
-    };
-    if cJSON_IsArray(shapes) == 0
-        || !version.is_null()
-            && (cJSON_IsNumber(version) == 0 || (*version).valueint != 1 as ::core::ffi::c_int)
-    {
+    if cJSON_IsArray(shapes) == 0 {
         http_response_set_json_error(
             res,
             400 as ::core::ffi::c_int,
@@ -2229,42 +2234,51 @@ pub unsafe extern "C" fn handle_get_operator_floor_plans(
         return;
     }
     let mut index: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while index < plan_count {
-        let mut placement_count: ::core::ffi::c_int = db_operator_floor_plan_camera_list(
-            &raw mut (*plans.offset(index as isize)).uuid as *mut ::core::ffi::c_char,
-            placements,
-            OPERATOR_FLOOR_PLAN_MAX_CAMERAS,
-        );
-        if placement_count >= 0 as ::core::ffi::c_int {
-            let mut sketch_json: *mut ::core::ffi::c_char =
-                ::core::ptr::null_mut::<::core::ffi::c_char>();
-            if (*plans.offset(index as isize)).sketch_bytes > 0 as ::core::ffi::c_int {
-                db_operator_floor_plan_sketch_load(
-                    &raw mut (*plans.offset(index as isize)).uuid as *mut ::core::ffi::c_char,
-                    &raw mut sketch_json,
-                );
-            }
-            let mut item: *mut cJSON = plan_json(
-                plans.offset(index as isize),
+    '_cleanup: {
+        while index < plan_count {
+            let mut placement_count: ::core::ffi::c_int = db_operator_floor_plan_camera_list(
+                &raw mut (*plans.offset(index as isize)).uuid as *mut ::core::ffi::c_char,
                 placements,
-                placement_count,
-                authorized,
-                authorized_count,
-                sketch_json,
+                OPERATOR_FLOOR_PLAN_MAX_CAMERAS,
             );
-            free(sketch_json as *mut ::core::ffi::c_void);
-            if !item.is_null() {
-                cJSON_AddItemToArray(items, item);
+            if placement_count < 0 as ::core::ffi::c_int {
+                http_response_set_json_error(
+                    res,
+                    500 as ::core::ffi::c_int,
+                    b"Failed to list floor plans\0".as_ptr() as *const ::core::ffi::c_char,
+                );
+                break '_cleanup;
+            } else {
+                let mut sketch_json: *mut ::core::ffi::c_char =
+                    ::core::ptr::null_mut::<::core::ffi::c_char>();
+                if (*plans.offset(index as isize)).sketch_bytes > 0 as ::core::ffi::c_int {
+                    db_operator_floor_plan_sketch_load(
+                        &raw mut (*plans.offset(index as isize)).uuid as *mut ::core::ffi::c_char,
+                        &raw mut sketch_json,
+                    );
+                }
+                let mut item: *mut cJSON = plan_json(
+                    plans.offset(index as isize),
+                    placements,
+                    placement_count,
+                    authorized,
+                    authorized_count,
+                    sketch_json,
+                );
+                free(sketch_json as *mut ::core::ffi::c_void);
+                if !item.is_null() {
+                    cJSON_AddItemToArray(items, item);
+                }
+                index += 1;
             }
         }
-        index += 1;
+        cJSON_AddBoolToObject(
+            root,
+            b"can_modify\0".as_ptr() as *const ::core::ffi::c_char,
+            can_modify(&raw mut user) as cJSON_bool,
+        );
+        send_json(res, 200 as ::core::ffi::c_int, root);
     }
-    cJSON_AddBoolToObject(
-        root,
-        b"can_modify\0".as_ptr() as *const ::core::ffi::c_char,
-        can_modify(&raw mut user) as cJSON_bool,
-    );
-    send_json(res, 200 as ::core::ffi::c_int, root);
     cJSON_Delete(root);
     free(placements as *mut ::core::ffi::c_void);
     free(plans as *mut ::core::ffi::c_void);
