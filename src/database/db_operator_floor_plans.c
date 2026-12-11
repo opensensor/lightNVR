@@ -177,9 +177,9 @@ static int insert_cameras_locked(
     return result == SQLITE_DONE ? SQLITE_OK : result;
 }
 
-static int parent_would_cycle_locked(sqlite3 *database, const char *plan_uuid,
-                                     const char *parent_uuid) {
-    if (!parent_uuid || parent_uuid[0] == '\0') return 0;
+static db_operator_floor_plan_result_t check_parent_cycle_locked(
+    sqlite3 *database, const char *plan_uuid, const char *parent_uuid) {
+    if (!parent_uuid || parent_uuid[0] == '\0') return DB_OPERATOR_FLOOR_PLAN_OK;
     sqlite3_stmt *statement = NULL;
     int result = sqlite3_prepare_v2(
         database,
@@ -195,9 +195,9 @@ static int parent_would_cycle_locked(sqlite3 *database, const char *plan_uuid,
         result = sqlite3_step(statement);
     }
     if (statement) sqlite3_finalize(statement);
-    if (result == SQLITE_ROW) return 1;
-    if (result == SQLITE_DONE) return 0;
-    return -1;
+    if (result == SQLITE_ROW) return DB_OPERATOR_FLOOR_PLAN_CONFLICT;
+    if (result == SQLITE_DONE) return DB_OPERATOR_FLOOR_PLAN_OK;
+    return DB_OPERATOR_FLOOR_PLAN_ERROR;
 }
 
 int db_operator_floor_plan_list(operator_floor_plan_t *plans, int max_count) {
@@ -388,11 +388,11 @@ db_operator_floor_plan_result_t db_operator_floor_plan_update(
         return outcome == DB_OPERATOR_FLOOR_PLAN_OK
             ? DB_OPERATOR_FLOOR_PLAN_STALE : outcome;
     }
-    if (parent_would_cycle_locked(database, plan->uuid,
-                                  plan->parent_plan_uuid)) {
+    outcome = check_parent_cycle_locked(database, plan->uuid, plan->parent_plan_uuid);
+    if (outcome != DB_OPERATOR_FLOOR_PLAN_OK) {
         sqlite3_exec(database, "ROLLBACK;", NULL, NULL, NULL);
         pthread_mutex_unlock(mutex);
-        return DB_OPERATOR_FLOOR_PLAN_CONFLICT;
+        return outcome;
     }
     sqlite3_stmt *statement = NULL;
     result = sqlite3_prepare_v2(
