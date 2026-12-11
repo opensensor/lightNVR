@@ -129,6 +129,42 @@ void test_plan_writes_require_a_successful_transaction(void) {
     TEST_ASSERT_EQUAL_INT64(1, loaded.revision);
 }
 
+static int deny_recursive_query(void *context, int action, const char *first,
+                                const char *second, const char *database,
+                                const char *trigger) {
+    (void)context;
+    (void)first;
+    (void)second;
+    (void)database;
+    (void)trigger;
+    return action == SQLITE_RECURSIVE ? SQLITE_DENY : SQLITE_OK;
+}
+
+void test_parent_lookup_failure_rolls_back_update(void) {
+    operator_floor_plan_t parent = make_plan("Parent");
+    operator_floor_plan_t child = make_plan("Child");
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_OK,
+        db_operator_floor_plan_create(&parent, NULL, 0, NULL));
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_OK,
+        db_operator_floor_plan_create(&child, NULL, 0, NULL));
+    safe_strcpy(child.parent_plan_uuid, parent.uuid, sizeof(child.parent_plan_uuid), 0);
+
+    sqlite3 *database = get_db_handle();
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_set_authorizer(database, deny_recursive_query, NULL));
+    db_operator_floor_plan_result_t result =
+        db_operator_floor_plan_update(&child, NULL, 0, 1, NULL);
+    sqlite3_set_authorizer(database, NULL, NULL);
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_ERROR, result);
+    TEST_ASSERT_TRUE(sqlite3_get_autocommit(database));
+
+    operator_floor_plan_t stored;
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_OK, db_operator_floor_plan_get(child.uuid, &stored));
+    TEST_ASSERT_EQUAL_STRING("", stored.parent_plan_uuid);
+    TEST_ASSERT_EQUAL_INT64(1, stored.revision);
+    TEST_ASSERT_EQUAL_INT(DB_OPERATOR_FLOOR_PLAN_OK,
+        db_operator_floor_plan_update(&child, NULL, 0, 1, NULL));
+}
+
 void test_rejects_duplicate_or_out_of_bounds_placements(void) {
     stream_config_t camera = create_camera("Hallway");
     operator_floor_plan_t plan = make_plan("Invalid plan");
@@ -297,6 +333,7 @@ int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_create_update_and_delete_plan_camera_placements);
     RUN_TEST(test_plan_writes_require_a_successful_transaction);
+    RUN_TEST(test_parent_lookup_failure_rolls_back_update);
     RUN_TEST(test_rejects_duplicate_or_out_of_bounds_placements);
     RUN_TEST(test_set_and_clear_background_without_revision_bump);
     RUN_TEST(test_sketch_is_stored_kept_and_cleared_with_revision);
