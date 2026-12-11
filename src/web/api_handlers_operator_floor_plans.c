@@ -1314,6 +1314,19 @@ void handle_put_operator_floor_plan_background(const http_request_t *req,
     cJSON_Delete(json);
     return;
 
+    /* Recovery path contract:
+     * - If publication happened, recover_background_publication() must restore
+     *   the original public file identity/bytes.
+     * - If an original existed, restore_background_original() must restore it.
+     * - Request-owned temporary upload artifacts must be removed after restore.
+     * - DB MIME metadata must remain unchanged on failure.
+     *
+     * Required fault-injection test scenarios for this branch:
+     * 1) Failure after backup but before publication completes.
+     * 2) fsync failure after publication.
+     * 3) db_operator_floor_plan_set_background() failure after publication.
+     * 4) Successful same-MIME replacement path.
+     */
 background_failure:
     if (published) recover_background_publication(&backup, leaf);
     bool restored = !backed_up || restore_background_original(&backup, leaf);
