@@ -176,10 +176,9 @@ static int insert_cameras_locked(
     return camera_count == 0 || result == SQLITE_DONE ? SQLITE_OK : result;
 }
 
-static bool parent_would_cycle_locked(sqlite3 *database,
-                                      const char *plan_uuid,
-                                      const char *parent_uuid) {
-    if (!parent_uuid || parent_uuid[0] == '\0') return false;
+static int parent_would_cycle_locked(sqlite3 *database, const char *plan_uuid,
+                                     const char *parent_uuid) {
+    if (!parent_uuid || parent_uuid[0] == '\0') return 0;
     sqlite3_stmt *statement = NULL;
     int result = sqlite3_prepare_v2(
         database,
@@ -194,9 +193,10 @@ static bool parent_would_cycle_locked(sqlite3 *database,
         sqlite3_bind_text(statement, 2, plan_uuid, -1, SQLITE_TRANSIENT);
         result = sqlite3_step(statement);
     }
-    bool cycle = result != SQLITE_DONE;
     if (statement) sqlite3_finalize(statement);
-    return cycle;
+    if (result == SQLITE_ROW) return 1;
+    if (result == SQLITE_DONE) return 0;
+    return -1;
 }
 
 int db_operator_floor_plan_list(operator_floor_plan_t *plans, int max_count) {
