@@ -347,7 +347,6 @@ export function LiveOperatorNavigator({
   };
   const selectPlanScope = (group: PlanCameraGroup) => {
     setSelectedLocation('');
-    setLayoutCameraScope(group.cameraUuids);
     setSelectedLayoutUuid('');
     setScopePlanUuid(group.uuid);
   };
@@ -356,6 +355,22 @@ export function LiveOperatorNavigator({
     setAvailability('live');
     onApplyLayout({ cameraUuids: group.cameraUuids, columns, rows });
   };
+
+  const activePlanScopeGroup = useMemo(
+    () => planGroups.find((group) => group.uuid === scopePlanUuid) ?? null,
+    [planGroups, scopePlanUuid],
+  );
+
+  useEffect(() => {
+    if (!scopePlanUuid) return;
+    if (!activePlanScopeGroup) {
+      setScopePlanUuid('');
+      setLayoutCameraScope(null);
+      return;
+    }
+    setLayoutCameraScope(activePlanScopeGroup.cameraUuids);
+  }, [scopePlanUuid, activePlanScopeGroup]);
+
   const applyLayout = (layout: LiveLayout) => {
     const cameraUuids = cameraUuidsForLiveLayout(layout);
     setSelectedLocation(layout.location_uuid || '');
