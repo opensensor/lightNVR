@@ -1123,9 +1123,9 @@
     },
     {
       "c": "src/video/onvif_detection.c",
-      "c_sha256": "046287d8f5eb93ff069c6118c8ece302afd9a5097752b9a0a8f041562927bb52",
+      "c_sha256": "6d746b31e4f74caeb31372191490355d045bb5a24dbe200ff6b0aa23e0291ac3",
       "rust": "generated/src__video__onvif_detection.rs",
-      "rust_sha256": "f5469f656780825120e3b266598bb7ff399c67c2092510b75d98fdce9b5386b0",
+      "rust_sha256": "d910cd20d1a62ad39ac3cc54b67794f0c930c769c61f735926342a01a64b9117",
       "adapted": true
     },
     {
