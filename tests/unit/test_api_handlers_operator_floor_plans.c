@@ -141,6 +141,16 @@ void test_create_list_update_and_delete_authorized_plan(void) {
         updated, "revision")->valuedouble);
     cJSON_Delete(updated);
 
+    cJSON *invalid_revision = call(handle_delete_operator_floor_plan,
+        HTTP_METHOD_DELETE, path, "{\"revision\":9223372036854775808}", 400);
+    TEST_ASSERT_EQUAL_STRING("Invalid revision", cJSON_GetObjectItemCaseSensitive(
+        invalid_revision, "error")->valuestring);
+    cJSON_Delete(invalid_revision);
+
+    cJSON *stale_revision = call(handle_delete_operator_floor_plan,
+        HTTP_METHOD_DELETE, path, "{\"revision\":9223372036854774784}", 409);
+    cJSON_Delete(stale_revision);
+
     cJSON *deleted = call(handle_delete_operator_floor_plan,
                           HTTP_METHOD_DELETE, path, "{\"revision\":2}", 200);
     TEST_ASSERT_TRUE(cJSON_IsTrue(

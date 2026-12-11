@@ -156,9 +156,10 @@ static bool number_field(const cJSON *body, const char *key, double minimum,
 
 static bool parse_revision(const cJSON *body, int64_t *revision) {
     const cJSON *item = cJSON_GetObjectItemCaseSensitive(body, "revision");
+    // INT64_MAX rounds up to 2^63 as a double, so use an exclusive limit.
     if (!cJSON_IsNumber(item) || !isfinite(item->valuedouble) ||
         floor(item->valuedouble) != item->valuedouble ||
-        item->valuedouble < 1 || item->valuedouble >= 9223372036854775808.0) {
+        item->valuedouble < 1 || item->valuedouble >= 0x1p63) {
         return false;
     }
     *revision = (int64_t)item->valuedouble;
