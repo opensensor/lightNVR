@@ -152,6 +152,7 @@ static db_operator_floor_plan_result_t get_locked(
 static int insert_cameras_locked(
     sqlite3 *database, const char *plan_uuid,
     const operator_floor_plan_camera_t *cameras, int camera_count) {
+    if (camera_count == 0) return SQLITE_OK;
     sqlite3_stmt *statement = NULL;
     int result = sqlite3_prepare_v2(
         database,
@@ -173,7 +174,7 @@ static int insert_cameras_locked(
         }
     }
     if (statement) sqlite3_finalize(statement);
-    return camera_count == 0 || result == SQLITE_DONE ? SQLITE_OK : result;
+    return result == SQLITE_DONE ? SQLITE_OK : result;
 }
 
 static int parent_would_cycle_locked(sqlite3 *database, const char *plan_uuid,
