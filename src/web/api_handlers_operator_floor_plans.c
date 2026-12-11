@@ -158,7 +158,7 @@ static bool parse_revision(const cJSON *body, int64_t *revision) {
     const cJSON *item = cJSON_GetObjectItemCaseSensitive(body, "revision");
     if (!cJSON_IsNumber(item) || !isfinite(item->valuedouble) ||
         floor(item->valuedouble) != item->valuedouble ||
-        item->valuedouble < 1 || item->valuedouble > (double)INT64_MAX) {
+        item->valuedouble < 1 || item->valuedouble >= 9223372036854775808.0) {
         return false;
     }
     *revision = (int64_t)item->valuedouble;
