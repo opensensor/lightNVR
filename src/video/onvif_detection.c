@@ -813,9 +813,20 @@ static bool camera_host_resolves_to_ip(const char *camera_host, const char *ip_h
     }
 
     // Only resolve the configured name. The advertised host must be a literal.
+    const char *camera_host_resolve = camera_host;
+    char camera_host_ipv6_text[INET6_ADDRSTRLEN];
+    size_t camera_host_length = strlen(camera_host);
+    if (camera_host_length >= 3 && camera_host[0] == '[' && camera_host[camera_host_length - 1] == ']') {
+        size_t inner_length = camera_host_length - 2;
+        if (inner_length >= sizeof(camera_host_ipv6_text)) return false;
+        memcpy(camera_host_ipv6_text, camera_host + 1, inner_length);
+        camera_host_ipv6_text[inner_length] = '\0';
+        camera_host_resolve = camera_host_ipv6_text;
+    }
+
     const struct addrinfo hints = {.ai_family = family, .ai_socktype = SOCK_STREAM};
     struct addrinfo *addresses = NULL;
-    if (getaddrinfo(camera_host, NULL, &hints, &addresses) != 0) return false;
+    if (getaddrinfo(camera_host_resolve, NULL, &hints, &addresses) != 0) return false;
 
     bool matches = false;
     for (const struct addrinfo *entry = addresses; entry && !matches; entry = entry->ai_next) {
