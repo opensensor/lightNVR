@@ -23,7 +23,8 @@
 #include "web/api_handlers_operator_floor_plans.h"
 #include "web/request_response.h"
 
-#define TEST_DB_PATH "/tmp/lightnvr_unit_api_operator_floor_plans.db"
+static char test_db_path[MAX_PATH_LENGTH];
+#define TEST_DB_PATH test_db_path
 
 static char test_storage_path[MAX_PATH_LENGTH];
 static char test_api_key[128];
@@ -92,6 +93,11 @@ static stream_config_t create_camera(const char *name) {
 }
 
 void setUp(void) {
+    if (test_db_path[0] == '\0') {
+        snprintf(test_db_path, sizeof(test_db_path),
+                 "/tmp/lightnvr_unit_api_operator_floor_plans_%ld.db",
+                 (long)getpid());
+    }
     test_api_key[0] = '\0';
     g_config.web_auth_enabled = false;
     g_config.demo_mode = false;
