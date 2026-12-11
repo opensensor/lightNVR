@@ -14,7 +14,7 @@ import { showStatusMessage } from './ToastContainer.tsx';
 import { PTZControls } from './PTZControls.tsx';
 import { DayNightControl } from './DayNightControl.tsx';
 import { ConfirmDialog } from './UI.tsx';
-import { getGo2rtcBaseUrl, getWebRTCTimeouts } from '../../utils/settings-utils.ts';
+import { getGo2rtcPlaybackUrl, getWebRTCTimeouts } from '../../utils/settings-utils.ts';
 import { formatFilenameTimestamp } from '../../utils/date-utils.ts';
 import { forceNavigation } from '../../utils/navigation-utils.ts';
 import { formatUtils } from './recordings/formatUtils.ts';
@@ -343,7 +343,6 @@ export function WebRTCVideoCell({
     // Store cleanup functions
     let connectionTimeout: number | null = null;
     let videoDataTimeout: number | null = null;
-    let go2rtcBaseUrl: string | null = null;
 
     // Server-configurable WebRTC timeouts (ms). Populated in initWebRTC from
     // /api/client-config; seeded with the previous hardcoded defaults so behaviour is
@@ -360,16 +359,6 @@ export function WebRTCVideoCell({
 
     // Async function to initialize WebRTC
     const initWebRTC = async () => {
-      // Get the go2rtc base URL from settings
-      try {
-        go2rtcBaseUrl = await getGo2rtcBaseUrl();
-        console.log(`Using go2rtc base URL: ${go2rtcBaseUrl}`);
-      } catch (err) {
-        console.warn('Failed to get go2rtc URL from settings, using default:', err);
-        go2rtcBaseUrl = `${window.location.origin}/go2rtc`;
-      }
-      if (cellAbortSignal.aborted) return;
-
       // Load server-configurable connection timeouts (falls back to defaults)
       try {
         const timeouts = await getWebRTCTimeouts();
@@ -870,9 +859,6 @@ export function WebRTCVideoCell({
 
     // Note: srcObject will be set in the ontrack event handler when we receive the remote stream
 
-    // Connect directly to go2rtc for WebRTC
-    // go2rtcBaseUrl is set at the start of initWebRTC from settings
-
     // Create and send offer
     pc.createOffer()
       .then(offer => {
@@ -930,11 +916,21 @@ export function WebRTCVideoCell({
             async (signal) => {
               signal.throwIfAborted();
               startConnectionTimeout();
-              const response = await fetch(`${go2rtcBaseUrl}/api/webrtc?src=${encodeURIComponent(effectiveName)}`, {
+              const url = await getGo2rtcPlaybackUrl(
+                'webrtc', new URLSearchParams({ src: effectiveName }), signal,
+                !audioDisabled && !!stream.backchannel_enabled
+              );
+              const headers = new Headers({ 'Content-Type': 'application/sdp' });
+              const lease = url.searchParams.get('lease');
+              if (lease) {
+                url.searchParams.delete('lease');
+                headers.set('Authorization', `Bearer ${lease}`);
+              }
+              const response = await fetch(url.toString(), {
                 method: 'POST',
-                headers: {
-                  'Content-Type': 'application/sdp',
-                },
+                headers,
+                credentials: lease ? 'omit' : 'same-origin',
+                redirect: 'error',
                 body: pc.localDescription!.sdp,
                 signal,
               });

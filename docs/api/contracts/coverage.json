@@ -2820,11 +2820,35 @@
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
     },
     {
+      "method": "GET",
+      "route_pattern": "/api/live/direct-playback/streams",
+      "handler": "handle_go2rtc_direct_playback_streams",
+      "source": "src/web/libuv_api_handlers.c",
+      "line": 522,
+      "coverage": "fleet-read",
+      "classification": "protected-review-per-route",
+      "operation_id": "listDirectPlaybackStreams",
+      "eligibility": "authenticated",
+      "canonical_path": "/api/live/direct-playback/streams"
+    },
+    {
+      "method": "POST",
+      "route_pattern": "/api/live/direct-playback/lease",
+      "handler": "handle_go2rtc_direct_playback_lease",
+      "source": "src/web/libuv_api_handlers.c",
+      "line": 523,
+      "coverage": "fleet-read",
+      "classification": "protected-review-per-route",
+      "operation_id": "createDirectPlaybackLease",
+      "eligibility": "camera",
+      "canonical_path": "/api/live/direct-playback/lease"
+    },
+    {
       "method": "OPTIONS",
       "route_pattern": "/go2rtc/*",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 527,
+      "line": 530,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "CORS preflight for supported go2rtc proxy routes; returns a route-specific Allow header without contacting upstream media services."
@@ -2834,7 +2858,7 @@
       "route_pattern": "/go2rtc/api/ws",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 528,
+      "line": 531,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2844,7 +2868,7 @@
       "route_pattern": "/go2rtc/api/webrtc",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 529,
+      "line": 532,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2854,7 +2878,7 @@
       "route_pattern": "/go2rtc/api/streams",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 531,
+      "line": 534,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2864,7 +2888,7 @@
       "route_pattern": "/go2rtc/api/reload",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 533,
+      "line": 536,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2874,7 +2898,7 @@
       "route_pattern": "/go2rtc/api/stream.m3u8",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 535,
+      "line": 538,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2884,7 +2908,7 @@
       "route_pattern": "/go2rtc/api/hls/*",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 537,
+      "line": 540,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2894,7 +2918,7 @@
       "route_pattern": "/go2rtc/api/frame.jpeg",
       "handler": "handle_go2rtc_proxy",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 539,
+      "line": 542,
       "coverage": "excluded",
       "classification": "media-protocol",
       "reason": "Binary/signaling protocol; see docs/api/contracts/media-protocols.md and media-authority-evidence.md for request, authority, status, payload and owned protocol evidence."
@@ -2916,11 +2940,11 @@
       "route_pattern": "/api/internal/media-lease",
       "handler": "handle_internal_media_lease",
       "source": "src/web/libuv_api_handlers.c",
-      "line": 523,
+      "line": 526,
       "coverage": "excluded",
       "classification": "internal-protocol",
       "reason": "Loopback-only opaque lease renewal between managed go2rtc and LightNVR; deliberately excluded from public discovery."
     }
   ],
-  "source_sha256": "1897846bc74a314bd8382254d92efa4ce503afef83e2a796b450e849bcd114ac"
+  "source_sha256": "7cded18b50f8eabf5141e709b3e30f2ce06f1f77702bb143ef3a9b156f886dd6"
 }

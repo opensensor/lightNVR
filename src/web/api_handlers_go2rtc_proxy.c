@@ -37,6 +37,7 @@
 #include "utils/strings.h"
 #include "web/audit_log.h"
 #include "database/db_fleet_query.h"
+#include <cjson/cJSON.h>
 #include "utils/uuid.h"
 
 #ifdef HTTP_BACKEND_LIBUV
@@ -297,12 +298,12 @@ static bool query_unreserved(unsigned char ch) {
            (ch >= '0' && ch <= '9') || ch == '-' || ch == '_' || ch == '.' || ch == '~';
 }
 
-static bool parse_proxy_query(const http_request_t *req, proxy_query_t *parsed) {
+static bool parse_proxy_query_for(const http_request_t *req, go2rtc_proxy_endpoint_t endpoint,
+                                  proxy_query_t *parsed) {
     static const char *keys[] = {
         "src", "id", "mp4", "video", "audio", "cache", "t", "n",
         "width", "height", "w", "h", "rotate"
     };
-    go2rtc_proxy_endpoint_t endpoint = classify_proxy_path(req->path);
     memset(parsed, 0, sizeof(*parsed));
     if (endpoint == GO2RTC_PROXY_NONE) return false;
     if (endpoint == GO2RTC_PROXY_RELOAD) return req->query_string[0] == '\0';
@@ -367,6 +368,10 @@ static bool parse_proxy_query(const http_request_t *req, proxy_query_t *parsed) 
     return endpoint == GO2RTC_PROXY_HLS ? parsed->session[0] != '\0' : parsed->source[0] != '\0';
 }
 
+static bool parse_proxy_query(const http_request_t *req, proxy_query_t *parsed) {
+    return parse_proxy_query_for(req, classify_proxy_path(req->path), parsed);
+}
+
 bool go2rtc_proxy_parse_source(const http_request_t *req, char *name, size_t capacity) {
     proxy_query_t query;
     if (!req || !name || !parse_proxy_query(req, &query) || !query.source[0] ||
@@ -404,7 +409,10 @@ static bool authorize_source(const http_request_t *req, http_response_t *res,
 /* Only opaque, short-lived leases cross the loopback boundary. Keep the
  * original authentication context local so revocation re-evaluates the real
  * session/Basic/key/token principal rather than trusting a fork-side identity. */
-#define MEDIA_LEASE_CAPACITY 256
+#define PROXY_MEDIA_LEASE_CAPACITY 256
+#define DIRECT_MEDIA_LEASE_CAPACITY 256
+#define MEDIA_LEASE_CAPACITY (PROXY_MEDIA_LEASE_CAPACITY + DIRECT_MEDIA_LEASE_CAPACITY)
+#define DIRECT_MEDIA_LEASE_START_SECONDS 60
 #define MEDIA_LEASE_IDLE_SECONDS 20
 static struct {
     char token[37];
@@ -413,7 +421,8 @@ static struct {
     int64_t principal_id;
     char authentication_method[USER_AUTH_METHOD_MAX];
     http_request_t *request;
-    time_t touched;
+    time_t expires_at;
+    bool direct;
 } media_leases[MEDIA_LEASE_CAPACITY];
 static pthread_mutex_t media_lease_mutex = PTHREAD_MUTEX_INITIALIZER;
 
@@ -445,7 +454,7 @@ static int lease_camera(const char *source, fleet_camera_t *camera) {
 static void go2rtc_proxy_cleanup_expired_media_leases_locked(time_t now) {
     for (int i = 0; i < MEDIA_LEASE_CAPACITY; ++i) {
         if (media_leases[i].request &&
-            now - media_leases[i].touched > MEDIA_LEASE_IDLE_SECONDS) {
+            now > media_leases[i].expires_at) {
             memset(media_leases[i].request, 0, sizeof(*media_leases[i].request));
             free(media_leases[i].request);
             memset(&media_leases[i], 0, sizeof(media_leases[i]));
@@ -453,22 +462,28 @@ static void go2rtc_proxy_cleanup_expired_media_leases_locked(time_t now) {
     }
 }
 
-bool go2rtc_proxy_create_media_lease(const http_request_t *req,
-                                    http_response_t *res, char token[37]) {
+bool go2rtc_direct_playback_allowed(const user_t *principal) {
+    return g_config.go2rtc_enabled && g_config.go2rtc_direct_playback &&
+           strcmp(principal->authentication_method, "auth_disabled") != 0 &&
+           (strcmp(principal->authentication_method, "demo") != 0 ||
+            (g_config.demo_mode && g_config.go2rtc_direct_playback_demo));
+}
+
+static bool create_media_lease(const http_request_t *req, http_response_t *res,
+                               const char *source, bool direct, char token[37]) {
     token[0] = 0;
-    if (strcmp(req->path, "/go2rtc/api/webrtc") &&
-        strcmp(req->path, "/go2rtc/api/ws") &&
-        strcmp(req->path, "/go2rtc/api/stream.m3u8")) return true;
-    char source[MAX_STREAM_NAME];
     fleet_camera_t camera;
-    if (!go2rtc_proxy_parse_source(req, source, sizeof(source)) ||
-        lease_camera(source, &camera) != 0) {
+    if (lease_camera(source, &camera) != 0 || (direct && !camera.enabled)) {
         http_response_set_json_error(res, 404, "Camera unavailable");
         return false;
     }
     user_t principal;
     if (!httpd_check_action_access(req, &principal)) {
         http_response_set_json_error(res, 401, "Media principal unavailable");
+        return false;
+    }
+    if (direct && !go2rtc_direct_playback_allowed(&principal)) {
+        http_response_set_json_error(res, 403, "Direct playback unavailable");
         return false;
     }
     http_request_t *saved = calloc(1, sizeof(*saved));
@@ -497,8 +512,13 @@ bool go2rtc_proxy_create_media_lease(const http_request_t *req,
     pthread_mutex_lock(&media_lease_mutex);
     go2rtc_proxy_cleanup_expired_media_leases_locked(now);
     int slot = -1;
-    for (int i = 0; i < MEDIA_LEASE_CAPACITY; ++i) {
-        if (!media_leases[i].request && slot < 0) slot = i;
+    int start = direct ? PROXY_MEDIA_LEASE_CAPACITY : 0;
+    int end = direct ? MEDIA_LEASE_CAPACITY : PROXY_MEDIA_LEASE_CAPACITY;
+    for (int i = start; i < end; ++i) {
+        if (!media_leases[i].request) {
+            slot = i;
+            break;
+        }
     }
     if (slot >= 0) {
         /* UUID validation proves the terminator; fixed-size copy also makes
@@ -512,7 +532,9 @@ bool go2rtc_proxy_create_media_lease(const http_request_t *req,
         safe_strcpy(media_leases[slot].authentication_method, principal.authentication_method,
                     sizeof(media_leases[slot].authentication_method), 0);
         media_leases[slot].request = saved;
-        media_leases[slot].touched = now;
+        media_leases[slot].direct = direct;
+        media_leases[slot].expires_at = now + (direct ? DIRECT_MEDIA_LEASE_START_SECONDS
+                                                       : MEDIA_LEASE_IDLE_SECONDS);
     }
     pthread_mutex_unlock(&media_lease_mutex);
     if (slot >= 0) return true;
@@ -521,6 +543,87 @@ bool go2rtc_proxy_create_media_lease(const http_request_t *req,
     token[0] = 0;
     http_response_set_json_error(res, 503, "Media capacity reached");
     return false;
+}
+
+bool go2rtc_proxy_create_media_lease(const http_request_t *req,
+                                    http_response_t *res, char token[37]) {
+    token[0] = 0;
+    if (strcmp(req->path, "/go2rtc/api/webrtc") &&
+        strcmp(req->path, "/go2rtc/api/ws") &&
+        strcmp(req->path, "/go2rtc/api/stream.m3u8")) return true;
+    char source[MAX_STREAM_NAME];
+    if (!go2rtc_proxy_parse_source(req, source, sizeof(source))) {
+        http_response_set_json_error(res, 404, "Camera unavailable");
+        return false;
+    }
+    return create_media_lease(req, res, source, false, token);
+}
+
+static bool require_direct_playback(const http_request_t *req, http_response_t *res,
+                                    user_t *principal) {
+    if (!g_config.go2rtc_enabled || !g_config.go2rtc_direct_playback) {
+        http_response_set_json_error(res, 404, "Direct playback disabled");
+        return false;
+    }
+    if (!httpd_check_action_access(req, principal)) {
+        http_response_set_json_error(res, 401, "Authentication required");
+        return false;
+    }
+    if (!go2rtc_direct_playback_allowed(principal)) {
+        http_response_set_json_error(res, 403, "Direct playback unavailable");
+        return false;
+    }
+    return true;
+}
+
+void handle_go2rtc_direct_playback_lease(const http_request_t *req, http_response_t *res) {
+    user_t principal;
+    if (!require_direct_playback(req, res, &principal)) return;
+
+    proxy_query_t query;
+    if (!parse_proxy_query_for(req, GO2RTC_PROXY_WEBRTC, &query)) {
+        http_response_set_json_error(res, 400, "Expected a single src parameter");
+        return;
+    }
+    char token[37];
+    if (!authorize_source(req, res, AUTHZ_LIVE_VIEW, query.source)) return;
+    if (!create_media_lease(req, res, query.source, true, token)) return;
+
+    char body[128];
+    snprintf(body, sizeof(body), "{\"lease\":\"%s\",\"expires_in\":%d}",
+             token, DIRECT_MEDIA_LEASE_START_SECONDS);
+    http_response_set_json(res, 200, body);
+}
+
+void handle_go2rtc_direct_playback_streams(const http_request_t *req, http_response_t *res) {
+    user_t principal;
+    if (!require_direct_playback(req, res, &principal)) return;
+
+    fleet_camera_t *cameras = NULL;
+    int count = 0;
+    authorization_context_t *context = authorization_context_create();
+    cJSON *body = cJSON_CreateObject();
+    cJSON *streams = body ? cJSON_AddArrayToObject(body, "streams") : NULL;
+    bool success = streams && context && db_fleet_camera_load_readonly(&cameras, &count) == 0;
+    for (int i = 0; success && i < count; ++i) {
+        authorization_evaluation_t evaluation;
+        if (!cameras[i].enabled) continue;
+        if (authorization_evaluate_in_context(context, &principal, AUTHZ_LIVE_VIEW,
+                                              &cameras[i], &evaluation) != 0) {
+            success = false;
+        } else if (evaluation.decision == AUTHZ_DECISION_ALLOW) {
+            cJSON *name = cJSON_CreateString(cameras[i].name);
+            success = name && cJSON_AddItemToArray(streams, name);
+            if (!success) cJSON_Delete(name);
+        }
+    }
+    char *json = success ? cJSON_PrintUnformatted(body) : NULL;
+    if (json) http_response_set_json(res, 200, json);
+    else http_response_set_json_error(res, 503, "Playback inventory unavailable");
+    cJSON_free(json);
+    cJSON_Delete(body);
+    authorization_context_free(context);
+    free(cameras);
 }
 
 void handle_internal_media_lease(const http_request_t *req, http_response_t *res) {
@@ -536,6 +639,8 @@ void handle_internal_media_lease(const http_request_t *req, http_response_t *res
     http_request_t *saved = malloc(sizeof(*saved));
     if (!saved) { http_response_set_json_error(res, 503, "Media authority unavailable"); return; }
     bool found = false;
+    const char *direct_header = http_request_get_header(req, "X-LightNVR-Direct-Playback");
+    bool direct = direct_header && strcmp(direct_header, "1") == 0;
     int64_t principal_id = 0;
     char authentication_method[USER_AUTH_METHOD_MAX] = {0};
     pthread_mutex_lock(&media_lease_mutex);
@@ -543,12 +648,12 @@ void handle_internal_media_lease(const http_request_t *req, http_response_t *res
     for (int i = 0; i < MEDIA_LEASE_CAPACITY; ++i) {
         if (media_leases[i].request && !strcmp(token, media_leases[i].token) &&
             !strcmp(source, media_leases[i].source) &&
-            now - media_leases[i].touched <= MEDIA_LEASE_IDLE_SECONDS) {
+            media_leases[i].direct == direct && now <= media_leases[i].expires_at) {
             *saved = *media_leases[i].request;
             strcpy(uuid, media_leases[i].camera_uuid);
             principal_id = media_leases[i].principal_id;
             strcpy(authentication_method, media_leases[i].authentication_method);
-            media_leases[i].touched = now;
+            media_leases[i].expires_at = now + MEDIA_LEASE_IDLE_SECONDS;
             found = true;
             break;
         }
@@ -563,12 +668,13 @@ void handle_internal_media_lease(const http_request_t *req, http_response_t *res
         user_t principal = {0};
         authorization_evaluation_t evaluation = {0};
         if (httpd_check_action_access(saved, &principal) && principal.id == principal_id &&
-            strcmp(principal.authentication_method, authentication_method) == 0) {
+            strcmp(principal.authentication_method, authentication_method) == 0 &&
+            (!direct || (camera.enabled && go2rtc_direct_playback_allowed(&principal)))) {
             view = authorization_evaluate(&principal, AUTHZ_LIVE_VIEW, &camera, &evaluation) == 0 &&
                    evaluation.decision == AUTHZ_DECISION_ALLOW;
             listen = view && !g_config.audio_disabled && authorization_evaluate(&principal, AUTHZ_AUDIO_LISTEN, &camera, &evaluation) == 0 &&
                      evaluation.decision == AUTHZ_DECISION_ALLOW;
-            talk = view && !g_config.audio_disabled && authorization_evaluate(&principal, AUTHZ_AUDIO_TALK, &camera, &evaluation) == 0 &&
+            talk = view && !direct && !g_config.audio_disabled && authorization_evaluate(&principal, AUTHZ_AUDIO_TALK, &camera, &evaluation) == 0 &&
                    evaluation.decision == AUTHZ_DECISION_ALLOW;
         }
     }

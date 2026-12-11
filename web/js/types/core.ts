@@ -312,6 +312,7 @@ export type SessionUser = Omit<SessionInfo, 'status' | 'valid' | 'authenticated'
 export interface ClientConfig {
   go2rtc_enabled?: boolean;
   go2rtc_available?: boolean;
+  go2rtc_direct_playback?: boolean;
   go2rtc_api_port?: number;
   go2rtc_base_path?: string;
   go2rtc_force_native_hls?: boolean;

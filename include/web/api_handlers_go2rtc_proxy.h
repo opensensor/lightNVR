@@ -18,6 +18,7 @@
 #define API_HANDLERS_GO2RTC_PROXY_H
 
 #include "web/request_response.h"
+#include "database/db_auth.h"
 
 /**
  * @brief Proxy handler for allowed /go2rtc/ endpoints
@@ -33,6 +34,9 @@ void handle_go2rtc_proxy(const http_request_t *req, http_response_t *res);
 
 bool go2rtc_proxy_create_media_lease(const http_request_t *req,
                                     http_response_t *res, char token[37]);
+bool go2rtc_direct_playback_allowed(const user_t *principal);
+void handle_go2rtc_direct_playback_lease(const http_request_t *req, http_response_t *res);
+void handle_go2rtc_direct_playback_streams(const http_request_t *req, http_response_t *res);
 void handle_internal_media_lease(const http_request_t *req, http_response_t *res);
 
 /* Exact canonical endpoint allow-list, shared by both proxy paths. */

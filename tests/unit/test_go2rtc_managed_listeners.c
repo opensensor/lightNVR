@@ -26,7 +26,7 @@
 
 static char directory[128], database[160], unix_path[160];
 static const char *binary;
-static int ports[5];
+static int ports[7];
 static bool database_ready, manager_ready, api_ready;
 
 static int remove_fixture(const char *path, const struct stat *st, int kind, struct FTW *walk) {
@@ -53,8 +53,8 @@ void setUp(void) {
     snprintf(g_config.log_file, sizeof(g_config.log_file), "%s/lightnvr.log", directory);
 
     // Hold all sockets while reserving, so the ports are distinct.
-    int sockets[5];
-    for (int i = 0; i < 5; i++) {
+    int sockets[7];
+    for (int i = 0; i < 7; i++) {
         sockets[i] = socket(AF_INET, SOCK_STREAM, 0);
         TEST_ASSERT_GREATER_OR_EQUAL_INT(0, sockets[i]);
         struct sockaddr_in addr = {.sin_family = AF_INET,
@@ -64,10 +64,12 @@ void setUp(void) {
         TEST_ASSERT_EQUAL_INT(0, getsockname(sockets[i], (struct sockaddr *)&addr, &size));
         ports[i] = ntohs(addr.sin_port);
     }
-    for (int i = 0; i < 5; i++) close(sockets[i]);
+    for (int i = 0; i < 7; i++) close(sockets[i]);
     g_config.go2rtc_api_port = ports[0];
     g_config.go2rtc_rtsp_port = ports[1];
     g_config.go2rtc_webrtc_listen_port = ports[4];
+    g_config.go2rtc_playback_http_port = ports[5];
+    g_config.go2rtc_playback_rtsp_port = ports[6];
     curl_global_init(CURL_GLOBAL_ALL);
 }
 
@@ -174,6 +176,17 @@ static void assert_runtime_boundary(void) {
         assert_refused("127.0.0.1", ports[i]);
         assert_refused("::1", ports[i]);
     }
+    for (int i = 5; i < 7; i++) {
+        assert_refused("127.0.0.2", ports[i]);
+        assert_refused("::1", ports[i]);
+        if (g_config.go2rtc_direct_playback) {
+            int viewer = connect_to("127.0.0.1", ports[i]);
+            TEST_ASSERT_GREATER_OR_EQUAL_INT(0, viewer);
+            close(viewer);
+        } else {
+            assert_refused("127.0.0.1", ports[i]);
+        }
+    }
     TEST_ASSERT_NOT_EQUAL(0, access(unix_path, F_OK));
     // ICE transport is intentionally still available beyond the exact loopback bind.
     int ice = connect_to("127.0.0.2", ports[4]);
@@ -231,16 +244,17 @@ void test_managed_launch_and_restart_pin_listeners_after_overrides(void) {
             // Includes a valid certificate: TLS must be disabled by policy,
             // not merely fail to start because a fixture certificate is missing.
             snprintf(override, sizeof(override),
-                "api:\n  listen: '%s:%d'\n  tls_listen: ':%d'\n"
+                "api:\n  listen: '%s:%d'\n  tls_listen: ':%d'\n  playback_listen: '0.0.0.0:%d'\n"
                 "  tls_cert: '%s/cert.pem'\n  tls_key: '%s/key.pem'\n"
                 "  unix_listen: '%s'\n  base_path: %s\n"
-                "rtsp:\n  listen: '%s:%d'\n"
+                "rtsp:\n  listen: '%s:%d'\n  playback_listen: '0.0.0.0:%d'\n"
                 "streams:\n  fixture: 'ffmpeg:virtual?video=testsrc2&size=160x90&rate=5#video=h264'\n",
-                variant == 1 ? "0.0.0.0" : "[::]", ports[2], ports[3],
+                variant == 1 ? "0.0.0.0" : "[::]", ports[2], ports[3], ports[5],
                 directory, directory, unix_path,
                 yaml_validate_is_available() ? "/private/media" : GO2RTC_BASE_PATH,
-                variant == 1 ? "0.0.0.0" : "[::]", ports[2]);
+                variant == 1 ? "0.0.0.0" : "[::]", ports[2], ports[6]);
         }
+        g_config.go2rtc_direct_playback = variant == 2;
         TEST_ASSERT_EQUAL_INT(0, db_set_system_setting("go2rtc_config_override", override));
         TEST_ASSERT_TRUE(go2rtc_process_start(ports[0]));
         int actual_rtsp_port = 0;

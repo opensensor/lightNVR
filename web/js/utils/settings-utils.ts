@@ -84,6 +84,32 @@ export async function getGo2rtcWebSocketUrl(): Promise<string> {
   return `${protocol}//${window.location.host}/go2rtc`;
 }
 
+/** Build a playback URL for the viewer's authorized camera and transport. */
+export async function getGo2rtcPlaybackUrl(
+  path: string,
+  query: URLSearchParams,
+  signal?: AbortSignal,
+  needsTalkback = false
+): Promise<URL> {
+  const settings = await getSettings();
+  const direct = !!settings.go2rtc_direct_playback && !needsTalkback;
+  const url = new URL(`${direct ? '/go2rtc-playback' : '/go2rtc'}/api/${path}`, window.location.origin);
+  url.search = query.toString();
+  if (direct) {
+    const source = new URLSearchParams({ src: query.get('src') ?? '' });
+    const { lease } = await fetchJSON<{ lease: string }>(`/api/live/direct-playback/lease?${source}`, {
+      method: 'POST',
+      cache: 'no-store',
+      sensitive: true,
+      retries: 0,
+      signal,
+    });
+    if (!lease) throw new Error('Playback lease missing');
+    url.searchParams.set('lease', lease);
+  }
+  return url;
+}
+
 // Default browser-side WebRTC live-view timeouts (milliseconds). These mirror
 // the server defaults in include/core/config.h and are used when /api/client-config
 // does not supply values (older server, fetch failure).
