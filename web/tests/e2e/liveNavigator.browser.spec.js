@@ -55,13 +55,14 @@ async function openNavigator({ investigation = true } = {}) {
   import { QueryClient, QueryClientProvider } from './js/query-client.ts';
   import { LiveOperatorNavigator } from './js/components/preact/live/LiveOperatorNavigator.tsx';
   let streams = ${JSON.stringify(streams)};
+  const plan = ${JSON.stringify(floorPlan({name:'orchard48',location_uuid:'00000000-0000-4000-8000-000000000001',cameras:streams.slice(0,3).map((stream,index)=>({camera_uuid:stream.camera_uuid,x:0.2*(index+1),y:0.2*(index+1)}))}))};
   window.calls = { searches: 0, layoutPuts: [], applied: [] };
   const json = (body, status = 200) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
   window.fetch = async (url, options = {}) => {
     const target = String(url);
     if (target === '/api/ui/workspaces') return json(${JSON.stringify({...workspaces,workspaces:workspaces.workspaces.map(workspace=>workspace.key==='investigation'?{...workspace,visible:investigation}:workspace)})});
     if (target === '/api/locations') return json(${JSON.stringify(fleetLocations([{ uuid: '00000000-0000-4000-8000-000000000001', name: 'Orchard' }]))});
-    if (target === '/api/live/plans') return json({can_modify:true,plans:[${JSON.stringify(floorPlan({name:'orchard48',location_uuid:'00000000-0000-4000-8000-000000000001',cameras:streams.slice(0,3).map((stream,index)=>({camera_uuid:stream.camera_uuid,x:0.2*(index+1),y:0.2*(index+1)}))}))}]});
+    if (target === '/api/live/plans') return json({can_modify:true,plans:[plan]});
     const layout=${JSON.stringify(liveLayout({name:'Yard',revision:3,camera_slots:[{camera_uuid:streams[0].camera_uuid}]}))};
     if (target.startsWith('/api/live/layouts/') && options.method === 'PUT') {
       const body = JSON.parse(options.body);
@@ -85,6 +86,9 @@ async function openNavigator({ investigation = true } = {}) {
     return new Response('', { status: 404 });
   };
   const client = new QueryClient({ defaultOptions: { queries: { retry: false } } });
+  window.setPlanCameras = (cameras) => client.setQueryData(['operator-floor-plans'], {
+    can_modify: true, plans: [{ ...plan, cameras }],
+  });
   window.setAvailability = (uuid, availability) => {
     streams = streams.map(stream => stream.camera_uuid === uuid ? {...stream, availability} : stream);
     window.mount();
@@ -139,11 +143,18 @@ it('groups plan cameras, never spins on an empty Events scope, and updates views
     // Cameras placed on orchard48 are listed under the plan, with its location.
     const planRow = page.locator('.live-plan-scope-list .live-location-row', { hasText: 'orchard48' });
     await planRow.waitFor();
+    await page.getByRole('combobox', { name: 'availability.label' }).waitFor();
     expect(await planRow.locator('> small').textContent()).toBe('3/3');
     expect(await planRow.textContent()).toContain('Orchard');
     await planRow.click();
     await page.waitForFunction(() => document.querySelectorAll('.live-camera-row').length === 3);
     expect(await page.locator('.live-camera-row').first().textContent()).toContain('orchard48');
+
+    await page.evaluate((cameraUuid) => window.setPlanCameras([
+      {camera_uuid: cameraUuid, x: 0.5, y: 0.5},
+    ]), streams[3].camera_uuid);
+    await page.waitForFunction(() => document.querySelectorAll('.live-camera-row').length === 1);
+    expect(await page.locator('.live-camera-row').textContent()).toContain('Office');
 
     // The empty Orchard location: Events explains instead of loading forever.
     await page.locator('.live-location-tree:not(.live-plan-scope-list) .live-location-row', { hasText: 'Orchard' }).click();
