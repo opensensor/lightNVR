@@ -422,7 +422,28 @@ static void test_subscription_origin_allows_camera_local_port(void) {
     };
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); i++)
         TEST_ASSERT_EQUAL_INT_MESSAGE(cases[i].allowed,
-            subscription_address_matches_camera_host(cases[i].camera, cases[i].endpoint), cases[i].endpoint);
+            subscription_address_matches_camera_host(cases[i].camera, cases[i].endpoint,
+                                                       NULL, NULL), cases[i].endpoint);
+}
+
+static void test_subscription_ip_must_match_configured_camera(void) {
+    char allowed_ip[ONVIF_IP_HOST_SIZE];
+    const char *camera = "http://localhost:8080";
+    TEST_ASSERT_TRUE(subscription_address_matches_camera_host(camera,
+        "http://127.0.0.1:1026/pull", NULL, allowed_ip));
+    TEST_ASSERT_EQUAL_STRING("127.0.0.1", allowed_ip);
+    TEST_ASSERT_TRUE(subscription_address_matches_camera_host(camera,
+        "http://127.0.0.1:1026/pull", allowed_ip, NULL));
+    TEST_ASSERT_FALSE(subscription_address_matches_camera_host(camera,
+        "http://192.0.2.1:1026/pull", allowed_ip, NULL));
+    TEST_ASSERT_FALSE(subscription_address_matches_camera_host(camera,
+        "http://192.0.2.1:1026/pull", NULL, allowed_ip));
+    TEST_ASSERT_FALSE(subscription_address_matches_camera_host(camera,
+        "https://127.0.0.1:1026/pull", NULL, allowed_ip));
+    TEST_ASSERT_FALSE(subscription_address_matches_camera_host("http://127.0.0.1",
+        "http://localhost:1026/pull", NULL, allowed_ip));
+    TEST_ASSERT_TRUE(camera_host_resolves_to_ip("::1", "[::1]"));
+    TEST_ASSERT_FALSE(camera_host_resolves_to_ip("::1", "[::2]"));
 }
 
 static void test_rejected_subscription_never_contacts_target_or_legacy_fallback(void) {
@@ -800,12 +821,15 @@ static void *reference_subscription_server(void *unused) {
     return NULL;
 }
 
-static void test_created_subscription_carries_reference_to_pull(void) {
+static void exercise_created_subscription(bool use_hostname) {
     unsigned short port;
     origin = listen_local(&port);
     TEST_ASSERT_GREATER_OR_EQUAL_INT(0, origin);
     snprintf(reference_camera_base, sizeof(reference_camera_base),
              "http://127.0.0.1:%u", port);
+    char camera_url[128];
+    snprintf(camera_url, sizeof(camera_url), "http://%s:%u",
+             use_hostname ? "localhost" : "127.0.0.1", port);
     reference_pull_request[0] = '\0';
     reference_renew_request[0] = '\0';
     reference_unsubscribe_request[0] = '\0';
@@ -828,7 +852,7 @@ static void test_created_subscription_carries_reference_to_pull(void) {
     snprintf(expected_to, sizeof(expected_to), "<wsa:To>%s</wsa:To>",
              expected_pull);
 
-    sub = get_subscription(reference_camera_base, "", "");
+    sub = get_subscription(camera_url, "", "");
     if (sub == NULL) {
         ok = false;
         fail_msg = "get_subscription returned NULL";
@@ -840,6 +864,10 @@ static void test_created_subscription_carries_reference_to_pull(void) {
     if (ok && strcmp(expected_pull, sub->subscription_address) != 0) {
         ok = false;
         fail_msg = "subscription_address mismatch";
+    }
+    if (ok && strcmp(sub->subscription_ip, use_hostname ? "127.0.0.1" : "") != 0) {
+        ok = false;
+        fail_msg = "validated subscription IP mismatch";
     }
     if (ok && strstr(sub->reference_parameters,
                      "wsa:IsReferenceParameter=\"true\"") == NULL) {
@@ -900,6 +928,14 @@ static void test_created_subscription_carries_reference_to_pull(void) {
     TEST_ASSERT_NOT_NULL(strstr(reference_unsubscribe_request,
                                 "xmlns:tt=\"urn:camera:token\""));
     TEST_ASSERT_NOT_NULL(strstr(reference_unsubscribe_request, expected_to));
+}
+
+static void test_created_subscription_carries_reference_to_pull(void) {
+    exercise_created_subscription(false);
+}
+
+static void test_camera_hostname_accepts_ip_discovery_and_subscription(void) {
+    exercise_created_subscription(true);
 }
 
 static void test_onvif_camera_logs_redact_query_credentials(void) {
@@ -979,6 +1015,7 @@ int main(void) {
     RUN_TEST(test_discovered_endpoint_on_other_host_is_not_contacted);
     RUN_TEST(test_oversized_discovered_endpoint_is_not_contacted);
     RUN_TEST(test_subscription_origin_allows_camera_local_port);
+    RUN_TEST(test_subscription_ip_must_match_configured_camera);
     RUN_TEST(test_rejected_subscription_never_contacts_target_or_legacy_fallback);
     RUN_TEST(test_same_origin_subscription_keeps_full_request_target);
     RUN_TEST(test_camera_local_ephemeral_port_receives_subscription_requests);
@@ -995,6 +1032,7 @@ int main(void) {
     RUN_TEST(test_subscription_reference_cannot_rebind_soap_namespace);
     RUN_TEST(test_reference_parameter_cannot_rebind_addressing_namespace);
     RUN_TEST(test_created_subscription_carries_reference_to_pull);
+    RUN_TEST(test_camera_hostname_accepts_ip_discovery_and_subscription);
     RUN_TEST(test_onvif_camera_logs_redact_query_credentials);
     RUN_TEST(test_motion_requires_asserted_state_not_truthy_metadata);
     RUN_TEST(test_class_flags_ignore_camera_metadata);

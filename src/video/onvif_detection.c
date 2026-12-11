@@ -7,6 +7,8 @@
 
 #define _GNU_SOURCE
 
+#include <arpa/inet.h>
+#include <netdb.h>
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
@@ -120,6 +122,7 @@ typedef struct {
 } memory_struct_t;
 
 #define ONVIF_RESPONSE_MAX_BYTES (4U * 1024U * 1024U)
+#define ONVIF_IP_HOST_SIZE (INET6_ADDRSTRLEN + 2)
 
 static void secure_clear(void *data, size_t size) {
     volatile unsigned char *bytes = data;
@@ -133,6 +136,7 @@ typedef struct {
     char reference_parameters[2048]; // SOAP header children from the endpoint reference
     char reference_namespaces[1024]; // Namespace bindings inherited by those children
     char service_url[512];          // Endpoint that created this PullPoint
+    char subscription_ip[ONVIF_IP_HOST_SIZE]; // Validated numeric host for this PullPoint
     char username[64];              // Username for authentication
     char password[64];              // Password for authentication
     time_t creation_time;
@@ -793,18 +797,58 @@ static bool is_transport_drop(const onvif_request_status_t *status) {
            status->curl_code == CURLE_SEND_ERROR;
 }
 
+static bool camera_host_resolves_to_ip(const char *camera_host, const char *ip_host) {
+    struct in_addr ipv4;
+    struct in6_addr ipv6;
+    char ipv6_text[INET6_ADDRSTRLEN];
+    int family = AF_INET;
+    if (inet_pton(AF_INET, ip_host, &ipv4) != 1) {
+        size_t length = strlen(ip_host);
+        if (length < 3 || length - 2 >= sizeof(ipv6_text) ||
+            ip_host[0] != '[' || ip_host[length - 1] != ']') return false;
+        memcpy(ipv6_text, ip_host + 1, length - 2);
+        ipv6_text[length - 2] = '\0';
+        if (inet_pton(AF_INET6, ipv6_text, &ipv6) != 1) return false;
+        family = AF_INET6;
+    }
+
+    // Only resolve the configured name. The advertised host must be a literal.
+    const struct addrinfo hints = {.ai_family = family, .ai_socktype = SOCK_STREAM};
+    struct addrinfo *addresses = NULL;
+    if (getaddrinfo(camera_host, NULL, &hints, &addresses) != 0) return false;
+
+    bool matches = false;
+    for (const struct addrinfo *entry = addresses; entry && !matches; entry = entry->ai_next) {
+        if (family == AF_INET && entry->ai_family == family &&
+            entry->ai_addrlen >= sizeof(struct sockaddr_in)) {
+            const struct sockaddr_in *address = (const struct sockaddr_in *)entry->ai_addr;
+            matches = memcmp(&ipv4, &address->sin_addr, sizeof(ipv4)) == 0;
+        } else if (family == AF_INET6 && entry->ai_family == family &&
+                   entry->ai_addrlen >= sizeof(struct sockaddr_in6)) {
+            const struct sockaddr_in6 *address = (const struct sockaddr_in6 *)entry->ai_addr;
+            matches = address->sin6_scope_id == 0 &&
+                memcmp(&ipv6, &address->sin6_addr, sizeof(ipv6)) == 0;
+        }
+    }
+    freeaddrinfo(addresses);
+    return matches;
+}
+
 /* PullPoint references can use a camera-local ephemeral port (for example,
  * Tapo creates the subscription on :2020 and serves PullMessages on :1026).
- * Keep the scheme and host pinned to the configured camera while allowing a
- * different valid TCP port on that same host. */
+ * A setup request can validate a numeric alias and record it in resolved_ip.
+ * Pull, renew and unsubscribe use that literal without another DNS lookup. */
 static bool subscription_address_matches_camera_host(const char *camera_url,
-                                                      const char *subscription_address) {
+                                                      const char *subscription_address,
+                                                      const char *approved_ip,
+                                                      char resolved_ip[ONVIF_IP_HOST_SIZE]) {
+    if (resolved_ip) resolved_ip[0] = '\0';
     if (!url_is_http_endpoint(camera_url) || !url_is_http_endpoint(subscription_address)) return false;
 
     CURLU *camera = curl_url();
     CURLU *sub = curl_url();
     char *camera_host = NULL, *camera_scheme = NULL, *camera_port = NULL;
-    char *sub_host = NULL, *sub_scheme = NULL, *sub_port = NULL;
+    char *sub_host = NULL, *sub_scheme = NULL, *sub_port = NULL, *sub_zone = NULL;
     bool ok = false;
 
     if (!camera || !sub) goto cleanup;
@@ -822,10 +866,19 @@ static bool subscription_address_matches_camera_host(const char *camera_url,
     char *camera_end = NULL, *sub_end = NULL;
     long camera_number = strtol(camera_port, &camera_end, 10);
     long sub_number = strtol(sub_port, &sub_end, 10);
-    ok = camera_end && *camera_end == '\0' && camera_number >= 1 && camera_number <= 65535 &&
-         sub_end && *sub_end == '\0' && sub_number >= 1 && sub_number <= 65535 &&
-         strcasecmp(camera_scheme, sub_scheme) == 0 &&
-         strcasecmp(camera_host, sub_host) == 0;
+    if (!camera_end || *camera_end || camera_number < 1 || camera_number > 65535 ||
+        !sub_end || *sub_end || sub_number < 1 || sub_number > 65535 ||
+        strcasecmp(camera_scheme, sub_scheme) != 0) goto cleanup;
+
+    ok = strcasecmp(camera_host, sub_host) == 0;
+    if (!ok && curl_url_get(sub, CURLUPART_ZONEID, &sub_zone, 0) == CURLUE_NO_ZONEID) {
+        if (approved_ip && strcmp(sub_host, approved_ip) == 0) {
+            ok = true;
+        } else if (resolved_ip && camera_host_resolves_to_ip(camera_host, sub_host)) {
+            safe_strcpy(resolved_ip, sub_host, ONVIF_IP_HOST_SIZE, 0);
+            ok = true;
+        }
+    }
 
 cleanup:
     if (camera_host) curl_free(camera_host);
@@ -834,9 +887,32 @@ cleanup:
     if (sub_host) curl_free(sub_host);
     if (sub_scheme) curl_free(sub_scheme);
     if (sub_port) curl_free(sub_port);
+    curl_free(sub_zone);
     if (camera) curl_url_cleanup(camera);
     if (sub) curl_url_cleanup(sub);
     return ok;
+}
+
+static char *resolve_subscription_target(const char *base, const char *reference) {
+    if (strncmp(reference, "//", 2) == 0) return NULL;
+    if (has_uri_scheme_prefix(reference)) {
+        if (strncasecmp(reference, "http://", 7) == 0 ||
+            strncasecmp(reference, "https://", 8) == 0) return strdup(reference);
+        return NULL;
+    }
+
+    CURLU *resolved = curl_url();
+    if (!resolved) return NULL;
+    char *target = NULL;
+    char *curl_target = NULL;
+    if (curl_url_set(resolved, CURLUPART_URL, base, 0) == CURLUE_OK &&
+        curl_url_set(resolved, CURLUPART_URL, reference, 0) == CURLUE_OK &&
+        curl_url_get(resolved, CURLUPART_URL, &curl_target, 0) == CURLUE_OK) {
+        target = strdup(curl_target);
+    }
+    curl_free(curl_target);
+    curl_url_cleanup(resolved);
+    return target;
 }
 
 static void onvif_camera_log_id(const char *url, char *out, size_t size) {
@@ -871,30 +947,11 @@ static char *send_subscription_request(onvif_subscription_t *subscription,
         return NULL;
     }
 
-    char *target_url = NULL;
-    if (has_uri_scheme_prefix(subscription->subscription_address) ||
-        strncmp(subscription->subscription_address, "//", 2) == 0) {
-        if (strncmp(subscription->subscription_address, "//", 2) != 0 &&
-            (strncasecmp(subscription->subscription_address, "http://", 7) == 0 ||
-             strncasecmp(subscription->subscription_address, "https://", 8) == 0))
-            target_url = strdup(subscription->subscription_address);
-    } else {
-        CURLU *resolved = curl_url();
-        const char *base = subscription->service_url[0] ?
-                           subscription->service_url : subscription->camera_url;
-        if (resolved && curl_url_set(resolved, CURLUPART_URL, base, 0) == CURLUE_OK &&
-            curl_url_set(resolved, CURLUPART_URL,
-                         subscription->subscription_address, 0) == CURLUE_OK) {
-            char *curl_target = NULL;
-            if (curl_url_get(resolved, CURLUPART_URL, &curl_target, 0) == CURLUE_OK) {
-                target_url = strdup(curl_target);
-                curl_free(curl_target);
-            }
-        }
-        if (resolved) curl_url_cleanup(resolved);
-    }
+    const char *base = subscription->service_url[0] ?
+                       subscription->service_url : subscription->camera_url;
+    char *target_url = resolve_subscription_target(base, subscription->subscription_address);
     if (!target_url || !subscription_address_matches_camera_host(subscription->camera_url,
-                                                                  target_url)) {
+            target_url, subscription->subscription_ip, NULL)) {
             free(target_url);
             log_warn("Rejected ONVIF subscription endpoint with a different scheme/host or invalid port");
             pthread_mutex_unlock(lock);
@@ -1188,7 +1245,8 @@ static onvif_subscription_t *get_subscription(const char *url, const char *usern
     char attempted_event_url[512] = {0};
 
     if (discovered_url) {
-        if (subscription_address_matches_camera_host(url, discovered_url)) {
+        char discovered_ip[ONVIF_IP_HOST_SIZE];
+        if (subscription_address_matches_camera_host(url, discovered_url, NULL, discovered_ip)) {
             size_t discovered_len = strlen(discovered_url);
             if (discovered_len < sizeof(attempted_event_url)) {
                 log_info("ONVIF: Sending CreatePullPointSubscription to discovered endpoint");
@@ -1264,6 +1322,20 @@ static onvif_subscription_t *get_subscription(const char *url, const char *usern
         return NULL;
     }
 
+    char subscription_ip[ONVIF_IP_HOST_SIZE];
+    char *target = resolve_subscription_target(attempted_event_url, subscription_address);
+    bool authorized = target && subscription_address_matches_camera_host(
+        url, target, NULL, subscription_ip);
+    free(target);
+    if (!authorized) {
+        log_warn("Rejected ONVIF subscription endpoint with a different scheme/host or invalid port");
+        free(subscription_address);
+        free(reference_parameters);
+        free(reference_namespaces);
+        release_subscription_reservation(slot);
+        return NULL;
+    }
+
     pthread_mutex_lock(&subscription_mutex);
 
     // If we found a slot, use it
@@ -1304,6 +1376,8 @@ static onvif_subscription_t *get_subscription(const char *url, const char *usern
                         sizeof(subscriptions[slot].reference_namespaces), 0);
         safe_strcpy(subscriptions[slot].service_url, attempted_event_url,
                     sizeof(subscriptions[slot].service_url), 0);
+        safe_strcpy(subscriptions[slot].subscription_ip, subscription_ip,
+                    sizeof(subscriptions[slot].subscription_ip), 0);
         
         // Schedule renewal from the lease the camera actually granted.
         apply_subscription_lease(&subscriptions[slot], lease_seconds);
