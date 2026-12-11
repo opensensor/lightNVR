@@ -351,6 +351,13 @@ static bool parse_sketch(const cJSON *body, char **sketch_json,
     if (!sketch) return true;
     const cJSON *shapes = cJSON_IsObject(sketch)
         ? cJSON_GetObjectItemCaseSensitive(sketch, "shapes") : NULL;
+    const cJSON *version = cJSON_IsObject(sketch)
+        ? cJSON_GetObjectItemCaseSensitive(sketch, "version") : NULL;
+    if (version && (!cJSON_IsNumber(version) ||
+                    version->valuedouble != 1.0)) {
+        http_response_set_json_error(res, 400, "Invalid floor plan sketch");
+        return false;
+    }
     if (cJSON_IsNull(sketch) || (cJSON_IsObject(sketch) && !shapes) ||
         (cJSON_IsArray(shapes) && cJSON_GetArraySize(shapes) == 0)) {
         *sketch_json = strdup("");
@@ -360,10 +367,7 @@ static bool parse_sketch(const cJSON *body, char **sketch_json,
         }
         return true;
     }
-    const cJSON *version = cJSON_IsObject(sketch)
-        ? cJSON_GetObjectItemCaseSensitive(sketch, "version") : NULL;
-    if (!cJSON_IsArray(shapes) ||
-        (version && (!cJSON_IsNumber(version) || version->valueint != 1))) {
+    if (!cJSON_IsArray(shapes)) {
         http_response_set_json_error(res, 400, "Invalid floor plan sketch");
         return false;
     }
@@ -676,7 +680,10 @@ void handle_get_operator_floor_plans(const http_request_t *req,
         int placement_count = db_operator_floor_plan_camera_list(
             plans[index].uuid, placements,
             OPERATOR_FLOOR_PLAN_MAX_CAMERAS);
-        if (placement_count < 0) continue;
+        if (placement_count < 0) {
+            http_response_set_json_error(res, 500, "Failed to list floor plans");
+            goto cleanup;
+        }
         char *sketch_json = NULL;
         if (plans[index].sketch_bytes > 0) {
             db_operator_floor_plan_sketch_load(plans[index].uuid,
@@ -689,6 +696,7 @@ void handle_get_operator_floor_plans(const http_request_t *req,
     }
     cJSON_AddBoolToObject(root, "can_modify", can_modify(&user));
     send_json(res, 200, root);
+cleanup:
     cJSON_Delete(root);
     free(placements);
     free(plans);
