@@ -543,6 +543,7 @@ export function LiveOperatorNavigator({
               onInput={(event) => setSearch(event.currentTarget.value)} />
           </label>
           <select className="live-navigator-availability" value={availability}
+            aria-label={t('live.navigator.availability')}
             onChange={(event) => setAvailability(event.currentTarget.value)}>
             {LIVE_AVAILABILITY_OPTIONS.map((value) => (
               <option key={value} value={value}>{t(`availability.${availabilityKey(value)}`)}</option>
