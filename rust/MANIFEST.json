@@ -1557,9 +1557,9 @@
     },
     {
       "c": "src/web/api_handlers_operator_floor_plans.c",
-      "c_sha256": "e02269c4563e148cbf2299a66777ed503f015e04b3578f0144526080ab022dde",
+      "c_sha256": "7a9e152d278bd0eaf442a3461118d2e83b86b8e953d1a6ca1a7a97fa1c013c23",
       "rust": "generated/src__web__api_handlers_operator_floor_plans.rs",
-      "rust_sha256": "079d33f2f28cfad48eacb69cbc9857a06a491bcd7b4e9531d6334d09af009107",
+      "rust_sha256": "5e07e02de1650890b05b90fad4b78b1385d40be883f6aab0f65bf1ed36c99d71",
       "adapted": false
     },
     {

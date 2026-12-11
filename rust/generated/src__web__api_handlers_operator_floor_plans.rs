@@ -878,7 +878,6 @@ impl C2Rust_Unnamed_0 {
     pub const PTHREAD_MUTEX_DEFAULT: Self = Self(0);
     pub const PTHREAD_MUTEX_FAST_NP: Self = Self(0);
 }
-pub const INT64_MAX: ::core::ffi::c_long = 9223372036854775807 as ::core::ffi::c_long;
 pub const O_RDONLY: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const O_WRONLY: ::core::ffi::c_int = 0o1 as ::core::ffi::c_int;
 pub const O_CREAT: ::core::ffi::c_int = 0o100 as ::core::ffi::c_int;
@@ -1107,7 +1106,7 @@ unsafe extern "C" fn parse_revision(mut body: *const cJSON, mut revision: *mut i
         || (*item).valuedouble.is_finite() as ::core::ffi::c_int == 0
         || floor((*item).valuedouble) != (*item).valuedouble
         || (*item).valuedouble < 1 as ::core::ffi::c_int as ::core::ffi::c_double
-        || (*item).valuedouble > INT64_MAX as ::core::ffi::c_double
+        || (*item).valuedouble >= 9223372036854776000.0f64
     {
         return r#false != 0;
     }
