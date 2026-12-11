@@ -412,6 +412,10 @@ static void test_subscription_origin_allows_camera_local_port(void) {
         {"http://camera", "http://CAMERA:80/pull", true},
         {"https://camera:443", "https://camera/pull", true},
         {"http://[::1]:8080", "http://[::1]:1026/pull", true},
+        {"http://[fe80::1%25eth0]:8080", "http://[fe80::1%25eth0]:1026/pull", true},
+        {"http://[fe80::1%25eth0]", "http://[fe80::1%25eth1]/pull", false},
+        {"http://[fe80::1%25eth0]", "http://[fe80::1%25ETH0]/pull", false},
+        {"http://[fe80::1]", "http://[fe80::1%25eth0]/pull", false},
         {"http://192.168.1.123:2020", "http://192.168.1.123:1026/pull", true},
         {"https://camera:443", "http://camera:443/pull", false},
         {"http://camera:80", "https://camera:80/pull", false},
@@ -447,7 +451,10 @@ static void test_subscription_ip_must_match_configured_camera(void) {
     TEST_ASSERT_FALSE(subscription_address_matches_camera_host("http://127.0.0.1",
         "http://localhost:1026/pull", NULL, allowed_ip));
     TEST_ASSERT_TRUE(camera_host_resolves_to_ip("::1", "[::1]"));
+    TEST_ASSERT_TRUE(camera_host_resolves_to_ip("[::1]", "[::1]"));
     TEST_ASSERT_FALSE(camera_host_resolves_to_ip("::1", "[::2]"));
+    TEST_ASSERT_FALSE(subscription_address_matches_camera_host("http://[fe80::1%25eth0]",
+        "http://[fe80::1]/pull", "[fe80::1]", allowed_ip));
 }
 
 static void test_rejected_subscription_never_contacts_target_or_legacy_fallback(void) {

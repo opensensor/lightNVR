@@ -797,25 +797,34 @@ static bool is_transport_drop(const onvif_request_status_t *status) {
            status->curl_code == CURLE_SEND_ERROR;
 }
 
+static const char *resolver_host(const char *host, char literal[INET6_ADDRSTRLEN]) {
+    if (host[0] != '[') return host;
+    size_t length = strlen(host);
+    if (length < 3 || length - 2 >= INET6_ADDRSTRLEN || host[length - 1] != ']') return NULL;
+    memcpy(literal, host + 1, length - 2);
+    literal[length - 2] = '\0';
+    return literal;
+}
+
 static bool camera_host_resolves_to_ip(const char *camera_host, const char *ip_host) {
     struct in_addr ipv4;
     struct in6_addr ipv6;
     char ipv6_text[INET6_ADDRSTRLEN];
     int family = AF_INET;
     if (inet_pton(AF_INET, ip_host, &ipv4) != 1) {
-        size_t length = strlen(ip_host);
-        if (length < 3 || length - 2 >= sizeof(ipv6_text) ||
-            ip_host[0] != '[' || ip_host[length - 1] != ']') return false;
-        memcpy(ipv6_text, ip_host + 1, length - 2);
-        ipv6_text[length - 2] = '\0';
-        if (inet_pton(AF_INET6, ipv6_text, &ipv6) != 1) return false;
+        const char *literal = resolver_host(ip_host, ipv6_text);
+        if (!literal || inet_pton(AF_INET6, literal, &ipv6) != 1) return false;
         family = AF_INET6;
     }
 
     // Only resolve the configured name. The advertised host must be a literal.
+    char camera_ipv6_text[INET6_ADDRSTRLEN];
+    const char *node = resolver_host(camera_host, camera_ipv6_text);
+    if (!node) return false;
+
     const struct addrinfo hints = {.ai_family = family, .ai_socktype = SOCK_STREAM};
     struct addrinfo *addresses = NULL;
-    if (getaddrinfo(camera_host, NULL, &hints, &addresses) != 0) return false;
+    if (getaddrinfo(node, NULL, &hints, &addresses) != 0) return false;
 
     bool matches = false;
     for (const struct addrinfo *entry = addresses; entry && !matches; entry = entry->ai_next) {
@@ -847,7 +856,7 @@ static bool subscription_address_matches_camera_host(const char *camera_url,
 
     CURLU *camera = curl_url();
     CURLU *sub = curl_url();
-    char *camera_host = NULL, *camera_scheme = NULL, *camera_port = NULL;
+    char *camera_host = NULL, *camera_scheme = NULL, *camera_port = NULL, *camera_zone = NULL;
     char *sub_host = NULL, *sub_scheme = NULL, *sub_port = NULL, *sub_zone = NULL;
     bool ok = false;
 
@@ -870,8 +879,19 @@ static bool subscription_address_matches_camera_host(const char *camera_url,
         !sub_end || *sub_end || sub_number < 1 || sub_number > 65535 ||
         strcasecmp(camera_scheme, sub_scheme) != 0) goto cleanup;
 
+    CURLUcode camera_zone_rc = curl_url_get(camera, CURLUPART_ZONEID, &camera_zone, 0);
+    CURLUcode sub_zone_rc = curl_url_get(sub, CURLUPART_ZONEID, &sub_zone, 0);
+    if ((camera_zone_rc != CURLUE_OK && camera_zone_rc != CURLUE_NO_ZONEID) ||
+        (sub_zone_rc != CURLUE_OK && sub_zone_rc != CURLUE_NO_ZONEID)) goto cleanup;
+
     ok = strcasecmp(camera_host, sub_host) == 0;
-    if (!ok && curl_url_get(sub, CURLUPART_ZONEID, &sub_zone, 0) == CURLUE_NO_ZONEID) {
+    if (camera_zone || sub_zone) {
+        // A scoped address identifies a camera on a specific interface.
+        ok = ok && camera_zone && sub_zone && strcmp(camera_zone, sub_zone) == 0;
+        goto cleanup;
+    }
+
+    if (!ok) {
         if (approved_ip && strcmp(sub_host, approved_ip) == 0) {
             ok = true;
         } else if (resolved_ip && camera_host_resolves_to_ip(camera_host, sub_host)) {
@@ -884,6 +904,7 @@ cleanup:
     if (camera_host) curl_free(camera_host);
     if (camera_scheme) curl_free(camera_scheme);
     if (camera_port) curl_free(camera_port);
+    curl_free(camera_zone);
     if (sub_host) curl_free(sub_host);
     if (sub_scheme) curl_free(sub_scheme);
     if (sub_port) curl_free(sub_port);

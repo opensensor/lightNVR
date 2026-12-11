@@ -3648,6 +3648,29 @@ unsafe extern "C" fn is_transport_drop(mut status: *const onvif_request_status_t
         || (*status).curl_code.0 == CURLcode::CURLE_RECV_ERROR.0
         || (*status).curl_code.0 == CURLcode::CURLE_SEND_ERROR.0;
 }
+unsafe extern "C" fn resolver_host(
+    mut host: *const ::core::ffi::c_char,
+    mut literal: *mut ::core::ffi::c_char,
+) -> *const ::core::ffi::c_char {
+    if *host.offset(0isize) as ::core::ffi::c_int != '[' as ::core::ffi::c_int {
+        return host;
+    }
+    let mut length: size_t = strlen(host);
+    if length < 3 as size_t
+        || length.wrapping_sub(2 as size_t) >= INET6_ADDRSTRLEN as size_t
+        || *host.offset(length.wrapping_sub(1 as size_t) as isize) as ::core::ffi::c_int
+            != ']' as ::core::ffi::c_int
+    {
+        return ::core::ptr::null::<::core::ffi::c_char>();
+    }
+    memcpy(
+        literal as *mut ::core::ffi::c_void,
+        host.offset(1 as ::core::ffi::c_int as isize) as *const ::core::ffi::c_void,
+        length.wrapping_sub(2 as size_t),
+    );
+    *literal.offset(length.wrapping_sub(2 as size_t) as isize) = '\0' as ::core::ffi::c_char;
+    return literal;
+}
 unsafe extern "C" fn camera_host_resolves_to_ip(
     mut camera_host: *const ::core::ffi::c_char,
     mut ip_host: *const ::core::ffi::c_char,
@@ -3663,31 +3686,23 @@ unsafe extern "C" fn camera_host_resolves_to_ip(
     if inet_pton(AF_INET, ip_host, &raw mut ipv4 as *mut ::core::ffi::c_void)
         != 1 as ::core::ffi::c_int
     {
-        let mut length: size_t = strlen(ip_host);
-        if length < 3 as size_t
-            || length.wrapping_sub(2 as size_t)
-                >= ::core::mem::size_of::<[::core::ffi::c_char; 46]>()
-            || *ip_host.offset(0isize) as ::core::ffi::c_int != '[' as ::core::ffi::c_int
-            || *ip_host.offset(length.wrapping_sub(1 as size_t) as isize) as ::core::ffi::c_int
-                != ']' as ::core::ffi::c_int
-        {
-            return r#false != 0;
-        }
-        memcpy(
-            &raw mut ipv6_text as *mut ::core::ffi::c_char as *mut ::core::ffi::c_void,
-            ip_host.offset(1 as ::core::ffi::c_int as isize) as *const ::core::ffi::c_void,
-            length.wrapping_sub(2 as size_t),
-        );
-        ipv6_text[length.wrapping_sub(2 as size_t)] = '\0' as ::core::ffi::c_char;
-        if inet_pton(
-            AF_INET6,
-            &raw mut ipv6_text as *mut ::core::ffi::c_char,
-            &raw mut ipv6 as *mut ::core::ffi::c_void,
-        ) != 1 as ::core::ffi::c_int
+        let mut literal: *const ::core::ffi::c_char =
+            resolver_host(ip_host, &raw mut ipv6_text as *mut ::core::ffi::c_char);
+        if literal.is_null()
+            || inet_pton(AF_INET6, literal, &raw mut ipv6 as *mut ::core::ffi::c_void)
+                != 1 as ::core::ffi::c_int
         {
             return r#false != 0;
         }
         family = AF_INET6;
+    }
+    let mut camera_ipv6_text: [::core::ffi::c_char; 46] = [0; 46];
+    let mut node: *const ::core::ffi::c_char = resolver_host(
+        camera_host,
+        &raw mut camera_ipv6_text as *mut ::core::ffi::c_char,
+    );
+    if node.is_null() {
+        return r#false != 0;
     }
     let hints: addrinfo = addrinfo {
         ai_flags: 0,
@@ -3701,7 +3716,7 @@ unsafe extern "C" fn camera_host_resolves_to_ip(
     };
     let mut addresses: *mut addrinfo = ::core::ptr::null_mut::<addrinfo>();
     if getaddrinfo(
-        camera_host,
+        node,
         ::core::ptr::null::<::core::ffi::c_char>(),
         &raw const hints,
         &raw mut addresses,
@@ -3749,6 +3764,8 @@ unsafe extern "C" fn subscription_address_matches_camera_host(
     let mut sub_end: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
     let mut camera_number: ::core::ffi::c_long = 0;
     let mut sub_number: ::core::ffi::c_long = 0;
+    let mut camera_zone_rc: CURLUcode = CURLUcode::CURLUE_OK;
+    let mut sub_zone_rc: CURLUcode = CURLUcode::CURLUE_OK;
     if !resolved_ip.is_null() {
         *resolved_ip.offset(0isize) = '\0' as ::core::ffi::c_char;
     }
@@ -3761,6 +3778,7 @@ unsafe extern "C" fn subscription_address_matches_camera_host(
     let mut camera_scheme: *mut ::core::ffi::c_char =
         ::core::ptr::null_mut::<::core::ffi::c_char>();
     let mut camera_port: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
+    let mut camera_zone: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
     let mut sub_host: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
     let mut sub_scheme: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
     let mut sub_port: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
@@ -3854,37 +3872,55 @@ unsafe extern "C" fn subscription_address_matches_camera_host(
                                             || strcasecmp(camera_scheme, sub_scheme)
                                                 != 0 as ::core::ffi::c_int)
                                         {
-                                            ok = strcasecmp(camera_host, sub_host)
-                                                == 0 as ::core::ffi::c_int;
-                                            if !ok
-                                                && curl_url_get(
-                                                    sub,
-                                                    CURLUPart::CURLUPART_ZONEID,
-                                                    &raw mut sub_zone,
-                                                    0 as ::core::ffi::c_uint,
-                                                )
-                                                .0 == CURLUcode::CURLUE_NO_ZONEID.0
+                                            camera_zone_rc = curl_url_get(
+                                                camera,
+                                                CURLUPart::CURLUPART_ZONEID,
+                                                &raw mut camera_zone,
+                                                0 as ::core::ffi::c_uint,
+                                            );
+                                            sub_zone_rc = curl_url_get(
+                                                sub,
+                                                CURLUPart::CURLUPART_ZONEID,
+                                                &raw mut sub_zone,
+                                                0 as ::core::ffi::c_uint,
+                                            );
+                                            if !(camera_zone_rc.0 != CURLUcode::CURLUE_OK.0
+                                                && camera_zone_rc.0
+                                                    != CURLUcode::CURLUE_NO_ZONEID.0
+                                                || sub_zone_rc.0 != CURLUcode::CURLUE_OK.0
+                                                    && sub_zone_rc.0
+                                                        != CURLUcode::CURLUE_NO_ZONEID.0)
                                             {
-                                                if !approved_ip.is_null()
-                                                    && strcmp(sub_host, approved_ip)
-                                                        == 0 as ::core::ffi::c_int
-                                                {
-                                                    ok = r#true != 0;
-                                                } else if !resolved_ip.is_null()
-                                                    && camera_host_resolves_to_ip(
-                                                        camera_host,
-                                                        sub_host,
-                                                    )
-                                                        as ::core::ffi::c_int
-                                                        != 0
-                                                {
-                                                    safe_strcpy(
-                                                        resolved_ip,
-                                                        sub_host,
-                                                        ONVIF_IP_HOST_SIZE as size_t,
-                                                        0 as size_t,
-                                                    );
-                                                    ok = r#true != 0;
+                                                ok = strcasecmp(camera_host, sub_host)
+                                                    == 0 as ::core::ffi::c_int;
+                                                if !camera_zone.is_null() || !sub_zone.is_null() {
+                                                    ok = ok as ::core::ffi::c_int != 0
+                                                        && !camera_zone.is_null()
+                                                        && !sub_zone.is_null()
+                                                        && strcmp(camera_zone, sub_zone)
+                                                            == 0 as ::core::ffi::c_int;
+                                                } else if !ok {
+                                                    if !approved_ip.is_null()
+                                                        && strcmp(sub_host, approved_ip)
+                                                            == 0 as ::core::ffi::c_int
+                                                    {
+                                                        ok = r#true != 0;
+                                                    } else if !resolved_ip.is_null()
+                                                        && camera_host_resolves_to_ip(
+                                                            camera_host,
+                                                            sub_host,
+                                                        )
+                                                            as ::core::ffi::c_int
+                                                            != 0
+                                                    {
+                                                        safe_strcpy(
+                                                            resolved_ip,
+                                                            sub_host,
+                                                            ONVIF_IP_HOST_SIZE as size_t,
+                                                            0 as size_t,
+                                                        );
+                                                        ok = r#true != 0;
+                                                    }
                                                 }
                                             }
                                         }
@@ -3906,6 +3942,7 @@ unsafe extern "C" fn subscription_address_matches_camera_host(
     if !camera_port.is_null() {
         curl_free(camera_port as *mut ::core::ffi::c_void);
     }
+    curl_free(camera_zone as *mut ::core::ffi::c_void);
     if !sub_host.is_null() {
         curl_free(sub_host as *mut ::core::ffi::c_void);
     }
