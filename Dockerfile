@@ -155,6 +155,7 @@ RUN if [ "$DEB_BUILD" = "true" ]; then \
     fi
 
 # Build upstream SQLite (skipped for .deb builds which use system libsqlite3)
+# Use Debian's SQLite SONAME so the runtime can load either compatible library.
 RUN if [ "$DEB_BUILD" != "true" ]; then \
     cd /tmp && \
     wget -q "https://www.sqlite.org/${SQLITE_YEAR}/sqlite-autoconf-${SQLITE_AUTOCONF_VERSION}.tar.gz" && \
@@ -166,7 +167,8 @@ RUN if [ "$DEB_BUILD" != "true" ]; then \
     else \
       CONFIGURE_TARGET=""; \
     fi && \
-    ./configure $CONFIGURE_TARGET --prefix=/usr --libdir=/usr/lib --disable-static && \
+    ./configure $CONFIGURE_TARGET --prefix=/usr --libdir=/usr/lib \
+      --disable-static --soname=legacy && \
     make -j"$(nproc)" && \
     make install && \
     if [ "$TARGETARCH/$TARGETVARIANT" = "arm/v7" ]; then \
@@ -407,7 +409,6 @@ ARG SENTRY_RELEASE
 ENV SENTRY_RELEASE=${SENTRY_RELEASE}
 
 ARG DEBIAN_SUITE
-ARG SQLITE_YEAR
 ARG SQLITE_AUTOCONF_VERSION
 
 ENV DEBIAN_FRONTEND=noninteractive
@@ -445,30 +446,40 @@ COPY --from=builder /bin/go2rtc /bin/go2rtc
 COPY --from=builder /usr/lib/libuv.so* /usr/lib/
 COPY --from=builder /usr/lib/libllhttp.so* /usr/lib/
 
-# Copy latest upstream SQLite shared library built in the builder stage
-COPY --from=builder /usr/lib/libsqlite3.so* /tmp/lightnvr-sqlite/
+# Copy SOD libraries (use /usr/lib/ consistently; on usrmerge systems /lib → /usr/lib)
+COPY --from=builder /usr/lib/libsod.so* /usr/lib/
+
+# Keep Debian's CLI and library together when it meets the bundled SQLite version.
+# Each CLI embeds SQLite, so install both upstream artifacts on older suites.
 ARG DEB_BUILD
-RUN set -eu; \
+RUN --mount=type=bind,from=builder,source=/usr/lib,target=/mnt/builder-lib \
+    --mount=type=bind,from=builder,source=/usr/bin/sqlite3,target=/mnt/builder-sqlite3 \
+    set -eu; \
     case "$(dpkg --print-architecture)" in \
       amd64) multiarch=x86_64-linux-gnu ;; \
       arm64) multiarch=aarch64-linux-gnu ;; \
       armhf) multiarch=arm-linux-gnueabihf ;; \
       *) echo "Unsupported runtime architecture" >&2; exit 1 ;; \
     esac; \
-    cp -a /tmp/lightnvr-sqlite/libsqlite3.so* "/usr/lib/$multiarch/"; \
-    rm -rf /tmp/lightnvr-sqlite; \
-    ldconfig; \
-    actual_sqlite="$(sqlite3 --version | cut -d' ' -f1)"; \
-    if [ "${DEB_BUILD}" = "true" ]; then \
-      expected_sqlite="$(dpkg-query -W -f='${Version}' sqlite3 | cut -d'-' -f1)"; \
-      test "$actual_sqlite" = "$expected_sqlite"; \
-    else \
-      expected_sqlite="$((SQLITE_AUTOCONF_VERSION / 1000000)).$(((SQLITE_AUTOCONF_VERSION / 10000) % 100)).$(((SQLITE_AUTOCONF_VERSION / 100) % 100))"; \
-      test "$actual_sqlite" = "$expected_sqlite"; \
-    fi
-
-# Copy SOD libraries (use /usr/lib/ consistently; on usrmerge systems /lib → /usr/lib)
-COPY --from=builder /usr/lib/libsod.so* /usr/lib/
+    test "$(dpkg-query -W -f='${Version}' sqlite3)" = "$(dpkg-query -W -f='${Version}' libsqlite3-0)"; \
+    expected_sqlite="$(/usr/bin/sqlite3 :memory: 'SELECT sqlite_version();')"; \
+    expected_library="$(readlink -f "/usr/lib/$multiarch/libsqlite3.so.0")"; \
+    bundled_sqlite="$((SQLITE_AUTOCONF_VERSION / 1000000)).$(((SQLITE_AUTOCONF_VERSION / 10000) % 100)).$(((SQLITE_AUTOCONF_VERSION / 100) % 100))"; \
+    if [ "$DEB_BUILD" != "true" ] && dpkg --compare-versions "$expected_sqlite" lt "$bundled_sqlite"; then \
+      expected_sqlite="$bundled_sqlite"; \
+      expected_library="/usr/lib/$multiarch/libsqlite3.so.$bundled_sqlite"; \
+      install -m 644 /mnt/builder-lib/libsqlite3.so.0 "$expected_library"; \
+      install -m 755 /mnt/builder-sqlite3 /usr/local/bin/sqlite3; \
+      ldconfig; \
+    fi; \
+    actual_sqlite="$(sqlite3 :memory: 'SELECT sqlite_version();')"; \
+    sqlite_library="$(ldd /bin/lightnvr | awk '$1 == "libsqlite3.so.0" {print $3}')"; \
+    test -n "$sqlite_library"; \
+    actual_library="$(readlink -f "$sqlite_library")"; \
+    echo "SQLite CLI: $actual_sqlite (expected $expected_sqlite)"; \
+    echo "LightNVR SQLite library: $actual_library (expected $expected_library)"; \
+    test "$actual_sqlite" = "$expected_sqlite"; \
+    test "$actual_library" = "$expected_library"
 
 # Copy web assets (copy CONTENTS of dist into /var/lib/lightnvr/www)
 COPY --from=builder /opt/web/dist/ /var/lib/lightnvr/www/
