@@ -77,15 +77,19 @@ void tearDown(void) {
     curl_global_cleanup();
 }
 
-static int listen_local(unsigned short *port) {
+static int listen_local_address(in_addr_t ip, unsigned short *port) {
     int fd = socket(AF_INET, SOCK_STREAM, 0);
     if (fd < 0) return -1;
-    struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(INADDR_LOOPBACK)};
+    struct sockaddr_in address = {.sin_family = AF_INET, .sin_addr.s_addr = htonl(ip)};
     socklen_t size = sizeof(address);
     if (bind(fd, (struct sockaddr *)&address, size) || listen(fd, 1) ||
         getsockname(fd, (struct sockaddr *)&address, &size)) { close(fd); return -1; }
     *port = ntohs(address.sin_port);
     return fd;
+}
+
+static int listen_local(unsigned short *port) {
+    return listen_local_address(INADDR_LOOPBACK, port);
 }
 
 static void *redirect_server(void *unused) {
@@ -238,7 +242,7 @@ static void test_duplicate_fallback_logs_only_fixed_service_name(void) {
 static void test_discovered_endpoint_on_other_host_is_not_contacted(void) {
     unsigned short port;
     origin = listen_local(&port);
-    destination = listen_local(&destination_port);
+    destination = listen_local_address(INADDR_LOOPBACK + 1, &destination_port);
     TEST_ASSERT_GREATER_OR_EQUAL_INT(0, origin);
     TEST_ASSERT_GREATER_OR_EQUAL_INT(0, destination);
     char base[128];
