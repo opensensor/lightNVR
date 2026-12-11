@@ -156,20 +156,27 @@ test('scoped busy-day investigation and interrupted footage remain usable after 
   await expect(page.getByRole('checkbox',{name:'B',exact:true})).toHaveCount(0);
   await page.locator('.investigation-play-button').click();
   await expect.poll(()=>video.evaluate(v=>(v as HTMLVideoElement).paused)).toBe(false);
+  await expect.poll(()=>video.evaluate(v=>(v as HTMLVideoElement).currentTime)).toBeGreaterThan(0);
+  // Record completed native seeks so ordinary playback cannot satisfy these checks.
+  await video.evaluate(v=>{
+   v.addEventListener('seeked',()=>v.setAttribute('data-contract-seek-time',String((v as HTMLVideoElement).currentTime)));
+  });
+  const lastSeekTime=async()=>Number(await video.getAttribute('data-contract-seek-time'));
   const shared=page.locator('.investigation-scrubber');
+  await shared.focus();
   const beforeKeyboardSeek=await video.evaluate(v=>(v as HTMLVideoElement).currentTime);
-  await shared.focus();await shared.press('ArrowRight');
+  await shared.press('ArrowRight');
+  await expect.poll(lastSeekTime).toBeGreaterThan(beforeKeyboardSeek+0.15);
   await expect.poll(()=>video.evaluate(v=>(v as HTMLVideoElement).paused)).toBe(false);
-  await expect.poll(()=>video.evaluate(v=>(v as HTMLVideoElement).currentTime)).toBeGreaterThan(beforeKeyboardSeek+0.15);
   const slider=page.locator('.investigation-player-controls input[type="range"]');
   await slider.scrollIntoViewIfNeeded();const rect=(await slider.boundingBox())!,y=rect.y+rect.height/2;
+  await video.evaluate(v=>v.removeAttribute('data-contract-seek-time'));
   const beforeTouchSeek=await video.evaluate(v=>(v as HTMLVideoElement).currentTime);
   await cdp.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:rect.x+rect.width/3,y,id:1}]});
   await cdp.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:rect.x+rect.width/2,y,id:1}]});
   await cdp.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
   await expect.poll(()=>video.evaluate(v=>(v as HTMLVideoElement).paused)).toBe(false);
-  await expect.poll(()=>video.evaluate(v=>(v as HTMLVideoElement).currentTime)).toBeGreaterThan(beforeTouchSeek+0.25);
-  await expect.poll(()=>video.evaluate(v=>(v as HTMLVideoElement).currentTime)).toBeGreaterThan(10);
+  await expect.poll(lastSeekTime).toBeGreaterThan(Math.max(beforeTouchSeek+0.25,10));
   await page.locator('.investigation-play-button').click();
   await page.setViewportSize({width:844,height:390});
   await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth)).toBe(true);
