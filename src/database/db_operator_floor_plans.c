@@ -304,7 +304,11 @@ db_operator_floor_plan_result_t db_operator_floor_plan_create(
         return plan_count < 0 ? DB_OPERATOR_FLOOR_PLAN_ERROR
                               : DB_OPERATOR_FLOOR_PLAN_LIMIT;
     }
-    sqlite3_exec(database, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
+    result = sqlite3_exec(database, "BEGIN IMMEDIATE;", NULL, NULL, NULL);
+    if (result != SQLITE_OK) {
+        pthread_mutex_unlock(mutex);
+        return DB_OPERATOR_FLOOR_PLAN_ERROR;
+    }
     statement = NULL;
     result = sqlite3_prepare_v2(
         database,
@@ -340,7 +344,12 @@ db_operator_floor_plan_result_t db_operator_floor_plan_create(
             ? DB_OPERATOR_FLOOR_PLAN_CONFLICT
             : DB_OPERATOR_FLOOR_PLAN_ERROR;
     }
-    sqlite3_exec(database, "COMMIT;", NULL, NULL, NULL);
+    result = sqlite3_exec(database, "COMMIT;", NULL, NULL, NULL);
+    if (result != SQLITE_OK) {
+        sqlite3_exec(database, "ROLLBACK;", NULL, NULL, NULL);
+        pthread_mutex_unlock(mutex);
+        return DB_OPERATOR_FLOOR_PLAN_ERROR;
+    }
     safe_strcpy(plan->name, name, sizeof(plan->name), 0);
     db_operator_floor_plan_result_t outcome = get_locked(
         database, plan->uuid, plan);
