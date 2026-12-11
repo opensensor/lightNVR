@@ -351,6 +351,14 @@ static bool parse_sketch(const cJSON *body, char **sketch_json,
     if (!sketch) return true;
     const cJSON *shapes = cJSON_IsObject(sketch)
         ? cJSON_GetObjectItemCaseSensitive(sketch, "shapes") : NULL;
+    const cJSON *version = cJSON_IsObject(sketch)
+        ? cJSON_GetObjectItemCaseSensitive(sketch, "version") : NULL;
+    if (version && (!cJSON_IsNumber(version) ||
+                    !isfinite(version->valuedouble) ||
+                    version->valuedouble != 1.0)) {
+        http_response_set_json_error(res, 400, "Invalid floor plan sketch");
+        return false;
+    }
     if (cJSON_IsNull(sketch) || (cJSON_IsObject(sketch) && !shapes) ||
         (cJSON_IsArray(shapes) && cJSON_GetArraySize(shapes) == 0)) {
         *sketch_json = strdup("");
@@ -360,10 +368,7 @@ static bool parse_sketch(const cJSON *body, char **sketch_json,
         }
         return true;
     }
-    const cJSON *version = cJSON_IsObject(sketch)
-        ? cJSON_GetObjectItemCaseSensitive(sketch, "version") : NULL;
-    if (!cJSON_IsArray(shapes) ||
-        (version && (!cJSON_IsNumber(version) || version->valueint != 1))) {
+    if (!cJSON_IsArray(shapes)) {
         http_response_set_json_error(res, 400, "Invalid floor plan sketch");
         return false;
     }
