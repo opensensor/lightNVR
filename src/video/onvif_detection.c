@@ -847,7 +847,7 @@ static bool subscription_address_matches_camera_host(const char *camera_url,
 
     CURLU *camera = curl_url();
     CURLU *sub = curl_url();
-    char *camera_host = NULL, *camera_scheme = NULL, *camera_port = NULL;
+    char *camera_host = NULL, *camera_scheme = NULL, *camera_port = NULL, *camera_zone = NULL;
     char *sub_host = NULL, *sub_scheme = NULL, *sub_port = NULL, *sub_zone = NULL;
     bool ok = false;
 
@@ -870,8 +870,21 @@ static bool subscription_address_matches_camera_host(const char *camera_url,
         !sub_end || *sub_end || sub_number < 1 || sub_number > 65535 ||
         strcasecmp(camera_scheme, sub_scheme) != 0) goto cleanup;
 
+    CURLUcode camera_zone_rc = curl_url_get(camera, CURLUPART_ZONEID, &camera_zone, 0);
+    CURLUcode sub_zone_rc = curl_url_get(sub, CURLUPART_ZONEID, &sub_zone, 0);
+
     ok = strcasecmp(camera_host, sub_host) == 0;
-    if (!ok && curl_url_get(sub, CURLUPART_ZONEID, &sub_zone, 0) == CURLUE_NO_ZONEID) {
+    if (ok) {
+        bool camera_has_zone = (camera_zone_rc == CURLUE_OK);
+        bool sub_has_zone = (sub_zone_rc == CURLUE_OK);
+        if (camera_has_zone != sub_has_zone) {
+            ok = false;
+        } else if (camera_has_zone && sub_has_zone && strcasecmp(camera_zone, sub_zone) != 0) {
+            ok = false;
+        }
+    }
+
+    if (!ok && sub_zone_rc == CURLUE_NO_ZONEID) {
         if (approved_ip && strcmp(sub_host, approved_ip) == 0) {
             ok = true;
         } else if (resolved_ip && camera_host_resolves_to_ip(camera_host, sub_host)) {
@@ -884,6 +897,7 @@ cleanup:
     if (camera_host) curl_free(camera_host);
     if (camera_scheme) curl_free(camera_scheme);
     if (camera_port) curl_free(camera_port);
+    curl_free(camera_zone);
     if (sub_host) curl_free(sub_host);
     if (sub_scheme) curl_free(sub_scheme);
     if (sub_port) curl_free(sub_port);
