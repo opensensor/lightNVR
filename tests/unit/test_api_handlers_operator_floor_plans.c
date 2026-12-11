@@ -6,6 +6,7 @@
 #define _POSIX_C_SOURCE 200809L
 
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -23,10 +24,7 @@
 #include "web/api_handlers_operator_floor_plans.h"
 #include "web/request_response.h"
 
-static char test_db_path[MAX_PATH_LENGTH];
-#define TEST_DB_PATH test_db_path
-
-static char test_storage_path[MAX_PATH_LENGTH];
+static char test_storage_path[] = "/tmp/lightnvr-floor-plan-api-XXXXXX";
 static char test_api_key[128];
 
 static cJSON *call_raw(
@@ -93,11 +91,6 @@ static stream_config_t create_camera(const char *name) {
 }
 
 void setUp(void) {
-    if (test_db_path[0] == '\0') {
-        snprintf(test_db_path, sizeof(test_db_path),
-                 "/tmp/lightnvr_unit_api_operator_floor_plans_%ld.db",
-                 (long)getpid());
-    }
     test_api_key[0] = '\0';
     g_config.web_auth_enabled = false;
     g_config.demo_mode = false;
@@ -489,14 +482,18 @@ void test_scoped_editor_preserves_hidden_floor_plan_placements(void) {
 }
 
 int main(void) {
-    unlink(TEST_DB_PATH);
-    if (init_database(TEST_DB_PATH) != 0) {
-        fprintf(stderr, "FATAL: init_database failed\n");
+    if (!mkdtemp(test_storage_path)) {
+        perror("mkdtemp");
         return 1;
     }
-    snprintf(test_storage_path, sizeof(test_storage_path),
-             "/tmp/lightnvr_unit_api_operator_floor_plans_storage_%ld",
-             (long)getpid());
+    char database_path[sizeof(test_storage_path) + sizeof("/plans.sqlite")];
+    snprintf(database_path, sizeof(database_path), "%s/plans.sqlite", test_storage_path);
+    if (init_database_ex(database_path, DB_INIT_NO_BACKUP) != 0) {
+        fprintf(stderr, "FATAL: init_database failed\n");
+        unlink(database_path);
+        rmdir(test_storage_path);
+        return 1;
+    }
     safe_strcpy(g_config.storage_path, test_storage_path,
                 sizeof(g_config.storage_path), 0);
     UNITY_BEGIN();
@@ -508,7 +505,7 @@ int main(void) {
     RUN_TEST(test_scoped_editor_preserves_hidden_floor_plan_placements);
     int result = UNITY_END();
     shutdown_database();
-    unlink(TEST_DB_PATH);
+    unlink(database_path);
     char background_directory[MAX_PATH_LENGTH + 32];
     snprintf(background_directory, sizeof(background_directory),
              "%s/floor_plans", test_storage_path);
