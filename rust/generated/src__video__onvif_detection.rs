@@ -1,5 +1,17 @@
 unsafe extern "C" {
     pub type Curl_URL;
+    unsafe fn inet_pton(
+        __af: ::core::ffi::c_int,
+        __cp: *const ::core::ffi::c_char,
+        __buf: *mut ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int;
+    unsafe fn getaddrinfo(
+        __name: *const ::core::ffi::c_char,
+        __service: *const ::core::ffi::c_char,
+        __req: *const addrinfo,
+        __pai: *mut *mut addrinfo,
+    ) -> ::core::ffi::c_int;
+    unsafe fn freeaddrinfo(__ai: *mut addrinfo);
     unsafe fn snprintf(
         __s: *mut ::core::ffi::c_char,
         __maxlen: size_t,
@@ -168,6 +180,11 @@ unsafe extern "C" {
         __c: ::core::ffi::c_int,
         __n: size_t,
     ) -> *mut ::core::ffi::c_void;
+    unsafe fn memcmp(
+        __s1: *const ::core::ffi::c_void,
+        __s2: *const ::core::ffi::c_void,
+        __n: size_t,
+    ) -> ::core::ffi::c_int;
     unsafe fn memchr(
         __s: *const ::core::ffi::c_void,
         __c: ::core::ffi::c_int,
@@ -223,6 +240,7 @@ unsafe extern "C" {
 pub type size_t = usize;
 pub type __time_t = ::core::ffi::c_long;
 pub type __useconds_t = ::core::ffi::c_uint;
+pub type __socklen_t = ::core::ffi::c_uint;
 pub type time_t = __time_t;
 pub type int64_t = i64;
 #[derive(Copy, Clone)]
@@ -273,10 +291,84 @@ pub struct tm {
     pub tm_gmtoff: ::core::ffi::c_long,
     pub tm_zone: *const ::core::ffi::c_char,
 }
+pub type uint8_t = u8;
+pub type uint16_t = u16;
+pub type uint32_t = u32;
+pub type uint64_t = u64;
+pub type socklen_t = __socklen_t;
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
-pub struct C2Rust_Unnamed(pub ::core::ffi::c_uint);
-impl C2Rust_Unnamed {
+pub struct __socket_type(pub ::core::ffi::c_uint);
+impl __socket_type {
+    pub const SOCK_STREAM: Self = Self(1);
+    pub const SOCK_DGRAM: Self = Self(2);
+    pub const SOCK_RAW: Self = Self(3);
+    pub const SOCK_RDM: Self = Self(4);
+    pub const SOCK_SEQPACKET: Self = Self(5);
+    pub const SOCK_DCCP: Self = Self(6);
+    pub const SOCK_PACKET: Self = Self(10);
+    pub const SOCK_CLOEXEC: Self = Self(524288);
+    pub const SOCK_NONBLOCK: Self = Self(2048);
+}
+pub type sa_family_t = ::core::ffi::c_ushort;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct sockaddr {
+    pub sa_family: sa_family_t,
+    pub sa_data: [::core::ffi::c_char; 14],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct sockaddr_in6 {
+    pub sin6_family: sa_family_t,
+    pub sin6_port: in_port_t,
+    pub sin6_flowinfo: uint32_t,
+    pub sin6_addr: in6_addr,
+    pub sin6_scope_id: uint32_t,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct in6_addr {
+    pub __in6_u: C2Rust_Unnamed,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub union C2Rust_Unnamed {
+    pub __u6_addr8: [uint8_t; 16],
+    pub __u6_addr16: [uint16_t; 8],
+    pub __u6_addr32: [uint32_t; 4],
+}
+pub type in_port_t = uint16_t;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct sockaddr_in {
+    pub sin_family: sa_family_t,
+    pub sin_port: in_port_t,
+    pub sin_addr: in_addr,
+    pub sin_zero: [::core::ffi::c_uchar; 8],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct in_addr {
+    pub s_addr: in_addr_t,
+}
+pub type in_addr_t = uint32_t;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct addrinfo {
+    pub ai_flags: ::core::ffi::c_int,
+    pub ai_family: ::core::ffi::c_int,
+    pub ai_socktype: ::core::ffi::c_int,
+    pub ai_protocol: ::core::ffi::c_int,
+    pub ai_addrlen: socklen_t,
+    pub ai_addr: *mut sockaddr,
+    pub ai_canonname: *mut ::core::ffi::c_char,
+    pub ai_next: *mut addrinfo,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct C2Rust_Unnamed_0(pub ::core::ffi::c_uint);
+impl C2Rust_Unnamed_0 {
     pub const _ISupper: Self = Self(256);
     pub const _ISlower: Self = Self(512);
     pub const _ISalpha: Self = Self(1024);
@@ -880,8 +972,8 @@ pub type CURLU = Curl_URL;
 pub type ptrdiff_t = isize;
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
-pub struct C2Rust_Unnamed_0(pub ::core::ffi::c_uint);
-impl C2Rust_Unnamed_0 {
+pub struct C2Rust_Unnamed_1(pub ::core::ffi::c_uint);
+impl C2Rust_Unnamed_1 {
     pub const PTHREAD_MUTEX_TIMED_NP: Self = Self(0);
     pub const PTHREAD_MUTEX_RECURSIVE_NP: Self = Self(1);
     pub const PTHREAD_MUTEX_ERRORCHECK_NP: Self = Self(2);
@@ -892,8 +984,6 @@ impl C2Rust_Unnamed_0 {
     pub const PTHREAD_MUTEX_DEFAULT: Self = Self(0);
     pub const PTHREAD_MUTEX_FAST_NP: Self = Self(0);
 }
-pub type uint8_t = u8;
-pub type uint64_t = u64;
 pub type atomic_bool = bool;
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
@@ -1003,6 +1093,7 @@ pub struct onvif_subscription_t {
     pub reference_parameters: [::core::ffi::c_char; 2048],
     pub reference_namespaces: [::core::ffi::c_char; 1024],
     pub service_url: [::core::ffi::c_char; 512],
+    pub subscription_ip: [::core::ffi::c_char; 48],
     pub username: [::core::ffi::c_char; 64],
     pub password: [::core::ffi::c_char; 64],
     pub creation_time: time_t,
@@ -1115,10 +1206,15 @@ pub struct lpr_read_input_t {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
-pub struct C2Rust_Unnamed_1(pub ::core::ffi::c_uint);
-impl C2Rust_Unnamed_1 {
+pub struct C2Rust_Unnamed_2(pub ::core::ffi::c_uint);
+impl C2Rust_Unnamed_2 {
     pub const MAX_LPR_EVENTS_PER_PULL: Self = Self(100);
 }
+pub const PF_INET: ::core::ffi::c_int = 2 as ::core::ffi::c_int;
+pub const PF_INET6: ::core::ffi::c_int = 10 as ::core::ffi::c_int;
+pub const AF_INET: ::core::ffi::c_int = PF_INET;
+pub const AF_INET6: ::core::ffi::c_int = PF_INET6;
+pub const INET6_ADDRSTRLEN: ::core::ffi::c_int = 46 as ::core::ffi::c_int;
 pub const CURLU_DEFAULT_PORT: ::core::ffi::c_int =
     (1 as ::core::ffi::c_int) << 0 as ::core::ffi::c_int;
 pub const PTHREAD_ONCE_INIT: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
@@ -1158,7 +1254,7 @@ unsafe extern "C" fn has_uri_scheme_prefix(mut reference: *const ::core::ffi::c_
         || *(*__ctype_b_loc()).offset(
             *reference.offset(0isize) as ::core::ffi::c_uchar as ::core::ffi::c_int as isize
         ) as ::core::ffi::c_int
-            & C2Rust_Unnamed::_ISalpha.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
+            & C2Rust_Unnamed_0::_ISalpha.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
                 as ::core::ffi::c_int
             == 0
     {
@@ -1171,7 +1267,7 @@ unsafe extern "C" fn has_uri_scheme_prefix(mut reference: *const ::core::ffi::c_
             return r#true != 0;
         }
         if !(*(*__ctype_b_loc()).offset(ch as ::core::ffi::c_int as isize) as ::core::ffi::c_int
-            & C2Rust_Unnamed::_ISalnum.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
+            & C2Rust_Unnamed_0::_ISalnum.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
                 as ::core::ffi::c_int
             != 0
             || ch as ::core::ffi::c_int == '+' as ::core::ffi::c_int
@@ -1197,7 +1293,7 @@ static mut curl_mutex: pthread_mutex_t = pthread_mutex_t {
         __count: 0 as ::core::ffi::c_uint,
         __owner: 0 as ::core::ffi::c_int,
         __nusers: 0 as ::core::ffi::c_uint,
-        __kind: C2Rust_Unnamed_0::PTHREAD_MUTEX_TIMED_NP.0 as ::core::ffi::c_int,
+        __kind: C2Rust_Unnamed_1::PTHREAD_MUTEX_TIMED_NP.0 as ::core::ffi::c_int,
         __spins: 0 as ::core::ffi::c_short,
         __glibc_reserved: 0 as ::core::ffi::c_short,
         __list: __pthread_internal_list {
@@ -1209,6 +1305,7 @@ static mut curl_mutex: pthread_mutex_t = pthread_mutex_t {
 pub const ONVIF_RESPONSE_MAX_BYTES: ::core::ffi::c_uint = (4 as ::core::ffi::c_uint)
     .wrapping_mul(1024 as ::core::ffi::c_uint)
     .wrapping_mul(1024 as ::core::ffi::c_uint);
+pub const ONVIF_IP_HOST_SIZE: ::core::ffi::c_int = INET6_ADDRSTRLEN + 2 as ::core::ffi::c_int;
 unsafe extern "C" fn secure_clear(mut data: *mut ::core::ffi::c_void, mut size: size_t) {
     let mut bytes: *mut ::core::ffi::c_uchar = data as *mut ::core::ffi::c_uchar;
     while !bytes.is_null() && {
@@ -1228,6 +1325,7 @@ static mut subscriptions: [onvif_subscription_t; 100] = [onvif_subscription_t {
     reference_parameters: [0; 2048],
     reference_namespaces: [0; 1024],
     service_url: [0; 512],
+    subscription_ip: [0; 48],
     username: [0; 64],
     password: [0; 64],
     creation_time: 0,
@@ -1246,7 +1344,7 @@ static mut subscription_mutex: pthread_mutex_t = pthread_mutex_t {
         __count: 0 as ::core::ffi::c_uint,
         __owner: 0 as ::core::ffi::c_int,
         __nusers: 0 as ::core::ffi::c_uint,
-        __kind: C2Rust_Unnamed_0::PTHREAD_MUTEX_TIMED_NP.0 as ::core::ffi::c_int,
+        __kind: C2Rust_Unnamed_1::PTHREAD_MUTEX_TIMED_NP.0 as ::core::ffi::c_int,
         __spins: 0 as ::core::ffi::c_short,
         __glibc_reserved: 0 as ::core::ffi::c_short,
         __list: __pthread_internal_list {
@@ -3372,7 +3470,7 @@ unsafe extern "C" fn parse_xsd_datetime(
         while *(*__ctype_b_loc())
             .offset(*suffix as ::core::ffi::c_uchar as ::core::ffi::c_int as isize)
             as ::core::ffi::c_int
-            & C2Rust_Unnamed::_ISdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
+            & C2Rust_Unnamed_0::_ISdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
                 as ::core::ffi::c_int
             != 0
         {
@@ -3399,26 +3497,26 @@ unsafe extern "C" fn parse_xsd_datetime(
             || *(*__ctype_b_loc()).offset(
                 *suffix.offset(0isize) as ::core::ffi::c_uchar as ::core::ffi::c_int as isize
             ) as ::core::ffi::c_int
-                & C2Rust_Unnamed::_ISdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
+                & C2Rust_Unnamed_0::_ISdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
                     as ::core::ffi::c_int
                 == 0
             || *(*__ctype_b_loc()).offset(
                 *suffix.offset(1isize) as ::core::ffi::c_uchar as ::core::ffi::c_int as isize
             ) as ::core::ffi::c_int
-                & C2Rust_Unnamed::_ISdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
+                & C2Rust_Unnamed_0::_ISdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
                     as ::core::ffi::c_int
                 == 0
             || *suffix.offset(2isize) as ::core::ffi::c_int != ':' as ::core::ffi::c_int
             || *(*__ctype_b_loc()).offset(
                 *suffix.offset(3isize) as ::core::ffi::c_uchar as ::core::ffi::c_int as isize
             ) as ::core::ffi::c_int
-                & C2Rust_Unnamed::_ISdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
+                & C2Rust_Unnamed_0::_ISdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
                     as ::core::ffi::c_int
                 == 0
             || *(*__ctype_b_loc()).offset(
                 *suffix.offset(4isize) as ::core::ffi::c_uchar as ::core::ffi::c_int as isize
             ) as ::core::ffi::c_int
-                & C2Rust_Unnamed::_ISdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
+                & C2Rust_Unnamed_0::_ISdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
                     as ::core::ffi::c_int
                 == 0
         {
@@ -3443,7 +3541,7 @@ unsafe extern "C" fn parse_xsd_datetime(
     }
     while *(*__ctype_b_loc()).offset(*suffix as ::core::ffi::c_uchar as ::core::ffi::c_int as isize)
         as ::core::ffi::c_int
-        & C2Rust_Unnamed::_ISspace.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
+        & C2Rust_Unnamed_0::_ISspace.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
             as ::core::ffi::c_int
         != 0
     {
@@ -3550,14 +3648,110 @@ unsafe extern "C" fn is_transport_drop(mut status: *const onvif_request_status_t
         || (*status).curl_code.0 == CURLcode::CURLE_RECV_ERROR.0
         || (*status).curl_code.0 == CURLcode::CURLE_SEND_ERROR.0;
 }
+unsafe extern "C" fn camera_host_resolves_to_ip(
+    mut camera_host: *const ::core::ffi::c_char,
+    mut ip_host: *const ::core::ffi::c_char,
+) -> bool {
+    let mut ipv4: in_addr = in_addr { s_addr: 0 };
+    let mut ipv6: in6_addr = in6_addr {
+        __in6_u: C2Rust_Unnamed {
+            __u6_addr8: [0; 16],
+        },
+    };
+    let mut ipv6_text: [::core::ffi::c_char; 46] = [0; 46];
+    let mut family: ::core::ffi::c_int = AF_INET;
+    if inet_pton(AF_INET, ip_host, &raw mut ipv4 as *mut ::core::ffi::c_void)
+        != 1 as ::core::ffi::c_int
+    {
+        let mut length: size_t = strlen(ip_host);
+        if length < 3 as size_t
+            || length.wrapping_sub(2 as size_t)
+                >= ::core::mem::size_of::<[::core::ffi::c_char; 46]>()
+            || *ip_host.offset(0isize) as ::core::ffi::c_int != '[' as ::core::ffi::c_int
+            || *ip_host.offset(length.wrapping_sub(1 as size_t) as isize) as ::core::ffi::c_int
+                != ']' as ::core::ffi::c_int
+        {
+            return r#false != 0;
+        }
+        memcpy(
+            &raw mut ipv6_text as *mut ::core::ffi::c_char as *mut ::core::ffi::c_void,
+            ip_host.offset(1 as ::core::ffi::c_int as isize) as *const ::core::ffi::c_void,
+            length.wrapping_sub(2 as size_t),
+        );
+        ipv6_text[length.wrapping_sub(2 as size_t)] = '\0' as ::core::ffi::c_char;
+        if inet_pton(
+            AF_INET6,
+            &raw mut ipv6_text as *mut ::core::ffi::c_char,
+            &raw mut ipv6 as *mut ::core::ffi::c_void,
+        ) != 1 as ::core::ffi::c_int
+        {
+            return r#false != 0;
+        }
+        family = AF_INET6;
+    }
+    let hints: addrinfo = addrinfo {
+        ai_flags: 0,
+        ai_family: family,
+        ai_socktype: __socket_type::SOCK_STREAM.0 as ::core::ffi::c_int,
+        ai_protocol: 0,
+        ai_addrlen: 0,
+        ai_addr: ::core::ptr::null_mut::<sockaddr>(),
+        ai_canonname: ::core::ptr::null_mut::<::core::ffi::c_char>(),
+        ai_next: ::core::ptr::null_mut::<addrinfo>(),
+    };
+    let mut addresses: *mut addrinfo = ::core::ptr::null_mut::<addrinfo>();
+    if getaddrinfo(
+        camera_host,
+        ::core::ptr::null::<::core::ffi::c_char>(),
+        &raw const hints,
+        &raw mut addresses,
+    ) != 0 as ::core::ffi::c_int
+    {
+        return r#false != 0;
+    }
+    let mut matches: bool = r#false != 0;
+    let mut entry: *const addrinfo = addresses;
+    while !entry.is_null() && !matches {
+        if family == AF_INET
+            && (*entry).ai_family == family
+            && (*entry).ai_addrlen as usize >= ::core::mem::size_of::<sockaddr_in>()
+        {
+            let mut address: *const sockaddr_in = (*entry).ai_addr as *const sockaddr_in;
+            matches = memcmp(
+                &raw mut ipv4 as *const ::core::ffi::c_void,
+                &raw const (*address).sin_addr as *const ::core::ffi::c_void,
+                ::core::mem::size_of::<in_addr>(),
+            ) == 0 as ::core::ffi::c_int;
+        } else if family == AF_INET6
+            && (*entry).ai_family == family
+            && (*entry).ai_addrlen as usize >= ::core::mem::size_of::<sockaddr_in6>()
+        {
+            let mut address_0: *const sockaddr_in6 = (*entry).ai_addr as *const sockaddr_in6;
+            matches = (*address_0).sin6_scope_id == 0 as uint32_t
+                && memcmp(
+                    &raw mut ipv6 as *const ::core::ffi::c_void,
+                    &raw const (*address_0).sin6_addr as *const ::core::ffi::c_void,
+                    ::core::mem::size_of::<in6_addr>(),
+                ) == 0 as ::core::ffi::c_int;
+        }
+        entry = (*entry).ai_next;
+    }
+    freeaddrinfo(addresses);
+    return matches;
+}
 unsafe extern "C" fn subscription_address_matches_camera_host(
     mut camera_url: *const ::core::ffi::c_char,
     mut subscription_address: *const ::core::ffi::c_char,
+    mut approved_ip: *const ::core::ffi::c_char,
+    mut resolved_ip: *mut ::core::ffi::c_char,
 ) -> bool {
     let mut camera_end: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
     let mut sub_end: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
     let mut camera_number: ::core::ffi::c_long = 0;
     let mut sub_number: ::core::ffi::c_long = 0;
+    if !resolved_ip.is_null() {
+        *resolved_ip.offset(0isize) = '\0' as ::core::ffi::c_char;
+    }
     if !url_is_http_endpoint(camera_url) || !url_is_http_endpoint(subscription_address) {
         return r#false != 0;
     }
@@ -3570,6 +3764,7 @@ unsafe extern "C" fn subscription_address_matches_camera_host(
     let mut sub_host: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
     let mut sub_scheme: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
     let mut sub_port: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
+    let mut sub_zone: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
     let mut ok: bool = r#false != 0;
     if !(camera.is_null() || sub.is_null()) {
         if curl_url_set(
@@ -3648,20 +3843,51 @@ unsafe extern "C" fn subscription_address_matches_camera_host(
                                             &raw mut sub_end,
                                             10 as ::core::ffi::c_int,
                                         );
-                                        ok = !camera_end.is_null()
-                                            && *camera_end as ::core::ffi::c_int
-                                                == '\0' as ::core::ffi::c_int
-                                            && camera_number >= 1 as ::core::ffi::c_long
-                                            && camera_number <= 65535 as ::core::ffi::c_long
-                                            && !sub_end.is_null()
-                                            && *sub_end as ::core::ffi::c_int
-                                                == '\0' as ::core::ffi::c_int
-                                            && sub_number >= 1 as ::core::ffi::c_long
-                                            && sub_number <= 65535 as ::core::ffi::c_long
-                                            && strcasecmp(camera_scheme, sub_scheme)
-                                                == 0 as ::core::ffi::c_int
-                                            && strcasecmp(camera_host, sub_host)
+                                        if !(camera_end.is_null()
+                                            || *camera_end as ::core::ffi::c_int != 0
+                                            || camera_number < 1 as ::core::ffi::c_long
+                                            || camera_number > 65535 as ::core::ffi::c_long
+                                            || sub_end.is_null()
+                                            || *sub_end as ::core::ffi::c_int != 0
+                                            || sub_number < 1 as ::core::ffi::c_long
+                                            || sub_number > 65535 as ::core::ffi::c_long
+                                            || strcasecmp(camera_scheme, sub_scheme)
+                                                != 0 as ::core::ffi::c_int)
+                                        {
+                                            ok = strcasecmp(camera_host, sub_host)
                                                 == 0 as ::core::ffi::c_int;
+                                            if !ok
+                                                && curl_url_get(
+                                                    sub,
+                                                    CURLUPart::CURLUPART_ZONEID,
+                                                    &raw mut sub_zone,
+                                                    0 as ::core::ffi::c_uint,
+                                                )
+                                                .0 == CURLUcode::CURLUE_NO_ZONEID.0
+                                            {
+                                                if !approved_ip.is_null()
+                                                    && strcmp(sub_host, approved_ip)
+                                                        == 0 as ::core::ffi::c_int
+                                                {
+                                                    ok = r#true != 0;
+                                                } else if !resolved_ip.is_null()
+                                                    && camera_host_resolves_to_ip(
+                                                        camera_host,
+                                                        sub_host,
+                                                    )
+                                                        as ::core::ffi::c_int
+                                                        != 0
+                                                {
+                                                    safe_strcpy(
+                                                        resolved_ip,
+                                                        sub_host,
+                                                        ONVIF_IP_HOST_SIZE as size_t,
+                                                        0 as size_t,
+                                                    );
+                                                    ok = r#true != 0;
+                                                }
+                                            }
+                                        }
                                     }
                                 }
                             }
@@ -3689,6 +3915,7 @@ unsafe extern "C" fn subscription_address_matches_camera_host(
     if !sub_port.is_null() {
         curl_free(sub_port as *mut ::core::ffi::c_void);
     }
+    curl_free(sub_zone as *mut ::core::ffi::c_void);
     if !camera.is_null() {
         curl_url_cleanup(camera);
     }
@@ -3696,6 +3923,68 @@ unsafe extern "C" fn subscription_address_matches_camera_host(
         curl_url_cleanup(sub);
     }
     return ok;
+}
+unsafe extern "C" fn resolve_subscription_target(
+    mut base: *const ::core::ffi::c_char,
+    mut reference: *const ::core::ffi::c_char,
+) -> *mut ::core::ffi::c_char {
+    if strncmp(
+        reference,
+        b"//\0".as_ptr() as *const ::core::ffi::c_char,
+        2 as size_t,
+    ) == 0 as ::core::ffi::c_int
+    {
+        return ::core::ptr::null_mut::<::core::ffi::c_char>();
+    }
+    if has_uri_scheme_prefix(reference) {
+        if strncasecmp(
+            reference,
+            b"http://\0".as_ptr() as *const ::core::ffi::c_char,
+            7 as size_t,
+        ) == 0 as ::core::ffi::c_int
+            || strncasecmp(
+                reference,
+                b"https://\0".as_ptr() as *const ::core::ffi::c_char,
+                8 as size_t,
+            ) == 0 as ::core::ffi::c_int
+        {
+            return strdup(reference);
+        }
+        return ::core::ptr::null_mut::<::core::ffi::c_char>();
+    }
+    let mut resolved: *mut CURLU = curl_url();
+    if resolved.is_null() {
+        return ::core::ptr::null_mut::<::core::ffi::c_char>();
+    }
+    let mut target: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
+    let mut curl_target: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
+    if curl_url_set(
+        resolved,
+        CURLUPart::CURLUPART_URL,
+        base,
+        0 as ::core::ffi::c_uint,
+    )
+    .0 == CURLUcode::CURLUE_OK.0
+        && curl_url_set(
+            resolved,
+            CURLUPart::CURLUPART_URL,
+            reference,
+            0 as ::core::ffi::c_uint,
+        )
+        .0 == CURLUcode::CURLUE_OK.0
+        && curl_url_get(
+            resolved,
+            CURLUPart::CURLUPART_URL,
+            &raw mut curl_target,
+            0 as ::core::ffi::c_uint,
+        )
+        .0 == CURLUcode::CURLUE_OK.0
+    {
+        target = strdup(curl_target);
+    }
+    curl_free(curl_target as *mut ::core::ffi::c_void);
+    curl_url_cleanup(resolved);
+    return target;
 }
 unsafe extern "C" fn onvif_camera_log_id(
     mut url: *const ::core::ffi::c_char,
@@ -3740,82 +4029,22 @@ unsafe extern "C" fn send_subscription_request(
         pthread_mutex_unlock(lock);
         return ::core::ptr::null_mut::<::core::ffi::c_char>();
     }
-    let mut target_url: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
-    if has_uri_scheme_prefix(
+    let mut base: *const ::core::ffi::c_char =
+        if (*subscription).service_url[0usize] as ::core::ffi::c_int != 0 {
+            &raw mut (*subscription).service_url as *mut ::core::ffi::c_char
+        } else {
+            &raw mut (*subscription).camera_url as *mut ::core::ffi::c_char
+        };
+    let mut target_url: *mut ::core::ffi::c_char = resolve_subscription_target(
+        base,
         &raw mut (*subscription).subscription_address as *mut ::core::ffi::c_char,
-    ) as ::core::ffi::c_int
-        != 0
-        || strncmp(
-            &raw mut (*subscription).subscription_address as *mut ::core::ffi::c_char,
-            b"//\0".as_ptr() as *const ::core::ffi::c_char,
-            2 as size_t,
-        ) == 0 as ::core::ffi::c_int
-    {
-        if strncmp(
-            &raw mut (*subscription).subscription_address as *mut ::core::ffi::c_char,
-            b"//\0".as_ptr() as *const ::core::ffi::c_char,
-            2 as size_t,
-        ) != 0 as ::core::ffi::c_int
-            && (strncasecmp(
-                &raw mut (*subscription).subscription_address as *mut ::core::ffi::c_char,
-                b"http://\0".as_ptr() as *const ::core::ffi::c_char,
-                7 as size_t,
-            ) == 0 as ::core::ffi::c_int
-                || strncasecmp(
-                    &raw mut (*subscription).subscription_address as *mut ::core::ffi::c_char,
-                    b"https://\0".as_ptr() as *const ::core::ffi::c_char,
-                    8 as size_t,
-                ) == 0 as ::core::ffi::c_int)
-        {
-            target_url =
-                strdup(&raw mut (*subscription).subscription_address as *mut ::core::ffi::c_char);
-        }
-    } else {
-        let mut resolved: *mut CURLU = curl_url();
-        let mut base: *const ::core::ffi::c_char =
-            if (*subscription).service_url[0usize] as ::core::ffi::c_int != 0 {
-                &raw mut (*subscription).service_url as *mut ::core::ffi::c_char
-            } else {
-                &raw mut (*subscription).camera_url as *mut ::core::ffi::c_char
-            };
-        if !resolved.is_null()
-            && curl_url_set(
-                resolved,
-                CURLUPart::CURLUPART_URL,
-                base,
-                0 as ::core::ffi::c_uint,
-            )
-            .0 == CURLUcode::CURLUE_OK.0
-            && curl_url_set(
-                resolved,
-                CURLUPart::CURLUPART_URL,
-                &raw mut (*subscription).subscription_address as *mut ::core::ffi::c_char,
-                0 as ::core::ffi::c_uint,
-            )
-            .0 == CURLUcode::CURLUE_OK.0
-        {
-            let mut curl_target: *mut ::core::ffi::c_char =
-                ::core::ptr::null_mut::<::core::ffi::c_char>();
-            if curl_url_get(
-                resolved,
-                CURLUPart::CURLUPART_URL,
-                &raw mut curl_target,
-                0 as ::core::ffi::c_uint,
-            )
-            .0 == CURLUcode::CURLUE_OK.0
-            {
-                target_url = strdup(curl_target);
-                curl_free(curl_target as *mut ::core::ffi::c_void);
-            }
-        }
-        if !resolved.is_null() {
-            curl_url_cleanup(resolved);
-        }
-    }
+    );
     if target_url.is_null()
         || !subscription_address_matches_camera_host(
             &raw mut (*subscription).camera_url as *mut ::core::ffi::c_char,
             target_url,
+            &raw mut (*subscription).subscription_ip as *mut ::core::ffi::c_char,
+            ::core::ptr::null_mut::<::core::ffi::c_char>(),
         )
     {
         free(target_url as *mut ::core::ffi::c_void);
@@ -4817,7 +5046,13 @@ unsafe extern "C" fn get_subscription(
         0,
     ];
     if !discovered_url.is_null() {
-        if subscription_address_matches_camera_host(url, discovered_url) {
+        let mut discovered_ip: [::core::ffi::c_char; 48] = [0; 48];
+        if subscription_address_matches_camera_host(
+            url,
+            discovered_url,
+            ::core::ptr::null::<::core::ffi::c_char>(),
+            &raw mut discovered_ip as *mut ::core::ffi::c_char,
+        ) {
             let mut discovered_len: size_t = strlen(discovered_url);
             if discovered_len < ::core::mem::size_of::<[::core::ffi::c_char; 512]>() {
                 _log_message_ctx(
@@ -4979,6 +5214,34 @@ unsafe extern "C" fn get_subscription(
         release_subscription_reservation(slot);
         return ::core::ptr::null_mut::<onvif_subscription_t>();
     }
+    let mut subscription_ip: [::core::ffi::c_char; 48] = [0; 48];
+    let mut target: *mut ::core::ffi::c_char = resolve_subscription_target(
+        &raw mut attempted_event_url as *mut ::core::ffi::c_char,
+        subscription_address,
+    );
+    let mut authorized: bool = !target.is_null()
+        && subscription_address_matches_camera_host(
+            url,
+            target,
+            ::core::ptr::null::<::core::ffi::c_char>(),
+            &raw mut subscription_ip as *mut ::core::ffi::c_char,
+        ) as ::core::ffi::c_int
+            != 0;
+    free(target as *mut ::core::ffi::c_void);
+    if !authorized {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_WARN,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Rejected ONVIF subscription endpoint with a different scheme/host or invalid port\0"
+                .as_ptr() as *const ::core::ffi::c_char,
+        );
+        free(subscription_address as *mut ::core::ffi::c_void);
+        free(reference_parameters as *mut ::core::ffi::c_void);
+        free(reference_namespaces as *mut ::core::ffi::c_void);
+        release_subscription_reservation(slot);
+        return ::core::ptr::null_mut::<onvif_subscription_t>();
+    }
     pthread_mutex_lock(&raw mut subscription_mutex);
     if slot >= 0 as ::core::ffi::c_int {
         let mut slot_lock: *mut pthread_mutex_t = subscription_lock(
@@ -5056,6 +5319,13 @@ unsafe extern "C" fn get_subscription(
                 .service_url as *mut ::core::ffi::c_char,
             &raw mut attempted_event_url as *mut ::core::ffi::c_char,
             ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+            0 as size_t,
+        );
+        safe_strcpy(
+            &raw mut (*(&raw mut subscriptions as *mut onvif_subscription_t).offset(slot as isize))
+                .subscription_ip as *mut ::core::ffi::c_char,
+            &raw mut subscription_ip as *mut ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 48]>(),
             0 as size_t,
         );
         apply_subscription_lease(
@@ -5675,8 +5945,8 @@ unsafe extern "C" fn malformed_motion_element_asserted(
                     && *(*__ctype_b_loc())
                         .offset(*p as ::core::ffi::c_uchar as ::core::ffi::c_int as isize)
                         as ::core::ffi::c_int
-                        & C2Rust_Unnamed::_ISspace.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
-                            as ::core::ffi::c_int
+                        & C2Rust_Unnamed_0::_ISspace.0 as ::core::ffi::c_int
+                            as ::core::ffi::c_ushort as ::core::ffi::c_int
                         != 0
                 {
                     p = p.offset(1);
@@ -5692,8 +5962,8 @@ unsafe extern "C" fn malformed_motion_element_asserted(
                     && *(*__ctype_b_loc())
                         .offset(*p as ::core::ffi::c_uchar as ::core::ffi::c_int as isize)
                         as ::core::ffi::c_int
-                        & C2Rust_Unnamed::_ISspace.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
-                            as ::core::ffi::c_int
+                        & C2Rust_Unnamed_0::_ISspace.0 as ::core::ffi::c_int
+                            as ::core::ffi::c_ushort as ::core::ffi::c_int
                         == 0
                     && *p as ::core::ffi::c_int != '=' as ::core::ffi::c_int
                     && *p as ::core::ffi::c_int != '/' as ::core::ffi::c_int
@@ -5706,8 +5976,8 @@ unsafe extern "C" fn malformed_motion_element_asserted(
                     && *(*__ctype_b_loc())
                         .offset(*p as ::core::ffi::c_uchar as ::core::ffi::c_int as isize)
                         as ::core::ffi::c_int
-                        & C2Rust_Unnamed::_ISspace.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
-                            as ::core::ffi::c_int
+                        & C2Rust_Unnamed_0::_ISspace.0 as ::core::ffi::c_int
+                            as ::core::ffi::c_ushort as ::core::ffi::c_int
                         != 0
                 {
                     p = p.offset(1);
@@ -5717,7 +5987,7 @@ unsafe extern "C" fn malformed_motion_element_asserted(
                         && *(*__ctype_b_loc())
                             .offset(*p as ::core::ffi::c_uchar as ::core::ffi::c_int as isize)
                             as ::core::ffi::c_int
-                            & C2Rust_Unnamed::_ISspace.0 as ::core::ffi::c_int
+                            & C2Rust_Unnamed_0::_ISspace.0 as ::core::ffi::c_int
                                 as ::core::ffi::c_ushort
                                 as ::core::ffi::c_int
                             == 0
@@ -5731,7 +6001,7 @@ unsafe extern "C" fn malformed_motion_element_asserted(
                         && *(*__ctype_b_loc())
                             .offset(*p as ::core::ffi::c_uchar as ::core::ffi::c_int as isize)
                             as ::core::ffi::c_int
-                            & C2Rust_Unnamed::_ISspace.0 as ::core::ffi::c_int
+                            & C2Rust_Unnamed_0::_ISspace.0 as ::core::ffi::c_int
                                 as ::core::ffi::c_ushort
                                 as ::core::ffi::c_int
                             != 0
@@ -5875,11 +6145,11 @@ unsafe extern "C" fn store_lpr_notifications(
     {
         return;
     }
-    let events_size: size_t = (C2Rust_Unnamed_1::MAX_LPR_EVENTS_PER_PULL.0 as ::core::ffi::c_int
+    let events_size: size_t = (C2Rust_Unnamed_2::MAX_LPR_EVENTS_PER_PULL.0 as ::core::ffi::c_int
         as size_t)
         .wrapping_mul(::core::mem::size_of::<onvif_lpr_event_t>());
     let mut events: *mut onvif_lpr_event_t = calloc(
-        C2Rust_Unnamed_1::MAX_LPR_EVENTS_PER_PULL.0 as ::core::ffi::c_int as size_t,
+        C2Rust_Unnamed_2::MAX_LPR_EVENTS_PER_PULL.0 as ::core::ffi::c_int as size_t,
         ::core::mem::size_of::<onvif_lpr_event_t>(),
     ) as *mut onvif_lpr_event_t;
     if events.is_null() {
@@ -5888,7 +6158,7 @@ unsafe extern "C" fn store_lpr_notifications(
     let mut count: ::core::ffi::c_int = onvif_parse_lpr_events(
         response,
         events,
-        C2Rust_Unnamed_1::MAX_LPR_EVENTS_PER_PULL.0 as ::core::ffi::c_int as size_t,
+        C2Rust_Unnamed_2::MAX_LPR_EVENTS_PER_PULL.0 as ::core::ffi::c_int as size_t,
     );
     if count <= 0 as ::core::ffi::c_int {
         secure_clear(events as *mut ::core::ffi::c_void, events_size);
