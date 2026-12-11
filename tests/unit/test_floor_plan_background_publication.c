@@ -26,6 +26,7 @@ static char endpoint[128], uuid[CAMERA_UUID_STRING_SIZE];
 static char original_storage[MAX_PATH_LENGTH];
 static bool armed_access, injected, fail_publication, publication_competitor;
 static bool fail_metadata, metadata_competitor;
+static bool fail_directory_sync;
 static int replacement_kind, binding_error, publication_race_kind, publication_error, restore_error;
 static char observed_upload[1024], observed_quarantine[1024];
 static int recovery_error;
@@ -80,6 +81,17 @@ int __wrap_access(const char *name, int mode) {
     errno = saved_errno; return result;
 }
 int __real_fstat(int, struct stat *);
+int __real_fsync(int);
+int __wrap_fsync(int fd) {
+    struct stat info;
+    if (fail_directory_sync && __real_fstat(fd, &info) == 0 && S_ISDIR(info.st_mode)) {
+        fail_directory_sync = false;
+        injected = true;
+        errno = EIO;
+        return -1;
+    }
+    return __real_fsync(fd);
+}
 int __wrap_fstat(int fd, struct stat *info) {
     int result = __real_fstat(fd, info); int saved_errno = errno;
     if (armed_access && result == 0 && S_ISREG(info->st_mode)) {
@@ -223,6 +235,7 @@ static void assert_metadata_unchanged(void) {
 }
 void setUp(void) {
     armed_access = injected = fail_publication = publication_competitor = false;
+    fail_directory_sync = false;
     fail_metadata = metadata_competitor = fail_backup_creation = false; replacement_kind = binding_error = publication_race_kind = publication_error = restore_error = 0; observed_upload[0] = observed_quarantine[0] = 0; recovery_error = 0; recovery_restore_collision = replace_upload_directory = false; replaced_private[0] = 0; observed_backup[0] = 0; tamper_backup_directory = mismatch_restore_collision = false; altered_directory[0] = 0;
     g_config.web_auth_enabled = false; g_config.demo_mode = false;
     safe_strcpy(g_config.storage_path, storage, sizeof(g_config.storage_path), 0);
@@ -241,6 +254,7 @@ void setUp(void) {
 }
 void tearDown(void) {
     armed_access = fail_publication = fail_metadata = false;
+    fail_directory_sync = false;
     g_config.web_auth_enabled = false;
     safe_strcpy(g_config.storage_path, original_storage, sizeof(g_config.storage_path), 0);
 }
@@ -253,6 +267,17 @@ static void test_publication_failure_restores_original_without_competitor(void) 
     fail_publication = true;
     TEST_ASSERT_EQUAL_INT(500, upload_background()); TEST_ASSERT_TRUE(injected);
     assert_bytes(path, old_png, sizeof(old_png)); assert_metadata_unchanged();
+}
+static void test_directory_sync_failure_restores_published_background(void) {
+    fail_directory_sync = true;
+    TEST_ASSERT_EQUAL_INT(500, upload_background());
+    TEST_ASSERT_TRUE(injected);
+    assert_bytes(path, old_png, sizeof(old_png));
+    assert_metadata_unchanged();
+    TEST_ASSERT_NOT_EQUAL(0, observed_upload[0]);
+    TEST_ASSERT_NOT_EQUAL(0, observed_backup[0]);
+    TEST_ASSERT_EQUAL_INT(-1, access(observed_upload, F_OK));
+    TEST_ASSERT_EQUAL_INT(-1, access(observed_backup, F_OK));
 }
 static void test_metadata_failure_restores_original_without_competitor(void) {
     fail_metadata = true;
@@ -428,6 +453,7 @@ int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_normal_same_type_replacement_updates_bytes);
     RUN_TEST(test_publication_failure_restores_original_without_competitor);
+    RUN_TEST(test_directory_sync_failure_restores_published_background);
     RUN_TEST(test_metadata_failure_restores_original_without_competitor);
     RUN_TEST(test_replacement_after_access_is_not_backed_up_and_deleted);
     RUN_TEST(test_symlink_after_access_is_preserved_without_touching_target);

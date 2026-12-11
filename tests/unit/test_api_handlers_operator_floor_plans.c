@@ -100,7 +100,9 @@ void setUp(void) {
     sqlite3_exec(get_db_handle(), "DELETE FROM streams;", NULL, NULL, NULL);
 }
 
-void tearDown(void) {}
+void tearDown(void) {
+    sqlite3_set_authorizer(get_db_handle(), NULL, NULL);
+}
 
 void test_create_list_update_and_delete_authorized_plan(void) {
     stream_config_t camera = create_camera("Rear door");
@@ -245,6 +247,19 @@ void test_sketch_round_trips_canonically_and_rejects_bad_shapes(void) {
         cJSON_Delete(rejected);
     }
 
+    const char *invalid_versions[] = {
+        "{\"version\":1.5,\"shapes\":[{\"id\":\"wall\",\"type\":\"wall\",\"points\":[[0,0],[1,1]]}]}",
+        "{\"version\":2,\"shapes\":[]}",
+        "{\"version\":\"1\"}",
+    };
+    for (size_t index = 0; index < sizeof(invalid_versions) / sizeof(invalid_versions[0]); index++) {
+        char update[256];
+        snprintf(update, sizeof(update),
+                 "{\"name\":\"Renamed\",\"revision\":2,\"cameras\":[],\"sketch\":%s}",
+                 invalid_versions[index]);
+        cJSON_Delete(call(handle_put_operator_floor_plan, HTTP_METHOD_PUT, path, update, 400));
+    }
+
     // Explicit null clears the sketch.
     cJSON *cleared = call(handle_put_operator_floor_plan, HTTP_METHOD_PUT,
                           path, "{\"name\":\"Renamed\",\"revision\":2,"
@@ -262,6 +277,29 @@ void test_rejects_unknown_camera_placement(void) {
     cJSON *json = call(handle_post_operator_floor_plan, HTTP_METHOD_POST,
                        "/api/live/plans", body, 403);
     cJSON_Delete(json);
+}
+
+static int deny_floor_plan_camera_reads(void *context, int action, const char *table,
+                                       const char *column, const char *database,
+                                       const char *trigger) {
+    (void)context;
+    (void)column;
+    (void)database;
+    (void)trigger;
+    return action == SQLITE_READ && table && strcmp(table, "operator_floor_plan_cameras") == 0
+        ? SQLITE_DENY : SQLITE_OK;
+}
+
+void test_floor_plan_list_rejects_failed_placement_read(void) {
+    cJSON_Delete(call(handle_post_operator_floor_plan, HTTP_METHOD_POST, "/api/live/plans",
+                      "{\"name\":\"Readable plan\"}", 201));
+    sqlite3 *database = get_db_handle();
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_set_authorizer(database, deny_floor_plan_camera_reads, NULL));
+    cJSON *failed = call(handle_get_operator_floor_plans, HTTP_METHOD_GET, "/api/live/plans", NULL, 500);
+    sqlite3_set_authorizer(database, NULL, NULL);
+    TEST_ASSERT_EQUAL_STRING("Failed to list floor plans",
+        cJSON_GetObjectItemCaseSensitive(failed, "error")->valuestring);
+    cJSON_Delete(failed);
 }
 
 void test_upload_replace_and_remove_background(void) {
@@ -497,6 +535,7 @@ int main(void) {
     RUN_TEST(test_create_list_update_and_delete_authorized_plan);
     RUN_TEST(test_rejects_unknown_camera_placement);
     RUN_TEST(test_sketch_round_trips_canonically_and_rejects_bad_shapes);
+    RUN_TEST(test_floor_plan_list_rejects_failed_placement_read);
     RUN_TEST(test_upload_replace_and_remove_background);
     RUN_TEST(test_nested_plans_round_trip_and_reject_cycles);
     RUN_TEST(test_scoped_editor_preserves_hidden_floor_plan_placements);

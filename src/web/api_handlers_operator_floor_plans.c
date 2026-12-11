@@ -354,7 +354,6 @@ static bool parse_sketch(const cJSON *body, char **sketch_json,
     const cJSON *version = cJSON_IsObject(sketch)
         ? cJSON_GetObjectItemCaseSensitive(sketch, "version") : NULL;
     if (version && (!cJSON_IsNumber(version) ||
-                    !isfinite(version->valuedouble) ||
                     version->valuedouble != 1.0)) {
         http_response_set_json_error(res, 400, "Invalid floor plan sketch");
         return false;
@@ -682,12 +681,8 @@ void handle_get_operator_floor_plans(const http_request_t *req,
             plans[index].uuid, placements,
             OPERATOR_FLOOR_PLAN_MAX_CAMERAS);
         if (placement_count < 0) {
-            cJSON_Delete(root);
-            free(placements);
-            free(plans);
-            free(authorized);
             http_response_set_json_error(res, 500, "Failed to list floor plans");
-            return;
+            goto cleanup;
         }
         char *sketch_json = NULL;
         if (plans[index].sketch_bytes > 0) {
@@ -701,6 +696,7 @@ void handle_get_operator_floor_plans(const http_request_t *req,
     }
     cJSON_AddBoolToObject(root, "can_modify", can_modify(&user));
     send_json(res, 200, root);
+cleanup:
     cJSON_Delete(root);
     free(placements);
     free(plans);
@@ -1326,19 +1322,6 @@ void handle_put_operator_floor_plan_background(const http_request_t *req,
     cJSON_Delete(json);
     return;
 
-    /* Recovery path contract:
-     * - If publication happened, recover_background_publication() must restore
-     *   the original public file identity/bytes.
-     * - If an original existed, restore_background_original() must restore it.
-     * - Request-owned temporary upload artifacts must be removed after restore.
-     * - DB MIME metadata must remain unchanged on failure.
-     *
-     * Required fault-injection test scenarios for this branch:
-     * 1) Failure after backup but before publication completes.
-     * 2) fsync failure after publication.
-     * 3) db_operator_floor_plan_set_background() failure after publication.
-     * 4) Successful same-MIME replacement path.
-     */
 background_failure:
     if (published) recover_background_publication(&backup, leaf);
     bool restored = !backed_up || restore_background_original(&backup, leaf);
