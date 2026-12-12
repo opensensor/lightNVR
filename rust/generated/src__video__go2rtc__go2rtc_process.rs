@@ -16517,6 +16517,14 @@ unsafe extern "C" fn go2rtc_process_start_locked(mut api_port: ::core::ffi::c_in
     if g_config.go2rtc_direct_playback {
         let mut http: ::core::ffi::c_int = g_config.go2rtc_playback_http_port;
         let mut rtsp: ::core::ffi::c_int = g_config.go2rtc_playback_rtsp_port;
+        let mut ice_port: ::core::ffi::c_int =
+            if g_config.go2rtc_webrtc_enabled as ::core::ffi::c_int != 0
+                && g_config.go2rtc_webrtc_listen_port > 0 as ::core::ffi::c_int
+            {
+                g_config.go2rtc_webrtc_listen_port
+            } else {
+                8555 as ::core::ffi::c_int
+            };
         if http > 0 as ::core::ffi::c_int
             && http <= 65535 as ::core::ffi::c_int
             && rtsp > 0 as ::core::ffi::c_int
@@ -16528,6 +16536,7 @@ unsafe extern "C" fn go2rtc_process_start_locked(mut api_port: ::core::ffi::c_in
             && rtsp != managed_api_port
             && rtsp != managed_rtsp_port
             && rtsp != g_config.web_port
+            && (have_override as ::core::ffi::c_int != 0 || http != ice_port && rtsp != ice_port)
         {
             snprintf(
                 &raw mut playback_http as *mut ::core::ffi::c_char,

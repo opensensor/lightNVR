@@ -97,6 +97,11 @@ unsafe extern "C" {
         camera: *const fleet_camera_t,
         evaluation: *mut authorization_evaluation_t,
     ) -> ::core::ffi::c_int;
+    unsafe fn httpd_get_effective_client_ip(
+        req: *const http_request_t,
+        client_ip: *mut ::core::ffi::c_char,
+        client_ip_size: size_t,
+    ) -> ::core::ffi::c_int;
     unsafe fn httpd_secure_cookies() -> bool;
     unsafe fn httpd_check_action_access(
         req: *const http_request_t,
@@ -2328,12 +2333,19 @@ unsafe extern "C" fn create_media_lease(
         );
         return r#false != 0;
     }
-    safe_strcpy(
+    if httpd_get_effective_client_ip(
+        req,
         &raw mut (*saved).client_ip as *mut ::core::ffi::c_char,
-        &raw const (*req).client_ip as *const ::core::ffi::c_char,
         ::core::mem::size_of::<[::core::ffi::c_char; 64]>(),
-        0 as size_t,
-    );
+    ) != 0 as ::core::ffi::c_int
+    {
+        safe_strcpy(
+            &raw mut (*saved).client_ip as *mut ::core::ffi::c_char,
+            &raw const (*req).client_ip as *const ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 64]>(),
+            0 as size_t,
+        );
+    }
     safe_strcpy(
         &raw mut (*saved).user_agent as *mut ::core::ffi::c_char,
         &raw const (*req).user_agent as *const ::core::ffi::c_char,
