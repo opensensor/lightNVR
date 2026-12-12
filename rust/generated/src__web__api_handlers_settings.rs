@@ -123,6 +123,7 @@ unsafe extern "C" {
     unsafe fn db_auth_validate_allowed_login_cidrs(
         allowed_login_cidrs: *const ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
+    unsafe fn go2rtc_direct_playback_allowed(principal: *const user_t) -> bool;
     unsafe fn httpd_parse_json_body(req: *const http_request_t) -> *mut cJSON;
     unsafe fn httpd_check_action_access(
         req: *const http_request_t,
@@ -578,6 +579,10 @@ pub struct config_t {
     pub go2rtc_api_port: ::core::ffi::c_int,
     pub go2rtc_rtsp_port: ::core::ffi::c_int,
     pub go2rtc_force_native_hls: bool,
+    pub go2rtc_direct_playback: bool,
+    pub go2rtc_direct_playback_demo: bool,
+    pub go2rtc_playback_http_port: ::core::ffi::c_int,
+    pub go2rtc_playback_rtsp_port: ::core::ffi::c_int,
     pub go2rtc_proxy_max_inflight: ::core::ffi::c_int,
     pub go2rtc_webrtc_enabled: bool,
     pub go2rtc_webrtc_listen_port: ::core::ffi::c_int,
@@ -1926,6 +1931,11 @@ pub unsafe extern "C" fn handle_get_client_config(
         b"go2rtc_available\0".as_ptr() as *const ::core::ffi::c_char,
         go2rtc_available as cJSON_bool,
     );
+    cJSON_AddBoolToObject(
+        config,
+        b"go2rtc_direct_playback\0".as_ptr() as *const ::core::ffi::c_char,
+        go2rtc_direct_playback_allowed(&raw mut user) as cJSON_bool,
+    );
     cJSON_AddNumberToObject(
         config,
         b"go2rtc_api_port\0".as_ptr() as *const ::core::ffi::c_char,
@@ -2453,6 +2463,16 @@ pub unsafe extern "C" fn handle_get_settings(
         settings,
         b"go2rtc_enabled\0".as_ptr() as *const ::core::ffi::c_char,
         g_config.go2rtc_enabled as cJSON_bool,
+    );
+    cJSON_AddBoolToObject(
+        settings,
+        b"go2rtc_direct_playback\0".as_ptr() as *const ::core::ffi::c_char,
+        g_config.go2rtc_direct_playback as cJSON_bool,
+    );
+    cJSON_AddBoolToObject(
+        settings,
+        b"go2rtc_direct_playback_demo\0".as_ptr() as *const ::core::ffi::c_char,
+        g_config.go2rtc_direct_playback_demo as cJSON_bool,
     );
     cJSON_AddStringToObject(
         settings,
@@ -4202,6 +4222,29 @@ pub unsafe extern "C" fn handle_post_settings(
                 },
             );
         }
+    }
+    let mut direct_playback: *mut cJSON = cJSON_GetObjectItem(
+        settings,
+        b"go2rtc_direct_playback\0".as_ptr() as *const ::core::ffi::c_char,
+    );
+    if cJSON_IsBool(direct_playback) != 0
+        && g_config.go2rtc_direct_playback as ::core::ffi::c_int != cJSON_IsTrue(direct_playback)
+    {
+        g_config.go2rtc_direct_playback = cJSON_IsTrue(direct_playback) != 0;
+        settings_changed = r#true != 0;
+        go2rtc_config_changed = r#true != 0;
+        go2rtc_becoming_enabled = g_config.go2rtc_enabled;
+    }
+    let mut direct_playback_demo: *mut cJSON = cJSON_GetObjectItem(
+        settings,
+        b"go2rtc_direct_playback_demo\0".as_ptr() as *const ::core::ffi::c_char,
+    );
+    if cJSON_IsBool(direct_playback_demo) != 0
+        && g_config.go2rtc_direct_playback_demo as ::core::ffi::c_int
+            != cJSON_IsTrue(direct_playback_demo)
+    {
+        g_config.go2rtc_direct_playback_demo = cJSON_IsTrue(direct_playback_demo) != 0;
+        settings_changed = r#true != 0;
     }
     let mut go2rtc_binary_path: *mut cJSON = cJSON_GetObjectItem(
         settings,

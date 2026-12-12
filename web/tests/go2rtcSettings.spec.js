@@ -1,6 +1,6 @@
 jest.mock('../js/fetch-utils.ts', () => ({ fetchJSON: jest.fn() }));
 const { fetchJSON } = require('../js/fetch-utils.ts');
-const { getSettings, getGo2rtcBaseUrl, getGo2rtcWebSocketUrl } = require('../js/utils/settings-utils.ts');
+const { getSettings, getGo2rtcBaseUrl, getGo2rtcWebSocketUrl, getGo2rtcPlaybackUrl } = require('../js/utils/settings-utils.ts');
 
 beforeEach(() => {
   global.window = { location: {
@@ -29,4 +29,26 @@ test('older servers retain the default prefix', async () => {
   fetchJSON.mockResolvedValue({});
   await getSettings(true);
   expect(await getGo2rtcBaseUrl()).toBe('http://camera.test:8080/go2rtc');
+});
+
+test('direct playback exchanges a lease for the selected substream', async () => {
+  fetchJSON.mockResolvedValueOnce({ go2rtc_direct_playback: true });
+  await getSettings(true);
+  fetchJSON.mockResolvedValueOnce({ lease: 'test-lease' });
+  const url = await getGo2rtcPlaybackUrl('ws', new URLSearchParams({ src: 'Front door_sub' }));
+  expect(url.pathname).toBe('/go2rtc-playback/api/ws');
+  expect(url.searchParams.get('src')).toBe('Front door_sub');
+  expect(url.searchParams.get('lease')).toBe('test-lease');
+  expect(fetchJSON).toHaveBeenLastCalledWith('/api/live/direct-playback/lease?src=Front+door_sub',
+    expect.objectContaining({ method: 'POST', sensitive: true, cache: 'no-store' }));
+});
+
+test('WebRTC talkback continues over the dashboard route', async () => {
+  fetchJSON.mockResolvedValueOnce({ go2rtc_direct_playback: true });
+  await getSettings(true);
+  fetchJSON.mockClear();
+  const url = await getGo2rtcPlaybackUrl('webrtc', new URLSearchParams({ src: 'front-door' }), undefined, true);
+  expect(url.pathname).toBe('/go2rtc/api/webrtc');
+  expect(url.searchParams.get('src')).toBe('front-door');
+  expect(fetchJSON).not.toHaveBeenCalled();
 });

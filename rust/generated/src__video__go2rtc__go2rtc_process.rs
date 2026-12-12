@@ -995,6 +995,10 @@ pub struct config_t {
     pub go2rtc_api_port: ::core::ffi::c_int,
     pub go2rtc_rtsp_port: ::core::ffi::c_int,
     pub go2rtc_force_native_hls: bool,
+    pub go2rtc_direct_playback: bool,
+    pub go2rtc_direct_playback_demo: bool,
+    pub go2rtc_playback_http_port: ::core::ffi::c_int,
+    pub go2rtc_playback_rtsp_port: ::core::ffi::c_int,
     pub go2rtc_proxy_max_inflight: ::core::ffi::c_int,
     pub go2rtc_webrtc_enabled: bool,
     pub go2rtc_webrtc_listen_port: ::core::ffi::c_int,
@@ -16442,14 +16446,135 @@ unsafe extern "C" fn go2rtc_process_start_locked(mut api_port: ::core::ffi::c_in
         );
         return r#false != 0;
     }
+    let mut playback_http: [::core::ffi::c_char; 32] = [
+        0 as ::core::ffi::c_char,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let mut playback_rtsp: [::core::ffi::c_char; 32] = [
+        0 as ::core::ffi::c_char,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    if g_config.go2rtc_direct_playback {
+        let mut http: ::core::ffi::c_int = g_config.go2rtc_playback_http_port;
+        let mut rtsp: ::core::ffi::c_int = g_config.go2rtc_playback_rtsp_port;
+        let mut ice_port: ::core::ffi::c_int =
+            if g_config.go2rtc_webrtc_enabled as ::core::ffi::c_int != 0
+                && g_config.go2rtc_webrtc_listen_port > 0 as ::core::ffi::c_int
+            {
+                g_config.go2rtc_webrtc_listen_port
+            } else {
+                8555 as ::core::ffi::c_int
+            };
+        if http > 0 as ::core::ffi::c_int
+            && http <= 65535 as ::core::ffi::c_int
+            && rtsp > 0 as ::core::ffi::c_int
+            && rtsp <= 65535 as ::core::ffi::c_int
+            && http != rtsp
+            && http != managed_api_port
+            && http != managed_rtsp_port
+            && http != g_config.web_port
+            && rtsp != managed_api_port
+            && rtsp != managed_rtsp_port
+            && rtsp != g_config.web_port
+            && (have_override as ::core::ffi::c_int != 0 || http != ice_port && rtsp != ice_port)
+        {
+            snprintf(
+                &raw mut playback_http as *mut ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 32]>(),
+                b"127.0.0.1:%d\0".as_ptr() as *const ::core::ffi::c_char,
+                http,
+            );
+            snprintf(
+                &raw mut playback_rtsp as *mut ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 32]>(),
+                b"127.0.0.1:%d\0".as_ptr() as *const ::core::ffi::c_char,
+                rtsp,
+            );
+        } else {
+            _log_message_ctx(
+                log_level_t::LOG_LEVEL_ERROR,
+                LOG_COMPONENT,
+                _log_stream_name,
+                b"Direct go2rtc playback listener ports are invalid or overlap managed listener ports\0"
+                    .as_ptr() as *const ::core::ffi::c_char,
+            );
+        }
+    }
     snprintf(
         &raw mut listener_policy as *mut ::core::ffi::c_char,
         ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-        b"{\"api\":{\"listen\":\"127.0.0.1:%d\",\"tls_listen\":\"\",\"unix_listen\":\"\",\"media_authority_port\":%d},\"rtsp\":{\"listen\":\"127.0.0.1:%d\"}}\0"
+        b"{\"api\":{\"listen\":\"127.0.0.1:%d\",\"tls_listen\":\"\",\"unix_listen\":\"\",\"media_authority_port\":%d,\"playback_listen\":\"%s\",\"playback_authority_tls\":%s},\"rtsp\":{\"listen\":\"127.0.0.1:%d\",\"playback_listen\":\"%s\"}}\0"
             .as_ptr() as *const ::core::ffi::c_char,
         managed_api_port,
         g_config.web_port,
+        &raw mut playback_http as *mut ::core::ffi::c_char,
+        if g_config.web_ssl_enabled as ::core::ffi::c_int != 0 {
+            b"true\0".as_ptr() as *const ::core::ffi::c_char
+        } else {
+            b"false\0".as_ptr() as *const ::core::ffi::c_char
+        },
         managed_rtsp_port,
+        &raw mut playback_rtsp as *mut ::core::ffi::c_char,
     );
     let mut argv: [*mut ::core::ffi::c_char; 8] =
         [::core::ptr::null_mut::<::core::ffi::c_char>(); 8];

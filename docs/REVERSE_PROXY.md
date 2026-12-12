@@ -2,7 +2,7 @@
 
 Keep the managed go2rtc API bound to `127.0.0.1:1984`. Do not publish port 1984 or route browser requests directly to it. All browser media URLs use the dashboard origin.
 
-LightNVR's authenticated proxy serves MSE WebSockets, WebRTC signaling, HLS and snapshots, with per-camera permissions. All modes work directly on the dashboard port (normally 8080). An HTTPS gateway forwards every path to LightNVR and preserves WebSocket upgrades:
+LightNVR's authenticated proxy serves MSE WebSockets, WebRTC signaling, HLS and snapshots, with per-camera permissions. By default, all modes work on the dashboard port (normally 8080). An HTTPS gateway forwards requests to LightNVR and preserves WebSocket upgrades.
 
 | Public path | Upstream |
 | --- | --- |
@@ -11,6 +11,67 @@ LightNVR's authenticated proxy serves MSE WebSockets, WebRTC signaling, HLS and 
 | All other paths | LightNVR port 8080 |
 
 The public media prefix is always `/go2rtc`. LightNVR translates it to the configured go2rtc API port and `api.base_path`, including custom or empty base paths. Keep LightNVR authentication enabled. A dashboard session cookie also authenticates the WebSocket handshake; the camera's live-view permission is checked before connecting upstream. Cross-origin WebSocket requests are rejected, so preserve the browser's `Host` header, including any non-default port.
+
+## External read-only streaming
+
+Enable **External read-only streaming** under **Settings → go2rtc** after
+configuring the HTTPS route below. The managed fork opens a playback HTTP
+listener on `127.0.0.1:1985` and a playback RTSP listener on `127.0.0.1:8556`.
+Use `playback_http_port` and `playback_rtsp_port` in the `[go2rtc]` section to
+choose different ports. The gateway must share the recorder's network namespace
+to reach these loopback listeners.
+
+Add this location to the same HTTPS server that serves the dashboard. Keep the
+full `/go2rtc-playback/` path and preserve the WebSocket upgrade.
+
+```nginx
+location /go2rtc-playback/ {
+    proxy_pass http://127.0.0.1:1985;
+    proxy_http_version 1.1;
+    proxy_set_header Host $http_host;
+    proxy_set_header Upgrade $http_upgrade;
+    proxy_set_header Connection $connection_upgrade;
+    proxy_set_header Cookie "";
+    proxy_buffering off;
+    access_log off;
+}
+```
+
+The browser selects the playback listener for WebRTC signaling, MSE, and
+go2rtc HLS. Cameras using push-to-talk use the dashboard's authorized WebRTC
+route. WebRTC still needs reachable ICE candidates. Leave authentication enabled.
+To permit guest leases on a demo installation, enable **Allow demo guests to
+stream directly** in addition to demo mode.
+
+### External players
+
+Use LightNVR Basic authentication or a scoped API token with `live.view`
+to list eligible camera names and request a lease for one source. For example,
+these commands prompt for the LightNVR password.
+
+```sh
+curl --user viewer https://nvr.example.com/api/live/direct-playback/streams
+curl --user viewer --request POST   --url 'https://nvr.example.com/api/live/direct-playback/lease?src=front-door'
+```
+
+Use the returned `lease` within 60 seconds. The playback listener renews the
+lease while a player is active and checks the account and camera permissions
+throughout the session. Use a fresh lease when reconnecting. Audio playback
+requires `audio.listen` on the same camera. Scoped API tokens go in the
+`Authorization: Bearer …` header at the LightNVR endpoints. Always give the
+player the playback lease in place of your LightNVR credentials.
+
+| Player | Endpoint |
+| --- | --- |
+| WebRTC with SDP over HTTP | `POST https://nvr.example.com/go2rtc-playback/api/webrtc?src=front-door` with `Content-Type: application/sdp` and the playback lease as a bearer token |
+| MSE | `wss://nvr.example.com/go2rtc-playback/api/ws?src=front-door&lease=LEASE` |
+| HLS | `https://nvr.example.com/go2rtc-playback/api/stream.m3u8?src=front-door&mp4=flac&lease=LEASE` |
+| RTSPS | `rtsps://lightnvr:LEASE@nvr.example.com:8322/front-door` using interleaved TCP |
+
+For RTSPS, configure your TCP gateway to terminate TLS on the public port
+(for example, `8322`) and forward to `127.0.0.1:8556`. HTTP media accepts
+`lease` in the query for clients that cannot set a bearer header. Omit playback
+query strings and authorization headers from gateway logs.
 
 ## HTTPS without a reverse proxy
 

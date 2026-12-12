@@ -781,6 +781,10 @@ pub struct config_t {
     pub go2rtc_api_port: ::core::ffi::c_int,
     pub go2rtc_rtsp_port: ::core::ffi::c_int,
     pub go2rtc_force_native_hls: bool,
+    pub go2rtc_direct_playback: bool,
+    pub go2rtc_direct_playback_demo: bool,
+    pub go2rtc_playback_http_port: ::core::ffi::c_int,
+    pub go2rtc_playback_rtsp_port: ::core::ffi::c_int,
     pub go2rtc_proxy_max_inflight: ::core::ffi::c_int,
     pub go2rtc_webrtc_enabled: bool,
     pub go2rtc_webrtc_listen_port: ::core::ffi::c_int,
@@ -1016,6 +1020,10 @@ pub static mut g_config: config_t = config_t {
     go2rtc_api_port: 0,
     go2rtc_rtsp_port: 0,
     go2rtc_force_native_hls: false,
+    go2rtc_direct_playback: false,
+    go2rtc_direct_playback_demo: false,
+    go2rtc_playback_http_port: 0,
+    go2rtc_playback_rtsp_port: 0,
     go2rtc_proxy_max_inflight: 0,
     go2rtc_webrtc_enabled: false,
     go2rtc_webrtc_listen_port: 0,
@@ -1372,11 +1380,11 @@ unsafe extern "C" fn parse_bool_strict(
     }
     return r#false != 0;
 }
-static mut env_config_mappings: [env_config_mapping_t; 33] = [
+static mut env_config_mappings: [env_config_mapping_t; 37] = [
     env_config_mapping_t {
         env_name: b"TURN_ENABLED\0".as_ptr() as *const ::core::ffi::c_char,
         r#type: config_field_type_t::CONFIG_TYPE_BOOL,
-        offset: 10432 as size_t,
+        offset: 10440 as size_t,
         size: 0 as size_t,
         default_str_value: ::core::ptr::null::<::core::ffi::c_char>(),
         default_int_value: 0 as ::core::ffi::c_int,
@@ -1385,7 +1393,7 @@ static mut env_config_mappings: [env_config_mapping_t; 33] = [
     env_config_mapping_t {
         env_name: b"TURN_SERVER_URL\0".as_ptr() as *const ::core::ffi::c_char,
         r#type: config_field_type_t::CONFIG_TYPE_STRING,
-        offset: 10433 as size_t,
+        offset: 10441 as size_t,
         size: 256 as size_t,
         default_str_value: b"\0".as_ptr() as *const ::core::ffi::c_char,
         default_int_value: 0 as ::core::ffi::c_int,
@@ -1394,7 +1402,7 @@ static mut env_config_mappings: [env_config_mapping_t; 33] = [
     env_config_mapping_t {
         env_name: b"TURN_USERNAME\0".as_ptr() as *const ::core::ffi::c_char,
         r#type: config_field_type_t::CONFIG_TYPE_STRING,
-        offset: 10689 as size_t,
+        offset: 10697 as size_t,
         size: 64 as size_t,
         default_str_value: b"\0".as_ptr() as *const ::core::ffi::c_char,
         default_int_value: 0 as ::core::ffi::c_int,
@@ -1403,10 +1411,46 @@ static mut env_config_mappings: [env_config_mapping_t; 33] = [
     env_config_mapping_t {
         env_name: b"TURN_PASSWORD\0".as_ptr() as *const ::core::ffi::c_char,
         r#type: config_field_type_t::CONFIG_TYPE_STRING,
-        offset: 10753 as size_t,
+        offset: 10761 as size_t,
         size: 64 as size_t,
         default_str_value: b"\0".as_ptr() as *const ::core::ffi::c_char,
         default_int_value: 0 as ::core::ffi::c_int,
+        default_bool_value: r#false != 0,
+    },
+    env_config_mapping_t {
+        env_name: b"GO2RTC_DIRECT_PLAYBACK\0".as_ptr() as *const ::core::ffi::c_char,
+        r#type: config_field_type_t::CONFIG_TYPE_BOOL,
+        offset: 9381 as size_t,
+        size: 0 as size_t,
+        default_str_value: ::core::ptr::null::<::core::ffi::c_char>(),
+        default_int_value: 0 as ::core::ffi::c_int,
+        default_bool_value: r#false != 0,
+    },
+    env_config_mapping_t {
+        env_name: b"GO2RTC_DIRECT_PLAYBACK_DEMO\0".as_ptr() as *const ::core::ffi::c_char,
+        r#type: config_field_type_t::CONFIG_TYPE_BOOL,
+        offset: 9382 as size_t,
+        size: 0 as size_t,
+        default_str_value: ::core::ptr::null::<::core::ffi::c_char>(),
+        default_int_value: 0 as ::core::ffi::c_int,
+        default_bool_value: r#false != 0,
+    },
+    env_config_mapping_t {
+        env_name: b"GO2RTC_PLAYBACK_HTTP_PORT\0".as_ptr() as *const ::core::ffi::c_char,
+        r#type: config_field_type_t::CONFIG_TYPE_INT,
+        offset: 9384 as size_t,
+        size: 0 as size_t,
+        default_str_value: ::core::ptr::null::<::core::ffi::c_char>(),
+        default_int_value: 1985 as ::core::ffi::c_int,
+        default_bool_value: r#false != 0,
+    },
+    env_config_mapping_t {
+        env_name: b"GO2RTC_PLAYBACK_RTSP_PORT\0".as_ptr() as *const ::core::ffi::c_char,
+        r#type: config_field_type_t::CONFIG_TYPE_INT,
+        offset: 9388 as size_t,
+        size: 0 as size_t,
+        default_str_value: ::core::ptr::null::<::core::ffi::c_char>(),
+        default_int_value: 8556 as ::core::ffi::c_int,
         default_bool_value: r#false != 0,
     },
     env_config_mapping_t {
@@ -1421,7 +1465,7 @@ static mut env_config_mappings: [env_config_mapping_t; 33] = [
     env_config_mapping_t {
         env_name: b"GO2RTC_WEBRTC_ENABLED\0".as_ptr() as *const ::core::ffi::c_char,
         r#type: config_field_type_t::CONFIG_TYPE_BOOL,
-        offset: 9388 as size_t,
+        offset: 9396 as size_t,
         size: 0 as size_t,
         default_str_value: ::core::ptr::null::<::core::ffi::c_char>(),
         default_int_value: 0 as ::core::ffi::c_int,
@@ -1430,7 +1474,7 @@ static mut env_config_mappings: [env_config_mapping_t; 33] = [
     env_config_mapping_t {
         env_name: b"GO2RTC_STUN_ENABLED\0".as_ptr() as *const ::core::ffi::c_char,
         r#type: config_field_type_t::CONFIG_TYPE_BOOL,
-        offset: 9396 as size_t,
+        offset: 9404 as size_t,
         size: 0 as size_t,
         default_str_value: ::core::ptr::null::<::core::ffi::c_char>(),
         default_int_value: 0 as ::core::ffi::c_int,
@@ -1439,7 +1483,7 @@ static mut env_config_mappings: [env_config_mapping_t; 33] = [
     env_config_mapping_t {
         env_name: b"GO2RTC_STUN_SERVER\0".as_ptr() as *const ::core::ffi::c_char,
         r#type: config_field_type_t::CONFIG_TYPE_STRING,
-        offset: 9397 as size_t,
+        offset: 9405 as size_t,
         size: 256 as size_t,
         default_str_value: b"stun.l.google.com:19302\0".as_ptr() as *const ::core::ffi::c_char,
         default_int_value: 0 as ::core::ffi::c_int,
@@ -1448,7 +1492,7 @@ static mut env_config_mappings: [env_config_mapping_t; 33] = [
     env_config_mapping_t {
         env_name: b"GO2RTC_EXTERNAL_IP\0".as_ptr() as *const ::core::ffi::c_char,
         r#type: config_field_type_t::CONFIG_TYPE_STRING,
-        offset: 9653 as size_t,
+        offset: 9661 as size_t,
         size: 256 as size_t,
         default_str_value: b"\0".as_ptr() as *const ::core::ffi::c_char,
         default_int_value: 0 as ::core::ffi::c_int,
@@ -1457,7 +1501,7 @@ static mut env_config_mappings: [env_config_mapping_t; 33] = [
     env_config_mapping_t {
         env_name: b"GO2RTC_ICE_SERVERS\0".as_ptr() as *const ::core::ffi::c_char,
         r#type: config_field_type_t::CONFIG_TYPE_STRING,
-        offset: 9909 as size_t,
+        offset: 9917 as size_t,
         size: 512 as size_t,
         default_str_value: b"\0".as_ptr() as *const ::core::ffi::c_char,
         default_int_value: 0 as ::core::ffi::c_int,
@@ -1466,7 +1510,7 @@ static mut env_config_mappings: [env_config_mapping_t; 33] = [
     env_config_mapping_t {
         env_name: b"GO2RTC_WEBRTC_LISTEN_PORT\0".as_ptr() as *const ::core::ffi::c_char,
         r#type: config_field_type_t::CONFIG_TYPE_INT,
-        offset: 9392 as size_t,
+        offset: 9400 as size_t,
         size: 0 as size_t,
         default_str_value: ::core::ptr::null::<::core::ffi::c_char>(),
         default_int_value: 8555 as ::core::ffi::c_int,
@@ -1475,7 +1519,7 @@ static mut env_config_mappings: [env_config_mapping_t; 33] = [
     env_config_mapping_t {
         env_name: b"WEBRTC_CONNECTION_TIMEOUT_MS\0".as_ptr() as *const ::core::ffi::c_char,
         r#type: config_field_type_t::CONFIG_TYPE_INT,
-        offset: 10424 as size_t,
+        offset: 10432 as size_t,
         size: 0 as size_t,
         default_str_value: ::core::ptr::null::<::core::ffi::c_char>(),
         default_int_value: 30000 as ::core::ffi::c_int,
@@ -1484,7 +1528,7 @@ static mut env_config_mappings: [env_config_mapping_t; 33] = [
     env_config_mapping_t {
         env_name: b"WEBRTC_ICE_RECOVERY_TIMEOUT_MS\0".as_ptr() as *const ::core::ffi::c_char,
         r#type: config_field_type_t::CONFIG_TYPE_INT,
-        offset: 10428 as size_t,
+        offset: 10436 as size_t,
         size: 0 as size_t,
         default_str_value: ::core::ptr::null::<::core::ffi::c_char>(),
         default_int_value: 5000 as ::core::ffi::c_int,
@@ -1673,7 +1717,7 @@ static mut env_config_mappings: [env_config_mapping_t; 33] = [
         default_bool_value: r#false != 0,
     },
 ];
-pub const ENV_MAPPING_COUNT: usize = ::core::mem::size_of::<[env_config_mapping_t; 33]>()
+pub const ENV_MAPPING_COUNT: usize = ::core::mem::size_of::<[env_config_mapping_t; 37]>()
     .wrapping_div(::core::mem::size_of::<env_config_mapping_t>())
     .wrapping_sub(1usize);
 unsafe extern "C" fn apply_env_overrides(mut config: *mut config_t, mut ini_present: *const bool) {
@@ -2255,6 +2299,10 @@ pub unsafe extern "C" fn load_default_config(mut config: *mut config_t) {
         MAX_PATH_LENGTH as size_t,
         0 as size_t,
     );
+    (*config).go2rtc_direct_playback = r#false != 0;
+    (*config).go2rtc_direct_playback_demo = r#false != 0;
+    (*config).go2rtc_playback_http_port = 1985 as ::core::ffi::c_int;
+    (*config).go2rtc_playback_rtsp_port = 8556 as ::core::ffi::c_int;
     (*config).go2rtc_api_port = 1984 as ::core::ffi::c_int;
     (*config).go2rtc_rtsp_port = 8554 as ::core::ffi::c_int;
     (*config).go2rtc_force_native_hls = r#false != 0;
@@ -4396,6 +4444,57 @@ unsafe extern "C" fn config_ini_handler(
                         == 0 as ::core::ffi::c_int;
         } else if strcmp(
             name,
+            b"direct_playback\0".as_ptr() as *const ::core::ffi::c_char,
+        ) == 0 as ::core::ffi::c_int
+        {
+            (*config).go2rtc_direct_playback =
+                strcmp(value, b"true\0".as_ptr() as *const ::core::ffi::c_char)
+                    == 0 as ::core::ffi::c_int
+                    || strcmp(value, b"1\0".as_ptr() as *const ::core::ffi::c_char)
+                        == 0 as ::core::ffi::c_int;
+        } else if strcmp(
+            name,
+            b"direct_playback_demo\0".as_ptr() as *const ::core::ffi::c_char,
+        ) == 0 as ::core::ffi::c_int
+        {
+            (*config).go2rtc_direct_playback_demo =
+                strcmp(value, b"true\0".as_ptr() as *const ::core::ffi::c_char)
+                    == 0 as ::core::ffi::c_int
+                    || strcmp(value, b"1\0".as_ptr() as *const ::core::ffi::c_char)
+                        == 0 as ::core::ffi::c_int;
+        } else if strcmp(
+            name,
+            b"playback_http_port\0".as_ptr() as *const ::core::ffi::c_char,
+        ) == 0 as ::core::ffi::c_int
+            || strcmp(
+                name,
+                b"playback_rtsp_port\0".as_ptr() as *const ::core::ffi::c_char,
+            ) == 0 as ::core::ffi::c_int
+        {
+            let mut port: ::core::ffi::c_int = safe_atoi(value, -1 as ::core::ffi::c_int);
+            if port < 1 as ::core::ffi::c_int || port > 65535 as ::core::ffi::c_int {
+                _log_message_ctx(
+                    log_level_t::LOG_LEVEL_ERROR,
+                    LOG_COMPONENT,
+                    _log_stream_name,
+                    b"Invalid go2rtc %s: %d (expected 1-65535)\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    name,
+                    port,
+                );
+                return 0 as ::core::ffi::c_int;
+            }
+            if strcmp(
+                name,
+                b"playback_http_port\0".as_ptr() as *const ::core::ffi::c_char,
+            ) == 0 as ::core::ffi::c_int
+            {
+                (*config).go2rtc_playback_http_port = port;
+            } else {
+                (*config).go2rtc_playback_rtsp_port = port;
+            }
+        } else if strcmp(
+            name,
             b"binary_path\0".as_ptr() as *const ::core::ffi::c_char,
         ) == 0 as ::core::ffi::c_int
         {
@@ -4417,35 +4516,35 @@ unsafe extern "C" fn config_ini_handler(
         } else if strcmp(name, b"api_port\0".as_ptr() as *const ::core::ffi::c_char)
             == 0 as ::core::ffi::c_int
         {
-            let mut port: ::core::ffi::c_int = safe_atoi(value, -1 as ::core::ffi::c_int);
-            if port < 0 as ::core::ffi::c_int || port > 65535 as ::core::ffi::c_int {
-                _log_message_ctx(
-                    log_level_t::LOG_LEVEL_ERROR,
-                    LOG_COMPONENT,
-                    _log_stream_name,
-                    b"Invalid go2rtc api_port: %d (expected 0-65535)\0".as_ptr()
-                        as *const ::core::ffi::c_char,
-                    port,
-                );
-                return 0 as ::core::ffi::c_int;
-            }
-            (*config).go2rtc_api_port = port;
-        } else if strcmp(name, b"rtsp_port\0".as_ptr() as *const ::core::ffi::c_char)
-            == 0 as ::core::ffi::c_int
-        {
             let mut port_0: ::core::ffi::c_int = safe_atoi(value, -1 as ::core::ffi::c_int);
             if port_0 < 0 as ::core::ffi::c_int || port_0 > 65535 as ::core::ffi::c_int {
                 _log_message_ctx(
                     log_level_t::LOG_LEVEL_ERROR,
                     LOG_COMPONENT,
                     _log_stream_name,
-                    b"Invalid go2rtc rtsp_port: %d (expected 0-65535)\0".as_ptr()
+                    b"Invalid go2rtc api_port: %d (expected 0-65535)\0".as_ptr()
                         as *const ::core::ffi::c_char,
                     port_0,
                 );
                 return 0 as ::core::ffi::c_int;
             }
-            (*config).go2rtc_rtsp_port = port_0;
+            (*config).go2rtc_api_port = port_0;
+        } else if strcmp(name, b"rtsp_port\0".as_ptr() as *const ::core::ffi::c_char)
+            == 0 as ::core::ffi::c_int
+        {
+            let mut port_1: ::core::ffi::c_int = safe_atoi(value, -1 as ::core::ffi::c_int);
+            if port_1 < 0 as ::core::ffi::c_int || port_1 > 65535 as ::core::ffi::c_int {
+                _log_message_ctx(
+                    log_level_t::LOG_LEVEL_ERROR,
+                    LOG_COMPONENT,
+                    _log_stream_name,
+                    b"Invalid go2rtc rtsp_port: %d (expected 0-65535)\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    port_1,
+                );
+                return 0 as ::core::ffi::c_int;
+            }
+            (*config).go2rtc_rtsp_port = port_1;
         } else if strcmp(
             name,
             b"webrtc_port\0".as_ptr() as *const ::core::ffi::c_char,
@@ -4455,19 +4554,19 @@ unsafe extern "C" fn config_ini_handler(
                 b"webrtc_listen_port\0".as_ptr() as *const ::core::ffi::c_char,
             ) == 0 as ::core::ffi::c_int
         {
-            let mut port_1: ::core::ffi::c_int = safe_atoi(value, -1 as ::core::ffi::c_int);
-            if port_1 < 0 as ::core::ffi::c_int || port_1 > 65535 as ::core::ffi::c_int {
+            let mut port_2: ::core::ffi::c_int = safe_atoi(value, -1 as ::core::ffi::c_int);
+            if port_2 < 0 as ::core::ffi::c_int || port_2 > 65535 as ::core::ffi::c_int {
                 _log_message_ctx(
                     log_level_t::LOG_LEVEL_ERROR,
                     LOG_COMPONENT,
                     _log_stream_name,
                     b"Invalid go2rtc webrtc_listen_port: %d (expected 0-65535)\0".as_ptr()
                         as *const ::core::ffi::c_char,
-                    port_1,
+                    port_2,
                 );
                 return 0 as ::core::ffi::c_int;
             }
-            (*config).go2rtc_webrtc_listen_port = port_1;
+            (*config).go2rtc_webrtc_listen_port = port_2;
         } else if strcmp(
             name,
             b"webrtc_enabled\0".as_ptr() as *const ::core::ffi::c_char,
@@ -6843,8 +6942,12 @@ unsafe extern "C" fn load_config_into(mut config: *mut config_t) -> ::core::ffi:
         return -1 as ::core::ffi::c_int;
     }
     g_loaded_config_path[0usize] = '\0' as ::core::ffi::c_char;
-    let mut ini_present: [bool; 32] = [
+    let mut ini_present: [bool; 36] = [
         r#false != 0,
+        false,
+        false,
+        false,
+        false,
         false,
         false,
         false,
@@ -7186,6 +7289,10 @@ pub unsafe extern "C" fn load_config(mut config: *mut config_t) -> ::core::ffi::
         go2rtc_api_port: 0,
         go2rtc_rtsp_port: 0,
         go2rtc_force_native_hls: false,
+        go2rtc_direct_playback: false,
+        go2rtc_direct_playback_demo: false,
+        go2rtc_playback_http_port: 0,
+        go2rtc_playback_rtsp_port: 0,
         go2rtc_proxy_max_inflight: 0,
         go2rtc_webrtc_enabled: false,
         go2rtc_webrtc_listen_port: 0,
@@ -7873,6 +7980,10 @@ pub unsafe extern "C" fn load_config(mut config: *mut config_t) -> ::core::ffi::
         go2rtc_api_port: 0,
         go2rtc_rtsp_port: 0,
         go2rtc_force_native_hls: false,
+        go2rtc_direct_playback: false,
+        go2rtc_direct_playback_demo: false,
+        go2rtc_playback_http_port: 0,
+        go2rtc_playback_rtsp_port: 0,
         go2rtc_proxy_max_inflight: 0,
         go2rtc_webrtc_enabled: false,
         go2rtc_webrtc_listen_port: 0,
@@ -9949,6 +10060,34 @@ unsafe extern "C" fn save_config_snapshot(
     );
     fprintf(
         file,
+        b"direct_playback = %s\n\0".as_ptr() as *const ::core::ffi::c_char,
+        if (*config).go2rtc_direct_playback as ::core::ffi::c_int != 0 {
+            b"true\0".as_ptr() as *const ::core::ffi::c_char
+        } else {
+            b"false\0".as_ptr() as *const ::core::ffi::c_char
+        },
+    );
+    fprintf(
+        file,
+        b"direct_playback_demo = %s\n\0".as_ptr() as *const ::core::ffi::c_char,
+        if (*config).go2rtc_direct_playback_demo as ::core::ffi::c_int != 0 {
+            b"true\0".as_ptr() as *const ::core::ffi::c_char
+        } else {
+            b"false\0".as_ptr() as *const ::core::ffi::c_char
+        },
+    );
+    fprintf(
+        file,
+        b"playback_http_port = %d\n\0".as_ptr() as *const ::core::ffi::c_char,
+        (*config).go2rtc_playback_http_port,
+    );
+    fprintf(
+        file,
+        b"playback_rtsp_port = %d\n\0".as_ptr() as *const ::core::ffi::c_char,
+        (*config).go2rtc_playback_rtsp_port,
+    );
+    fprintf(
+        file,
         b"api_port = %d\n\0".as_ptr() as *const ::core::ffi::c_char,
         (*config).go2rtc_api_port,
     );
@@ -10922,6 +11061,10 @@ pub unsafe extern "C" fn save_config(
         go2rtc_api_port: 0,
         go2rtc_rtsp_port: 0,
         go2rtc_force_native_hls: false,
+        go2rtc_direct_playback: false,
+        go2rtc_direct_playback_demo: false,
+        go2rtc_playback_http_port: 0,
+        go2rtc_playback_rtsp_port: 0,
         go2rtc_proxy_max_inflight: 0,
         go2rtc_webrtc_enabled: false,
         go2rtc_webrtc_listen_port: 0,
@@ -11587,6 +11730,10 @@ pub unsafe extern "C" fn print_config(mut config: *const config_t) {
         go2rtc_api_port: 0,
         go2rtc_rtsp_port: 0,
         go2rtc_force_native_hls: false,
+        go2rtc_direct_playback: false,
+        go2rtc_direct_playback_demo: false,
+        go2rtc_playback_http_port: 0,
+        go2rtc_playback_rtsp_port: 0,
         go2rtc_proxy_max_inflight: 0,
         go2rtc_webrtc_enabled: false,
         go2rtc_webrtc_listen_port: 0,

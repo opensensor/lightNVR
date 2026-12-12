@@ -95,7 +95,8 @@ beforeAll(async () => {
             return !!window.config.enabled;
           };
           export const isGo2rtcAvailable=async()=>true;
-          export const getGo2rtcBaseUrl=async()=>'/go2rtc';
+          export const getGo2rtcPlaybackUrl=async(endpoint,query)=>
+            new URL('/go2rtc/api/'+endpoint+'?'+query,'http://fixture.invalid');
         ` : args.path.endsWith('player-telemetry.ts') ? `
           export const createPlayerTelemetry=()=>({recordFirstFrame(){},recordRebufferStart(){},recordRebufferEnd(){},destroy(){window.cleanups++;}});
         ` : 'export const t=key=>key;export const useI18n=()=>({t});'
@@ -278,7 +279,8 @@ it.each([
     },changeId);
     await page.waitForFunction(({previousCount,shouldChangeId})=>window.players.length>previousCount&&
       window.players.slice(previousCount).some(p=>!p.destroyed&&p.sources.some(s=>
-        String(s?.src||s).includes(shouldChangeId?'src=fixture%20camera':'src=second%20camera'))),
+        new URL(s?.src||s,'http://fixture.invalid').searchParams.get('src')===
+          (shouldChangeId?'fixture camera':'second camera'))),
     {previousCount:playerCount,shouldChangeId:changeId});
     expect(await page.evaluate(()=>window.errors)).toEqual([]);
   } finally {await browser.close();}
@@ -325,7 +327,7 @@ it.each(['exhausted','networkExhausted','unrecoverable','native'])(
       // The error overlay may fetch the latest recording for its last-frame
       // image; only manifest requests indicate an HLS transport fallback.
       expect(await page.evaluate(()=>window.requests.map(r=>r.url).filter(url=>url.includes('.m3u8'))))
-        .toEqual(['/go2rtc/api/stream.m3u8?src=fixture%20camera&mp4=flac']);
+        .toEqual(['http://fixture.invalid/go2rtc/api/stream.m3u8?src=fixture+camera&mp4=flac']);
       expect(await page.evaluate(()=>window.failures[0])).toBe(
         branch==='unrecoverable'?'fixture fatal':'live.go2rtcHlsFailedRetry',
       );
@@ -338,11 +340,11 @@ it('retries the go2rtc master manifest and prevents pending recovery after unmou
   try {
     await page.evaluate(()=>{window.emitFatal('network');window.recoveries.shift()();});
     expect(await page.evaluate(()=>({starts:window.players[0].starts,sources:window.players[0].sources})))
-      .toEqual({starts:1,sources:Array(2).fill('/go2rtc/api/stream.m3u8?src=fixture%20camera&mp4=flac')});
+      .toEqual({starts:1,sources:Array(2).fill('http://fixture.invalid/go2rtc/api/stream.m3u8?src=fixture+camera&mp4=flac')});
     await page.evaluate(()=>{window.emitFatal('media');window.recoveries.shift()();});
     expect(await page.evaluate(()=>({media:window.players[0].mediaRecoveries,sources:window.players[0].sources,
       failures:window.failures})))
-      .toEqual({media:1,sources:Array(2).fill('/go2rtc/api/stream.m3u8?src=fixture%20camera&mp4=flac'),failures:[]});
+      .toEqual({media:1,sources:Array(2).fill('http://fixture.invalid/go2rtc/api/stream.m3u8?src=fixture+camera&mp4=flac'),failures:[]});
     await page.evaluate(()=>{window.emitFatal('network');window.emitFatal('media');window.unmount();});
     // Preact schedules passive effect cleanup after paint; observe its completion.
     await page.waitForFunction(()=>window.cleanups>0);
@@ -351,7 +353,7 @@ it('retries the go2rtc master manifest and prevents pending recovery after unmou
     expect(await page.evaluate(()=>({starts:window.players[0].starts,media:window.players[0].mediaRecoveries,
       destroyed:window.players[0].destroyed,sources:window.players[0].sources,failures:window.failures,
       errors:window.errors})))
-      .toEqual({starts:1,media:1,destroyed:1,sources:Array(2).fill('/go2rtc/api/stream.m3u8?src=fixture%20camera&mp4=flac'),
+      .toEqual({starts:1,media:1,destroyed:1,sources:Array(2).fill('http://fixture.invalid/go2rtc/api/stream.m3u8?src=fixture+camera&mp4=flac'),
         failures:[],errors:[]});
   } finally {await browser.close();}
 });

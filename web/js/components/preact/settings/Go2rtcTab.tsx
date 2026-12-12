@@ -415,6 +415,38 @@ export function Go2rtcTab({ settings, setSettings, handleInputChange, canModifyS
         </div>
         {settings.go2rtcEnabled && (
           <>
+            <div data-setting-label={t('settings.go2rtcDirectPlayback')} class="setting grid grid-cols-1 md:grid-cols-3 gap-4 items-center mb-4">
+              <label for="setting-go2rtc-direct-playback" class="font-medium">{t('settings.go2rtcDirectPlayback')}</label>
+              <div class="col-span-2">
+                <input
+                  type="checkbox"
+                  id="setting-go2rtc-direct-playback"
+                  name="go2rtcDirectPlayback"
+                  class="h-4 w-4 text-primary focus:ring-primary border-gray-300 rounded disabled:opacity-60 disabled:cursor-not-allowed"
+                  checked={settings.go2rtcDirectPlayback}
+                  onChange={handleInputChange}
+                  disabled={!canModifySettings}
+                />
+                <span class="hint text-sm text-muted-foreground block mt-1">{t('settings.go2rtcDirectPlaybackHelp')}</span>
+              </div>
+            </div>
+            {settings.go2rtcDirectPlayback && (
+              <div data-setting-label={t('settings.go2rtcDirectPlaybackDemo')} class="setting grid grid-cols-1 md:grid-cols-3 gap-4 items-center mb-4">
+                <label for="setting-go2rtc-direct-playback-demo" class="font-medium">{t('settings.go2rtcDirectPlaybackDemo')}</label>
+                <div class="col-span-2">
+                  <input
+                    type="checkbox"
+                    id="setting-go2rtc-direct-playback-demo"
+                    name="go2rtcDirectPlaybackDemo"
+                    class="h-4 w-4 text-primary focus:ring-primary border-gray-300 rounded disabled:opacity-60 disabled:cursor-not-allowed"
+                    checked={settings.go2rtcDirectPlaybackDemo}
+                    onChange={handleInputChange}
+                    disabled={!canModifySettings}
+                  />
+                  <span class="hint text-sm text-muted-foreground block mt-1">{t('settings.go2rtcDirectPlaybackDemoHelp')}</span>
+                </div>
+              </div>
+            )}
             <div data-setting-label={t('settings.forceNativeHls')} class="setting grid grid-cols-1 md:grid-cols-3 gap-4 items-center mb-4">
               <label for="setting-go2rtc-force-native-hls" class="font-medium">{t('settings.forceNativeHls')}</label>
               <div class="col-span-2">

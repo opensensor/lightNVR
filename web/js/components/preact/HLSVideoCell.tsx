@@ -13,7 +13,7 @@ import { showStatusMessage } from './ToastContainer.tsx';
 import { PTZControls } from './PTZControls.tsx';
 import { DayNightControl } from './DayNightControl.tsx';
 import { ConfirmDialog } from './UI.tsx';
-import { getGo2rtcBaseUrl, isGo2rtcAvailable, isGo2rtcEnabled, isForceNativeHls } from '../../utils/settings-utils.ts';
+import { getGo2rtcPlaybackUrl, isGo2rtcAvailable, isGo2rtcEnabled, isForceNativeHls } from '../../utils/settings-utils.ts';
 import { formatFilenameTimestamp } from '../../utils/date-utils.ts';
 import { forceNavigation } from '../../utils/navigation-utils.ts';
 import { formatUtils } from './recordings/formatUtils.ts';
@@ -284,6 +284,13 @@ export function HLSVideoCell({
       // Recovery callbacks also run for the force-native branch below.
       let go2rtcEnabled = false;
 
+      const go2rtcManifestUrl = async () => {
+        const query = new URLSearchParams({ src: effectiveName, mp4: 'flac' });
+        if (audioDisabled) query.set('video', '');
+        const url = await getGo2rtcPlaybackUrl('stream.m3u8', query, cellAbortRef.current?.signal);
+        return url.toString();
+      };
+
       // Check if force native HLS is enabled in settings.
       // When enabled, always use lightNVR's native FFmpeg-based HLS regardless of go2rtc state.
       const forceNative = await isForceNativeHls();
@@ -315,24 +322,8 @@ export function HLSVideoCell({
         if (!isMounted) return;
 
         if (go2rtcReady) {
-          // Get go2rtc base URL for HLS streaming
-          let go2rtcBaseUrl;
-          try {
-            go2rtcBaseUrl = await getGo2rtcBaseUrl();
-            console.log(`Using go2rtc base URL for HLS: ${go2rtcBaseUrl}`);
-          } catch (err) {
-            console.warn('Failed to get go2rtc URL from settings, using origin proxy:', err);
-            go2rtcBaseUrl = `${window.location.origin}/go2rtc`;
-          }
-
-          if (!isMounted) return;
-
-          // Build the HLS stream URL using go2rtc's dynamic HLS endpoint
-          // Using &mp4=flac for best codec compatibility (H264/H265 + AAC/PCMA/PCMU/PCM)
-          hlsStreamUrl = `${go2rtcBaseUrl}/api/stream.m3u8?src=${encodeURIComponent(effectiveName)}&mp4=flac${audioDisabled ? '&video' : ''}`;
+          hlsStreamUrl = await go2rtcManifestUrl();
           usingGo2rtc = true;
-          console.log(`[HLS ${stream.name}] Using go2rtc HLS: ${hlsStreamUrl}`);
-          console.log(`[HLS ${stream.name}] go2rtc base URL: ${go2rtcBaseUrl}`);
 
           if (!isMounted) return;
         } else if (go2rtcEnabled) {
@@ -565,7 +556,7 @@ export function HLSVideoCell({
 
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
             console.warn(`[HLS ${stream.name}] Network error recovery attempt ${attemptNum}/${MAX_RECOVERY}`);
-            setTimeout(() => {
+            setTimeout(async () => {
               if (isMounted && hlsPlayerRef.current) {
                 const isManifestLoadFailure =
                   data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR ||
@@ -579,8 +570,20 @@ export function HLSVideoCell({
                   // For native HLS, manifest load failures/timeouts can also
                   // require reloading the source URL before startLoad().
                   console.log(`[HLS ${stream.name}] Reloading master manifest for network recovery`);
-                  hlsPlayerRef.current.loadSource(hlsUrlRef.current);
-                  hlsPlayerRef.current.startLoad();
+                  const player = hlsPlayerRef.current;
+                  try {
+                    const manifest = usingGo2rtc ? await go2rtcManifestUrl() : hlsUrlRef.current;
+                    if (!isMounted || hlsPlayerRef.current !== player) return;
+                    hlsUrlRef.current = manifest;
+                    player.loadSource(manifest);
+                    player.startLoad();
+                  } catch {
+                    if (!isMounted || hlsPlayerRef.current !== player) return;
+                    recoveringRef.current = false;
+                    setError(t('live.go2rtcHlsFailedRetry'));
+                    setIsLoading(false);
+                    setIsPlaying(false);
+                  }
                 } else {
                   hlsPlayerRef.current.startLoad();
                 }

@@ -19,7 +19,7 @@
       "c": "src/core/authorization.c",
       "c_sha256": "98b86206d9a50c76669cf49aa0a04fd182e90747510a32811ce0c375f00e2050",
       "rust": "generated/src__core__authorization.rs",
-      "rust_sha256": "5b6e2672950b4ba91f9fbb97ac3a8335b3b5fdeb526518ab81427dafb9a2b073",
+      "rust_sha256": "f00fd101f1b687c8db7c0a769eba49eca4442689c2a325dfd46ef829e7332c16",
       "adapted": false
     },
     {
@@ -38,9 +38,9 @@
     },
     {
       "c": "src/core/config.c",
-      "c_sha256": "e27ed228a8a2cc761507aafe0e6ca0d1f9b8f9aa7f9432c14d176cc1705885c9",
+      "c_sha256": "e6fb9f984d6678918bf2c12fcea597f0384446e75bb7c94aedafb386a0a9ba05",
       "rust": "generated/src__core__config.rs",
-      "rust_sha256": "12f85ef57af3de9e16fc635cad9ada820e23310bdb71c03b349274c9336390a7",
+      "rust_sha256": "94a1f93ff4e9a6ed4851e18731a6a278d5622aca4b22cdb89d9e75d1a89b0662",
       "adapted": false
     },
     {
@@ -82,7 +82,7 @@
       "c": "src/core/event_producers.c",
       "c_sha256": "bb354d44fc33a46b161f6fc588f0f96a31ef2759f1aad4d94844ce3ec03adcae",
       "rust": "generated/src__core__event_producers.rs",
-      "rust_sha256": "f24ae5a6dd01fc2d410001e79ea5858d6bc95097f82c8304d8e28685d22a1cc9",
+      "rust_sha256": "9868aed3a052227921d1a5db1e1ce2ab625fa929e598bcb2ea2f3a15f3d8fe40",
       "adapted": false
     },
     {
@@ -110,14 +110,14 @@
       "c": "src/core/main.c",
       "c_sha256": "a1fe351652673140ccc29e57f5eb4e92a47c9fa533b051cceac7f7a857392b56",
       "rust": "generated/src__core__main.rs",
-      "rust_sha256": "50cd555586f3deaf9a6b424662a1282d71d486c6b4d087178d52010859866b32",
+      "rust_sha256": "9ef33baf703cc2f14a8020f2832c04f756e90a4ec1f5ad8450dcf8fcc9a9646d",
       "adapted": true
     },
     {
       "c": "src/core/mqtt_client.c",
       "c_sha256": "f7477e6e8ff86a1c49b829d9022f563995bb83b041266233957ed946002154eb",
       "rust": "generated/src__core__mqtt_client.rs",
-      "rust_sha256": "ca76c8882a6ebc28c78200536ed61546c48e8d62d98aa5ce64c756afdc0ce699",
+      "rust_sha256": "152ca9b836e97bb40dd270cab902547c738817686144092b2ea6a27b8735b157",
       "adapted": false
     },
     {
@@ -138,7 +138,7 @@
       "c": "src/core/mqtt_event_adapter.c",
       "c_sha256": "7fda2a34a28d5c647f02b457167e8687511cecece6ae3d110de9fb5e64dc8610",
       "rust": "generated/src__core__mqtt_event_adapter.rs",
-      "rust_sha256": "e2b1e687a48e64f065ab30983bc486a6a4c40ff5bf92ba132fc8e75c921d6606",
+      "rust_sha256": "7ef9ef4afdbbaae8603e29986b0d6b9a8585380e3821a0d796c2cd2d0a2e2abd",
       "adapted": false
     },
     {
@@ -166,14 +166,14 @@
       "c": "src/core/observation_relay.c",
       "c_sha256": "ae905bb25a980bb6bf247234036b946e9c8598ca8384fecf8fa8596335a966da",
       "rust": "generated/src__core__observation_relay.rs",
-      "rust_sha256": "d67100592fa6902d197c0d1c9e60aee6b04c6ba8712c4799e98265022ddd0b22",
+      "rust_sha256": "0a2408ed2c789619f50f0d06b6db993b7f25facfd864b87d85171ddc7e49413b",
       "adapted": false
     },
     {
       "c": "src/core/observation_retention.c",
       "c_sha256": "6f4b11e31ab9e389250fe928b71ee22d62c24a248c17bdd0a73906d65d13f97a",
       "rust": "generated/src__core__observation_retention.rs",
-      "rust_sha256": "e3244547a405c39ec3c2b59fac9404093bc36185dc4d19d537afe146cf78d703",
+      "rust_sha256": "8c442befee5fcfa531f5dba7ba009a16fc610a30e4bc4075edd479ddbcde71f3",
       "adapted": false
     },
     {
@@ -229,7 +229,7 @@
       "c": "src/database/db_auth.c",
       "c_sha256": "55c01731435a1427fd206c26e6fb2fcb984c36d6115ae857897b37904dacf95f",
       "rust": "generated/src__database__db_auth.rs",
-      "rust_sha256": "faabb430eed0c0ce3da5555cd9d19d7ae0518fba2affd7ede3f8e467b410e974",
+      "rust_sha256": "e6b09febebfb08d121bbca22057afde112f3b7927aaf2c781e1d86ef17ab8e2f",
       "adapted": false
     },
     {
@@ -250,7 +250,7 @@
       "c": "src/database/db_backup.c",
       "c_sha256": "6e5444470a6eb66d2010ca41d3afa14770d6e3e964970e25e8917a10e3347ac4",
       "rust": "generated/src__database__db_backup.rs",
-      "rust_sha256": "7a6d309f9cf85e7afdd8cbdc09dd3854c88e140dd2de8aa674236850c435d870",
+      "rust_sha256": "8b3caa910552aad4b5b41a59bcd72ebc8fe8dac2b81d78c2e8b167488c4ca546",
       "adapted": true
     },
     {
@@ -285,7 +285,7 @@
       "c": "src/database/db_core.c",
       "c_sha256": "4ddda7d36e9be2ec0e4de00b4772cde9def94f7e767e964aeb11270648e58170",
       "rust": "generated/src__database__db_core.rs",
-      "rust_sha256": "4716fd225b67e7ec7fa7eb8661f4de9072fe25aaab2bc5c96f86fc36cbf4faf0",
+      "rust_sha256": "7cdaa5d23b5100cb2d13b683a94b7d24f95fdb2e3ec8a3aebd483b0e07e0bbba",
       "adapted": true
     },
     {
@@ -579,14 +579,14 @@
       "c": "src/storage/storage_deletion.c",
       "c_sha256": "8c3e2317f9b917b5e144d6abcc19fa46c58477a50db1b75b8d5c3e0b74aa5fed",
       "rust": "generated/src__storage__storage_deletion.rs",
-      "rust_sha256": "dd0e3b7b2b3c81200e54a456007f170433a75bfde2dda6f37aad3d441f39df54",
+      "rust_sha256": "fa073c965009c2531a2b1d097781a006753f73cb5142e6deaf505c902fe722f2",
       "adapted": false
     },
     {
       "c": "src/storage/storage_manager.c",
       "c_sha256": "added0d7697901ba3f3da9f912980cadd22dc01ebfdce0f367d6c941d5a39b9e",
       "rust": "generated/src__storage__storage_manager.rs",
-      "rust_sha256": "6429f930db24a1eb0cd13eeb48d7b7fe0362bc538629cea6cf656cbc54d94d6c",
+      "rust_sha256": "fce013dd9daf21344739dbfc729c5a46923e07405413b7cdf42d3860440202e4",
       "adapted": false
     },
     {
@@ -600,7 +600,7 @@
       "c": "src/storage/storage_manager_streams_cache.c",
       "c_sha256": "05567406419fbf744c5103337c5cc49e0b786d764b218ef32c7728ca33e81039",
       "rust": "generated/src__storage__storage_manager_streams_cache.rs",
-      "rust_sha256": "4a4494654dd25325892652c54d77f9775b0cee833bec7a05f568609f4109502c",
+      "rust_sha256": "776011614f9154e0c3632892e37e890313c3265bd87d8e0b0c4fa6e3906dae5a",
       "adapted": false
     },
     {
@@ -628,7 +628,7 @@
       "c": "src/storage/storage_source.c",
       "c_sha256": "89417b0ced2831061c5611974d6961fd80098cf2fcd4e086179bc75a0c2d615b",
       "rust": "generated/src__storage__storage_source.rs",
-      "rust_sha256": "236846d270bb2ce5ec645282ff338a9dcb4b0a02722a993dc653c7c4c2000be5",
+      "rust_sha256": "a54d29d4be31a69acf81668ad949348385b278ec8f1a5a0ce9fae5537085e3f2",
       "adapted": true
     },
     {
@@ -873,14 +873,14 @@
       "c": "src/video/api_detection.c",
       "c_sha256": "0a467133e694a5370960ed9dee2e3fbb8ce4cd40e82f35a489b26219e16c78ae",
       "rust": "generated/src__video__api_detection.rs",
-      "rust_sha256": "6fd4153ad2383d1544bf3cb169bc9867beb19944602980b06b66cac6d9eed860",
+      "rust_sha256": "d14b9f8e733aa67b7a56bfce0adac189b86d190a9b610f4c512f69753d41e47a",
       "adapted": false
     },
     {
       "c": "src/video/cross_stream_motion_trigger.c",
       "c_sha256": "35c4fb6d33b96686ad31034a05401ad3d74b06798714f0da36e020c8ea5cea23",
       "rust": "generated/src__video__cross_stream_motion_trigger.rs",
-      "rust_sha256": "76657ea382ad9127ba2ca9b678cd1c33b554cc828a83be4093597e40ad2d7a4e",
+      "rust_sha256": "d1b58f4fc46832afacd07c38d693b2fe648d608f6aac4087aa279c6c27422f2b",
       "adapted": false
     },
     {
@@ -929,7 +929,7 @@
       "c": "src/video/detection_stream.c",
       "c_sha256": "b4e9241c764cbbe22d836a828ca84de16b36988c91e7536370e87a0cff9714ac",
       "rust": "generated/src__video__detection_stream.rs",
-      "rust_sha256": "450cade93aea65e5684f3f5b0e296628c503e5e321f29db773ff3093287eb18e",
+      "rust_sha256": "4f27e1d13ac2b46945928aafe0f0876fec7ea6a24ddb42a71db308d0fdd78941",
       "adapted": false
     },
     {
@@ -950,7 +950,7 @@
       "c": "src/video/ffmpeg_utils.c",
       "c_sha256": "146f6495d7b911a79eb51cc7fa58499b0c4983f4b2a324ac44f1cf1f89206a7d",
       "rust": "generated/src__video__ffmpeg_utils.rs",
-      "rust_sha256": "264e3d17c261609e83b35551445eeedac934a9bd16399ee3bbf2ff9e81a5b944",
+      "rust_sha256": "7a9720a65e7f39a38adf3062243dcc5a99bea223eb281af7a223b42f97be3bd9",
       "adapted": false
     },
     {
@@ -971,14 +971,14 @@
       "c": "src/video/go2rtc/go2rtc_consumer.c",
       "c_sha256": "34e57bb4ce1efe764e1a4c66c68dc14193c038cb945efd4f15877d015aef318d",
       "rust": "generated/src__video__go2rtc__go2rtc_consumer.rs",
-      "rust_sha256": "53dc0afe9655a419449ac5b2c9ae7fe9290198a3e6462deae5bed9481212f641",
+      "rust_sha256": "f4af23586b6bc2bc0c0c4c846fb0347169417b977213dee83251217e9f335126",
       "adapted": false
     },
     {
       "c": "src/video/go2rtc/go2rtc_integration.c",
       "c_sha256": "88e4f629e606a2c9fd7f5f1fcd35b87d0d8994f6f23205de00143880cc510993",
       "rust": "generated/src__video__go2rtc__go2rtc_integration.rs",
-      "rust_sha256": "dd2795221c0f00e72d4ac50e86d8a8c9ee7b1dcb628e2932624f8c53ee14f2e6",
+      "rust_sha256": "e20b58d068c0c9a3d9d5a23527c7584a0d2868ee7183195d9cf81e34be17aa7a",
       "adapted": false
     },
     {
@@ -990,9 +990,9 @@
     },
     {
       "c": "src/video/go2rtc/go2rtc_process.c",
-      "c_sha256": "d72bae07e428f1d517be3564141b6ba44e5ebbc6453dc1452395c709a5a7eeff",
+      "c_sha256": "b5b843306386eed0844feb5ed9268cd6d3485612b0aa89bbdae14bd15d9066d9",
       "rust": "generated/src__video__go2rtc__go2rtc_process.rs",
-      "rust_sha256": "e0eb0664775d6466120df751f43f7753d61b237b6ae40a6c6522a311782ea6d2",
+      "rust_sha256": "baebeeaa218366cc97aa44eb80ff5e5b9e623ff875d535d0b6f45f9c94d806b5",
       "adapted": false
     },
     {
@@ -1006,7 +1006,7 @@
       "c": "src/video/go2rtc/go2rtc_stream.c",
       "c_sha256": "cd9d6ae047354c3aeff3450fbe136f39b4ddc610e6f00f2171822603ca36201e",
       "rust": "generated/src__video__go2rtc__go2rtc_stream.rs",
-      "rust_sha256": "5f1899e4fb074e282691757e02942ba6771627ff3c231407925c84e8050f1c2c",
+      "rust_sha256": "1a39c4b6180e3c2b492b3338bf7a3d1c90807a25d8f6cb805414688e33bd5cf9",
       "adapted": false
     },
     {
@@ -1027,21 +1027,21 @@
       "c": "src/video/hls/hls_context.c",
       "c_sha256": "8a703bd9db66f7c4fec96dc3f33b27fc7fbbfaad78b5f385d803413372165259",
       "rust": "generated/src__video__hls__hls_context.rs",
-      "rust_sha256": "a421a39bad7e0a3bc12940d65a76499b4c05fae94783ceee2c867ffe1c223eda",
+      "rust_sha256": "746180ba18ff3a4c3cc178cd7754483f13073afbcb6d62d52baf8fd1b18a3327",
       "adapted": false
     },
     {
       "c": "src/video/hls/hls_directory.c",
       "c_sha256": "d1c38b65dd453366317cd0921fa5d63b3d7e5609019733a61581d3e75043eb11",
       "rust": "generated/src__video__hls__hls_directory.rs",
-      "rust_sha256": "bcff229f17ad939a62448d5aaae5995159925578c38face77e076bd094c7eaff",
+      "rust_sha256": "b04ed406d321ff61308d4771fc49ad3438fddc1388424af78b550f1f1c10752f",
       "adapted": false
     },
     {
       "c": "src/video/hls/hls_unified_thread.c",
       "c_sha256": "099b40bb2f32002ebafca40d1b76c8058511762d71d1966f9a12be2bc8f5e357",
       "rust": "generated/src__video__hls__hls_unified_thread.rs",
-      "rust_sha256": "672b5ea6f607b6fa4786021c911f5665c65fe839ba29d6bb911867e4d626e316",
+      "rust_sha256": "7ae9670c7f4f956a5660274984022001603b8ebe0998a1c446d810c677a86de0",
       "adapted": true
     },
     {
@@ -1055,7 +1055,7 @@
       "c": "src/video/hls_streaming.c",
       "c_sha256": "8495c2a2a73c3e859bcf38b2ce0d67ce9892c7dc92a6000b31ac9e63e535400b",
       "rust": "generated/src__video__hls_streaming.rs",
-      "rust_sha256": "639f6e035b2c4a0cdc36c029c1c8227bdf695f9beeb71b49a5c1a7567c53e627",
+      "rust_sha256": "30d3d6ce5264a751d4281710c4d342c87faca7f571c7063d37193cf96793c690",
       "adapted": false
     },
     {
@@ -1076,28 +1076,28 @@
       "c": "src/video/mp4_recording_core.c",
       "c_sha256": "8ee2ab76dae2bf9f5aa88fd857f5eeb625142b5abaf75378b14114387cab1d44",
       "rust": "generated/src__video__mp4_recording_core.rs",
-      "rust_sha256": "5ed5382af4776f7b65273ce745bbce0641d8e93dc3d698275df5bbde333b6bfe",
+      "rust_sha256": "a3a19b30a82fbacaa934f51b1c870b19fbad5d0e818553d554ddbc84e0f87202",
       "adapted": false
     },
     {
       "c": "src/video/mp4_recording_writer.c",
       "c_sha256": "fccf132d2ca713231d856107e2732254d6f4afe7e191927b172bf975cf3f0e79",
       "rust": "generated/src__video__mp4_recording_writer.rs",
-      "rust_sha256": "25abfdc79a2cf2bb62478c85c76777ab976d0c57e565bb57e26bcc2028e9c91d",
+      "rust_sha256": "10f6282c87ef753a0fc4e69f630da6df38fd96eb98da8e2b90c184ca9f27e57f",
       "adapted": false
     },
     {
       "c": "src/video/mp4_segment_recorder.c",
       "c_sha256": "8de48216fb3ff4ef73e88b23b86325c4fdff5cc8f2b48bf13b1bd76922d55393",
       "rust": "generated/src__video__mp4_segment_recorder.rs",
-      "rust_sha256": "c228cd3fdf55c4129a7a83475857f027d1f17baf66853c82900979d27de228d5",
+      "rust_sha256": "0735fa98b6e8a091d313c3c9fff58d9c2a5536ea64a5a0e577c2b99111df50ee",
       "adapted": false
     },
     {
       "c": "src/video/mp4_writer.c",
       "c_sha256": "9da5c4754aa383dfedf9dc72e859b06dc77e136477ec89ca9e0a32713ef648fd",
       "rust": "generated/src__video__mp4_writer.rs",
-      "rust_sha256": "0f48ea25112d3ebf090725343c8cdb3810d26b3844a451c04718c38df9ffbdac",
+      "rust_sha256": "41f498fac6fd8ecb8bff1d19ad4a9d42393049701b67987d178cee8245714638",
       "adapted": false
     },
     {
@@ -1111,14 +1111,14 @@
       "c": "src/video/mp4_writer_thread.c",
       "c_sha256": "835e6c989911fc39f81c163387c2b2f50d3576e18535b00f4482203c13d64821",
       "rust": "generated/src__video__mp4_writer_thread.rs",
-      "rust_sha256": "d22cc37158411f5e9dbb11dc263717add249fe45a8704ef84b725fb75158e46e",
+      "rust_sha256": "b58dee7c36776094293a152f0ca9f54ff8f2204576f4b1c855dd3e8c17aa89fb",
       "adapted": false
     },
     {
       "c": "src/video/mp4_writer_utils.c",
       "c_sha256": "34779ee2178088f1825a14bb4da7a6bf4c3c6da7640019685cb6d646a57be53a",
       "rust": "generated/src__video__mp4_writer_utils.rs",
-      "rust_sha256": "65aff477eef5e7d7e16ec177eab4fabb26fbf41e5f1e02d5dd6f50f9362fb1b9",
+      "rust_sha256": "64e0ec18f9b7595c45d5b7999ff59caed0526a52eac332775314ab96d213cf84",
       "adapted": false
     },
     {
@@ -1139,7 +1139,7 @@
       "c": "src/video/onvif_discovery.c",
       "c_sha256": "02cc39322d1442db985ea3577b7521f4f4507ee012bc279782e7a37663c90aef",
       "rust": "generated/src__video__onvif_discovery.rs",
-      "rust_sha256": "00f0633dc53f7ac297af0b9fe8e71aee60cce5c1121d830d9fb503d722e921d8",
+      "rust_sha256": "a5145071f0d726488c11601b6adb3b693dc1fda15e1704dac40d825fe14f9c35",
       "adapted": false
     },
     {
@@ -1209,14 +1209,14 @@
       "c": "src/video/packet_buffer.c",
       "c_sha256": "3c9f630b333153c7cbae7128d06d41b59df7e35c16167252204d499c1754ef2d",
       "rust": "generated/src__video__packet_buffer.rs",
-      "rust_sha256": "f401e20f290c802b42596d5cb663e6a15518067bb759b724e3a2c59ca0a822d2",
+      "rust_sha256": "f5cf212653c743bc9bb5a5b64d63e535b07c1c000d8d5fbb541f32d1959b8fc8",
       "adapted": false
     },
     {
       "c": "src/video/recording.c",
       "c_sha256": "aa8664bcc41cb79fb59c30bea25590ca2ad56b3b781220054b0976b7324906c2",
       "rust": "generated/src__video__recording.rs",
-      "rust_sha256": "e99e2dc253bf7c4a7fdfcc3375561ff7ef6e38291108325f4f1aad34541ad9a6",
+      "rust_sha256": "697cc413ddcd70bcdf49b2f18651509ade7e623075eb7c72d12c92110ef60398",
       "adapted": false
     },
     {
@@ -1237,7 +1237,7 @@
       "c": "src/video/recording_path.c",
       "c_sha256": "1ce1a0a2fdcd5d513701f4247940161d9e7bdb7cd1a94c88d8ef38ba16ab3911",
       "rust": "generated/src__video__recording_path.rs",
-      "rust_sha256": "1379c06ad39ffa1f2a0ca46aac4535a703a97d3b6b97dca62bb49a149d247451",
+      "rust_sha256": "f623d5fb017a8573b7642484d396bbe976f30348e4a801ab8dfa05d36554633b",
       "adapted": false
     },
     {
@@ -1265,7 +1265,7 @@
       "c": "src/video/sod_integration.c",
       "c_sha256": "17fd9138a7fefa18dd4354a241196dd9d17be78a66084ae648689392c0d6305a",
       "rust": "generated/src__video__sod_integration.rs",
-      "rust_sha256": "15c8a4d128c5fba80ed95073349959d62a89952012bb8ca92e18d5dd02c8f2e7",
+      "rust_sha256": "3818688bd0927fc387a7f3c8626fcdfeab48b41b737c6a2f35112f604d7b1322",
       "adapted": false
     },
     {
@@ -1321,7 +1321,7 @@
       "c": "src/video/streams.c",
       "c_sha256": "334f1022945adc88dc25ea506a544d55d8070f2d5f9b26ca98cd51c4cc42a729",
       "rust": "generated/src__video__streams.rs",
-      "rust_sha256": "b593ad665ae327b64826b2292169cf351479e46ae2b6dc4e6cf387a2463ce93c",
+      "rust_sha256": "398747b23a9936aa6db3392fa131d4a4754adc00e161bb8f72c23db17917b3ae",
       "adapted": false
     },
     {
@@ -1342,7 +1342,7 @@
       "c": "src/video/unified_detection_thread.c",
       "c_sha256": "155f29b4deb13cfeb85b0fe0b85fca85c7ffc2213b6c22a6eabbe5abfcc1b5d7",
       "rust": "generated/src__video__unified_detection_thread.rs",
-      "rust_sha256": "81954b4521e97fd1137d12f9832c56e2886de3d3765db326bb9b77d276a23177",
+      "rust_sha256": "280b2c52fe81f8d0b2b486b0f61e84a9d93a855a083142fd882ae0c8e23ff165",
       "adapted": true
     },
     {
@@ -1363,7 +1363,7 @@
       "c": "src/web/api_handlers_auth_backend_agnostic.c",
       "c_sha256": "7ae4d842e0ba335e6bbb2eae91d4d0b70765095fd01bda3ec49ac1bb7d88f305",
       "rust": "generated/src__web__api_handlers_auth_backend_agnostic.rs",
-      "rust_sha256": "c6d3782a76115928553d5b048fcf59f6e274fefa49ce0ff6310e6fb6e531c68d",
+      "rust_sha256": "a65c11fee286cac3f7766f22282ca7c786d9179cfed0f85d6f9b798fa180743a",
       "adapted": false
     },
     {
@@ -1398,7 +1398,7 @@
       "c": "src/web/api_handlers_common_utils.c",
       "c_sha256": "a24f4c1f72eb92edd25ec639377097524c129ac2620b1b3e57a036bbcdb6b7c8",
       "rust": "generated/src__web__api_handlers_common_utils.rs",
-      "rust_sha256": "9c418713e41bf254463ceaa5a85eff9253d09b343219dd20e83e2bb38c942cca",
+      "rust_sha256": "a5a05aeddbdbe498a1ec126aadf15f5cd08cbe5b93c35c7df820808e00585cf1",
       "adapted": false
     },
     {
@@ -1419,14 +1419,14 @@
       "c": "src/web/api_handlers_detection_models.c",
       "c_sha256": "add47f300aa6551ad3c91be377872910710df10a4bd9300a8e02006bdaf3f48f",
       "rust": "generated/src__web__api_handlers_detection_models.rs",
-      "rust_sha256": "b045983abf5f319f9fb45648e566a0d5444b427869b4bead039604e598277849",
+      "rust_sha256": "2087dcf6259dda9db2568272fba085f5cf0eb8abc402413e82c1d85298be15b3",
       "adapted": false
     },
     {
       "c": "src/web/api_handlers_detection_results.c",
       "c_sha256": "852b0f19869c510c2a2bea77ba3adeaf29ecb1ae2845a99e5740109c86850804",
       "rust": "generated/src__web__api_handlers_detection_results.rs",
-      "rust_sha256": "d531ed0461af4ef0210aba939d6946d40511ccbfe6fdca5bd4a9ca1613849cc4",
+      "rust_sha256": "f9e697f0dbf7020e29c087bcbe3fa8b73b3acd8c6462b7c929ba90e800da97f4",
       "adapted": false
     },
     {
@@ -1447,7 +1447,7 @@
       "c": "src/web/api_handlers_fleet.c",
       "c_sha256": "e086c66bc4d0712523d0f4b9870613c2e7dd44d64ba54046178c727ab6822102",
       "rust": "generated/src__web__api_handlers_fleet.rs",
-      "rust_sha256": "306a8c7076ab75f0ef4b5fca4426978b26d2fc51f39f029f8731bd7a0275ba7e",
+      "rust_sha256": "e43575f361a9e06bd3b5c81fbb116eeaa9d3614c6351fd9f33fa5edf40dae88f",
       "adapted": false
     },
     {
@@ -1459,23 +1459,23 @@
     },
     {
       "c": "src/web/api_handlers_go2rtc_proxy.c",
-      "c_sha256": "568fdc39d4d27e3f77e87763ed9f07844f40262277a534b4418f7db1091ed6f5",
+      "c_sha256": "89e6a47d139ba7d329338d9392800f808781e6125ca5b6ade1ad17974a945d57",
       "rust": "generated/src__web__api_handlers_go2rtc_proxy.rs",
-      "rust_sha256": "7e2e8290bc6ea62992daf35cbf1ca3557d8ae14f87368958a59b7ae4b26b925a",
+      "rust_sha256": "48b50700bd6481709d19b059453c207a1d842232fdb8871de4298a4091e04e12",
       "adapted": false
     },
     {
       "c": "src/web/api_handlers_health.c",
       "c_sha256": "814f4c33ac27af38ede1c2fa4210388e613496cf7042fda37ddeda2ff0882d10",
       "rust": "generated/src__web__api_handlers_health.rs",
-      "rust_sha256": "ebec73611f5f392f12e1b90cc23ae2418ce65927462ce0c12e0442d4b1cc26e8",
+      "rust_sha256": "41ef28e2996b2e01e3968c1abcc11037a34a3d313ca9ff9e9a1fe64329b0d59d",
       "adapted": false
     },
     {
       "c": "src/web/api_handlers_ice_servers.c",
       "c_sha256": "5a208facbaa0d95cdb365e7e6e8d2627dd7c13eccb265d642a6ac153c2ddfa3c",
       "rust": "generated/src__web__api_handlers_ice_servers.rs",
-      "rust_sha256": "ad9ff484b7da825e032302e041195aed7b4ca4d066c4cd61dab4d517a04148a5",
+      "rust_sha256": "78f2af197d1de8e6d3354c10b124cf3dfe85d210200fbd2995e8f1e4e932f047",
       "adapted": false
     },
     {
@@ -1496,7 +1496,7 @@
       "c": "src/web/api_handlers_investigations.c",
       "c_sha256": "9ac45032f028e295560a8fa04b99599ecb1d7bbd01a1ee8f7490d35fedff9558",
       "rust": "generated/src__web__api_handlers_investigations.rs",
-      "rust_sha256": "b7047120a5831b6d313c29cbd596be84dc35962362dd59115b57b29d4e95185a",
+      "rust_sha256": "f400f2b070a587a89caea0546ea023e0e92586e7e692e8d52697f81fbed8d86e",
       "adapted": false
     },
     {
@@ -1510,7 +1510,7 @@
       "c": "src/web/api_handlers_locations.c",
       "c_sha256": "43a7435ef61db3e0adf98fcc736258984d200d2bf7f78dbc2c65501d47b80085",
       "rust": "generated/src__web__api_handlers_locations.rs",
-      "rust_sha256": "30637fb55700893e092de58c49b3fd7f4138e2303d21bd505880039be3672ad5",
+      "rust_sha256": "e88250c37c0babca3222ba3acfaefb35efbdf96d5da15ac3419b36201669b728",
       "adapted": false
     },
     {
@@ -1538,28 +1538,28 @@
       "c": "src/web/api_handlers_observations.c",
       "c_sha256": "4c274aef79b6a4c73a9ad11e85c06a0e255b6608b863adc7ba39755764926d6d",
       "rust": "generated/src__web__api_handlers_observations.rs",
-      "rust_sha256": "d9dca6a57a908efe38e30e8b09ccf2220d8e295679bf444cae3bdc083a820034",
+      "rust_sha256": "ae02d644c67ea256aa7dd98a947bb4bd68a5b5b0f59528545cd296475c116b8d",
       "adapted": false
     },
     {
       "c": "src/web/api_handlers_onvif_backend_agnostic.c",
       "c_sha256": "0b19ad5757f06b0d5c14cde320394a0b01078e74365e26c5e1f04550118a55e2",
       "rust": "generated/src__web__api_handlers_onvif_backend_agnostic.rs",
-      "rust_sha256": "2c96dcdcbf333e990daba6c5e30547282c8d16ddeacdea9703ca704171e4bd00",
+      "rust_sha256": "df41e3d732a538274e365bb8ea00d53b00718c192c85929f89c89a0e9be25860",
       "adapted": false
     },
     {
       "c": "src/web/api_handlers_openapi.c",
       "c_sha256": "24a7f45bda510214f89f5d12cf395fe8df2b97b28dfc920fa73705fe18d3fbe5",
       "rust": "generated/src__web__api_handlers_openapi.rs",
-      "rust_sha256": "5d1503cedb134c86bbdb30287cc6a20b2813449d231c01b951bcd3b97fade8be",
+      "rust_sha256": "f25edc42170fbad1a0a50bd204a135dafc21010b11e0086adf499fd949f34337",
       "adapted": false
     },
     {
       "c": "src/web/api_handlers_operator_floor_plans.c",
       "c_sha256": "263a73305f77321eec223256aea3de9bea7a98eef360097fa85c5b219ef291c3",
       "rust": "generated/src__web__api_handlers_operator_floor_plans.rs",
-      "rust_sha256": "32b431e77f1adf24baa4acb348833be1707d43e2f92f307901d80dbceaf950ed",
+      "rust_sha256": "42ba28b8bcffd622e8a8f3c46faeb0d5c3ac034c48958617ae0e42b5bdc07791",
       "adapted": false
     },
     {
@@ -1622,7 +1622,7 @@
       "c": "src/web/api_handlers_recordings_playback.c",
       "c_sha256": "f40e0dbec796aa86e595da29d48a3c4a747c1664fbf3f5eacc53e2c1f0790c27",
       "rust": "generated/src__web__api_handlers_recordings_playback.rs",
-      "rust_sha256": "2ccce0a3dc388a5610d7c99d12ac518afcbb2a492f8560d3af1e24f26d7b6f5c",
+      "rust_sha256": "8c2e0de87f8ac07ed711090501c5577c201b1fcb09270daef0eb81adb6e57d55",
       "adapted": false
     },
     {
@@ -1636,7 +1636,7 @@
       "c": "src/web/api_handlers_recordings_thumbnail.c",
       "c_sha256": "fffb6c4c7a4ad421bb6a0d3c6949afb9587c112f3de19c1b2739cd2af5fe05e3",
       "rust": "generated/src__web__api_handlers_recordings_thumbnail.rs",
-      "rust_sha256": "8a3289eee4045969f311912cd7057590e5e9915720a5c9e3fce7539456261d6b",
+      "rust_sha256": "adcec71c767fd2e2149bf0bbedc713b5ae8121a9d4e704689008193d7835e081",
       "adapted": false
     },
     {
@@ -1648,9 +1648,9 @@
     },
     {
       "c": "src/web/api_handlers_settings.c",
-      "c_sha256": "e3cf615ced23b06f47797bdff8b71b8b9e7bb50fd44f6bb5f732b1711d3850d8",
+      "c_sha256": "c18ccd27efee784899c33327f738142f3b2614f343c8d4eedadc1bcf2cafea76",
       "rust": "generated/src__web__api_handlers_settings.rs",
-      "rust_sha256": "bbffca402ba2a9d257c414d3575b446d063a4463113c15b554d37c84c984b8b9",
+      "rust_sha256": "e4a7a4964da0b9ae3570719fb78be024ae1b3f3bd90cd78b3cbd971bbfb9f062",
       "adapted": false
     },
     {
@@ -1664,7 +1664,7 @@
       "c": "src/web/api_handlers_storage.c",
       "c_sha256": "bc1c927ac3d3123dc573a9c7db73c7816a5682df4510ad4a390961dbbd46c19d",
       "rust": "generated/src__web__api_handlers_storage.rs",
-      "rust_sha256": "fac9d099c5a870482cc654cafd267a8e47a8a1ba25cb0080f1b5db746c2f2f6a",
+      "rust_sha256": "9815b533203e30a80f5fe6f9d7aab970ea0d2ab10afa8d7ebff97e8444379ef2",
       "adapted": false
     },
     {
@@ -1706,21 +1706,21 @@
       "c": "src/web/api_handlers_streaming.c",
       "c_sha256": "215f04d2319f4dbcf4e34b45cbce55f8c32e15a818e6b518caa34a7f5f11d6f0",
       "rust": "generated/src__web__api_handlers_streaming.rs",
-      "rust_sha256": "352c199f94828a855ae9af8cb04fae9a4c1530ebebc16383b7e19342adfa550c",
+      "rust_sha256": "23cbd935f234d7f0c6a669d2db8bc72899f7f5c5f3dc08103b15f690d62c2f60",
       "adapted": false
     },
     {
       "c": "src/web/api_handlers_streams_get.c",
       "c_sha256": "0b9de269c92ea55051b1e0e2c144435f0706b98b1d9e3b15fc387442c97ecab0",
       "rust": "generated/src__web__api_handlers_streams_get.rs",
-      "rust_sha256": "252e956172de554d42d1c7663c9af9c602ee5ce40005326835007fa6dcacb00b",
+      "rust_sha256": "7936d956121eba6c57b84db7d5da9ec8480033b803dc094a3a3e62a9bb0ad5da",
       "adapted": false
     },
     {
       "c": "src/web/api_handlers_streams_modify.c",
       "c_sha256": "3b262545e1ff91105faffcb99bf9668cccdf1410b77c5d82f1096d81c0eede6b",
       "rust": "generated/src__web__api_handlers_streams_modify.rs",
-      "rust_sha256": "b02f71c8826ed3a4c7941b0114042bb437af8f1abbbc637da74da05943371b1c",
+      "rust_sha256": "7a40d5d490a4815ea00151806d9dcb7bd9bc19000d77a3cfc383e6f5586bee62",
       "adapted": false
     },
     {
@@ -1734,7 +1734,7 @@
       "c": "src/web/api_handlers_system.c",
       "c_sha256": "d1ace8b40b7b50385014fd926a778c20d19a0bde2ba59ab9043712b3b2913b17",
       "rust": "generated/src__web__api_handlers_system.rs",
-      "rust_sha256": "ae609ebedc24222ec8ee91ec17846ca38f6c62674b2cc218533eeac4b22c7094",
+      "rust_sha256": "248222a4383cd18496bc48ac5496fdb3369b4eb560ae1e388303162188c53799",
       "adapted": true
     },
     {
@@ -1748,28 +1748,28 @@
       "c": "src/web/api_handlers_system_health.c",
       "c_sha256": "d8c626b7f0049276f734e1132d0438c9282260e442125eba236eede6b9c3f449",
       "rust": "generated/src__web__api_handlers_system_health.rs",
-      "rust_sha256": "f9599ddc35b7cfd10db215f8031e9efa322722f335dd294daedd1e1e350c6e32",
+      "rust_sha256": "9870df786c6123b740996fad493c23d46438ba255e7de5632e5d0661302b6eee",
       "adapted": false
     },
     {
       "c": "src/web/api_handlers_system_logs.c",
       "c_sha256": "49c5b576170d28d0d910a01c04e67c5591183c32eb1cec4939a56bccf8399c5b",
       "rust": "generated/src__web__api_handlers_system_logs.rs",
-      "rust_sha256": "8e90bbb1cdd520db03633e66b857f1b7f2199da34cc3f91970efd01b78869b53",
+      "rust_sha256": "85cc8e05ccf4fe1bf60038c12d156ab41e6504699a1f7e68fb0bc20e6e39470f",
       "adapted": false
     },
     {
       "c": "src/web/api_handlers_system_logs_tail.c",
       "c_sha256": "c1f2f1e3b012a58e36fd53c33b2b319d3403feda234237e56ec4e1e42cede8f2",
       "rust": "generated/src__web__api_handlers_system_logs_tail.rs",
-      "rust_sha256": "94a0f686461c40e65d5f85f54601528f7ea5c21cbef446b084292847dc14e0c5",
+      "rust_sha256": "193f66a2d134849a427cee9553f4adf3d51c966eac19662199b4a0ba75651c60",
       "adapted": false
     },
     {
       "c": "src/web/api_handlers_timeline.c",
       "c_sha256": "fcf56fbafa4a16c3b81af9b1141bea2abeda5f3de28038f5ee78748db895cb6f",
       "rust": "generated/src__web__api_handlers_timeline.rs",
-      "rust_sha256": "e5340d6509970ff38ce0d08b13eec8a33aaf2a97fbb317c819a784322d756829",
+      "rust_sha256": "bad17d7b9075d2d2b6dca3ca39c4960bd0d704aa01ff46a6738d5fdf059330fb",
       "adapted": false
     },
     {
@@ -1783,7 +1783,7 @@
       "c": "src/web/api_handlers_users_backend_agnostic.c",
       "c_sha256": "0afdba138a7d5b9ae635af77e376ed2eabd75580dcd2d08bfad660ead422fc97",
       "rust": "generated/src__web__api_handlers_users_backend_agnostic.rs",
-      "rust_sha256": "feaad0c603ee314e60e41b3dd9af46f86f2853481c6f9f573e45ec68b3f2975d",
+      "rust_sha256": "32bcb796864204f6e676bd123cbf9c4afab8a7faf31cf0ddd5a980f6a3afe48d",
       "adapted": false
     },
     {
@@ -1832,7 +1832,7 @@
       "c": "src/web/go2rtc_proxy_thread.c",
       "c_sha256": "0ae7a272c25d9922cdfc1ad48f34180fc81d42c5d7e336fadfc7c1af112ec4d7",
       "rust": "generated/src__web__go2rtc_proxy_thread.rs",
-      "rust_sha256": "9fc31d3df06e1592c757a632c065ba0ad3b3d56ebdd6a0a672e3947602f74cbd",
+      "rust_sha256": "7139f7c9a3411a1eadec14fd5a8e3cc4fea4bb4ed7719b24c36837a6a01fe505",
       "adapted": true
     },
     {
@@ -1846,21 +1846,21 @@
       "c": "src/web/httpd_utils.c",
       "c_sha256": "b21bd27c4ac2f048dae3bea42a54562d2d158f8e81c07fc32b29363e3311f35c",
       "rust": "generated/src__web__httpd_utils.rs",
-      "rust_sha256": "0d28180caa05b880b75411a32a1d0863eba8b10969efa7114a2877973192652c",
+      "rust_sha256": "7489b64e8e49f202da05266ef0023c1dbf0080373246fb283df161df70cdf381",
       "adapted": false
     },
     {
       "c": "src/web/libuv_api_handlers.c",
-      "c_sha256": "1897846bc74a314bd8382254d92efa4ce503afef83e2a796b450e849bcd114ac",
+      "c_sha256": "7cded18b50f8eabf5141e709b3e30f2ce06f1f77702bb143ef3a9b156f886dd6",
       "rust": "generated/src__web__libuv_api_handlers.rs",
-      "rust_sha256": "e9c466690af9f03ec57baf9a9b2561bb820ae5959e9d6d3c5e17006a0fd8076e",
+      "rust_sha256": "a33ad0633bbdd3d4e022f2b4c6542b10f3b1e42ce8b3a90dc0a142cd2ba3b1f1",
       "adapted": false
     },
     {
       "c": "src/web/libuv_connection.c",
       "c_sha256": "c1683fa7b99e6c46ab5267f43ac48d432a90209d36e6420ef770442314a76386",
       "rust": "generated/src__web__libuv_connection.rs",
-      "rust_sha256": "b9f806f5492e3e039152ba14017fdab2b289c74b02505a3fd5fe3faf622dec43",
+      "rust_sha256": "d966e7459da1b066274e669a4ebe34d9afa960b4229bab7dc5f6f8045b0d7336",
       "adapted": false
     },
     {
@@ -1881,7 +1881,7 @@
       "c": "src/web/libuv_server.c",
       "c_sha256": "f5b10e237780e6efdc413cb1ffc2e77b9849dec2920ce3fd61d782d3aaa14652",
       "rust": "generated/src__web__libuv_server.rs",
-      "rust_sha256": "cfd1420314e90ff8a604eb47f3d13e79d2fab61691f1c5d0af155d55044a127e",
+      "rust_sha256": "fd4126c41b318fa90e8f7ab35a2155689b9239df396c233a3bb3086c7947fe55",
       "adapted": true
     },
     {

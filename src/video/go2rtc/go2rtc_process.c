@@ -2434,9 +2434,30 @@ static bool go2rtc_process_start_locked(int api_port) {
         log_error("Invalid managed go2rtc listener port");
         return false;
     }
+    char playback_http[32] = {0}, playback_rtsp[32] = {0};
+    if (g_config.go2rtc_direct_playback) {
+        int http = g_config.go2rtc_playback_http_port, rtsp = g_config.go2rtc_playback_rtsp_port;
+        /* With an override, the fork binds the effective ICE listener before
+         * either playback listener, so it can reject actual port conflicts. */
+        int ice_port = g_config.go2rtc_webrtc_enabled && g_config.go2rtc_webrtc_listen_port > 0
+                       ? g_config.go2rtc_webrtc_listen_port : 8555;
+        if (http > 0 && http <= 65535 && rtsp > 0 && rtsp <= 65535 &&
+            http != rtsp && http != managed_api_port && http != managed_rtsp_port &&
+            http != g_config.web_port && rtsp != managed_api_port &&
+            rtsp != managed_rtsp_port && rtsp != g_config.web_port &&
+            (have_override || (http != ice_port && rtsp != ice_port))) {
+            snprintf(playback_http, sizeof(playback_http), "127.0.0.1:%d", http);
+            snprintf(playback_rtsp, sizeof(playback_rtsp), "127.0.0.1:%d", rtsp);
+        } else {
+            log_error("Direct go2rtc playback listener ports are invalid or overlap managed listener ports");
+        }
+    }
     snprintf(listener_policy, sizeof(listener_policy),
-        "{\"api\":{\"listen\":\"127.0.0.1:%d\",\"tls_listen\":\"\",\"unix_listen\":\"\",\"media_authority_port\":%d},"
-        "\"rtsp\":{\"listen\":\"127.0.0.1:%d\"}}", managed_api_port, g_config.web_port, managed_rtsp_port);
+        "{\"api\":{\"listen\":\"127.0.0.1:%d\",\"tls_listen\":\"\",\"unix_listen\":\"\","
+        "\"media_authority_port\":%d,\"playback_listen\":\"%s\",\"playback_authority_tls\":%s},"
+        "\"rtsp\":{\"listen\":\"127.0.0.1:%d\",\"playback_listen\":\"%s\"}}",
+        managed_api_port, g_config.web_port, playback_http, g_config.web_ssl_enabled ? "true" : "false",
+        managed_rtsp_port, playback_rtsp);
     char *argv[8];
     int ai = 0;
     argv[ai++] = (char *)"go2rtc";

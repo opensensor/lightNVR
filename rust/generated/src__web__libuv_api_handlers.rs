@@ -215,6 +215,14 @@ unsafe extern "C" {
     unsafe fn handle_auth_login_totp(req: *const http_request_t, res: *mut http_response_t);
     unsafe fn handle_get_ice_servers(req: *const http_request_t, res: *mut http_response_t);
     unsafe fn handle_go2rtc_proxy(req: *const http_request_t, res: *mut http_response_t);
+    unsafe fn handle_go2rtc_direct_playback_lease(
+        req: *const http_request_t,
+        res: *mut http_response_t,
+    );
+    unsafe fn handle_go2rtc_direct_playback_streams(
+        req: *const http_request_t,
+        res: *mut http_response_t,
+    );
     unsafe fn handle_internal_media_lease(req: *const http_request_t, res: *mut http_response_t);
     unsafe fn handle_get_setup_status(req: *const http_request_t, res: *mut http_response_t);
     unsafe fn handle_post_setup_complete(req: *const http_request_t, res: *mut http_response_t);
@@ -2706,6 +2714,24 @@ pub unsafe extern "C" fn register_all_libuv_handlers(
         b"GET\0".as_ptr() as *const ::core::ffi::c_char,
         Some(
             handle_direct_hls_request
+                as unsafe extern "C" fn(*const http_request_t, *mut http_response_t) -> (),
+        ),
+    );
+    http_server_register_handler(
+        server,
+        b"/api/live/direct-playback/streams\0".as_ptr() as *const ::core::ffi::c_char,
+        b"GET\0".as_ptr() as *const ::core::ffi::c_char,
+        Some(
+            handle_go2rtc_direct_playback_streams
+                as unsafe extern "C" fn(*const http_request_t, *mut http_response_t) -> (),
+        ),
+    );
+    http_server_register_handler(
+        server,
+        b"/api/live/direct-playback/lease\0".as_ptr() as *const ::core::ffi::c_char,
+        b"POST\0".as_ptr() as *const ::core::ffi::c_char,
+        Some(
+            handle_go2rtc_direct_playback_lease
                 as unsafe extern "C" fn(*const http_request_t, *mut http_response_t) -> (),
         ),
     );
