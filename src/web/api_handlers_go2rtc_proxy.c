@@ -494,8 +494,11 @@ static bool create_media_lease(const http_request_t *req, http_response_t *res,
         http_response_set_json_error(res, 503, "Media authority unavailable");
         return false;
     }
-    /* Preserve only headers used by authentication plus principal binding. */
-    safe_strcpy(saved->client_ip, req->client_ip, sizeof(saved->client_ip), 0);
+    /* Capture the address used to authenticate the viewer before dropping
+     * forwarding headers. Renewal rechecks access for this same address. */
+    if (httpd_get_effective_client_ip(req, saved->client_ip, sizeof(saved->client_ip)) != 0) {
+        safe_strcpy(saved->client_ip, req->client_ip, sizeof(saved->client_ip), 0);
+    }
     safe_strcpy(saved->user_agent, req->user_agent, sizeof(saved->user_agent), 0);
     safe_strcpy(saved->path, req->path, sizeof(saved->path), 0);
     saved->method = req->method;

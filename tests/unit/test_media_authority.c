@@ -365,6 +365,32 @@ void test_direct_playback_is_scoped_and_read_only(void) {
     check(403, NULL);
 }
 
+void test_proxy_issued_playback_lease_rechecks_the_viewer_address(void) {
+    g_config.go2rtc_direct_playback = true;
+    strcpy(g_config.trusted_proxy_cidrs, "127.0.0.1/32");
+    TEST_ASSERT_EQUAL_INT(0, db_auth_set_allowed_login_cidrs(user_id, "198.51.100.0/24"));
+    strcpy(original.path, "/api/live/direct-playback/lease");
+    original.num_headers = 2;
+    strcpy(original.headers[1].name, "X-Forwarded-For");
+    strcpy(original.headers[1].value, "198.51.100.42");
+    handle_go2rtc_direct_playback_lease(&original, &response);
+    TEST_ASSERT_EQUAL_INT(200, response.status_code);
+    cJSON *json = cJSON_Parse(response.body);
+    TEST_ASSERT_NOT_NULL(json);
+    const cJSON *token = cJSON_GetObjectItemCaseSensitive(json, "lease");
+    TEST_ASSERT_TRUE(cJSON_IsString(token));
+    TEST_ASSERT_EQUAL_INT(36, strlen(token->valuestring));
+    strcpy(callback.headers[0].value, token->valuestring);
+    cJSON_Delete(json);
+
+    callback.num_headers = 2;
+    strcpy(callback.headers[1].name, "X-LightNVR-Direct-Playback");
+    strcpy(callback.headers[1].value, "1");
+    check(200, "{\"view\":true,\"listen\":false,\"talk\":false}");
+    TEST_ASSERT_EQUAL_INT(0, db_auth_set_allowed_login_cidrs(user_id, "203.0.113.0/24"));
+    check(403, NULL);
+}
+
 void test_direct_playback_inventory_and_demo_opt_in(void) {
     g_config.go2rtc_direct_playback = true;
     strcpy(original.path, "/api/live/direct-playback/streams");
@@ -407,6 +433,7 @@ int main(int argc, char **argv) {
     RUN_TEST(test_session_and_legacy_key_revocation);
     RUN_TEST(test_scoped_token_intersects_owner_and_observes_revocation);
     RUN_TEST(test_direct_playback_is_scoped_and_read_only);
+    RUN_TEST(test_proxy_issued_playback_lease_rechecks_the_viewer_address);
     RUN_TEST(test_direct_playback_inventory_and_demo_opt_in);
     RUN_TEST(test_owned_native_hls_segment_preserves_video_and_removes_audio);
     return UNITY_END();

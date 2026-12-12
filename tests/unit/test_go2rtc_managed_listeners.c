@@ -272,8 +272,38 @@ void test_managed_launch_and_restart_pin_listeners_after_overrides(void) {
     TEST_ASSERT_EQUAL_INT(-1, go2rtc_process_get_pid());
 }
 
+void test_playback_ice_port_conflicts_preserve_the_ice_listener(void) {
+    TEST_ASSERT_TRUE(go2rtc_process_init(binary, directory, ports[0]));
+    manager_ready = true;
+    TEST_ASSERT_TRUE(go2rtc_api_init("127.0.0.1", ports[0]));
+    api_ready = true;
+    g_config.go2rtc_direct_playback = true;
+    g_config.go2rtc_playback_rtsp_port = ports[4];
+
+    TEST_ASSERT_TRUE(go2rtc_process_start(ports[0]));
+    int ice = connect_to("127.0.0.2", ports[4]);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(0, ice);
+    close(ice);
+    assert_refused("127.0.0.1", ports[5]);
+    TEST_ASSERT_TRUE(go2rtc_process_stop());
+
+    char override[128];
+    snprintf(override, sizeof(override), "webrtc:\n  listen: ':%d/tcp'\n", ports[6]);
+    TEST_ASSERT_EQUAL_INT(0, db_set_system_setting("go2rtc_config_override", override));
+    g_config.go2rtc_playback_http_port = ports[6];
+    TEST_ASSERT_TRUE(go2rtc_process_start(ports[0]));
+    ice = connect_to("127.0.0.2", ports[6]);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(0, ice);
+    close(ice);
+    int rtsp = connect_to("127.0.0.1", ports[4]);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(0, rtsp);
+    close(rtsp);
+    assert_refused("127.0.0.2", ports[4]);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_managed_launch_and_restart_pin_listeners_after_overrides);
+    RUN_TEST(test_playback_ice_port_conflicts_preserve_the_ice_listener);
     return UNITY_END();
 }
