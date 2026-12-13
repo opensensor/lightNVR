@@ -846,38 +846,8 @@ if(CMAKE_SYSTEM_NAME STREQUAL "Linux")
     endif()
 endif()
 
-# Define source files for rebuild_recordings utility (excluding inih)
-set(REBUILD_RECORDINGS_SOURCES
-    src/tools/rebuild_recordings.c
-    src/core/config.c
-    src/core/logger.c
-    src/core/path_utils.c
-    src/core/shutdown_coordinator.c
-    src/utils/strings.c
-    src/utils/uuid.c
-    src/telemetry/system_health_policy.c
-    src/telemetry/system_health_types.c
-    src/database/db_camera_tags.c
-    src/database/db_core.c
-    src/database/db_streams.c
-    src/database/db_recordings.c
-    src/database/db_storage_targets.c
-    src/storage/storage_s3.c
-    src/storage/storage_deletion.c
-    src/ezxml/ezxml.c
-    src/video/recording_file.c
-    src/video/recording_path.c
-    src/database/db_schema.c
-    src/database/db_schema_cache.c
-    src/database/db_backup.c
-    src/database/db_transaction.c
-    src/database/sqlite_migrate.c
-    src/database/db_migrations.c
-    src/database/db_query_builder.c
-)
-
 # Define the rebuild_recordings utility
-add_executable(rebuild_recordings ${REBUILD_RECORDINGS_SOURCES})
+add_executable(rebuild_recordings src/tools/rebuild_recordings.c)
 
 # Set the output directory for the binaries
 set_target_properties(lightnvr rebuild_recordings PROPERTIES
@@ -892,14 +862,7 @@ target_link_libraries(lightnvr
 
 # Link libraries for rebuild_recordings utility
 target_link_libraries(rebuild_recordings
-        PkgConfig::CURL
-        ${SSL_LIBRARIES}
-        inih_lib
-        PkgConfig::FFMPEG
-        PkgConfig::SQLITE
-        pthread
-        dl
-        m
+        lightnvr_lib
 )
 
 # Link cJSON (system library)
