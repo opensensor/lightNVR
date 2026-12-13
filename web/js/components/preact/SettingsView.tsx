@@ -557,7 +557,9 @@ export function SettingsView() {
       api_detection_format: settings.apiDetectionFormat,
       api_detection_detector_name: settings.apiDetectionDetectorName,
       default_detection_threshold: settings.defaultDetectionThreshold,
-      pre_detection_buffer: parseInt(settings.defaultPreBuffer, 10),
+      pre_detection_buffer: Number.isNaN(parseInt(settings.defaultPreBuffer, 10))
+        ? 0
+        : parseInt(settings.defaultPreBuffer, 10),
       post_detection_buffer: parseInt(settings.defaultPostBuffer, 10),
       default_playback_transport: settings.defaultPlaybackTransport,
       detection_grace_period: parseInt(settings.detectionGracePeriod, 10),
