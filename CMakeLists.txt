@@ -881,7 +881,8 @@ if(ENABLE_AUDIO_FILTERS AND AVFILTER_FOUND)
     if(AVFILTER_LIBRARY_DIRS)
         target_link_directories(lightnvr_lib PUBLIC ${AVFILTER_LIBRARY_DIRS})
     endif()
-    target_link_libraries(lightnvr_lib PUBLIC ${AVFILTER_LIBRARIES})
+    # NOTE: Link order matters for static archives. AVFILTER_LIBRARIES must be
+    # linked before base FFmpeg dependencies (see FFmpeg link block above).
     target_include_directories(lightnvr_lib PUBLIC ${AVFILTER_INCLUDE_DIRS})
 endif()
 
