@@ -857,8 +857,11 @@ set_target_properties(lightnvr rebuild_recordings PROPERTIES
 # Link libraries for main executable
 target_link_libraries(lightnvr
         lightnvr_lib
-        atomic
 )
+
+# libatomic is required by lightnvr_lib on some architectures/toolchains;
+# publish it transitively so all lightnvr_lib consumers receive it.
+target_link_libraries(lightnvr_lib PUBLIC atomic)
 
 target_link_libraries(rebuild_recordings PRIVATE lightnvr_lib)
 
