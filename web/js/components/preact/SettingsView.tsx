@@ -76,6 +76,11 @@ const TAB_DEFS = [
 const VALID_TAB_IDS = new Set(TAB_DEFS.map(t => t.id));
 const DESKTOP_TABS_QUERY = '(min-width: 40rem)'; // Matches the Tailwind sm breakpoint.
 
+function parseOptionalInteger(value: string): number | undefined {
+  const parsed = Number.parseInt(value, 10);
+  return Number.isNaN(parsed) ? undefined : parsed;
+}
+
 /** Read the initial tab from URL hash, defaulting to "general". */
 function readTabFromHash() {
   try {
@@ -557,12 +562,10 @@ export function SettingsView() {
       api_detection_format: settings.apiDetectionFormat,
       api_detection_detector_name: settings.apiDetectionDetectorName,
       default_detection_threshold: settings.defaultDetectionThreshold,
-      pre_detection_buffer: Number.isNaN(parseInt(settings.defaultPreBuffer, 10))
-        ? 0
-        : parseInt(settings.defaultPreBuffer, 10),
-      post_detection_buffer: parseInt(settings.defaultPostBuffer, 10),
+      pre_detection_buffer: parseOptionalInteger(settings.defaultPreBuffer),
+      post_detection_buffer: parseOptionalInteger(settings.defaultPostBuffer),
       default_playback_transport: settings.defaultPlaybackTransport,
-      detection_grace_period: parseInt(settings.detectionGracePeriod, 10),
+      detection_grace_period: parseOptionalInteger(settings.detectionGracePeriod),
       detection_engine_enabled: !!settings.detectionEngineEnabled,
       detection_engine_threads: parseInt(settings.detectionEngineThreads as string, 10) || 1,
       detection_engine_delegate: settings.detectionEngineDelegate || 'xnnpack',
