@@ -88,6 +88,19 @@ test('settings preserve zero, mask credentials, and reject invalid formats befor
  const yaml=await ok(server,'/api/settings/go2rtc/validate',admin,'POST',{override:'streams: {}\n'});valid('Go2rtcConfigurationValidation',yaml);
 });
 
+test('enabling direct playback requires go2rtc and leaves settings intact on rejection',async({server})=>{
+ const config=path.join(server.directory,'lightnvr.ini'),before=readFileSync(config);
+ for(const patch of [{}, {go2rtc_enabled:false}]) {
+  const denied=await wire(server,'/api/settings',admin,'POST',{
+   ...patch,go2rtc_direct_playback:true,default_detection_threshold:0,
+  });
+  expect(denied.response.status).toBe(400);
+  expect(denied.body.error).toBe('go2rtc_direct_playback requires go2rtc_enabled');
+  expect(readFileSync(config)).toEqual(before);
+ }
+ expect((await ok(server,'/api/settings')).go2rtc_direct_playback).toBe(false);
+});
+
 test('workspace preferences belong to the interactive owner and do not grant camera access',async({server})=>{
  const before=await ok(server,'/api/ui/workspaces');valid('WorkspacesResponse',before);
  const updated=await ok(server,'/api/ui/workspaces',viewer,'PUT',{workspaces:{'live.navigator':false,investigation:false}});valid('WorkspacesResponse',updated);

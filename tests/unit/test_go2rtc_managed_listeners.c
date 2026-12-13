@@ -17,10 +17,12 @@
 #include <cjson/cJSON.h>
 #include "unity.h"
 #include "core/config.h"
+#include "database/db_auth.h"
 #include "database/db_core.h"
 #include "database/db_system_settings.h"
 #include "video/go2rtc/go2rtc_api.h"
 #include "video/go2rtc/go2rtc_process.h"
+#include "web/api_handlers_settings.h"
 #include "web/api_handlers_system.h"
 #include "utils/yaml_validate.h"
 
@@ -236,7 +238,7 @@ void test_managed_launch_and_restart_pin_listeners_after_overrides(void) {
     TEST_ASSERT_TRUE(go2rtc_api_init("127.0.0.1", ports[0]));
     api_ready = true;
     char policy[512];
-    TEST_ASSERT_FALSE(go2rtc_process_get_listener_policy(policy, sizeof(policy)));
+    TEST_ASSERT_FALSE(go2rtc_process_get_listener_policy(policy, sizeof(policy), NULL));
     assert_no_policy_preview();
     for (int variant = 0; variant < 3; variant++) {
         char override[2048] = {0};
@@ -264,12 +266,34 @@ void test_managed_launch_and_restart_pin_listeners_after_overrides(void) {
         assert_runtime_boundary();
         if (variant) assert_local_video_decodes();
         TEST_ASSERT_TRUE(go2rtc_process_stop());
-        TEST_ASSERT_FALSE(go2rtc_process_get_listener_policy(policy, sizeof(policy)));
+        TEST_ASSERT_FALSE(go2rtc_process_get_listener_policy(policy, sizeof(policy), NULL));
         assert_no_policy_preview();
     }
     g_config.go2rtc_rtsp_port = 65536;
     TEST_ASSERT_FALSE(go2rtc_process_start(ports[0]));
     TEST_ASSERT_EQUAL_INT(-1, go2rtc_process_get_pid());
+}
+
+static void assert_client_direct_playback(bool expected) {
+    http_request_t request;
+    http_response_t result;
+    http_request_init(&request);
+    http_response_init(&result);
+    strcpy(request.path, "/api/client-config");
+    strcpy(request.client_ip, "127.0.0.1");
+    request.num_headers = 1;
+    strcpy(request.headers[0].name, "Authorization");
+    strcpy(request.headers[0].value, "Basic bWVkaWE6UGFzc3dvcmQxMjMh");
+    g_config.web_auth_enabled = true;
+    handle_get_client_config(&request, &result);
+    g_config.web_auth_enabled = false;
+    TEST_ASSERT_EQUAL_INT(200, result.status_code);
+    cJSON *config = cJSON_Parse(result.body);
+    const cJSON *enabled = cJSON_GetObjectItemCaseSensitive(config, "go2rtc_direct_playback");
+    TEST_ASSERT_TRUE(cJSON_IsBool(enabled));
+    TEST_ASSERT_EQUAL(expected, cJSON_IsTrue(enabled));
+    cJSON_Delete(config);
+    http_response_free(&result);
 }
 
 void test_playback_ice_port_conflicts_preserve_the_ice_listener(void) {
@@ -279,12 +303,28 @@ void test_playback_ice_port_conflicts_preserve_the_ice_listener(void) {
     api_ready = true;
     g_config.go2rtc_direct_playback = true;
     g_config.go2rtc_playback_rtsp_port = ports[4];
+    int64_t viewer_id;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("media", "Password123!", NULL, USER_ROLE_VIEWER,
+                                                true, &viewer_id));
 
     TEST_ASSERT_TRUE(go2rtc_process_start(ports[0]));
     int ice = connect_to("127.0.0.2", ports[4]);
     TEST_ASSERT_GREATER_OR_EQUAL_INT(0, ice);
     close(ice);
     assert_refused("127.0.0.1", ports[5]);
+
+    bool playback_ports_invalid;
+    TEST_ASSERT_TRUE(go2rtc_process_get_listener_policy(NULL, 0, &playback_ports_invalid));
+    TEST_ASSERT_TRUE(playback_ports_invalid);
+    http_request_t request;
+    http_response_t result;
+    http_request_init(&request);
+    http_response_init(&result);
+    handle_get_system_go2rtc_effective_config(&request, &result);
+    TEST_ASSERT_EQUAL_INT(200, result.status_code);
+    TEST_ASSERT_NOT_NULL(strstr(result.body, "Direct playback listeners were disabled at launch"));
+    http_response_free(&result);
+    assert_client_direct_playback(false);
     TEST_ASSERT_TRUE(go2rtc_process_stop());
 
     char override[128];
@@ -292,6 +332,8 @@ void test_playback_ice_port_conflicts_preserve_the_ice_listener(void) {
     TEST_ASSERT_EQUAL_INT(0, db_set_system_setting("go2rtc_config_override", override));
     g_config.go2rtc_playback_http_port = ports[6];
     TEST_ASSERT_TRUE(go2rtc_process_start(ports[0]));
+    TEST_ASSERT_TRUE(go2rtc_process_get_listener_policy(NULL, 0, &playback_ports_invalid));
+    TEST_ASSERT_FALSE(playback_ports_invalid);
     ice = connect_to("127.0.0.2", ports[6]);
     TEST_ASSERT_GREATER_OR_EQUAL_INT(0, ice);
     close(ice);
@@ -301,9 +343,26 @@ void test_playback_ice_port_conflicts_preserve_the_ice_listener(void) {
     assert_refused("127.0.0.2", ports[4]);
 }
 
+void test_playback_port_validation_uses_the_managed_api_port(void) {
+    TEST_ASSERT_TRUE(go2rtc_process_init(binary, directory, ports[0]));
+    manager_ready = true;
+    TEST_ASSERT_TRUE(go2rtc_api_init("127.0.0.1", ports[0]));
+    api_ready = true;
+    g_config.go2rtc_api_port = ports[3];
+    g_config.go2rtc_direct_playback = true;
+    g_config.go2rtc_playback_http_port = ports[0];
+
+    TEST_ASSERT_TRUE(go2rtc_process_start(ports[0]));
+    bool playback_ports_invalid;
+    TEST_ASSERT_TRUE(go2rtc_process_get_listener_policy(NULL, 0, &playback_ports_invalid));
+    TEST_ASSERT_TRUE(playback_ports_invalid);
+    assert_refused("127.0.0.1", ports[6]);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_managed_launch_and_restart_pin_listeners_after_overrides);
     RUN_TEST(test_playback_ice_port_conflicts_preserve_the_ice_listener);
+    RUN_TEST(test_playback_port_validation_uses_the_managed_api_port);
     return UNITY_END();
 }

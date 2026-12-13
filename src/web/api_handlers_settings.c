@@ -671,7 +671,13 @@ void handle_get_client_config(const http_request_t *req, http_response_t *res) {
         }
     }
     cJSON_AddBoolToObject(config, "go2rtc_available", go2rtc_available);
-    cJSON_AddBoolToObject(config, "go2rtc_direct_playback", go2rtc_direct_playback_allowed(&user));
+    bool direct_playback = go2rtc_direct_playback_allowed(&user);
+    if (direct_playback) {
+        bool playback_ports_invalid;
+        go2rtc_process_get_listener_policy(NULL, 0, &playback_ports_invalid);
+        direct_playback = !playback_ports_invalid;
+    }
+    cJSON_AddBoolToObject(config, "go2rtc_direct_playback", direct_playback);
     cJSON_AddNumberToObject(config, "go2rtc_api_port",
                             g_config.go2rtc_api_port);
     cJSON_AddStringToObject(config, "go2rtc_base_path", go2rtc_api_get_base_path());

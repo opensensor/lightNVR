@@ -14,32 +14,19 @@ The public media prefix is always `/go2rtc`. LightNVR translates it to the confi
 
 ## External read-only streaming
 
-> **Dependency.** This feature requires the LightNVR go2rtc fork, not upstream
-> go2rtc. It is pinned as the `go2rtc` git submodule at the commit carrying
-> the authorized-playback listeners (see the `feature/authorized-playback-listeners`
-> branch, <https://github.com/opensensor/go2rtc/pull/8>, and `go2rtc` in
-> `.gitmodules`). The fork is built with the patched Go toolchain declared in
-> its `go.mod`. Building against upstream go2rtc, or against the fork without
-> those listeners, starts successfully but silently serves no playback
-> endpoints — enable **External read-only streaming** only with the pinned
-> submodule checked out (`git submodule update --init go2rtc`).
->
-> HLS and HTTP media accept the lease either as `Authorization: Bearer …`
-> (preferred; this is what LightNVR's web player sends) or as a `lease` query
-> parameter for clients that cannot set headers. The WebSocket transport
-> (MSE) requires the `lease` query parameter because browsers cannot set
-> headers on WebSocket handshakes. Avoid putting leases in URLs you do not
-> control the logging of; the shipped player sends bearer headers for HLS.
+> **Dependency.** Use the pinned `go2rtc` submodule for its authorized
+> playback listeners and the patched Go toolchain declared in `go.mod`.
+> For a source checkout, run `git submodule update --init go2rtc`.
+> See [the go2rtc listener implementation](https://github.com/opensensor/go2rtc/pull/8).
 
 Enable **External read-only streaming** under **Settings → go2rtc** after
 configuring the HTTPS route below. The managed fork opens a playback HTTP
 listener on `127.0.0.1:1985` and a playback RTSP listener on `127.0.0.1:8556`.
 Use `playback_http_port` and `playback_rtsp_port` in the `[go2rtc]` section to
 choose different ports. The gateway must share the recorder's network namespace
-to reach these loopback listeners. If the ports are invalid or overlap a managed
-or web port, the playback listeners stay disabled — an error is logged and the
-Settings → System effective-config endpoint reports a warning — while WebRTC
-streaming keeps working.
+to reach these loopback listeners. If launch validation rejects the ports, it
+leaves both playback listeners disabled and logs an error. The effective-config
+endpoint reports the conflict, and the dashboard uses its standard streaming route.
 
 Add this location to the same HTTPS server that serves the dashboard. Keep the
 full `/go2rtc-playback/` path and preserve the WebSocket upgrade.
@@ -89,9 +76,9 @@ player the playback lease in place of your LightNVR credentials.
 | RTSPS | `rtsps://lightnvr:LEASE@nvr.example.com:8322/front-door` using interleaved TCP |
 
 For RTSPS, configure your TCP gateway to terminate TLS on the public port
-(for example, `8322`) and forward to `127.0.0.1:8556`. LightNVR's web player
-sends the lease as a bearer token for HLS. Query-string leases are accepted
-for clients that cannot set headers; if you use them, omit playback query
+(for example, `8322`) and forward to `127.0.0.1:8556`. LightNVR's hls.js player
+sends the lease as a bearer token. Native HLS and browser WebSockets use query
+parameters because they cannot set authorization headers. Omit playback query
 strings and authorization headers from gateway logs.
 
 ## HTTPS without a reverse proxy

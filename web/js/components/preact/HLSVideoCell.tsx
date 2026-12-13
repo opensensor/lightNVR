@@ -280,7 +280,7 @@ export function HLSVideoCell({
 
     // Async initialization function - MUST be defined before doInit to avoid TDZ errors
     const initHls = async () => {
-      let hlsStreamUrl;
+      let hlsStreamUrl: string;
       let usingGo2rtc = false;
       // Recovery callbacks also run for the force-native branch below.
       let go2rtcEnabled = false;
@@ -440,23 +440,33 @@ export function HLSVideoCell({
 
         // go2rtc mode: low-latency live source, keep latency tight
         // Native mode: FFmpeg file-based segments, slightly more tolerant retry settings.
-        // Direct playback authenticates every manifest/segment request with the
-        // lease as a bearer token; the lease is read at request time so recovery
-        // picks up a refreshed lease automatically.
-        const leaseAuth = playbackLease ? {
-          fetchSetup: (context: LoaderContext, initParams: RequestInit = {}) => {
-            const headers = new Headers(initParams.headers);
-            headers.set('Authorization', `Bearer ${playbackLease}`);
-            return new Request(context.url, { ...initParams, headers });
-          },
-          xhrSetup: (xhr: XMLHttpRequest, url: string) => {
-            xhr.open('GET', url, true);
-            xhr.setRequestHeader('Authorization', `Bearer ${playbackLease}`);
-          },
-        } : {};
+        const directRequest = (source: string) => {
+          const url = new URL(source, window.location.href);
+          if (url.origin !== window.location.origin || !url.pathname.startsWith('/go2rtc-playback/api/')) {
+            return null;
+          }
+          // The fork includes the session lease in child playlist and segment
+          // URLs for clients such as native HLS. Send it in the header instead.
+          const lease = url.searchParams.get('lease') ?? playbackLease;
+          if (!lease) return null;
+          url.searchParams.delete('lease');
+          return { url, authorization: `Bearer ${lease}` };
+        };
         const hlsConfig = usingGo2rtc ? {
           ...sharedMemoryConfig,
-          ...leaseAuth,
+          fetchSetup: (context: LoaderContext, initParams: RequestInit) => {
+            const request = directRequest(context.url);
+            if (!request) return new Request(context.url, initParams);
+            const headers = new Headers(initParams.headers);
+            headers.set('Authorization', request.authorization);
+            return new Request(request.url, { ...initParams, headers });
+          },
+          xhrSetup: (xhr: XMLHttpRequest, url: string) => {
+            const request = directRequest(url);
+            if (!request) return;
+            xhr.open('GET', request.url, true);
+            xhr.setRequestHeader('Authorization', request.authorization);
+          },
           liveSyncDurationCount: 2,
           liveMaxLatencyDurationCount: 6,
           liveDurationInfinity: true,
@@ -654,9 +664,12 @@ export function HLSVideoCell({
         // Otherwise keep playback available even if snapshots cannot be exported.
         videoRef.current!.crossOrigin = corsPreflightSucceeded ? 'anonymous' : null;
         // Native HLS cannot send headers, so a direct-playback lease rides in the query.
-        videoRef.current!.src = playbackLease
-          ? `${hlsStreamUrl}&lease=${encodeURIComponent(playbackLease)}`
-          : hlsStreamUrl;
+        if (playbackLease) {
+          const url = new URL(hlsStreamUrl);
+          url.searchParams.set('lease', playbackLease);
+          hlsStreamUrl = url.toString();
+        }
+        videoRef.current!.src = hlsStreamUrl;
 
         // Store handlers for cleanup
         nativeLoadedHandler = function() {
