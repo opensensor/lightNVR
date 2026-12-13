@@ -16,6 +16,9 @@ const CACHE_TTL = 60000; // 1 minute cache TTL
 // firing a separate /api/client-config request before the first response returns.
 let settingsInflight: Promise<ClientConfig> | null = null;
 
+// Monotonic generation used to ensure only the latest request mutates shared state.
+let settingsRequestGeneration = 0;
+
 /**
  * Fetch settings from the server with caching
  * @param {boolean} forceRefresh - Force refresh the cache
@@ -35,17 +38,30 @@ export async function getSettings(forceRefresh: boolean = false): Promise<Client
     return settingsInflight;
   }
 
-  settingsInflight = fetchJSON<ClientConfig>('/api/client-config', {
+  const requestGeneration = ++settingsRequestGeneration;
+  const requestPromise = fetchJSON<ClientConfig>('/api/client-config', {
     timeout: 10000,
     retries: 1,
     retryDelay: 500
   }).then(settings => {
-    settingsCache = settings;
-    settingsCacheTime = nowMilliseconds();
-    settingsInflight = null;
+    // Only the latest request may update shared cache state.
+    if (requestGeneration === settingsRequestGeneration) {
+      settingsCache = settings;
+      settingsCacheTime = nowMilliseconds();
+    }
+
+    // Only clear inflight if this request is still the active one.
+    if (settingsInflight === requestPromise && requestGeneration === settingsRequestGeneration) {
+      settingsInflight = null;
+    }
+
     return settings;
   }).catch(error => {
-    settingsInflight = null;
+    // Only clear inflight if this request is still the active one.
+    if (settingsInflight === requestPromise && requestGeneration === settingsRequestGeneration) {
+      settingsInflight = null;
+    }
+
     console.error('Failed to fetch settings:', error);
 
     // Return cached settings if available, even if stale
@@ -58,7 +74,8 @@ export async function getSettings(forceRefresh: boolean = false): Promise<Client
     return getDefaultSettings();
   });
 
-  return settingsInflight;
+  settingsInflight = requestPromise;
+  return requestPromise;
 }
 
 /**
