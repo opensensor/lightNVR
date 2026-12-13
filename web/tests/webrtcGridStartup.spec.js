@@ -230,6 +230,21 @@ test('unmounting a queued tile prevents its offer from being sent', async () => 
   expect(peers[1].signalingState).toBe('closed');
 });
 
+test('a transient signaling failure schedules a retry offer while still mounted', async () => {
+  mount('retry');
+  await jest.advanceTimersByTimeAsync(0);
+  respond(requests[0], { status: 500, body: 'stream not ready' });
+  await jest.advanceTimersByTimeAsync(1499);
+  expect(requests).toHaveLength(1);
+  expect(gate.getStats()).toEqual({ active: 0, queued: 0 });
+  await jest.advanceTimersByTimeAsync(1);
+  expect(requests).toHaveLength(2);
+  expect(requests[1].url).toBe(requests[0].url);
+  respond(requests[1]);
+  await jest.advanceTimersByTimeAsync(0);
+  expect(peers[0].setRemoteDescription).toHaveBeenCalledTimes(1);
+});
+
 test('unmounting during retry backoff prevents any further offer', async () => {
   const cell = mount('retry');
   await jest.advanceTimersByTimeAsync(0);
@@ -251,6 +266,18 @@ test('the startup deadline leaves an established peer connected', async () => {
   await jest.advanceTimersByTimeAsync(31000);
   expect(peers[0].signalingState).toBe('stable');
   expect(cell.state.some(state => state.value === 'live.connectionTimeoutCheckNetwork')).toBe(false);
+});
+
+test('a successful SDP exchange still times out when ICE never connects', async () => {
+  const cell = mount('ice-timeout');
+  await jest.advanceTimersByTimeAsync(0);
+  respond(requests[0]);
+  await jest.advanceTimersByTimeAsync(0);
+  expect(peers[0].setRemoteDescription).toHaveBeenCalledTimes(1);
+  await jest.advanceTimersByTimeAsync(30000);
+  cell.render();
+  expect(peers[0].signalingState).toBe('closed');
+  expect(cell.onTransportFailure).toHaveBeenCalledWith('live.connectionTimeoutCheckNetwork');
 });
 
 test('an ICE disconnect past the grace period retries WebRTC before reporting a transport failure', async () => {
