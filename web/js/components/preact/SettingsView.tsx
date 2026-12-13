@@ -21,6 +21,7 @@ import { formatLocalDateTime } from '../../utils/date-utils.ts';
 import { useI18n } from '../../i18n.ts';
 import {
   getReduceMotionPref,
+  isReduceMotionActive,
   setReduceMotionPref,
   applyReduceMotion,
 } from '../../utils/reduceMotion.ts';
@@ -73,6 +74,7 @@ const TAB_DEFS = [
 ];
 
 const VALID_TAB_IDS = new Set(TAB_DEFS.map(t => t.id));
+const DESKTOP_TABS_QUERY = '(min-width: 40rem)'; // Matches the Tailwind sm breakpoint.
 
 /** Read the initial tab from URL hash, defaulting to "general". */
 function readTabFromHash() {
@@ -197,10 +199,20 @@ export function SettingsView() {
 
   // Active tab (synced to window.location.hash) and search query.
   const [activeTab, setActiveTab] = useState(readTabFromHash);
+  const [isDesktopTabsLayout, setIsDesktopTabsLayout] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const firstMatchScrolledRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const layout = window.matchMedia(DESKTOP_TABS_QUERY);
+    const updateLayout = () => setIsDesktopTabsLayout(layout.matches);
+    updateLayout();
+    layout.addEventListener('change', updateLayout);
+    return () => layout.removeEventListener('change', updateLayout);
+  }, []);
 
   // Fetch user role on mount
   useEffect(() => {
@@ -685,9 +697,8 @@ export function SettingsView() {
       // Scroll into view after a tick so tab switch has landed.
       setTimeout(() => {
         try {
-          const reduceMotion = getReduceMotionPref();
           firstMatch!.scrollIntoView({
-            behavior: reduceMotion ? 'auto' : 'smooth',
+            behavior: isReduceMotionActive() ? 'instant' : 'smooth',
             block: 'center',
           });
         } catch (_err) {
@@ -945,12 +956,20 @@ export function SettingsView() {
                   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
                   let nextIndex = index;
                   switch (e.key) {
-                    case 'ArrowRight':
                     case 'ArrowDown':
+                      if (!isDesktopTabsLayout) return;
                       nextIndex = (index + 1) % tabs.length;
                       break;
-                    case 'ArrowLeft':
+                    case 'ArrowRight':
+                      if (isDesktopTabsLayout) return;
+                      nextIndex = (index + 1) % tabs.length;
+                      break;
                     case 'ArrowUp':
+                      if (!isDesktopTabsLayout) return;
+                      nextIndex = (index - 1 + tabs.length) % tabs.length;
+                      break;
+                    case 'ArrowLeft':
+                      if (isDesktopTabsLayout) return;
                       nextIndex = (index - 1 + tabs.length) % tabs.length;
                       break;
                     case 'Home':

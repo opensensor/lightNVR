@@ -153,22 +153,50 @@ it('reports a failed refresh separately from a successful save and keeps the for
   } finally {await browser.close();}
 });
 
-it('moves keyboard focus and selection together in the settings tabs', async () => {
+it('moves keyboard focus on the settings tab axis and updates it on resize', async () => {
   const {browser, page} = await openSettings('');
   try {
-    const tabs = page.getByRole('tablist', {name:'Settings sections'}).getByRole('tab');
+    const tabList = page.getByRole('tablist', {name:'Settings sections'});
+    const tabs = tabList.getByRole('tab');
     const first = tabs.first();
     const last = tabs.last();
     const active = page.locator('#settings-tab-detection');
+    expect(await tabList.getAttribute('aria-orientation')).toBe('vertical');
     expect(await active.getAttribute('tabindex')).toBe('0');
     expect(await first.getAttribute('tabindex')).toBe('-1');
 
     await active.press('End');
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-selected') === 'true');
     expect(await last.evaluate(tab => tab === document.activeElement)).toBe(true);
-    await last.press('ArrowRight');
+    await last.press('ArrowDown');
     await page.waitForFunction(() => document.activeElement?.getAttribute('aria-selected') === 'true');
     expect(await first.evaluate(tab => tab === document.activeElement)).toBe(true);
     expect(await last.getAttribute('tabindex')).toBe('-1');
+
+    await page.setViewportSize({width:390,height:844});
+    await page.waitForFunction(() => document.querySelector('[role="tablist"]')?.getAttribute('aria-orientation') === 'horizontal');
+    await first.press('ArrowDown');
+    expect(await first.evaluate(tab => tab === document.activeElement)).toBe(true);
+    await first.press('ArrowLeft');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-selected') === 'true');
+    expect(await last.evaluate(tab => tab === document.activeElement)).toBe(true);
+  } finally {await browser.close();}
+});
+
+it.each([['no-preference','smooth'],['reduce','instant']])('settings search uses %s motion preference', async (reducedMotion, behavior) => {
+  const {browser, page} = await openSettings('');
+  try {
+    await page.emulateMedia({reducedMotion});
+    await page.evaluate(() => {
+      window.searchScrolls = [];
+      Element.prototype.scrollIntoView = function(options) {
+        if (options?.block === 'center' && this.hasAttribute('data-setting-label')) {
+          window.searchScrolls.push(options.behavior);
+        }
+      };
+    });
+    await page.getByPlaceholder('settings.searchPlaceholder').fill('defaultDetectionThreshold');
+    await page.waitForFunction(() => window.searchScrolls.length > 0);
+    expect(await page.evaluate(() => window.searchScrolls[0])).toBe(behavior);
   } finally {await browser.close();}
 });
