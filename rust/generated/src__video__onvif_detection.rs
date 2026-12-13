@@ -5811,7 +5811,7 @@ unsafe extern "C" fn is_asserted_item_name(mut name: *const ::core::ffi::c_char)
     if name.is_null() {
         return r#false != 0;
     }
-    static mut state_names: [*const ::core::ffi::c_char; 16] = [
+    static mut state_names: [*const ::core::ffi::c_char; 17] = [
         b"IsMotion\0".as_ptr() as *const ::core::ffi::c_char,
         b"Motion\0".as_ptr() as *const ::core::ffi::c_char,
         b"MotionAlarm\0".as_ptr() as *const ::core::ffi::c_char,
@@ -5819,6 +5819,7 @@ unsafe extern "C" fn is_asserted_item_name(mut name: *const ::core::ffi::c_char)
         b"Active\0".as_ptr() as *const ::core::ffi::c_char,
         b"Detected\0".as_ptr() as *const ::core::ffi::c_char,
         b"IsActive\0".as_ptr() as *const ::core::ffi::c_char,
+        b"IsInside\0".as_ptr() as *const ::core::ffi::c_char,
         b"Person\0".as_ptr() as *const ::core::ffi::c_char,
         b"People\0".as_ptr() as *const ::core::ffi::c_char,
         b"Human\0".as_ptr() as *const ::core::ffi::c_char,
