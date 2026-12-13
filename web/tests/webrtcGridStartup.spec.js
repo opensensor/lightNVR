@@ -1,5 +1,5 @@
 // Exercise the real cell's startup effect and shared gate without a camera or
-// browser. Only DOM/RTC/network boundaries and unrelated UI hooks are stubbed.
+// browser. The hook fixture lets tests render state changes and flush effects.
 import path from 'node:path';
 import { buildSync } from 'esbuild';
 import * as gateModule from '../js/utils/stream-connection-gate.ts';
@@ -14,6 +14,8 @@ const output = buildSync({
 let gate, connectionMs, cells, peers, requests;
 const noop = () => {};
 const t = key => key;
+const sameDependencies = (previous, next) => previous && next &&
+  previous.length === next.length && previous.every((value, index) => Object.is(value, next[index]));
 
 class Peer {
   constructor() {
@@ -31,16 +33,29 @@ class Peer {
 }
 
 function mount(name) {
-  const state = [], effects = [], cleanups = [];
+  const state = [], refs = [], callbacks = [], effects = [];
+  let stateIndex, refIndex, callbackIndex, effectIndex, pendingEffects;
+  const onTransportFailure = jest.fn();
   const hooks = {
     useState(initial) {
-      const cell = { value: typeof initial === 'function' ? initial() : initial };
-      state.push(cell);
+      const cell = state[stateIndex++] ??= { value: typeof initial === 'function' ? initial() : initial };
       return [cell.value, next => { cell.value = typeof next === 'function' ? next(cell.value) : next; }];
     },
-    useRef: current => ({ current }),
-    useCallback: fn => fn,
-    useEffect: fn => effects.push(fn),
+    useRef: current => refs[refIndex++] ??= { current },
+    useCallback(fn, deps) {
+      const index = callbackIndex++;
+      if (!sameDependencies(callbacks[index]?.deps, deps)) callbacks[index] = { fn, deps };
+      return callbacks[index].fn;
+    },
+    useEffect(fn, deps) {
+      const index = effectIndex++;
+      if (!sameDependencies(effects[index]?.deps, deps)) {
+        pendingEffects.push(() => {
+          effects[index]?.cleanup?.();
+          effects[index] = { deps, cleanup: fn() };
+        });
+      }
+    },
   };
   const stubs = {
     'preact/hooks': hooks,
@@ -68,20 +83,24 @@ function mount(name) {
     if (id.endsWith('.tsx')) return {};
     return require(path.resolve(componentDir, id));
   });
-  const tree = loaded.exports.WebRTCVideoCell({
-    stream: { name, status: 'Running', codec: 'hevc' }, streamId: name, audioDisabled: true,
-  });
+  const video = { srcObject: null, addEventListener: noop, removeEventListener: noop };
   const attachVideo = node => {
     if (!node || typeof node !== 'object') return;
     if (Array.isArray(node)) return node.forEach(attachVideo);
-    if (node.type === 'video') node.ref.current = {
-      srcObject: null, addEventListener: noop, removeEventListener: noop,
-    };
+    if (node.type === 'video') node.ref.current = video;
     attachVideo(node.props?.children);
   };
-  attachVideo(tree);
-  effects.forEach(fn => { const cleanup = fn(); if (cleanup) cleanups.push(cleanup); });
-  const cell = { state, unmount: () => cleanups.splice(0).forEach(fn => fn()) };
+  const render = () => {
+    stateIndex = refIndex = callbackIndex = effectIndex = 0;
+    pendingEffects = [];
+    attachVideo(loaded.exports.WebRTCVideoCell({
+      stream: { name, status: 'Running', codec: 'hevc' }, streamId: name, audioDisabled: true,
+      onTransportFailure,
+    }));
+    pendingEffects.forEach(run => run());
+  };
+  render();
+  const cell = { state, render, onTransportFailure, unmount: () => effects.splice(0).forEach(effect => effect.cleanup?.()) };
   cells.push(cell);
   return cell;
 }
@@ -241,6 +260,10 @@ test('an ICE disconnect past the grace period retries WebRTC before reporting a 
   peers[0].iceConnectionState = 'disconnected';
   peers[0].oniceconnectionstatechange();
   await jest.advanceTimersByTimeAsync(5000);
-  expect(cell.state[4].value).toBe(1); // retryCount triggers a fresh peer
-  expect(cell.state[1].value).toBeNull(); // no error reaches transport fallback
+  cell.render();
+  await jest.advanceTimersByTimeAsync(0);
+  expect(peers[0].signalingState).toBe('closed');
+  expect(peers).toHaveLength(2);
+  expect(requests.map(request => request.url)).toEqual([requests[0].url, requests[0].url]);
+  expect(cell.onTransportFailure).not.toHaveBeenCalled();
 });
