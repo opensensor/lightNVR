@@ -91,7 +91,7 @@ function readTabFromHash() {
  * SettingsView component
  */
 export function SettingsView() {
-  const { t } = useI18n();
+  const { t, locale } = useI18n();
   const [userRole, setUserRole] = useState<string | null | undefined>(null);
   const [restartNotice, setRestartNotice] = useState<string | null>(null);
   const [settings, setSettings] = useState<SettingsFormState>({
@@ -140,9 +140,9 @@ export function SettingsView() {
     apiDetectionFormat: 'light-object-detect',
     apiDetectionDetectorName: 'default',
     defaultDetectionThreshold: 50,
-    defaultPreBuffer: 5,
-    defaultPostBuffer: 10,
-    detectionGracePeriod: 2,
+    defaultPreBuffer: '5',
+    defaultPostBuffer: '10',
+    detectionGracePeriod: '2',
     // In-process LiteRT detection engine
     detectionEngineEnabled: false,
     detectionEngineThreads: 1,
@@ -396,10 +396,10 @@ export function SettingsView() {
       apiDetectionFormat: settingsData.api_detection_format || 'light-object-detect',
       apiDetectionDetectorName: settingsData.api_detection_detector_name || 'default',
       defaultDetectionThreshold: settingsData.default_detection_threshold ?? 50,
-      defaultPreBuffer: settingsData.pre_detection_buffer ?? 5,
-      defaultPostBuffer: settingsData.post_detection_buffer ?? 10,
+      defaultPreBuffer: String(settingsData.pre_detection_buffer ?? 5),
+      defaultPostBuffer: String(settingsData.post_detection_buffer ?? 10),
       defaultPlaybackTransport: settingsData.default_playback_transport || 'auto',
-      detectionGracePeriod: settingsData.detection_grace_period ?? 2,
+      detectionGracePeriod: String(settingsData.detection_grace_period ?? 2),
       detectionEngineEnabled: settingsData.detection_engine_enabled || false,
       detectionEngineThreads: settingsData.detection_engine_threads ?? 1,
       detectionEngineDelegate: settingsData.detection_engine_delegate || 'xnnpack',
@@ -557,10 +557,10 @@ export function SettingsView() {
       api_detection_format: settings.apiDetectionFormat,
       api_detection_detector_name: settings.apiDetectionDetectorName,
       default_detection_threshold: settings.defaultDetectionThreshold,
-      pre_detection_buffer: parseInt(settings.defaultPreBuffer as string, 10),
-      post_detection_buffer: parseInt(settings.defaultPostBuffer as string, 10),
+      pre_detection_buffer: parseInt(settings.defaultPreBuffer, 10),
+      post_detection_buffer: parseInt(settings.defaultPostBuffer, 10),
       default_playback_transport: settings.defaultPlaybackTransport,
-      detection_grace_period: parseInt(settings.detectionGracePeriod as string, 10),
+      detection_grace_period: parseInt(settings.detectionGracePeriod, 10),
       detection_engine_enabled: !!settings.detectionEngineEnabled,
       detection_engine_threads: parseInt(settings.detectionEngineThreads as string, 10) || 1,
       detection_engine_delegate: settings.detectionEngineDelegate || 'xnnpack',
@@ -607,26 +607,12 @@ export function SettingsView() {
   };
 
   // Shared input handlers (passed to every tab via props).
-  const NUMERIC_INPUT_FIELDS = new Set([
-    'detectionGracePeriod',
-    'defaultPreBuffer',
-  ]);
-
   const handleInputChange = (e: Event | SettingsFieldChange) => {
-    const { name, value: rawValue, type, checked } = e.target as SettingsFieldTarget;
-    setSettings(prev => {
-      let nextValue: string | number | boolean = rawValue;
-      if (type === 'checkbox') {
-        nextValue = checked;
-      } else if (NUMERIC_INPUT_FIELDS.has(name)) {
-        const parsed = Number(rawValue);
-        nextValue = Number.isFinite(parsed) ? parsed : (prev[name as keyof SettingsFormState] as number);
-      }
-      return {
-        ...prev,
-        [name]: nextValue
-      };
-    });
+    const { name, value, type, checked } = e.target as SettingsFieldTarget;
+    setSettings(prev => ({
+      ...prev,
+      [name]: type === 'checkbox' ? checked : value
+    }));
   };
 
   const handleThresholdChange = (e: Event) => {
@@ -667,7 +653,7 @@ export function SettingsView() {
     return () => clearTimeout(handle);
   }, [searchQuery]);
 
-  // On query change, walk [data-setting-label] across ALL tabs (they're
+  // On query or locale change, walk [data-setting-label] across ALL tabs (they're
   // rendered concurrently via display:none toggling — see render below),
   // mark matches, optionally auto-switch tab, scroll first match into view.
   useEffect(() => {
@@ -685,10 +671,8 @@ export function SettingsView() {
 
     let firstMatch = null as Element | null;
     nodes.forEach((node) => {
-      const rawLabelKey = node.getAttribute('data-setting-label') || '';
-      const translatedLabel = t(rawLabelKey, rawLabelKey).toLowerCase();
-      const matches =
-        translatedLabel.includes(query) || rawLabelKey.toLowerCase().includes(query);
+      const label = (node.getAttribute('data-setting-label') || '').toLowerCase();
+      const matches = label.includes(query);
       if (matches) {
         node.classList.add('ring-2', 'ring-primary', 'bg-primary/5', 'rounded-md');
         node.classList.remove('opacity-40');
@@ -723,7 +707,7 @@ export function SettingsView() {
       return () => clearTimeout(scrollTimer);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedQuery, t]);
+  }, [debouncedQuery, locale]);
 
   // Memoize tab metadata with live-resolved labels.
   const tabs = useMemo(() => TAB_DEFS.map((tab) => {
@@ -733,7 +717,7 @@ export function SettingsView() {
       // `t()` returns the key back when missing; fall back to English label.
       label: (label && label !== tab.labelKey) ? label : tab.labelFallback,
     };
-  }), [t]);
+  }), [t, locale]);
 
   // ---- Viewer short-circuit: Appearance only, no tabs ----
   if (isViewer) {

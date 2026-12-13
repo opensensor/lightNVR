@@ -240,10 +240,10 @@ export interface SettingsFormState extends HealthSettingsState {
   apiDetectionFormat: string;
   apiDetectionDetectorName: string;
   defaultDetectionThreshold: number;
-  defaultPreBuffer: FormNumber;
-  defaultPostBuffer: FormNumber;
+  defaultPreBuffer: string;
+  defaultPostBuffer: string;
   defaultPlaybackTransport?: string;
-  detectionGracePeriod: FormNumber;
+  detectionGracePeriod: string;
   detectionEngineEnabled: boolean;
   detectionEngineThreads: FormNumber;
   detectionEngineDelegate: string;

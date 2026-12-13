@@ -2,6 +2,7 @@
 const path = require('node:path');
 // Captured from the owned native /api/settings fixture; paths normalized.
 const nativeSettings = require('./systemSettingsFixture.json');
+const frenchSettingsLabels = require('../../public/locales/fr.json');
 
 async function openSettings(overrides = {}, {expectInvalid = false} = {}) {
   const { chromium } = require('../../../node_modules/playwright');
@@ -53,12 +54,24 @@ async function openSettings(overrides = {}, {expectInvalid = false} = {}) {
     alias: {react: 'preact/compat', 'react-dom': 'preact/compat'},
     plugins: [{name: 'fixture', setup(builder) {
       builder.onResolve({filter: /(?:i18n\.ts|auth-utils\.ts|ToastContainer\.tsx)$/}, args => ({path: args.path, namespace: 'fixture'}));
-      builder.onLoad({filter: /.*/, namespace: 'fixture'}, args => ({loader: 'js', contents:
+      builder.onLoad({filter: /.*/, namespace: 'fixture'}, args => ({loader: 'js', resolveDir: path.resolve(__dirname, '../..'), contents:
         args.path.endsWith('auth-utils.ts')
           ? 'export const validateSession=async()=>({valid:true,role:"admin"});'
           : args.path.endsWith('ToastContainer.tsx')
           ? 'export const showStatusMessage=(...args)=>window.messages.push(args);'
-          : 'export const t=key=>key;export const useI18n=()=>({t});',
+          : `
+            import {useEffect,useState} from 'preact/hooks';
+            export const t=key=>window.settingsLabels?.[key]??key;
+            export function useI18n() {
+              const [locale,setLocale]=useState('en');
+              useEffect(()=>{
+                const update=event=>setLocale(event.detail);
+                window.addEventListener('fixture-locale-change',update);
+                return ()=>window.removeEventListener('fixture-locale-change',update);
+              },[]);
+              return {t,locale};
+            }
+          `,
       }));
     }}],
   });
@@ -238,5 +251,50 @@ it('scrolls to the new settings result when the search term changes', async () =
     await search.fill('enableGo2rtc');
     await page.waitForFunction(() => window.searchMatches.includes('settings.enableGo2rtc'));
     expect(await page.locator('#settings-tab-go2rtc').getAttribute('aria-selected')).toBe('true');
+  } finally {await browser.close();}
+});
+
+it('recomputes matches when the language changes under an active settings search', async () => {
+  const {browser, page} = await openSettings();
+  try {
+    const key = 'settings.enableGo2rtc';
+    const translatedLabel = frenchSettingsLabels[key];
+    await page.getByPlaceholder('settings.searchPlaceholder').fill(translatedLabel);
+    await page.waitForFunction(key => document.querySelector(`[data-setting-label="${key}"]`)?.classList.contains('opacity-40'), key);
+    await page.evaluate(({key, translatedLabel}) => {
+      window.settingsLabels = {[key]: translatedLabel};
+      window.dispatchEvent(new CustomEvent('fixture-locale-change', {detail:'fr'}));
+    }, {key, translatedLabel});
+    await page.waitForFunction(label => document.querySelector(`[data-setting-label="${label}"]`)?.classList.contains('ring-2'), translatedLabel);
+    expect(await page.locator('#settings-tab-go2rtc').getAttribute('aria-selected')).toBe('true');
+  } finally {await browser.close();}
+});
+
+it('keeps time fields editable and submits zero as a number', async () => {
+  const {browser, page} = await openSettings({detection_grace_period:2, pre_detection_buffer:5, post_detection_buffer:10});
+  try {
+    const save = page.locator('#save-settings-btn');
+    const gracePeriod = page.locator('[name="detectionGracePeriod"]');
+    await gracePeriod.fill('');
+    await gracePeriod.dispatchEvent('change');
+    await page.waitForFunction(() => !document.querySelector('#save-settings-btn').disabled);
+    expect(await gracePeriod.inputValue()).toBe('');
+    await gracePeriod.fill('2');
+    await gracePeriod.dispatchEvent('change');
+    await page.waitForFunction(() => document.querySelector('#save-settings-btn').disabled);
+
+    await gracePeriod.fill('0');
+    await gracePeriod.dispatchEvent('change');
+    await page.locator('#settings-tab-streams').click();
+    for (const name of ['defaultPreBuffer', 'defaultPostBuffer']) {
+      const field = page.locator(`[name="${name}"]`);
+      await field.fill('0');
+      await field.dispatchEvent('change');
+    }
+    await save.click();
+    await page.waitForFunction(() => window.saved.length === 1);
+    expect(await page.evaluate(() => window.saved[0])).toEqual(expect.objectContaining({
+      detection_grace_period: 0, pre_detection_buffer: 0, post_detection_buffer: 0,
+    }));
   } finally {await browser.close();}
 });
