@@ -230,6 +230,15 @@ test('unmounting a queued tile prevents its offer from being sent', async () => 
   expect(peers[1].signalingState).toBe('closed');
 });
 
+test('a transient signaling failure schedules a retry offer while still mounted', async () => {
+  mount('retry');
+  await jest.advanceTimersByTimeAsync(0);
+  respond(requests[0], { status: 500, body: 'stream not ready' });
+  await jest.advanceTimersByTimeAsync(2000);
+  expect(requests).toHaveLength(2);
+  expect(requests[1].url).toBe(requests[0].url);
+});
+
 test('unmounting during retry backoff prevents any further offer', async () => {
   const cell = mount('retry');
   await jest.advanceTimersByTimeAsync(0);
