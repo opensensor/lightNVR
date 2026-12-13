@@ -209,43 +209,38 @@ export async function isGo2rtcAvailable(forceRefresh: boolean = false): Promise<
     return go2rtcAvailableInflight;
   }
 
-  const requestPromise = (async () => {
-    try {
-      const settings = await getSettings(forceRefresh);
+  const requestPromise = getSettings(forceRefresh)
+    .then(settings => {
       const available = settings.go2rtc_available === true;
-      if (go2rtcAvailableInflight === requestPromise) {
-        go2rtcAvailableCache = available;
-        go2rtcAvailableCacheTime = nowMilliseconds();
-      }
-
       if (!available) {
         console.warn('go2rtc is not currently ready');
       }
       return available;
-    } catch (error) {
+    })
+    .catch(error => {
       // If we previously confirmed go2rtc was up, treat a timeout/network error
       // as a transient false positive rather than declaring the service down.
       // go2rtc under load (e.g. 60+ simultaneous HLS streams) may be slow to
       // respond to health checks even though it is serving streams correctly.
       if (go2rtcAvailableCache === true) {
         console.warn(`go2rtc health check failed (${(error as Error).message}) but was previously available — assuming still up`);
-        if (go2rtcAvailableInflight === requestPromise) {
-          go2rtcAvailableCacheTime = nowMilliseconds(); // reset TTL so we don't spam retries
-        }
         return true;
       }
       console.warn('go2rtc is not available:', (error as Error).message);
+      return false;
+    })
+    .then(available => {
       if (go2rtcAvailableInflight === requestPromise) {
-        go2rtcAvailableCache = false;
+        go2rtcAvailableCache = available;
         go2rtcAvailableCacheTime = nowMilliseconds();
       }
-      return false;
-    } finally {
+      return available;
+    })
+    .finally(() => {
       if (go2rtcAvailableInflight === requestPromise) {
         go2rtcAvailableInflight = null;
       }
-    }
-  })();
+    });
 
   go2rtcAvailableInflight = requestPromise;
   return requestPromise;

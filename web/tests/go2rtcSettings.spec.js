@@ -1,6 +1,6 @@
 jest.mock('../js/fetch-utils.ts', () => ({ fetchJSON: jest.fn() }));
 const { fetchJSON } = require('../js/fetch-utils.ts');
-const { getSettings, getGo2rtcBaseUrl, getGo2rtcWebSocketUrl, getGo2rtcPlaybackUrl } = require('../js/utils/settings-utils.ts');
+const { clearSettingsCache, getSettings, getGo2rtcBaseUrl, getGo2rtcWebSocketUrl, getGo2rtcPlaybackUrl, isGo2rtcAvailable } = require('../js/utils/settings-utils.ts');
 
 beforeEach(() => {
   global.window = { location: {
@@ -42,6 +42,19 @@ test('an older request cannot overwrite settings from a completed refresh', asyn
   finishOlder({ go2rtc_direct_playback: false });
   await older;
   expect(await getSettings()).toBe(refreshed);
+});
+
+test('an older readiness check cannot overwrite a completed go2rtc refresh', async () => {
+  clearSettingsCache();
+  let finishOlder;
+  fetchJSON.mockReturnValueOnce(new Promise(resolve => { finishOlder = resolve; }));
+  const older = isGo2rtcAvailable(true);
+  fetchJSON.mockResolvedValueOnce({ go2rtc_available: false });
+  expect(await isGo2rtcAvailable(true)).toBe(false);
+
+  finishOlder({ go2rtc_available: true });
+  expect(await older).toBe(true);
+  expect(await isGo2rtcAvailable()).toBe(false);
 });
 
 test('direct playback exchanges a lease for the selected substream', async () => {
