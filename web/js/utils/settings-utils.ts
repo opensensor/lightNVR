@@ -209,12 +209,14 @@ export async function isGo2rtcAvailable(forceRefresh: boolean = false): Promise<
     return go2rtcAvailableInflight;
   }
 
-  go2rtcAvailableInflight = (async () => {
+  const requestPromise = (async () => {
     try {
       const settings = await getSettings(forceRefresh);
       const available = settings.go2rtc_available === true;
-      go2rtcAvailableCache = available;
-      go2rtcAvailableCacheTime = nowMilliseconds();
+      if (go2rtcAvailableInflight === requestPromise) {
+        go2rtcAvailableCache = available;
+        go2rtcAvailableCacheTime = nowMilliseconds();
+      }
 
       if (!available) {
         console.warn('go2rtc is not currently ready');
@@ -227,19 +229,26 @@ export async function isGo2rtcAvailable(forceRefresh: boolean = false): Promise<
       // respond to health checks even though it is serving streams correctly.
       if (go2rtcAvailableCache === true) {
         console.warn(`go2rtc health check failed (${(error as Error).message}) but was previously available — assuming still up`);
-        go2rtcAvailableCacheTime = nowMilliseconds(); // reset TTL so we don't spam retries
+        if (go2rtcAvailableInflight === requestPromise) {
+          go2rtcAvailableCacheTime = nowMilliseconds(); // reset TTL so we don't spam retries
+        }
         return true;
       }
       console.warn('go2rtc is not available:', (error as Error).message);
-      go2rtcAvailableCache = false;
-      go2rtcAvailableCacheTime = nowMilliseconds();
+      if (go2rtcAvailableInflight === requestPromise) {
+        go2rtcAvailableCache = false;
+        go2rtcAvailableCacheTime = nowMilliseconds();
+      }
       return false;
     } finally {
-      go2rtcAvailableInflight = null;
+      if (go2rtcAvailableInflight === requestPromise) {
+        go2rtcAvailableInflight = null;
+      }
     }
   })();
 
-  return go2rtcAvailableInflight;
+  go2rtcAvailableInflight = requestPromise;
+  return requestPromise;
 }
 
 /**
