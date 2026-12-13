@@ -21,6 +21,7 @@ import { formatLocalDateTime } from '../../utils/date-utils.ts';
 import { useI18n } from '../../i18n.ts';
 import {
   getReduceMotionPref,
+  isReduceMotionActive,
   setReduceMotionPref,
   applyReduceMotion,
 } from '../../utils/reduceMotion.ts';
@@ -73,6 +74,7 @@ const TAB_DEFS = [
 ];
 
 const VALID_TAB_IDS = new Set(TAB_DEFS.map(t => t.id));
+const DESKTOP_TABS_QUERY = '(min-width: 40rem)'; // Matches the Tailwind sm breakpoint.
 
 /** Read the initial tab from URL hash, defaulting to "general". */
 function readTabFromHash() {
@@ -197,10 +199,20 @@ export function SettingsView() {
 
   // Active tab (synced to window.location.hash) and search query.
   const [activeTab, setActiveTab] = useState(readTabFromHash);
+  const [isDesktopTabsLayout, setIsDesktopTabsLayout] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
   const firstMatchScrolledRef = useRef(false);
+
+  useEffect(() => {
+    if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
+    const layout = window.matchMedia(DESKTOP_TABS_QUERY);
+    const updateLayout = () => setIsDesktopTabsLayout(layout.matches);
+    updateLayout();
+    layout.addEventListener('change', updateLayout);
+    return () => layout.removeEventListener('change', updateLayout);
+  }, []);
 
   // Fetch user role on mount
   useEffect(() => {
@@ -685,7 +697,10 @@ export function SettingsView() {
       // Scroll into view after a tick so tab switch has landed.
       setTimeout(() => {
         try {
-          firstMatch!.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          firstMatch!.scrollIntoView({
+            behavior: isReduceMotionActive() ? 'instant' : 'smooth',
+            block: 'center',
+          });
         } catch (_err) {
           /* no-op for non-DOM env */
         }
@@ -924,6 +939,7 @@ export function SettingsView() {
                 Desktop: vertical pill list. */}
             <div
               role="tablist"
+              aria-orientation={isDesktopTabsLayout ? 'vertical' : 'horizontal'}
               aria-label={t('settings.tabsLabel') !== 'settings.tabsLabel' ? t('settings.tabsLabel') : 'Settings sections'}
               class="flex overflow-x-auto snap-x snap-mandatory gap-2 border-b border-border pb-2 sm:flex-col sm:border-b-0 sm:overflow-x-visible sm:snap-none sm:gap-1"
             >
@@ -938,14 +954,22 @@ export function SettingsView() {
                   : 'sm:hover:bg-muted sm:rounded-md sm:border-b-0 sm:whitespace-normal sm:text-start';
                 const onTabKeyDown = (e: KeyboardEvent) => {
                   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-                  let nextIndex = index;
+                  let nextIndex: number;
                   switch (e.key) {
-                    case 'ArrowRight':
                     case 'ArrowDown':
+                      if (!isDesktopTabsLayout) return;
                       nextIndex = (index + 1) % tabs.length;
                       break;
-                    case 'ArrowLeft':
+                    case 'ArrowRight':
+                      if (isDesktopTabsLayout) return;
+                      nextIndex = (index + 1) % tabs.length;
+                      break;
                     case 'ArrowUp':
+                      if (!isDesktopTabsLayout) return;
+                      nextIndex = (index - 1 + tabs.length) % tabs.length;
+                      break;
+                    case 'ArrowLeft':
+                      if (isDesktopTabsLayout) return;
                       nextIndex = (index - 1 + tabs.length) % tabs.length;
                       break;
                     case 'Home':
