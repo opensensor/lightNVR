@@ -55,16 +55,25 @@ async function openSettings(initial) {
     }}],
   });
   const browser = await chromium.launch({headless: true});
-  const page = await browser.newPage();
-  page.setDefaultTimeout(5000);
-  await page.route('http://fixture.invalid/**', route => route.fulfill({
-    contentType: 'text/html', body: '<style>svg{width:20px;height:20px}</style><div id="root"></div>',
-  }));
-  await page.goto('http://fixture.invalid/#detection');
-  await page.addScriptTag({content: compiled.outputFiles[0].text});
-  await page.locator('#setting-default-detection-threshold').waitFor();
-  await page.waitForFunction(() => document.querySelector('[name="detectionModelsPath"]').value === '/fixture/models-0');
-  return {browser, page};
+  try {
+    const page = await browser.newPage();
+    page.setDefaultTimeout(5000);
+    await page.route('http://fixture.invalid/**', route => route.fulfill({
+      contentType: 'text/html', body: '<style>svg{width:20px;height:20px}</style><div id="root"></div>',
+    }));
+    await page.goto('http://fixture.invalid/#detection');
+    await page.addScriptTag({content: compiled.outputFiles[0].text});
+    await page.locator('#setting-default-detection-threshold').waitFor();
+    await page.waitForFunction(() => document.querySelector('[name="detectionModelsPath"]').value === '/fixture/models-0');
+    return {browser, page};
+  } catch (error) {
+    try {
+      await browser.close();
+    } catch (_) {
+      // Ignore close failures; rethrow original initialization error.
+    }
+    throw error;
+  }
 }
 
 it('retains zero through save, server refetch and a second save', async () => {
