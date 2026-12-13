@@ -793,6 +793,7 @@ target_link_libraries(lightnvr_lib PUBLIC
         ZLIB::ZLIB
         ${SSL_LIBRARIES}
         Threads::Threads
+        atomic
         dl
         m
 )
@@ -857,7 +858,6 @@ set_target_properties(lightnvr rebuild_recordings PROPERTIES
 # Link libraries for main executable
 target_link_libraries(lightnvr
         lightnvr_lib
-        atomic
 )
 
 target_link_libraries(rebuild_recordings PRIVATE lightnvr_lib)
@@ -915,6 +915,11 @@ if(ENABLE_SOD)
         # Set proper RPATH settings for the main executable when using dynamic SOD
         set_target_properties(lightnvr PROPERTIES
                 BUILD_WITH_INSTALL_RPATH TRUE
+                INSTALL_RPATH "$ORIGIN/../lib"
+        )
+        # CMake uses the build-tree SOD path for the standalone build target
+        # and rewrites it to the bundled library path during installation.
+        set_target_properties(rebuild_recordings PROPERTIES
                 INSTALL_RPATH "$ORIGIN/../lib"
         )
 
