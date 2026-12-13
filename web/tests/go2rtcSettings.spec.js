@@ -35,10 +35,11 @@ test('direct playback exchanges a lease for the selected substream', async () =>
   fetchJSON.mockResolvedValueOnce({ go2rtc_direct_playback: true });
   await getSettings(true);
   fetchJSON.mockResolvedValueOnce({ lease: 'test-lease' });
-  const url = await getGo2rtcPlaybackUrl('ws', new URLSearchParams({ src: 'Front door_sub' }));
+  const { url, lease } = await getGo2rtcPlaybackUrl('ws', new URLSearchParams({ src: 'Front door_sub' }));
   expect(url.pathname).toBe('/go2rtc-playback/api/ws');
   expect(url.searchParams.get('src')).toBe('Front door_sub');
-  expect(url.searchParams.get('lease')).toBe('test-lease');
+  expect(url.searchParams.get('lease')).toBeNull();
+  expect(lease).toBe('test-lease');
   expect(fetchJSON).toHaveBeenLastCalledWith('/api/live/direct-playback/lease?src=Front+door_sub',
     expect.objectContaining({ method: 'POST', sensitive: true, cache: 'no-store' }));
 });
@@ -47,8 +48,9 @@ test('WebRTC talkback continues over the dashboard route', async () => {
   fetchJSON.mockResolvedValueOnce({ go2rtc_direct_playback: true });
   await getSettings(true);
   fetchJSON.mockClear();
-  const url = await getGo2rtcPlaybackUrl('webrtc', new URLSearchParams({ src: 'front-door' }), undefined, true);
+  const { url, lease } = await getGo2rtcPlaybackUrl('webrtc', new URLSearchParams({ src: 'front-door' }), undefined, true);
   expect(url.pathname).toBe('/go2rtc/api/webrtc');
   expect(url.searchParams.get('src')).toBe('front-door');
+  expect(lease).toBeNull();
   expect(fetchJSON).not.toHaveBeenCalled();
 });

@@ -239,8 +239,11 @@ export function MSEVideoCell({
     try {
       const effectiveName = useSubStream ? `${stream.name}_sub` : stream.name;
       await streamConnectionGate.run(async (signal) => {
-        const wsUrl = await getGo2rtcPlaybackUrl('ws', new URLSearchParams({ src: effectiveName }), signal);
-        wsUrl.protocol = wsUrl.protocol === 'https:' ? 'wss:' : 'ws:';
+        // Browsers cannot set headers on a WebSocket, so a direct-playback
+        // lease travels in the query string (supported by the playback listener).
+        const playback = await getGo2rtcPlaybackUrl('ws', new URLSearchParams({ src: effectiveName }), signal);
+        const wsUrl = new URL(playback.url.toString().replace(/^http/, 'ws'));
+        if (playback.lease) wsUrl.searchParams.set('lease', playback.lease);
         signal.throwIfAborted();
         // Settled by handleMessage (first media = resolve), handleWsError /
         // handleClose (reject), or the abort listener below.

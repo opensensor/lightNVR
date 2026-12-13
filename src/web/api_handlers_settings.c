@@ -971,6 +971,24 @@ void handle_post_settings(const http_request_t *req, http_response_t *res) {
         return;
     }
 
+    // Preflight: reject enabling external read-only playback while go2rtc is
+    // disabled. Persisting it would silently do nothing (the playback listener
+    // is only started with the managed go2rtc), so refuse the whole update.
+    {
+        const cJSON *direct_playback = cJSON_GetObjectItem(settings, "go2rtc_direct_playback");
+        if (direct_playback && cJSON_IsBool(direct_playback) && cJSON_IsTrue(direct_playback)) {
+            bool go2rtc_enabled_after = g_config.go2rtc_enabled;
+            const cJSON *enabled = cJSON_GetObjectItem(settings, "go2rtc_enabled");
+            if (enabled && cJSON_IsBool(enabled)) go2rtc_enabled_after = cJSON_IsTrue(enabled);
+            if (!go2rtc_enabled_after) {
+                log_warn("Rejected go2rtc_direct_playback=true while go2rtc is disabled");
+                cJSON_Delete(settings);
+                http_response_set_json_error(res, 400, "go2rtc_direct_playback requires go2rtc_enabled");
+                return;
+            }
+        }
+    }
+
     // Preflight: reject an unknown api_detection_format before any setting is
     // applied, so a bad request cannot leave g_config partially updated.
     {

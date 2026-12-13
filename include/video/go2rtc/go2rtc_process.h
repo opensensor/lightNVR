@@ -103,6 +103,21 @@ int go2rtc_process_generate_override_file(const char *override_path);
  */
 const char *go2rtc_process_get_override_path(void);
 
+/**
+ * @brief Validate the configured direct-playback listener ports.
+ *
+ * Reports whether the managed go2rtc can start its playback listeners given
+ * the current go2rtc configuration. Mirrors the rule applied at launch and is
+ * used to surface a warning in the effective-config endpoint when the
+ * listeners will not come up.
+ *
+ * @param have_override true when a user override file is present; the fork
+ *                      binds ICE before the playback listeners in that case,
+ *                      so an ICE/playback port overlap is tolerated.
+ * @return true when the configured playback listener ports are usable
+ */
+bool go2rtc_direct_playback_ports_ok(bool have_override);
+
 /** Copy the final listener policy used by the managed child. Returns false
  * when no managed launch is recorded (including external services), or the
  * output buffer is too small. The policy contains no credentials. */

@@ -96,7 +96,7 @@ beforeAll(async () => {
           };
           export const isGo2rtcAvailable=async()=>true;
           export const getGo2rtcPlaybackUrl=async(endpoint,query)=>
-            new URL('/go2rtc/api/'+endpoint+'?'+query,'http://fixture.invalid');
+            ({ url: new URL('/go2rtc/api/'+endpoint+'?'+query,'http://fixture.invalid'), lease: null });
         ` : args.path.endsWith('player-telemetry.ts') ? `
           export const createPlayerTelemetry=()=>({recordFirstFrame(){},recordRebufferStart(){},recordRebufferEnd(){},destroy(){window.cleanups++;}});
         ` : 'export const t=key=>key;export const useI18n=()=>({t});'

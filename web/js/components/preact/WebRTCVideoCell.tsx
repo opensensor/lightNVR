@@ -916,20 +916,18 @@ export function WebRTCVideoCell({
             async (signal) => {
               signal.throwIfAborted();
               startConnectionTimeout();
-              const url = await getGo2rtcPlaybackUrl(
+              const playback = await getGo2rtcPlaybackUrl(
                 'webrtc', new URLSearchParams({ src: effectiveName }), signal,
                 !audioDisabled && !!stream.backchannel_enabled
               );
               const headers = new Headers({ 'Content-Type': 'application/sdp' });
-              const lease = url.searchParams.get('lease');
-              if (lease) {
-                url.searchParams.delete('lease');
-                headers.set('Authorization', `Bearer ${lease}`);
+              if (playback.lease) {
+                headers.set('Authorization', `Bearer ${playback.lease}`);
               }
-              const response = await fetch(url.toString(), {
+              const response = await fetch(playback.url.toString(), {
                 method: 'POST',
                 headers,
-                credentials: lease ? 'omit' : 'same-origin',
+                credentials: playback.lease ? 'omit' : 'same-origin',
                 redirect: 'error',
                 body: pc.localDescription!.sdp,
                 signal,

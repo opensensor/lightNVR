@@ -16,6 +16,7 @@
 #include "video/go2rtc/go2rtc_process.h"
 #include "utils/yaml_redact.h"
 #include "database/db_system_settings.h"
+#include "core/config.h"
 #define LOG_COMPONENT "SystemAPI"
 #include "core/logger.h"
 #include <cjson/cJSON.h>
@@ -299,6 +300,15 @@ void handle_get_system_go2rtc_effective_config(const http_request_t *req,
         add_warning(warnings, "Managed listener policy is applied after overrides: %s", listener_policy);
     } else {
         add_warning(warnings, "No managed listener policy recorded. External go2rtc services must restrict their own HTTP and RTSP listeners.");
+    }
+    if (g_config.go2rtc_direct_playback) {
+        bool playback_override = override_path && access(override_path, R_OK) == 0;
+        if (!go2rtc_direct_playback_ports_ok(playback_override)) {
+            add_warning(warnings,
+                        "go2rtc_direct_playback is enabled but the playback listener ports are invalid or "
+                        "conflict with managed, web or WebRTC ports; the playback listeners will not start. "
+                        "WebRTC streaming is unaffected.");
+        }
     }
     cJSON *order = cJSON_CreateArray();
     if (order) {

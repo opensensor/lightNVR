@@ -44,6 +44,7 @@ import type {
   VendorFullscreenDocument,
 } from '../../types/live-transport.ts';
 import Hls from 'hls.js';
+import type { LoaderContext } from 'hls.js';
 import { clickOnActivationKey } from '../../utils/a11y.ts';
 
 /**
@@ -283,12 +284,19 @@ export function HLSVideoCell({
       let usingGo2rtc = false;
       // Recovery callbacks also run for the force-native branch below.
       let go2rtcEnabled = false;
+      // Direct-playback lease for the current go2rtc session. Tracked outside
+      // the manifest URL so HTTP requests authenticate with a header instead
+      // of leaking the lease into URLs (browser history, proxy logs). The
+      // hls.js loader and the manifest preflight read this at request time,
+      // so a lease refreshed during recovery is picked up automatically.
+      let playbackLease: string | null = null;
 
       const go2rtcManifestUrl = async () => {
         const query = new URLSearchParams({ src: effectiveName, mp4: 'flac' });
         if (audioDisabled) query.set('video', '');
-        const url = await getGo2rtcPlaybackUrl('stream.m3u8', query, cellAbortRef.current?.signal);
-        return url.toString();
+        const playback = await getGo2rtcPlaybackUrl('stream.m3u8', query, cellAbortRef.current?.signal);
+        playbackLease = playback.lease;
+        return playback.url.toString();
       };
 
       // Check if force native HLS is enabled in settings.
@@ -369,7 +377,10 @@ export function HLSVideoCell({
       try {
         const preflight = await streamConnectionGate.run(
           async (signal) => {
-            const response = await fetch(hlsStreamUrl, { signal });
+            const headers: Record<string, string> = playbackLease
+              ? { Authorization: `Bearer ${playbackLease}` }
+              : {};
+            const response = await fetch(hlsStreamUrl, { signal, headers });
             // fetch resolves at headers; keep the gate slot and timeout until
             // the manifest or error response body has finished arriving.
             const bodyText = await response.text();
@@ -428,9 +439,24 @@ export function HLSVideoCell({
         };
 
         // go2rtc mode: low-latency live source, keep latency tight
-        // Native mode: FFmpeg file-based segments, slightly more tolerant retry settings
+        // Native mode: FFmpeg file-based segments, slightly more tolerant retry settings.
+        // Direct playback authenticates every manifest/segment request with the
+        // lease as a bearer token; the lease is read at request time so recovery
+        // picks up a refreshed lease automatically.
+        const leaseAuth = playbackLease ? {
+          fetchSetup: (context: LoaderContext, initParams: RequestInit = {}) => {
+            const headers = new Headers(initParams.headers);
+            headers.set('Authorization', `Bearer ${playbackLease}`);
+            return new Request(context.url, { ...initParams, headers });
+          },
+          xhrSetup: (xhr: XMLHttpRequest, url: string) => {
+            xhr.open('GET', url, true);
+            xhr.setRequestHeader('Authorization', `Bearer ${playbackLease}`);
+          },
+        } : {};
         const hlsConfig = usingGo2rtc ? {
           ...sharedMemoryConfig,
+          ...leaseAuth,
           liveSyncDurationCount: 2,
           liveMaxLatencyDurationCount: 6,
           liveDurationInfinity: true,
@@ -627,7 +653,10 @@ export function HLSVideoCell({
         // Request CORS media only after the endpoint has passed the fetch preflight.
         // Otherwise keep playback available even if snapshots cannot be exported.
         videoRef.current!.crossOrigin = corsPreflightSucceeded ? 'anonymous' : null;
-        videoRef.current!.src = hlsStreamUrl;
+        // Native HLS cannot send headers, so a direct-playback lease rides in the query.
+        videoRef.current!.src = playbackLease
+          ? `${hlsStreamUrl}&lease=${encodeURIComponent(playbackLease)}`
+          : hlsStreamUrl;
 
         // Store handlers for cleanup
         nativeLoadedHandler = function() {
