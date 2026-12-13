@@ -298,3 +298,35 @@ it('keeps time fields editable and submits zero as a number', async () => {
     }));
   } finally {await browser.close();}
 });
+
+it('keeps saved time settings when blank fields are submitted with another edit', async () => {
+  const {browser, page} = await openSettings({
+    default_detection_threshold:12, detection_grace_period:2, pre_detection_buffer:5, post_detection_buffer:10,
+  });
+  try {
+    await page.locator('#setting-default-detection-threshold').press('Home');
+    const gracePeriod = page.locator('[name="detectionGracePeriod"]');
+    await gracePeriod.fill('');
+    await gracePeriod.dispatchEvent('change');
+    await page.locator('#settings-tab-streams').click();
+    const preBuffer = page.locator('[name="defaultPreBuffer"]');
+    const postBuffer = page.locator('[name="defaultPostBuffer"]');
+    for (const field of [preBuffer, postBuffer]) {
+      await field.fill('');
+      await field.dispatchEvent('change');
+    }
+
+    await page.locator('#save-settings-btn').click();
+    await page.waitForFunction(() => window.saved.length === 1 &&
+      document.querySelector('[name="detectionModelsPath"]').value === '/fixture/models-1');
+    const sent = await page.evaluate(() => window.saved[0]);
+    expect(sent.default_detection_threshold).toBe(0);
+    expect(sent).not.toHaveProperty('detection_grace_period');
+    expect(sent).not.toHaveProperty('pre_detection_buffer');
+    expect(sent).not.toHaveProperty('post_detection_buffer');
+    expect(await preBuffer.inputValue()).toBe('5');
+    expect(await postBuffer.inputValue()).toBe('10');
+    await page.locator('#settings-tab-detection').click();
+    expect(await gracePeriod.inputValue()).toBe('2');
+  } finally {await browser.close();}
+});
