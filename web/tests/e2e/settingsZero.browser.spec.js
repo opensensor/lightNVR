@@ -13,7 +13,7 @@ async function openSettings(initial) {
         import {h,render} from 'preact';
         import {QueryClient,QueryClientProvider} from './js/query-client.ts';
         import {SettingsView} from './js/components/preact/SettingsView.tsx';
-        window.saved=[];
+        window.saved=[];window.messages=[];
         window.serverSettings={...${JSON.stringify(nativeSettings)},log_level:2,storage_path:'/fixture',web_port:8080,
           web_auth_enabled:true,models_path:'/fixture/models-0',${initial}};
         window.fetch=async(input,options={})=>{
@@ -26,7 +26,13 @@ async function openSettings(initial) {
               // A changed response field provides an observable refetch barrier.
               window.serverSettings.models_path='/fixture/models-'+window.saved.length;
               body={success:true,restart_required:false};
-            } else body=window.serverSettings;
+            } else {
+              if(window.pauseSettingsReload) await new Promise(resolve=>{window.resumeSettingsReload=resolve;});
+              if(window.failSettingsReload) return new Response(JSON.stringify({error:'Fixture refresh failed'}),{
+                status:400,headers:{'Content-Type':'application/json'},
+              });
+              body=window.serverSettings;
+            }
           } else if(url.includes('trusted-devices')) body={devices:[]};
           else if(url.includes('/sessions')) body={sessions:[]};
           return new Response(JSON.stringify(body),{status:200,headers:{'Content-Type':'application/json'}});
@@ -38,10 +44,12 @@ async function openSettings(initial) {
     bundle: true, write: false, format: 'iife', jsx: 'automatic', jsxImportSource: 'preact',
     alias: {react: 'preact/compat', 'react-dom': 'preact/compat'},
     plugins: [{name: 'fixture', setup(builder) {
-      builder.onResolve({filter: /(?:i18n\.ts|auth-utils\.ts)$/}, args => ({path: args.path, namespace: 'fixture'}));
+      builder.onResolve({filter: /(?:i18n\.ts|auth-utils\.ts|ToastContainer\.tsx)$/}, args => ({path: args.path, namespace: 'fixture'}));
       builder.onLoad({filter: /.*/, namespace: 'fixture'}, args => ({loader: 'js', contents:
         args.path.endsWith('auth-utils.ts')
           ? 'export const validateSession=async()=>({valid:true,role:"admin"});'
+          : args.path.endsWith('ToastContainer.tsx')
+          ? 'export const showStatusMessage=(...args)=>window.messages.push(args);'
           : 'export const t=key=>key;export const useI18n=()=>({t});',
       }));
     }}],
@@ -87,3 +95,39 @@ it.each([['default_detection_threshold:0', '0'], ['', '50']])(
     } finally {await browser.close();}
   },
 );
+
+it('keeps edits made during the post-save refetch', async () => {
+  const {browser, page} = await openSettings('default_detection_threshold:12');
+  try {
+    await page.evaluate(() => { window.pauseSettingsReload = true; });
+    await page.locator('#setting-default-detection-threshold').press('Home');
+    await page.locator('#save-settings-btn').click();
+    await page.waitForFunction(() => typeof window.resumeSettingsReload === 'function');
+    const gracePeriod = page.locator('[name="detectionGracePeriod"]');
+    await gracePeriod.fill('3');
+    await gracePeriod.dispatchEvent('change');
+    await page.evaluate(() => {
+      window.pauseSettingsReload = false;
+      window.resumeSettingsReload();
+    });
+    await page.waitForFunction(() => document.querySelector('[name="detectionModelsPath"]').value === '/fixture/models-1');
+    expect(await gracePeriod.inputValue()).toBe('3');
+    await page.locator('#save-settings-btn').click();
+    await page.waitForFunction(() => window.saved.length === 2);
+    expect(await page.evaluate(() => window.saved[1].detection_grace_period)).toBe(3);
+  } finally {await browser.close();}
+});
+
+it('reports a failed refresh separately from a successful save and keeps the form available', async () => {
+  const {browser, page} = await openSettings('default_detection_threshold:12');
+  try {
+    await page.evaluate(() => { window.failSettingsReload = true; });
+    const threshold = page.locator('#setting-default-detection-threshold');
+    await threshold.press('Home');
+    await page.locator('#save-settings-btn').click();
+    await page.waitForFunction(() => window.messages.some(([key]) => key === 'settings.savedReloadError'));
+    expect(await page.evaluate(() => window.saved.length)).toBe(1);
+    expect(await threshold.inputValue()).toBe('0');
+    await page.waitForFunction(() => document.querySelector('#save-settings-btn').disabled);
+  } finally {await browser.close();}
+});
