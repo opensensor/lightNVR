@@ -1,1 +1,1 @@
-add_layer2_test(test_db_system_health_incidents)
+add_layer2_test(test_db_system_health_incidents CI_UNIT)

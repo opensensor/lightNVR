@@ -1,1 +1,1 @@
-add_layer2_test(test_system_health_policy)
+add_layer2_test(test_system_health_policy CI_UNIT)

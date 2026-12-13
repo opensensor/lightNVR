@@ -1,1 +1,1 @@
-add_layer2_test(test_system_health_storage)
+add_layer2_test(test_system_health_storage CI_UNIT)

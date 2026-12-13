@@ -1,1 +1,1 @@
-add_layer2_test(test_api_handlers_metrics)
+add_layer2_test(test_api_handlers_metrics CI_UNIT)
