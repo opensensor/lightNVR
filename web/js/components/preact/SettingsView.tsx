@@ -685,7 +685,11 @@ export function SettingsView() {
       // Scroll into view after a tick so tab switch has landed.
       setTimeout(() => {
         try {
-          firstMatch!.scrollIntoView({ behavior: 'smooth', block: 'center' });
+          const reduceMotion = getReduceMotionPref();
+          firstMatch!.scrollIntoView({
+            behavior: reduceMotion ? 'auto' : 'smooth',
+            block: 'center',
+          });
         } catch (_err) {
           /* no-op for non-DOM env */
         }
