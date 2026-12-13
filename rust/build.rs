@@ -31,7 +31,7 @@ fn main() {
     for lib in ["llhttp_lib", "inih_lib", "faac_lib"] {
         println!("cargo:rustc-link-lib=static={lib}");
     }
-    for lib in ["uv", "avformat", "avcodec", "swscale", "swresample", "avutil", "avfilter", "sqlite3", "curl", "z", "mbedtls", "mbedx509", "mbedcrypto", "cjson", "mosquitto", "atomic", "pthread", "dl", "rt", "m"] {
+    for lib in ["uv", "avformat", "avcodec", "swscale", "swresample", "avutil", "avfilter", "sqlite3", "curl", "z", "mbedtls", "mbedx509", "mbedcrypto", "cjson", "mosquitto", "yaml", "atomic", "pthread", "dl", "rt", "m"] {
         println!("cargo:rustc-link-lib={lib}");
     }
     let commit = value("LIGHTNVR_GIT_COMMIT", || {

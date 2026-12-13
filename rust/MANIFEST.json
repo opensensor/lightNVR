@@ -6,7 +6,7 @@
     "rust_edition": "2024",
     "clang_major": 21
   },
-  "toolchain_json_sha256": "d209c76d137638a5a234a3e209bf39225a2c7afe3e202de476fa4f479f93e739",
+  "toolchain_json_sha256": "841f1dd6efe161be57648eb8486e00e3a5e75dda3bfbe3838ed7eeca1032a375",
   "repairs_sha256": "339674f8f817d604a7f6a13569df5a6ec103af0e5b140219a38c94664d640165",
   "translated_not_linked": [
     "src/sod/sod_ingenic_mxu.c",
@@ -810,7 +810,7 @@
       "c": "src/utils/go2rtc_base_path.c",
       "c_sha256": "94d560dea364808f41de5cde5673ccc60492e3ecf3bfedb23470ce32609bd851",
       "rust": "generated/src__utils__go2rtc_base_path.rs",
-      "rust_sha256": "0a0c5172dbb3b107d01388ac84a095bcd56fecdd4ac265a5b3bf83130ee6c79c",
+      "rust_sha256": "3055f9fc8cf009d2b26e17c64222ee1316350c23ca2ba9e9638243e5be328c5f",
       "adapted": false
     },
     {
@@ -859,14 +859,14 @@
       "c": "src/utils/yaml_redact.c",
       "c_sha256": "06600470e4cb5bd23ee628cf719c9e164c3471cb8d35c187a7cd53d47eeda8b7",
       "rust": "generated/src__utils__yaml_redact.rs",
-      "rust_sha256": "65880321113906462625f0827423352e1653082485d1fc177c013c390217be33",
+      "rust_sha256": "460a9dfc2dbec9ce453afc544efe2aae28671c8321034f108e9119772f8a3285",
       "adapted": false
     },
     {
       "c": "src/utils/yaml_validate.c",
       "c_sha256": "4af9f56a3984bfa7338c6a1e4aab4133c5800cfa0cfe64343fe423cca7cdfcb2",
       "rust": "generated/src__utils__yaml_validate.rs",
-      "rust_sha256": "229a48c7cafb06b3a2b73133f17fca26f1ce0ce50aeaf466f0879fb092f5a3a3",
+      "rust_sha256": "a0c6643834444b4e21d22c2d33a27fc2df30390c4ab9c4d26c2e5025becf48b3",
       "adapted": false
     },
     {
