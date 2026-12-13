@@ -138,5 +138,37 @@ it('reports a failed refresh separately from a successful save and keeps the for
     expect(await page.evaluate(() => window.saved.length)).toBe(1);
     expect(await threshold.inputValue()).toBe('0');
     await page.waitForFunction(() => document.querySelector('#save-settings-btn').disabled);
+
+    const gracePeriod = page.locator('[name="detectionGracePeriod"]');
+    await gracePeriod.fill('3');
+    await gracePeriod.dispatchEvent('change');
+    await page.evaluate(() => {
+      window.failSettingsReload = false;
+      window.serverSettings.models_path = '/fixture/models-retried';
+    });
+    await page.getByRole('button', {name:'common.retry', exact:true}).click();
+    await page.waitForFunction(() => document.querySelector('[name="detectionModelsPath"]').value === '/fixture/models-retried');
+    expect(await gracePeriod.inputValue()).toBe('3');
+    expect(await page.locator('#save-settings-btn').isEnabled()).toBe(true);
+  } finally {await browser.close();}
+});
+
+it('moves keyboard focus and selection together in the settings tabs', async () => {
+  const {browser, page} = await openSettings('');
+  try {
+    const tabs = page.getByRole('tablist', {name:'Settings sections'}).getByRole('tab');
+    const first = tabs.first();
+    const last = tabs.last();
+    const active = page.locator('#settings-tab-detection');
+    expect(await active.getAttribute('tabindex')).toBe('0');
+    expect(await first.getAttribute('tabindex')).toBe('-1');
+
+    await active.press('End');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-selected') === 'true');
+    expect(await last.evaluate(tab => tab === document.activeElement)).toBe(true);
+    await last.press('ArrowRight');
+    await page.waitForFunction(() => document.activeElement?.getAttribute('aria-selected') === 'true');
+    expect(await first.evaluate(tab => tab === document.activeElement)).toBe(true);
+    expect(await last.getAttribute('tabindex')).toBe('-1');
   } finally {await browser.close();}
 });
