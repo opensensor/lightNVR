@@ -127,10 +127,17 @@ EOF
 cat > "$pkg/DEBIAN/prerm" <<'EOF'
 #!/bin/sh
 set -e
-if command -v systemctl >/dev/null 2>&1; then
-  systemctl stop    lightnvr-rs 2>/dev/null || true
-  systemctl disable lightnvr-rs 2>/dev/null || true
-fi
+case "${1:-}" in
+  remove|purge|deconfigure)
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl stop    lightnvr-rs 2>/dev/null || true
+      systemctl disable lightnvr-rs 2>/dev/null || true
+    fi
+    ;;
+  upgrade|failed-upgrade|abort-upgrade|abort-remove|abort-deconfigure|*)
+    :
+    ;;
+esac
 EOF
 chmod 0755 "$pkg/DEBIAN/postinst" "$pkg/DEBIAN/prerm"
 
