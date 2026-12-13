@@ -252,11 +252,19 @@ export function SettingsView() {
       }
       saveAcceptedRef.current = true;
       baselineRef.current = submittedSnapshotRef.current;
-      void refetch().finally(() => {
-        saveInFlightRef.current = false;
-        saveAcceptedRef.current = false;
-        submittedSnapshotRef.current = null;
-      });
+      void refetch()
+        .then(() => {
+          saveInFlightRef.current = false;
+          saveAcceptedRef.current = false;
+          // Keep submittedSnapshotRef until the settings hydration effect
+          // has merged the refreshed server payload.
+        })
+        .catch((refetchError) => {
+          saveInFlightRef.current = false;
+          saveAcceptedRef.current = false;
+          console.error('Error refetching settings after save:', refetchError);
+          showStatusMessage(t('settings.saveError', { message: t('settings.reloadError') }));
+        });
     },
     onError: (error) => {
       saveInFlightRef.current = false;
