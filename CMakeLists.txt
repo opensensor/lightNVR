@@ -187,7 +187,7 @@ endif()
 option(ENABLE_AUDIO_FILTERS "Enable libavfilter audio filters (voice enhancement)" ON)
 option(ENABLE_AUDIO_DENOISE "Include the afftdn denoiser in voice enhancement" ${LIGHTNVR_OPTIONAL_FEATURE_DEFAULT})
 if(ENABLE_AUDIO_FILTERS)
-    pkg_check_modules(AVFILTER QUIET libavfilter>=10)
+    pkg_check_modules(AVFILTER QUIET IMPORTED_TARGET libavfilter>=10)
     if(AVFILTER_FOUND)
         message(STATUS "Found libavfilter: ${AVFILTER_VERSION} (denoise: ${ENABLE_AUDIO_DENOISE})")
         add_compile_definitions(LIGHTNVR_HAVE_AVFILTER=1
@@ -782,6 +782,10 @@ target_include_directories(lightnvr_lib PRIVATE ${HTTP_BACKEND_INCLUDE_DIRS})
 # Publish core link dependencies for the static library so downstream
 # test binaries and utilities automatically receive the libraries needed
 # by objects pulled from lightnvr_lib.
+if(ENABLE_AUDIO_FILTERS AND AVFILTER_FOUND)
+    # Filters depend on the base FFmpeg libraries, so list them first for static linking.
+    target_link_libraries(lightnvr_lib PUBLIC PkgConfig::AVFILTER)
+endif()
 target_link_libraries(lightnvr_lib PUBLIC
         ${HTTP_BACKEND_LIBS}
         inih_lib
@@ -803,9 +807,6 @@ target_link_libraries(lightnvr_lib PUBLIC
 option(ENABLE_SENTRY "Build optional Sentry native crash reporting" OFF)
 if(ENABLE_SENTRY)
     include(FetchContent)
-    if(POLICY CMP0097)
-        cmake_policy(SET CMP0097 NEW)
-    endif()
     set(SENTRY_BACKEND "inproc" CACHE STRING "Native crash backend" FORCE)
     set(SENTRY_BUILD_SHARED_LIBS OFF CACHE BOOL "Link Sentry statically" FORCE)
     set(SENTRY_BUILD_EXAMPLES OFF CACHE BOOL "No SDK examples" FORCE)
@@ -877,16 +878,6 @@ if(YAML_FOUND)
     endif()
     target_link_libraries(lightnvr_lib PUBLIC ${YAML_LIBRARIES})
     target_link_libraries(lightnvr ${YAML_LIBRARIES})
-endif()
-
-# Link libavfilter if enabled (voice enhancement)
-if(ENABLE_AUDIO_FILTERS AND AVFILTER_FOUND)
-    if(AVFILTER_LIBRARY_DIRS)
-        target_link_directories(lightnvr_lib PUBLIC ${AVFILTER_LIBRARY_DIRS})
-    endif()
-    # NOTE: Link order matters for static archives. AVFILTER_LIBRARIES must be
-    # linked before base FFmpeg dependencies (see FFmpeg link block above).
-    target_include_directories(lightnvr_lib PUBLIC ${AVFILTER_INCLUDE_DIRS})
 endif()
 
 # Link MQTT library if enabled
