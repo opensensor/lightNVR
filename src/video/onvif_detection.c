@@ -1624,7 +1624,7 @@ static bool is_asserted_item_name(const char *name) {
     if (!name) return false;
     static const char *const state_names[] = {
         "IsMotion", "Motion", "MotionAlarm", "State", "Active", "Detected", "IsActive",
-        "Person", "People", "Human", "Vehicle", "Car", "Bicycle", "Face", "Animal", NULL
+        "IsInside", "Person", "People", "Human", "Vehicle", "Car", "Bicycle", "Face", "Animal", NULL
     };
     for (size_t i = 0; state_names[i]; ++i) {
         if (strcasecmp(name, state_names[i]) == 0) return true;
