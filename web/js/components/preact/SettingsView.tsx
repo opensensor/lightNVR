@@ -954,7 +954,7 @@ export function SettingsView() {
                   : 'sm:hover:bg-muted sm:rounded-md sm:border-b-0 sm:whitespace-normal sm:text-start';
                 const onTabKeyDown = (e: KeyboardEvent) => {
                   if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
-                  let nextIndex = index;
+                  let nextIndex: number;
                   switch (e.key) {
                     case 'ArrowDown':
                       if (!isDesktopTabsLayout) return;
