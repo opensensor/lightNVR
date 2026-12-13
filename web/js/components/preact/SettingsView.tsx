@@ -937,6 +937,7 @@ export function SettingsView() {
                   ? 'sm:bg-primary sm:text-primary-foreground sm:rounded-md sm:border-b-0 sm:whitespace-normal sm:text-start sm:shadow-sm'
                   : 'sm:hover:bg-muted sm:rounded-md sm:border-b-0 sm:whitespace-normal sm:text-start';
                 const onTabKeyDown = (e: KeyboardEvent) => {
+                  if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
                   let nextIndex = index;
                   switch (e.key) {
                     case 'ArrowRight':
@@ -956,10 +957,12 @@ export function SettingsView() {
                     default:
                       return;
                   }
-                  e.preventDefault();
                   const nextTab = tabs[nextIndex];
+                  if (!nextTab) return;
+                  e.preventDefault();
                   selectTab(nextTab.id);
-                  const tabElements = containerRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                  const tabList = (e.currentTarget as HTMLButtonElement).parentElement;
+                  const tabElements = tabList?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
                   tabElements?.[nextIndex]?.focus();
                 };
                 return (
