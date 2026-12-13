@@ -35,11 +35,30 @@ class Peer {
 function mount(name) {
   const state = [], refs = [], callbacks = [], effects = [];
   let stateIndex, refIndex, callbackIndex, effectIndex, pendingEffects;
+  let renderQueued = false, rendering = false;
   const onTransportFailure = jest.fn();
+  const runRender = () => {
+    if (rendering) {
+      renderQueued = true;
+      return;
+    }
+    do {
+      renderQueued = false;
+      rendering = true;
+      render();
+      rendering = false;
+    } while (renderQueued);
+  };
   const hooks = {
     useState(initial) {
       const cell = state[stateIndex++] ??= { value: typeof initial === 'function' ? initial() : initial };
-      return [cell.value, next => { cell.value = typeof next === 'function' ? next(cell.value) : next; }];
+      return [cell.value, next => {
+        const previous = cell.value;
+        const resolved = typeof next === 'function' ? next(previous) : next;
+        if (Object.is(previous, resolved)) return;
+        cell.value = resolved;
+        runRender();
+      }];
     },
     useRef: current => refs[refIndex++] ??= { current },
     useCallback(fn, deps) {
@@ -99,7 +118,7 @@ function mount(name) {
     }));
     pendingEffects.forEach(run => run());
   };
-  render();
+  runRender();
   const cell = { state, render, onTransportFailure, unmount: () => effects.splice(0).forEach(effect => effect.cleanup?.()) };
   cells.push(cell);
   return cell;
