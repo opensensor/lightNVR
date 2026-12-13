@@ -35,17 +35,17 @@ export async function getSettings(forceRefresh: boolean = false): Promise<Client
     return settingsInflight;
   }
 
-  settingsInflight = fetchJSON<ClientConfig>('/api/client-config', {
+  const requestPromise = fetchJSON<ClientConfig>('/api/client-config', {
     timeout: 10000,
     retries: 1,
     retryDelay: 500
   }).then(settings => {
-    settingsCache = settings;
-    settingsCacheTime = nowMilliseconds();
-    settingsInflight = null;
+    if (settingsInflight === requestPromise) {
+      settingsCache = settings;
+      settingsCacheTime = nowMilliseconds();
+    }
     return settings;
   }).catch(error => {
-    settingsInflight = null;
     console.error('Failed to fetch settings:', error);
 
     // Return cached settings if available, even if stale
@@ -56,9 +56,12 @@ export async function getSettings(forceRefresh: boolean = false): Promise<Client
 
     // Return defaults if no cache available
     return getDefaultSettings();
+  }).finally(() => {
+    if (settingsInflight === requestPromise) settingsInflight = null;
   });
 
-  return settingsInflight;
+  settingsInflight = requestPromise;
+  return requestPromise;
 }
 
 /**
