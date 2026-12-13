@@ -44,6 +44,26 @@ test('an older request cannot overwrite settings from a completed refresh', asyn
   expect(await getSettings()).toBe(refreshed);
 });
 
+test('settings callers share a request without letting it refill a cleared cache', async () => {
+  clearSettingsCache();
+  fetchJSON.mockClear();
+  let finishOlder;
+  fetchJSON.mockReturnValueOnce(new Promise(resolve => { finishOlder = resolve; }));
+  const first = getSettings();
+  const second = getSettings();
+  expect(fetchJSON).toHaveBeenCalledTimes(1);
+
+  clearSettingsCache();
+  const older = { go2rtc_available: false };
+  finishOlder(older);
+  expect(await Promise.all([first, second])).toEqual([older, older]);
+
+  const refreshed = { go2rtc_available: true };
+  fetchJSON.mockResolvedValueOnce(refreshed);
+  expect(await getSettings()).toBe(refreshed);
+  expect(fetchJSON).toHaveBeenCalledTimes(2);
+});
+
 test('an older readiness check cannot overwrite a completed go2rtc refresh', async () => {
   clearSettingsCache();
   let finishOlder;
