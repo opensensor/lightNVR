@@ -12,6 +12,7 @@ const output = buildSync({
 }).outputFiles[0].text;
 
 let gate, connectionMs, cells, peers, requests;
+let originalRTCPeerConnectionDescriptor, originalRTCSessionDescriptionDescriptor;
 const noop = () => {};
 const t = key => key;
 const sameDependencies = (previous, next) => previous && next &&
@@ -152,8 +153,14 @@ beforeEach(() => {
     requests.push(request);
     return request.promise;
   });
-  globalThis.RTCPeerConnection = Peer;
-  globalThis.RTCSessionDescription = class { constructor(value) { Object.assign(this, value); } };
+  originalRTCPeerConnectionDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'RTCPeerConnection');
+  originalRTCSessionDescriptionDescriptor = Object.getOwnPropertyDescriptor(globalThis, 'RTCSessionDescription');
+  Object.defineProperty(globalThis, 'RTCPeerConnection', { configurable: true, writable: true, value: Peer });
+  Object.defineProperty(globalThis, 'RTCSessionDescription', {
+    configurable: true,
+    writable: true,
+    value: class { constructor(value) { Object.assign(this, value); } },
+  });
   for (const method of ['log', 'warn', 'error', 'debug']) jest.spyOn(console, method).mockImplementation(noop);
 });
 
@@ -166,8 +173,16 @@ afterEach(async () => {
     jest.clearAllTimers();
     jest.useRealTimers();
     jest.restoreAllMocks();
-    delete globalThis.RTCPeerConnection;
-    delete globalThis.RTCSessionDescription;
+    if (originalRTCPeerConnectionDescriptor) {
+      Object.defineProperty(globalThis, 'RTCPeerConnection', originalRTCPeerConnectionDescriptor);
+    } else {
+      delete globalThis.RTCPeerConnection;
+    }
+    if (originalRTCSessionDescriptionDescriptor) {
+      Object.defineProperty(globalThis, 'RTCSessionDescription', originalRTCSessionDescriptionDescriptor);
+    } else {
+      delete globalThis.RTCSessionDescription;
+    }
   }
 });
 
