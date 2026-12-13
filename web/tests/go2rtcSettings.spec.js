@@ -57,6 +57,23 @@ test('an older readiness check cannot overwrite a completed go2rtc refresh', asy
   expect(await isGo2rtcAvailable()).toBe(false);
 });
 
+test('a failed readiness refresh keeps a previously confirmed go2rtc service available', async () => {
+  clearSettingsCache();
+  fetchJSON.mockResolvedValueOnce({ go2rtc_available: true });
+  expect(await isGo2rtcAvailable(true)).toBe(true);
+
+  // Settings can have a more recent snapshot than the readiness cache.
+  const lastSettings = { go2rtc_available: false };
+  fetchJSON.mockResolvedValueOnce(lastSettings);
+  await getSettings(true);
+
+  fetchJSON.mockRejectedValueOnce(new Error('temporary request failure'));
+  expect(await isGo2rtcAvailable(true)).toBe(true);
+
+  fetchJSON.mockRejectedValueOnce(new Error('temporary request failure'));
+  expect(await getSettings(true)).toBe(lastSettings);
+});
+
 test('direct playback exchanges a lease for the selected substream', async () => {
   fetchJSON.mockResolvedValueOnce({ go2rtc_direct_playback: true });
   await getSettings(true);
