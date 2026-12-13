@@ -253,6 +253,16 @@ test('the startup deadline leaves an established peer connected', async () => {
   expect(cell.state.some(state => state.value === 'live.connectionTimeoutCheckNetwork')).toBe(false);
 });
 
+test('a successful SDP exchange still times out when ICE never connects', async () => {
+  const cell = mount('ice-timeout');
+  await jest.advanceTimersByTimeAsync(0);
+  respond(requests[0]);
+  await jest.advanceTimersByTimeAsync(0);
+  await jest.advanceTimersByTimeAsync(31000);
+  expect(peers[0].signalingState).toBe('closed');
+  expect(cell.state.some(state => state.value === 'live.connectionTimeoutCheckNetwork')).toBe(true);
+});
+
 test('an ICE disconnect past the grace period retries WebRTC before reporting a transport failure', async () => {
   const cell = mount('recovering');
   await jest.advanceTimersByTimeAsync(0);
