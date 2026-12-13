@@ -434,16 +434,18 @@ export function SettingsView() {
       ...healthSettingsFromResponse(settingsData),
     };
     setSettings(prev => {
+      const previousBaseline = baselineRef.current;
       const serverMerged = { ...prev, ...mappedData };
       baselineRef.current = serverMerged;
 
-      if (!submitted) {
+      const compareSource = submitted ?? previousBaseline;
+      if (!compareSource) {
         return serverMerged;
       }
 
       const preserved = { ...serverMerged };
       for (const key of Object.keys(preserved) as Array<keyof SettingsFormState>) {
-        if (prev[key] !== submitted[key]) {
+        if (prev[key] !== compareSource[key]) {
           Object.assign(preserved, { [key]: prev[key] });
         }
       }
