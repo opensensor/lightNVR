@@ -81,9 +81,7 @@ function parseOptionalInteger(value: string): number | undefined {
   if (trimmed === '') return undefined;
 
   const parsed = Number(trimmed);
-  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) return undefined;
-
-  return parsed;
+  return Number.isSafeInteger(parsed) ? parsed : undefined;
 }
 
 /** Read the initial tab from URL hash, defaulting to "general". */
