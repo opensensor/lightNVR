@@ -31,6 +31,19 @@ test('older servers retain the default prefix', async () => {
   expect(await getGo2rtcBaseUrl()).toBe('http://camera.test:8080/go2rtc');
 });
 
+test('an older request cannot overwrite settings from a completed refresh', async () => {
+  let finishOlder;
+  fetchJSON.mockReturnValueOnce(new Promise(resolve => { finishOlder = resolve; }));
+  const older = getSettings(true);
+  const refreshed = { go2rtc_direct_playback: true };
+  fetchJSON.mockResolvedValueOnce(refreshed);
+  expect(await getSettings(true)).toBe(refreshed);
+
+  finishOlder({ go2rtc_direct_playback: false });
+  await older;
+  expect(await getSettings()).toBe(refreshed);
+});
+
 test('direct playback exchanges a lease for the selected substream', async () => {
   fetchJSON.mockResolvedValueOnce({ go2rtc_direct_playback: true });
   await getSettings(true);
