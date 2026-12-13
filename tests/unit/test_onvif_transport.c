@@ -989,6 +989,22 @@ static void test_motion_requires_asserted_state_not_truthy_metadata(void) {
     TEST_ASSERT_EQUAL_STRING("motion", label);
 }
 
+static void test_field_detector_requires_an_asserted_is_inside_value(void) {
+    char label[32];
+    char xml[384];
+    const char *format =
+        "<Envelope><NotificationMessage><Topic>RuleEngine/FieldDetector/ObjectsInside</Topic>"
+        "<Message><Source><SimpleItem Name=\"IsInside\" Value=\"true\"/></Source>"
+        "<Data><SimpleItem Name=\"IsInside\" Value=\"%s\"/>"
+        "</Data></Message></NotificationMessage></Envelope>";
+
+    snprintf(xml, sizeof(xml), format, "false");
+    TEST_ASSERT_FALSE(has_motion_event(xml, label, sizeof(label)));
+    snprintf(xml, sizeof(xml), format, "true");
+    TEST_ASSERT_TRUE(has_motion_event(xml, label, sizeof(label)));
+    TEST_ASSERT_EQUAL_STRING("motion", label);
+}
+
 static void test_class_flags_ignore_camera_metadata(void) {
     char label[32];
     const char *metadata_only =
@@ -1046,6 +1062,7 @@ int main(void) {
     RUN_TEST(test_camera_hostname_accepts_ip_discovery_and_subscription);
     RUN_TEST(test_onvif_camera_logs_redact_query_credentials);
     RUN_TEST(test_motion_requires_asserted_state_not_truthy_metadata);
+    RUN_TEST(test_field_detector_requires_an_asserted_is_inside_value);
     RUN_TEST(test_class_flags_ignore_camera_metadata);
     return UNITY_END();
 }
