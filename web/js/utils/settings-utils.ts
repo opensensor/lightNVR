@@ -16,13 +16,7 @@ const CACHE_TTL = 60000; // 1 minute cache TTL
 // firing a separate /api/client-config request before the first response returns.
 let settingsInflight: Promise<ClientConfig> | null = null;
 
-/**
- * Fetch settings from the server with caching
- * @param {boolean} forceRefresh - Force refresh the cache
- * @param {boolean} propagateFetchErrors - When true, rethrow fetch failures instead of resolving with fallback values
- * @returns {Promise<Object>} - Settings object
- */
-export async function getSettings(forceRefresh: boolean = false, propagateFetchErrors: boolean = false): Promise<ClientConfig> {
+async function fetchClientSettings(forceRefresh: boolean): Promise<ClientConfig> {
   const now = nowMilliseconds();
 
   // Return cached settings if still valid
@@ -46,23 +40,26 @@ export async function getSettings(forceRefresh: boolean = false, propagateFetchE
       settingsCacheTime = nowMilliseconds();
     }
     return settings;
-  }).catch(error => {
-    console.error('Failed to fetch settings:', error);
-
-    // Return cached settings if available, even if stale
-    if (settingsCache) {
-      console.warn('Using stale cached settings');
-      return settingsCache;
-    }
-
-    // Return defaults if no cache available
-    return getDefaultSettings();
   }).finally(() => {
     if (settingsInflight === requestPromise) settingsInflight = null;
   });
 
   settingsInflight = requestPromise;
   return requestPromise;
+}
+
+/** Fetch client settings, falling back to the last known settings or defaults. */
+export async function getSettings(forceRefresh = false): Promise<ClientConfig> {
+  try {
+    return await fetchClientSettings(forceRefresh);
+  } catch (error) {
+    console.error('Failed to fetch settings:', error);
+    if (settingsCache) {
+      console.warn('Using stale cached settings');
+      return settingsCache;
+    }
+    return getDefaultSettings();
+  }
 }
 
 /**
@@ -210,7 +207,7 @@ export async function isGo2rtcAvailable(forceRefresh: boolean = false): Promise<
     return go2rtcAvailableInflight;
   }
 
-  const requestPromise = getSettings(forceRefresh, true)
+  const requestPromise = fetchClientSettings(forceRefresh)
     .then(settings => {
       const available = settings.go2rtc_available === true;
       if (!available) {
