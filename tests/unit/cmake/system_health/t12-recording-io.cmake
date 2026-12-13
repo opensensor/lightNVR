@@ -10,3 +10,4 @@ set_target_properties(test_recording_io_metrics PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}/bin"
 )
 add_test(NAME test_recording_io_metrics COMMAND test_recording_io_metrics)
+lightnvr_ci_test(test_recording_io_metrics CI_UNIT)

@@ -1,1 +1,1 @@
-add_layer2_test(test_system_health_types)
+add_layer2_test(test_system_health_types CI_UNIT)

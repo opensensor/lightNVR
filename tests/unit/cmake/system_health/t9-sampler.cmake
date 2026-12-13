@@ -1,2 +1,2 @@
-add_layer2_test(test_system_health_sampler)
-add_layer2_test(test_health_helper_runner)
+add_layer2_test(test_system_health_sampler CI_UNIT)
+add_layer2_test(test_health_helper_runner CI_UNIT)

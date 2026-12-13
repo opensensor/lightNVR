@@ -1,1 +1,1 @@
-add_layer2_test(test_system_health_self_observability)
+add_layer2_test(test_system_health_self_observability CI_UNIT)
