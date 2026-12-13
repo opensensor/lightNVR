@@ -47,14 +47,18 @@ function mount(name) {
   };
   const hooks = {
     useState(initial) {
-      const cell = state[stateIndex++] ??= { value: typeof initial === 'function' ? initial() : initial };
-      return [cell.value, next => {
-        const previous = cell.value;
-        const resolved = typeof next === 'function' ? next(previous) : next;
-        if (Object.is(previous, resolved)) return;
-        cell.value = resolved;
-        scheduleRender();
-      }];
+      const cell = state[stateIndex++] ??= (() => {
+        const created = { value: typeof initial === 'function' ? initial() : initial };
+        created.set = next => {
+          const previous = created.value;
+          const resolved = typeof next === 'function' ? next(previous) : next;
+          if (Object.is(previous, resolved)) return;
+          created.value = resolved;
+          scheduleRender();
+        };
+        return created;
+      })();
+      return [cell.value, cell.set];
     },
     useRef: current => refs[refIndex++] ??= { current },
     useCallback(fn, deps) {
