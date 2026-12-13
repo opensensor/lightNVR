@@ -16,6 +16,32 @@ const CACHE_TTL = 60000; // 1 minute cache TTL
 // firing a separate /api/client-config request before the first response returns.
 let settingsInflight: Promise<ClientConfig> | null = null;
 
+/**
+ * Test helper: reset module-level settings state.
+ * This is intentionally exported so concurrency tests can start from a known
+ * empty cache/in-flight baseline.
+ */
+export function __resetSettingsStateForTests(): void {
+  settingsCache = null;
+  settingsCacheTime = 0;
+  settingsInflight = null;
+}
+
+/**
+ * Test helper: inspect whether cache/in-flight state is currently populated.
+ */
+export function __getSettingsStateForTests(): {
+  hasCache: boolean;
+  cacheTime: number;
+  hasInflight: boolean;
+} {
+  return {
+    hasCache: settingsCache !== null,
+    cacheTime: settingsCacheTime,
+    hasInflight: settingsInflight !== null
+  };
+}
+
 async function fetchClientSettings(forceRefresh: boolean): Promise<ClientConfig> {
   const now = nowMilliseconds();
 
