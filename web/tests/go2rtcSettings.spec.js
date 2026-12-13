@@ -44,19 +44,48 @@ test('an older request cannot overwrite settings from a completed refresh', asyn
   expect(await getSettings()).toBe(refreshed);
 });
 
-test('settings callers share a request without letting it refill a cleared cache', async () => {
+test('concurrent settings callers share one fetch and receive its result', async () => {
+  clearSettingsCache();
+  fetchJSON.mockClear();
+  const settings = { go2rtc_available: true };
+  fetchJSON.mockResolvedValueOnce(settings);
+
+  const first = getSettings();
+  const second = getSettings();
+  expect(fetchJSON).toHaveBeenCalledTimes(1);
+  expect(await first).toBe(settings);
+  expect(await second).toBe(settings);
+  expect(fetchJSON).toHaveBeenCalledTimes(1);
+});
+
+test('a rejected shared settings request lets a later caller retry', async () => {
+  clearSettingsCache();
+  fetchJSON.mockClear();
+  fetchJSON.mockRejectedValueOnce(new Error('temporary request failure'));
+
+  const first = getSettings();
+  const second = getSettings();
+  expect(fetchJSON).toHaveBeenCalledTimes(1);
+  const fallback = expect.objectContaining({ go2rtc_api_port: 1984 });
+  expect(await Promise.all([first, second])).toEqual([fallback, fallback]);
+
+  const recovered = { go2rtc_api_port: 31984 };
+  fetchJSON.mockResolvedValueOnce(recovered);
+  expect(await getSettings()).toBe(recovered);
+  expect(fetchJSON).toHaveBeenCalledTimes(2);
+});
+
+test('a pending settings request cannot refill a cleared cache', async () => {
   clearSettingsCache();
   fetchJSON.mockClear();
   let finishOlder;
   fetchJSON.mockReturnValueOnce(new Promise(resolve => { finishOlder = resolve; }));
-  const first = getSettings();
-  const second = getSettings();
-  expect(fetchJSON).toHaveBeenCalledTimes(1);
+  const request = getSettings();
 
   clearSettingsCache();
   const older = { go2rtc_available: false };
   finishOlder(older);
-  expect(await Promise.all([first, second])).toEqual([older, older]);
+  expect(await request).toBe(older);
 
   const refreshed = { go2rtc_available: true };
   fetchJSON.mockResolvedValueOnce(refreshed);

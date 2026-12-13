@@ -330,3 +330,23 @@ it('keeps saved time settings when blank fields are submitted with another edit'
     expect(await gracePeriod.inputValue()).toBe('2');
   } finally {await browser.close();}
 });
+
+it('saves whole timing values in exponent notation and omits fractions', async () => {
+  const {browser, page} = await openSettings({pre_detection_buffer:5, post_detection_buffer:10});
+  try {
+    await page.locator('#settings-tab-streams').click();
+    const preBuffer = page.locator('[name="defaultPreBuffer"]');
+    const postBuffer = page.locator('[name="defaultPostBuffer"]');
+    await preBuffer.fill('2e1');
+    await preBuffer.dispatchEvent('change');
+    await postBuffer.fill('12.5');
+    await postBuffer.dispatchEvent('change');
+    await page.locator('#save-settings-btn').click();
+    await page.waitForFunction(() => window.saved.length === 1 &&
+      document.querySelector('[name="detectionModelsPath"]').value === '/fixture/models-1');
+    const sent = await page.evaluate(() => window.saved[0]);
+    expect(sent.pre_detection_buffer).toBe(20);
+    expect(sent).not.toHaveProperty('post_detection_buffer');
+    expect(await postBuffer.inputValue()).toBe('10');
+  } finally {await browser.close();}
+});
