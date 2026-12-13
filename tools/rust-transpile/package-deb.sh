@@ -30,8 +30,8 @@ cat > "$pkg/etc/lightnvr/go2rtc/go2rtc.yaml" <<'EOF'
 # See https://github.com/AlexxIT/go2rtc for documentation
 
 api:
-  listen: :1984
-  origin: "*"
+  listen: 127.0.0.1:1984
+  origin: "http://127.0.0.1:1984"
 
 webrtc:
   ice_servers:
