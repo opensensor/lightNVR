@@ -793,6 +793,7 @@ target_link_libraries(lightnvr_lib PUBLIC
         ZLIB::ZLIB
         ${SSL_LIBRARIES}
         Threads::Threads
+        atomic
         dl
         m
 )
@@ -859,10 +860,6 @@ target_link_libraries(lightnvr
         lightnvr_lib
 )
 
-# libatomic is required by lightnvr_lib on some architectures/toolchains;
-# publish it transitively so all lightnvr_lib consumers receive it.
-target_link_libraries(lightnvr_lib PUBLIC atomic)
-
 target_link_libraries(rebuild_recordings PRIVATE lightnvr_lib)
 
 # Link cJSON (system library)
@@ -915,9 +912,14 @@ if(ENABLE_SOD)
     if(SOD_DYNAMIC_LINK)
         message(STATUS "Using dynamic linking for SOD library (built from source)")
 
-        # Set proper RPATH settings for executables when using dynamic SOD
-        set_target_properties(lightnvr rebuild_recordings PROPERTIES
+        # Set proper RPATH settings for the main executable when using dynamic SOD
+        set_target_properties(lightnvr PROPERTIES
                 BUILD_WITH_INSTALL_RPATH TRUE
+                INSTALL_RPATH "$ORIGIN/../lib"
+        )
+        # CMake uses the build-tree SOD path for the standalone build target
+        # and rewrites it to the bundled library path during installation.
+        set_target_properties(rebuild_recordings PROPERTIES
                 INSTALL_RPATH "$ORIGIN/../lib"
         )
 
@@ -939,7 +941,6 @@ if(ENABLE_SOD)
         # Additional direct RPATH via linker flags for older systems
         if(UNIX AND NOT APPLE)
             target_link_options(lightnvr PRIVATE "LINKER:-rpath,\$ORIGIN/../src/sod:\$ORIGIN/../lib")
-            target_link_options(rebuild_recordings PRIVATE "LINKER:-rpath,\$ORIGIN/../src/sod:\$ORIGIN/../lib")
         endif()
 
 
