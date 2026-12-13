@@ -607,12 +607,26 @@ export function SettingsView() {
   };
 
   // Shared input handlers (passed to every tab via props).
+  const NUMERIC_INPUT_FIELDS = new Set([
+    'detectionGracePeriod',
+    'defaultPreBuffer',
+  ]);
+
   const handleInputChange = (e: Event | SettingsFieldChange) => {
-    const { name, value, type, checked } = e.target as SettingsFieldTarget;
-    setSettings(prev => ({
-      ...prev,
-      [name]: type === 'checkbox' ? checked : value
-    }));
+    const { name, value: rawValue, type, checked } = e.target as SettingsFieldTarget;
+    setSettings(prev => {
+      let nextValue: string | number | boolean = rawValue;
+      if (type === 'checkbox') {
+        nextValue = checked;
+      } else if (NUMERIC_INPUT_FIELDS.has(name)) {
+        const parsed = Number(rawValue);
+        nextValue = Number.isFinite(parsed) ? parsed : (prev[name as keyof SettingsFormState] as number);
+      }
+      return {
+        ...prev,
+        [name]: nextValue
+      };
+    });
   };
 
   const handleThresholdChange = (e: Event) => {
