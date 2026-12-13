@@ -646,6 +646,7 @@
   "settings.empty": "No settings available. Please try again later.",
   "settings.saved": "Settings saved successfully",
   "settings.savedRestart": "Settings saved. Restart required for runtime capacity changes.",
+  "settings.savedReloadError": "Settings saved, but the latest settings could not be loaded.",
   "settings.saveError": "Error saving settings: {message}",
   "settings.restartRequired": "Restart required",
   "settings.restartNotice": "Restart LightNVR before runtime capacity changes take effect.",

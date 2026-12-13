@@ -9,7 +9,7 @@ import {getSystemSettings,updateSystemSettings} from '../../api/system.ts';
  * chrome that wraps the tabs.
  */
 
-import { useState, useEffect, useMemo, useRef } from 'preact/hooks';
+import { useState, useEffect, useMemo, useRef, useCallback } from 'preact/hooks';
 import { showStatusMessage } from './ToastContainer.tsx';
 import { ContentLoader } from './LoadingIndicator.tsx';
 import { useQuery, useMutation } from '../../query-client.ts';
@@ -192,9 +192,8 @@ export function SettingsView() {
   // The save button is disabled until `settings` differs from this reference.
   const baselineRef = useRef<SettingsFormState | null>(null);
   const [isDirty, setIsDirty] = useState(false);
-  const saveInFlightRef = useRef(false);
-  const saveAcceptedRef = useRef(false);
   const submittedSnapshotRef = useRef<SettingsFormState | null>(null);
+  const hydratedDataRef = useRef<SettingsResponse | undefined>(undefined);
 
   // Active tab (synced to window.location.hash) and search query.
   const [activeTab, setActiveTab] = useState(readTabFromHash);
@@ -243,24 +242,29 @@ export function SettingsView() {
     mutationFn: async (mappedSettings) => {
       return await updateSystemSettings(mappedSettings);
     },
-    onSuccess: (response) => {
+    onSuccess: async (response) => {
       if (response?.restart_required) {
         setRestartNotice(t('settings.restartNotice'));
         showStatusMessage(t('settings.savedRestart'), 'warning', 7000);
       } else {
         showStatusMessage(t('settings.saved'));
       }
-      saveAcceptedRef.current = true;
-      baselineRef.current = submittedSnapshotRef.current;
-      void refetch().finally(() => {
-        saveInFlightRef.current = false;
-        saveAcceptedRef.current = false;
+      const submitted = submittedSnapshotRef.current;
+      baselineRef.current = submitted;
+      try {
+        const refreshed = await refetch({ throwOnError: true });
+        if (refreshed.data) hydrateSettings(refreshed.data, submitted);
+      } catch (refetchError) {
+        console.error('Error refetching settings after save:', refetchError);
+        showStatusMessage(t('settings.savedReloadError'), 'warning');
+        // Recheck dirtiness against the accepted submission even if the form
+        // received no new data and the user made no edits during the save.
+        setSettings(prev => ({ ...prev }));
+      } finally {
         submittedSnapshotRef.current = null;
-      });
+      }
     },
     onError: (error) => {
-      saveInFlightRef.current = false;
-      saveAcceptedRef.current = false;
       submittedSnapshotRef.current = null;
       console.error('Error saving settings:', error);
       showStatusMessage(t('settings.saveError', { message: error.message }));
@@ -323,8 +327,8 @@ export function SettingsView() {
   };
 
   // Map server response → local `settings` shape and stash baseline for dirty tracking.
-  useEffect(() => {
-    if (!settingsData) return;
+  const hydrateSettings = useCallback((settingsData: SettingsResponse, submitted: SettingsFormState | null = null) => {
+    hydratedDataRef.current = settingsData;
     const mappedData = {
       logLevel: settingsData.log_level?.toString() || '',
       syslogEnabled: settingsData.syslog_enabled || false,
@@ -433,11 +437,10 @@ export function SettingsView() {
       const serverMerged = { ...prev, ...mappedData };
       baselineRef.current = serverMerged;
 
-      if (!saveInFlightRef.current || !submittedSnapshotRef.current) {
+      if (!submitted) {
         return serverMerged;
       }
 
-      const submitted = submittedSnapshotRef.current;
       const preserved = { ...serverMerged };
       for (const key of Object.keys(preserved) as Array<keyof SettingsFormState>) {
         if (prev[key] !== submitted[key]) {
@@ -446,12 +449,13 @@ export function SettingsView() {
       }
       return preserved;
     });
-    if (saveAcceptedRef.current) {
-      saveInFlightRef.current = false;
-      saveAcceptedRef.current = false;
-      submittedSnapshotRef.current = null;
+  }, []);
+
+  useEffect(() => {
+    if (settingsData && settingsData !== hydratedDataRef.current && !submittedSnapshotRef.current) {
+      hydrateSettings(settingsData);
     }
-  }, [settingsData]);
+  }, [settingsData, hydrateSettings]);
 
   // Shallow-diff settings vs baseline to drive the sticky-save enabled state.
   useEffect(() => {
@@ -548,7 +552,7 @@ export function SettingsView() {
       detection_engine_threads: parseInt(settings.detectionEngineThreads as string, 10) || 1,
       detection_engine_delegate: settings.detectionEngineDelegate || 'xnnpack',
       go2rtc_enabled: settings.go2rtcEnabled,
-      go2rtc_direct_playback: settings.go2rtcDirectPlayback,
+      go2rtc_direct_playback: settings.go2rtcEnabled && settings.go2rtcDirectPlayback,
       go2rtc_direct_playback_demo: settings.go2rtcDirectPlaybackDemo,
       go2rtc_binary_path: settings.go2rtcBinaryPath,
       go2rtc_config_dir: settings.go2rtcConfigDir,
@@ -586,8 +590,6 @@ export function SettingsView() {
       ...healthSettingsToPayload(settings),
     };
     submittedSnapshotRef.current = settings;
-    saveInFlightRef.current = true;
-    saveAcceptedRef.current = false;
     return saveSettingsMutation.mutateAsync(mappedSettings);
   };
 
@@ -870,7 +872,7 @@ export function SettingsView() {
       </div>}
       <ContentLoader
         isLoading={isLoading}
-        hasData={!!settingsData && !settingsError}
+        hasData={!!settingsData}
         loadingMessage={t('settings.loading')}
         emptyMessage={t('settings.empty')}
       >
