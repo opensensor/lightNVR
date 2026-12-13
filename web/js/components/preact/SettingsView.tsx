@@ -925,7 +925,7 @@ export function SettingsView() {
               aria-label={t('settings.tabsLabel') !== 'settings.tabsLabel' ? t('settings.tabsLabel') : 'Settings sections'}
               class="flex overflow-x-auto snap-x snap-mandatory gap-2 border-b border-border pb-2 sm:flex-col sm:border-b-0 sm:overflow-x-visible sm:snap-none sm:gap-1"
             >
-              {tabs.map((tab) => {
+              {tabs.map((tab, index) => {
                 const isActive = tab.id === activeTab;
                 const baseCls = 'px-4 py-2 text-sm font-medium transition-colors snap-start shrink-0 min-h-11 whitespace-nowrap';
                 const mobileCls = isActive
@@ -934,6 +934,32 @@ export function SettingsView() {
                 const desktopCls = isActive
                   ? 'sm:bg-primary sm:text-primary-foreground sm:rounded-md sm:border-b-0 sm:whitespace-normal sm:text-start sm:shadow-sm'
                   : 'sm:hover:bg-muted sm:rounded-md sm:border-b-0 sm:whitespace-normal sm:text-start';
+                const onTabKeyDown = (e: KeyboardEvent) => {
+                  let nextIndex = index;
+                  switch (e.key) {
+                    case 'ArrowRight':
+                    case 'ArrowDown':
+                      nextIndex = (index + 1) % tabs.length;
+                      break;
+                    case 'ArrowLeft':
+                    case 'ArrowUp':
+                      nextIndex = (index - 1 + tabs.length) % tabs.length;
+                      break;
+                    case 'Home':
+                      nextIndex = 0;
+                      break;
+                    case 'End':
+                      nextIndex = tabs.length - 1;
+                      break;
+                    default:
+                      return;
+                  }
+                  e.preventDefault();
+                  const nextTab = tabs[nextIndex];
+                  selectTab(nextTab.id);
+                  const tabElements = containerRef.current?.querySelectorAll<HTMLButtonElement>('[role="tab"]');
+                  tabElements?.[nextIndex]?.focus();
+                };
                 return (
                   <button
                     key={tab.id}
@@ -942,8 +968,10 @@ export function SettingsView() {
                     id={`settings-tab-${tab.id}`}
                     aria-selected={isActive}
                     aria-controls={`settings-panel-${tab.id}`}
+                    tabIndex={isActive ? 0 : -1}
                     class={`${baseCls} ${mobileCls} ${desktopCls}`}
                     onClick={() => selectTab(tab.id)}
+                    onKeyDown={onTabKeyDown}
                   >
                     {tab.label}
                   </button>
