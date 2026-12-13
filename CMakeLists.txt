@@ -912,8 +912,8 @@ if(ENABLE_SOD)
     if(SOD_DYNAMIC_LINK)
         message(STATUS "Using dynamic linking for SOD library (built from source)")
 
-        # Set proper RPATH settings for the main executable when using dynamic SOD
-        set_target_properties(lightnvr PROPERTIES
+        # Set proper RPATH settings for executables when using dynamic SOD
+        set_target_properties(lightnvr rebuild_recordings PROPERTIES
                 BUILD_WITH_INSTALL_RPATH TRUE
                 INSTALL_RPATH "$ORIGIN/../lib"
         )
@@ -936,6 +936,7 @@ if(ENABLE_SOD)
         # Additional direct RPATH via linker flags for older systems
         if(UNIX AND NOT APPLE)
             target_link_options(lightnvr PRIVATE "LINKER:-rpath,\$ORIGIN/../src/sod:\$ORIGIN/../lib")
+            target_link_options(rebuild_recordings PRIVATE "LINKER:-rpath,\$ORIGIN/../src/sod:\$ORIGIN/../lib")
         endif()
 
 
