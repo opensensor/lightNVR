@@ -135,14 +135,17 @@ beforeEach(() => {
 });
 
 afterEach(async () => {
-  cells.forEach(cell => cell.unmount());
-  await jest.advanceTimersByTimeAsync(0);
-  expect(gate.getStats()).toEqual({ active: 0, queued: 0 });
-  jest.clearAllTimers();
-  jest.useRealTimers();
-  jest.restoreAllMocks();
-  delete globalThis.RTCPeerConnection;
-  delete globalThis.RTCSessionDescription;
+  try {
+    cells.forEach(cell => cell.unmount());
+    await jest.advanceTimersByTimeAsync(0);
+    expect(gate.getStats()).toEqual({ active: 0, queued: 0 });
+  } finally {
+    jest.clearAllTimers();
+    jest.useRealTimers();
+    jest.restoreAllMocks();
+    delete globalThis.RTCPeerConnection;
+    delete globalThis.RTCSessionDescription;
+  }
 });
 
 test('four cameras can finish signaling after ten seconds within the configured deadline', async () => {
