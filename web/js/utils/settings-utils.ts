@@ -11,9 +11,6 @@ import type { ClientConfig } from '../types/core.ts';
 let settingsCache: ClientConfig | null = null;
 let settingsCacheTime = 0;
 const CACHE_TTL = 60000; // 1 minute cache TTL
-// Monotonic generation for completed settings refreshes.
-// Used by derived caches (e.g. go2rtc availability) to avoid stale writes.
-let settingsGeneration = 0;
 
 // In-flight promise deduplication: prevents N concurrent callers from each
 // firing a separate /api/client-config request before the first response returns.
@@ -210,9 +207,13 @@ export async function isGo2rtcAvailable(forceRefresh: boolean = false): Promise<
     return go2rtcAvailableInflight;
   }
 
-  const generationAtStart = settingsGeneration;
+  // A failed refresh can only extend the cached result if the settings
+  // snapshot it started with is still current. A successful check must use
+  // the snapshot that won the settings refresh.
+  let sourceSettings = settingsCache;
   const requestPromise = fetchClientSettings(forceRefresh)
     .then(settings => {
+      sourceSettings = settings;
       const available = settings.go2rtc_available === true;
       if (!available) {
         console.warn('go2rtc is not currently ready');
@@ -232,7 +233,7 @@ export async function isGo2rtcAvailable(forceRefresh: boolean = false): Promise<
       return false;
     })
     .then(available => {
-      if (go2rtcAvailableInflight === requestPromise && settingsGeneration === generationAtStart) {
+      if (go2rtcAvailableInflight === requestPromise && settingsCache === sourceSettings) {
         go2rtcAvailableCache = available;
         go2rtcAvailableCacheTime = nowMilliseconds();
       }
@@ -276,7 +277,6 @@ export async function isForceNativeHls(): Promise<boolean> {
 export function clearSettingsCache(): void {
   settingsCache = null;
   settingsCacheTime = 0;
-  settingsGeneration++;
   settingsInflight = null;
   go2rtcAvailableCache = null;
   go2rtcAvailableCacheTime = 0;

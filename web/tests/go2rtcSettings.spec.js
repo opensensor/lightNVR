@@ -57,6 +57,19 @@ test('an older readiness check cannot overwrite a completed go2rtc refresh', asy
   expect(await isGo2rtcAvailable()).toBe(false);
 });
 
+test('go2rtc readiness ignores a result superseded by a client settings refresh', async () => {
+  clearSettingsCache();
+  let finishOlder;
+  fetchJSON.mockReturnValueOnce(new Promise(resolve => { finishOlder = resolve; }));
+  const older = isGo2rtcAvailable(true);
+  fetchJSON.mockResolvedValueOnce({ go2rtc_available: false });
+  await getSettings(true);
+
+  finishOlder({ go2rtc_available: true });
+  expect(await older).toBe(true);
+  expect(await isGo2rtcAvailable()).toBe(false);
+});
+
 test('a failed readiness refresh keeps a previously confirmed go2rtc service available', async () => {
   clearSettingsCache();
   fetchJSON.mockResolvedValueOnce({ go2rtc_available: true });
