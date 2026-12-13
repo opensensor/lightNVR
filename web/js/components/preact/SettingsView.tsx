@@ -671,8 +671,10 @@ export function SettingsView() {
 
     let firstMatch = null as Element | null;
     nodes.forEach((node) => {
-      const label = (node.getAttribute('data-setting-label') || '').toLowerCase();
-      const matches = label.includes(query);
+      const rawLabelKey = node.getAttribute('data-setting-label') || '';
+      const translatedLabel = t(rawLabelKey, rawLabelKey).toLowerCase();
+      const matches =
+        translatedLabel.includes(query) || rawLabelKey.toLowerCase().includes(query);
       if (matches) {
         node.classList.add('ring-2', 'ring-primary', 'bg-primary/5', 'rounded-md');
         node.classList.remove('opacity-40');
@@ -707,7 +709,7 @@ export function SettingsView() {
       return () => clearTimeout(scrollTimer);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedQuery]);
+  }, [debouncedQuery, t]);
 
   // Memoize tab metadata with live-resolved labels.
   const tabs = useMemo(() => TAB_DEFS.map((tab) => {
