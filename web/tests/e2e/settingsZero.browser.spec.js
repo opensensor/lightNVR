@@ -220,3 +220,23 @@ it.each([['no-preference','smooth'],['reduce','instant']])('settings search uses
     expect(await page.evaluate(() => window.searchScrolls[0])).toBe(behavior);
   } finally {await browser.close();}
 });
+
+it('scrolls to the new settings result when the search term changes', async () => {
+  const {browser, page} = await openSettings('');
+  try {
+    await page.evaluate(() => {
+      window.searchMatches = [];
+      Element.prototype.scrollIntoView = function(options) {
+        if (options?.block === 'center' && this.hasAttribute('data-setting-label')) {
+          window.searchMatches.push(this.getAttribute('data-setting-label'));
+        }
+      };
+    });
+    const search = page.getByPlaceholder('settings.searchPlaceholder');
+    await search.fill('defaultDetectionThreshold');
+    await page.waitForFunction(() => window.searchMatches.includes('settings.defaultDetectionThreshold'));
+    await search.fill('enableGo2rtc');
+    await page.waitForFunction(() => window.searchMatches.includes('settings.enableGo2rtc'));
+    expect(await page.locator('#settings-tab-go2rtc').getAttribute('aria-selected')).toBe('true');
+  } finally {await browser.close();}
+});
