@@ -1,5 +1,5 @@
 // Exercise the real cell's startup effect and shared gate without a camera or
-// browser. The hook fixture lets tests render state changes and flush effects.
+// browser. The hook fixture batches state changes before flushing effects.
 import path from 'node:path';
 import { buildSync } from 'esbuild';
 import * as gateModule from '../js/utils/stream-connection-gate.ts';
@@ -35,11 +35,26 @@ class Peer {
 function mount(name) {
   const state = [], refs = [], callbacks = [], effects = [];
   let stateIndex, refIndex, callbackIndex, effectIndex, pendingEffects;
+  let renderQueued = false, mounted = true;
   const onTransportFailure = jest.fn();
+  const scheduleRender = () => {
+    if (!mounted || renderQueued) return;
+    renderQueued = true;
+    void Promise.resolve().then(() => {
+      renderQueued = false;
+      if (mounted) render();
+    });
+  };
   const hooks = {
     useState(initial) {
       const cell = state[stateIndex++] ??= { value: typeof initial === 'function' ? initial() : initial };
-      return [cell.value, next => { cell.value = typeof next === 'function' ? next(cell.value) : next; }];
+      return [cell.value, next => {
+        const previous = cell.value;
+        const resolved = typeof next === 'function' ? next(previous) : next;
+        if (Object.is(previous, resolved)) return;
+        cell.value = resolved;
+        scheduleRender();
+      }];
     },
     useRef: current => refs[refIndex++] ??= { current },
     useCallback(fn, deps) {
@@ -100,7 +115,11 @@ function mount(name) {
     pendingEffects.forEach(run => run());
   };
   render();
-  const cell = { state, render, onTransportFailure, unmount: () => effects.splice(0).forEach(effect => effect.cleanup?.()) };
+  const unmount = () => {
+    mounted = false;
+    effects.splice(0).forEach(effect => effect.cleanup?.());
+  };
+  const cell = { state, onTransportFailure, unmount };
   cells.push(cell);
   return cell;
 }
@@ -275,7 +294,6 @@ test('a successful SDP exchange still times out when ICE never connects', async 
   await jest.advanceTimersByTimeAsync(0);
   expect(peers[0].setRemoteDescription).toHaveBeenCalledTimes(1);
   await jest.advanceTimersByTimeAsync(30000);
-  cell.render();
   expect(peers[0].signalingState).toBe('closed');
   expect(cell.onTransportFailure).toHaveBeenCalledWith('live.connectionTimeoutCheckNetwork');
 });
@@ -290,7 +308,6 @@ test('an ICE disconnect past the grace period retries WebRTC before reporting a 
   peers[0].iceConnectionState = 'disconnected';
   peers[0].oniceconnectionstatechange();
   await jest.advanceTimersByTimeAsync(5000);
-  cell.render();
   await jest.advanceTimersByTimeAsync(0);
   expect(peers[0].signalingState).toBe('closed');
   expect(peers).toHaveLength(2);
