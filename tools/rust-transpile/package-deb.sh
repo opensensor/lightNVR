@@ -115,7 +115,7 @@ printf '/etc/lightnvr/lightnvr.ini\n/etc/lightnvr/go2rtc/go2rtc.yaml\n' > "$pkg/
 cat > "$pkg/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
-if command -v systemctl >/dev/null 2>&1 && systemctl is-system-running --quiet 2>/dev/null; then
+if command -v systemctl >/dev/null 2>&1; then
   systemctl daemon-reload || true
 fi
 echo "LightNVR (lightnvr-rs) installed."
