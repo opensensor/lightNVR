@@ -197,6 +197,11 @@ unsafe extern "C" {
     ) -> ::core::ffi::c_int;
     unsafe fn go2rtc_process_stop() -> bool;
     unsafe fn go2rtc_process_is_running() -> bool;
+    unsafe fn go2rtc_process_get_listener_policy(
+        policy: *mut ::core::ffi::c_char,
+        capacity: size_t,
+        playback_ports_invalid: *mut bool,
+    ) -> bool;
     unsafe fn go2rtc_process_clear_override_quarantine();
     unsafe fn go2rtc_process_try_get_pid(pid: *mut ::core::ffi::c_int) -> bool;
     unsafe fn go2rtc_api_get_base_path() -> *const ::core::ffi::c_char;
@@ -1931,10 +1936,20 @@ pub unsafe extern "C" fn handle_get_client_config(
         b"go2rtc_available\0".as_ptr() as *const ::core::ffi::c_char,
         go2rtc_available as cJSON_bool,
     );
+    let mut direct_playback: bool = go2rtc_direct_playback_allowed(&raw mut user);
+    if direct_playback {
+        let mut playback_ports_invalid: bool = false;
+        go2rtc_process_get_listener_policy(
+            ::core::ptr::null_mut::<::core::ffi::c_char>(),
+            0 as size_t,
+            &raw mut playback_ports_invalid,
+        );
+        direct_playback = !playback_ports_invalid;
+    }
     cJSON_AddBoolToObject(
         config,
         b"go2rtc_direct_playback\0".as_ptr() as *const ::core::ffi::c_char,
-        go2rtc_direct_playback_allowed(&raw mut user) as cJSON_bool,
+        direct_playback as cJSON_bool,
     );
     cJSON_AddNumberToObject(
         config,

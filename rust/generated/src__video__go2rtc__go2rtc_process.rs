@@ -2939,6 +2939,7 @@ static mut g_process_start_ticks: ::core::ffi::c_ulonglong = 0 as ::core::ffi::c
 static mut g_initialized: bool = r#false != 0;
 static mut g_using_external_service: bool = r#false != 0;
 static mut g_managed_listener_policy: [::core::ffi::c_char; 512] = [0; 512];
+static mut g_managed_playback_ports_invalid: bool = false;
 static mut g_rtsp_port: ::core::ffi::c_int = 8554 as ::core::ffi::c_int;
 static mut g_api_port: ::core::ffi::c_int = 1984 as ::core::ffi::c_int;
 pub const FAST_DEATH_THRESHOLD_SEC: ::core::ffi::c_int = 10 as ::core::ffi::c_int;
@@ -15509,22 +15510,13 @@ pub unsafe extern "C" fn go2rtc_process_generate_override_file(
 pub unsafe extern "C" fn go2rtc_process_get_override_path() -> *const ::core::ffi::c_char {
     return g_override_path;
 }
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn go2rtc_direct_playback_ports_ok(mut have_override: bool) -> bool {
+unsafe extern "C" fn go2rtc_direct_playback_ports_ok(
+    mut managed_api_port: ::core::ffi::c_int,
+    mut managed_rtsp_port: ::core::ffi::c_int,
+    mut have_override: bool,
+) -> bool {
     let mut http: ::core::ffi::c_int = g_config.go2rtc_playback_http_port;
     let mut rtsp: ::core::ffi::c_int = g_config.go2rtc_playback_rtsp_port;
-    let mut managed_api_port: ::core::ffi::c_int =
-        if g_config.go2rtc_api_port > 0 as ::core::ffi::c_int {
-            g_config.go2rtc_api_port
-        } else {
-            1984 as ::core::ffi::c_int
-        };
-    let mut managed_rtsp_port: ::core::ffi::c_int =
-        if g_config.go2rtc_rtsp_port > 0 as ::core::ffi::c_int {
-            g_config.go2rtc_rtsp_port
-        } else {
-            8554 as ::core::ffi::c_int
-        };
     let mut ice_port: ::core::ffi::c_int = if g_config.go2rtc_webrtc_enabled as ::core::ffi::c_int
         != 0
         && g_config.go2rtc_webrtc_listen_port > 0 as ::core::ffi::c_int
@@ -15550,11 +15542,17 @@ pub unsafe extern "C" fn go2rtc_direct_playback_ports_ok(mut have_override: bool
 pub unsafe extern "C" fn go2rtc_process_get_listener_policy(
     mut policy: *mut ::core::ffi::c_char,
     mut capacity: size_t,
+    mut playback_ports_invalid: *mut bool,
 ) -> bool {
-    if policy.is_null() || capacity == 0 as size_t {
-        return r#false != 0;
+    if !playback_ports_invalid.is_null() {
+        *playback_ports_invalid = r#false != 0;
     }
-    *policy.offset(0isize) = '\0' as ::core::ffi::c_char;
+    if !policy.is_null() {
+        if capacity == 0 as size_t {
+            return r#false != 0;
+        }
+        *policy.offset(0isize) = '\0' as ::core::ffi::c_char;
+    }
     let mut guard: go2rtc_lifecycle_guard_t = go2rtc_lifecycle_guard_t {
         acquired: false,
         outermost: false,
@@ -15575,12 +15573,18 @@ pub unsafe extern "C" fn go2rtc_process_get_listener_policy(
         && !g_using_external_service
         && g_process_pid > 0 as ::core::ffi::c_int
         && g_managed_listener_policy[0usize] as ::core::ffi::c_int != 0
-        && strlen(&raw mut g_managed_listener_policy as *mut ::core::ffi::c_char) < capacity;
+        && (policy.is_null()
+            || strlen(&raw mut g_managed_listener_policy as *mut ::core::ffi::c_char) < capacity);
     if available {
-        strcpy(
-            policy,
-            &raw mut g_managed_listener_policy as *mut ::core::ffi::c_char,
-        );
+        if !policy.is_null() {
+            strcpy(
+                policy,
+                &raw mut g_managed_listener_policy as *mut ::core::ffi::c_char,
+            );
+        }
+        if !playback_ports_invalid.is_null() {
+            *playback_ports_invalid = g_managed_playback_ports_invalid;
+        }
     }
     go2rtc_lifecycle_end(&raw mut guard, available);
     return available;
@@ -16551,8 +16555,11 @@ unsafe extern "C" fn go2rtc_process_start_locked(mut api_port: ::core::ffi::c_in
         0,
         0,
     ];
+    let mut playback_ports_invalid: bool = r#false != 0;
     if g_config.go2rtc_direct_playback {
-        if go2rtc_direct_playback_ports_ok(have_override) {
+        playback_ports_invalid =
+            !go2rtc_direct_playback_ports_ok(managed_api_port, managed_rtsp_port, have_override);
+        if !playback_ports_invalid {
             snprintf(
                 &raw mut playback_http as *mut ::core::ffi::c_char,
                 ::core::mem::size_of::<[::core::ffi::c_char; 32]>(),
@@ -16948,6 +16955,7 @@ unsafe extern "C" fn go2rtc_process_start_locked(mut api_port: ::core::ffi::c_in
             &raw mut g_managed_listener_policy as *mut ::core::ffi::c_char,
             &raw mut listener_policy as *mut ::core::ffi::c_char,
         );
+        g_managed_playback_ports_invalid = playback_ports_invalid;
         g_last_start_time = time(::core::ptr::null_mut::<time_t>());
         _log_message_ctx(
             log_level_t::LOG_LEVEL_INFO,
@@ -17191,6 +17199,7 @@ unsafe extern "C" fn go2rtc_process_cleanup_locked() {
     g_process_start_ticks = 0 as ::core::ffi::c_ulonglong;
     g_using_external_service = r#false != 0;
     g_managed_listener_policy[0usize] = '\0' as ::core::ffi::c_char;
+    g_managed_playback_ports_invalid = r#false != 0;
     g_api_port = 1984 as ::core::ffi::c_int;
     g_initialized = r#false != 0;
     g_last_start_time = 0 as time_t;
