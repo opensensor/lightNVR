@@ -241,6 +241,7 @@ test('an ICE disconnect past the grace period retries WebRTC before reporting a 
   peers[0].iceConnectionState = 'disconnected';
   peers[0].oniceconnectionstatechange();
   await jest.advanceTimersByTimeAsync(5000);
-  expect(cell.state[4].value).toBe(1); // retryCount triggers a fresh peer
+  expect(peers).toHaveLength(2); // retry creates a fresh peer
+  expect(requests).toHaveLength(2); // retry sends another signaling offer
   expect(cell.state[1].value).toBeNull(); // no error reaches transport fallback
 });
