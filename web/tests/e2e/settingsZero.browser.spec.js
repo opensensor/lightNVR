@@ -95,7 +95,11 @@ it('retains zero through save, server refetch and a second save', async () => {
   } finally {await browser.close();}
 });
 
-it.each([['default_detection_threshold:0', '0'], ['', '50']])(
+it.each([
+  ['default_detection_threshold:0', '0'],
+  ['!default_detection_threshold', '50'],
+  ['default_detection_threshold:null', '50'],
+])(
   'loads the intended threshold for %s', async (initial, expected) => {
     const {browser, page} = await openSettings(initial);
     try {
