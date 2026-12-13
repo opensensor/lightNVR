@@ -148,7 +148,7 @@ static void test_invalid_updates_leave_health_policy_unchanged(void) {
         {"{\"health_condition_overrides\":[]}", "must be an object"},
         {"{\"health_fast_interval_seconds\":30,\"health_normal_interval_seconds\":20}", "ordered"},
     };
-    system_health_policy_t before, after;
+    system_health_policy_t before, current;
     TEST_ASSERT_EQUAL_INT(0, system_health_policy_snapshot(&before));
     for (size_t i = 0; i < sizeof(cases) / sizeof(cases[0]); ++i) {
         cJSON *json = request_settings(cases[i].body, 400);
@@ -156,11 +156,20 @@ static void test_invalid_updates_leave_health_policy_unchanged(void) {
         TEST_ASSERT_NOT_NULL(error);
         TEST_ASSERT_NOT_NULL_MESSAGE(strstr(error, cases[i].error), cases[i].body);
         cJSON_Delete(json);
+
+        TEST_ASSERT_EQUAL_INT(0, system_health_policy_snapshot(&current));
+        TEST_ASSERT_EQUAL_UINT64(before.generation, current.generation);
+        TEST_ASSERT_EQUAL(before.settings.enabled, current.settings.enabled);
+        TEST_ASSERT_EQUAL_STRING(before.settings.profile, current.settings.profile);
+        TEST_ASSERT_EQUAL_UINT32(before.settings.fast_interval_seconds, current.settings.fast_interval_seconds);
+        TEST_ASSERT_EQUAL_UINT32(before.settings.normal_interval_seconds, current.settings.normal_interval_seconds);
+
+        TEST_ASSERT_EQUAL(before.settings.enabled, g_config.health.enabled);
+        TEST_ASSERT_EQUAL_STRING(before.settings.profile, g_config.health.profile);
+        TEST_ASSERT_EQUAL_UINT32(before.settings.fast_interval_seconds, g_config.health.fast_interval_seconds);
+        TEST_ASSERT_EQUAL_UINT32(before.settings.normal_interval_seconds, g_config.health.normal_interval_seconds);
+        assert_saved_interval(before.settings.fast_interval_seconds);
     }
-    TEST_ASSERT_EQUAL_INT(0, system_health_policy_snapshot(&after));
-    TEST_ASSERT_EQUAL_UINT64(before.generation, after.generation);
-    TEST_ASSERT_EQUAL_UINT32(before.settings.fast_interval_seconds, g_config.health.fast_interval_seconds);
-    assert_saved_interval(before.settings.fast_interval_seconds);
 }
 
 static void test_override_db_failure_restores_saved_and_active_policy(void) {
