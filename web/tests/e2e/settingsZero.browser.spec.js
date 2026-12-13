@@ -3,9 +3,18 @@ const path = require('node:path');
 // Captured from the owned native /api/settings fixture; paths normalized.
 const nativeSettings = require('./systemSettingsFixture.json');
 
-async function openSettings(initial) {
+async function openSettings(overrides = {}, {expectInvalid = false} = {}) {
   const { chromium } = require('../../../node_modules/playwright');
   const { build } = require('esbuild');
+  const initialSettings = {
+    ...nativeSettings,
+    log_level: 2,
+    storage_path: '/fixture',
+    web_port: 8080,
+    web_auth_enabled: true,
+    models_path: '/fixture/models-0',
+    ...overrides,
+  };
   const compiled = await build({
     stdin: {
       resolveDir: path.resolve(__dirname, '../..'), loader: 'jsx',
@@ -14,8 +23,7 @@ async function openSettings(initial) {
         import {QueryClient,QueryClientProvider} from './js/query-client.ts';
         import {SettingsView} from './js/components/preact/SettingsView.tsx';
         window.saved=[];window.messages=[];
-        window.serverSettings={...${JSON.stringify(nativeSettings)},log_level:2,storage_path:'/fixture',web_port:8080,
-          web_auth_enabled:true,models_path:'/fixture/models-0',${initial}};
+        window.serverSettings=${JSON.stringify(initialSettings)};
         window.fetch=async(input,options={})=>{
           const url=String(input);
           let body={};
@@ -63,8 +71,12 @@ async function openSettings(initial) {
     }));
     await page.goto('http://fixture.invalid/#detection');
     await page.addScriptTag({content: compiled.outputFiles[0].text});
-    await page.locator('#setting-default-detection-threshold').waitFor();
-    await page.waitForFunction(() => document.querySelector('[name="detectionModelsPath"]').value === '/fixture/models-0');
+    if (expectInvalid) {
+      await page.getByRole('alert').getByText('Invalid getSystemSettings response: SystemSettings (shape).').waitFor();
+    } else {
+      await page.locator('#setting-default-detection-threshold').waitFor();
+      await page.waitForFunction(() => document.querySelector('[name="detectionModelsPath"]').value === '/fixture/models-0');
+    }
     return {browser, page};
   } catch (error) {
     try {
@@ -77,7 +89,7 @@ async function openSettings(initial) {
 }
 
 it('retains zero through save, server refetch and a second save', async () => {
-  const {browser, page} = await openSettings('default_detection_threshold:12');
+  const {browser, page} = await openSettings({default_detection_threshold:12});
   try {
     const threshold = page.locator('#setting-default-detection-threshold');
     await page.waitForFunction(() => document.querySelector('#setting-default-detection-threshold').value === '12');
@@ -95,18 +107,26 @@ it('retains zero through save, server refetch and a second save', async () => {
   } finally {await browser.close();}
 });
 
-it.each([['default_detection_threshold:0', '0'], ['', '50']])(
-  'loads the intended threshold for %s', async (initial, expected) => {
-    const {browser, page} = await openSettings(initial);
+it.each([0, 50])(
+  'loads a server threshold of %s', async (threshold) => {
+    const {browser, page} = await openSettings({default_detection_threshold:threshold});
     try {
       await page.waitForFunction(() => document.querySelector('#save-settings-btn').disabled);
-      expect(await page.locator('#setting-default-detection-threshold').inputValue()).toBe(expected);
+      expect(await page.locator('#setting-default-detection-threshold').inputValue()).toBe(String(threshold));
     } finally {await browser.close();}
   },
 );
 
+it.each([['missing', undefined], ['null', null]])('rejects a %s threshold from the server', async (_description, threshold) => {
+  const {browser, page} = await openSettings({default_detection_threshold:threshold}, {expectInvalid:true});
+  try {
+    expect(await page.locator('#setting-default-detection-threshold').count()).toBe(0);
+    expect(await page.getByRole('button', {name:'common.retry', exact:true}).isVisible()).toBe(true);
+  } finally {await browser.close();}
+});
+
 it('keeps edits made during the post-save refetch', async () => {
-  const {browser, page} = await openSettings('default_detection_threshold:12');
+  const {browser, page} = await openSettings({default_detection_threshold:12});
   try {
     await page.evaluate(() => { window.pauseSettingsReload = true; });
     await page.locator('#setting-default-detection-threshold').press('Home');
@@ -128,7 +148,7 @@ it('keeps edits made during the post-save refetch', async () => {
 });
 
 it('reports a failed refresh separately from a successful save and keeps the form available', async () => {
-  const {browser, page} = await openSettings('default_detection_threshold:12');
+  const {browser, page} = await openSettings({default_detection_threshold:12});
   try {
     await page.evaluate(() => { window.failSettingsReload = true; });
     const threshold = page.locator('#setting-default-detection-threshold');
@@ -154,7 +174,7 @@ it('reports a failed refresh separately from a successful save and keeps the for
 });
 
 it('moves keyboard focus on the settings tab axis and updates it on resize', async () => {
-  const {browser, page} = await openSettings('');
+  const {browser, page} = await openSettings();
   try {
     const tabList = page.getByRole('tablist', {name:'Settings sections'});
     const tabs = tabList.getByRole('tab');
@@ -184,7 +204,7 @@ it('moves keyboard focus on the settings tab axis and updates it on resize', asy
 });
 
 it.each([['no-preference','smooth'],['reduce','instant']])('settings search uses %s motion preference', async (reducedMotion, behavior) => {
-  const {browser, page} = await openSettings('');
+  const {browser, page} = await openSettings();
   try {
     await page.emulateMedia({reducedMotion});
     await page.evaluate(() => {
