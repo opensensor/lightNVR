@@ -13,7 +13,7 @@ import { showStatusMessage } from './ToastContainer.tsx';
 import { PTZControls } from './PTZControls.tsx';
 import { DayNightControl } from './DayNightControl.tsx';
 import { ConfirmDialog } from './UI.tsx';
-import { getGo2rtcBaseUrl, isGo2rtcAvailable, isGo2rtcEnabled, isForceNativeHls } from '../../utils/settings-utils.ts';
+import { getGo2rtcPlaybackUrl, isGo2rtcAvailable, isGo2rtcEnabled, isForceNativeHls } from '../../utils/settings-utils.ts';
 import { formatFilenameTimestamp } from '../../utils/date-utils.ts';
 import { forceNavigation } from '../../utils/navigation-utils.ts';
 import { formatUtils } from './recordings/formatUtils.ts';
@@ -44,6 +44,7 @@ import type {
   VendorFullscreenDocument,
 } from '../../types/live-transport.ts';
 import Hls from 'hls.js';
+import type { LoaderContext } from 'hls.js';
 import { clickOnActivationKey } from '../../utils/a11y.ts';
 
 /**
@@ -279,10 +280,24 @@ export function HLSVideoCell({
 
     // Async initialization function - MUST be defined before doInit to avoid TDZ errors
     const initHls = async () => {
-      let hlsStreamUrl;
+      let hlsStreamUrl: string;
       let usingGo2rtc = false;
       // Recovery callbacks also run for the force-native branch below.
       let go2rtcEnabled = false;
+      // Direct-playback lease for the current go2rtc session. Tracked outside
+      // the manifest URL so HTTP requests authenticate with a header instead
+      // of leaking the lease into URLs (browser history, proxy logs). The
+      // hls.js loader and the manifest preflight read this at request time,
+      // so a lease refreshed during recovery is picked up automatically.
+      let playbackLease: string | null = null;
+
+      const go2rtcManifestUrl = async () => {
+        const query = new URLSearchParams({ src: effectiveName, mp4: 'flac' });
+        if (audioDisabled) query.set('video', '');
+        const playback = await getGo2rtcPlaybackUrl('stream.m3u8', query, cellAbortRef.current?.signal);
+        playbackLease = playback.lease;
+        return playback.url.toString();
+      };
 
       // Check if force native HLS is enabled in settings.
       // When enabled, always use lightNVR's native FFmpeg-based HLS regardless of go2rtc state.
@@ -315,24 +330,8 @@ export function HLSVideoCell({
         if (!isMounted) return;
 
         if (go2rtcReady) {
-          // Get go2rtc base URL for HLS streaming
-          let go2rtcBaseUrl;
-          try {
-            go2rtcBaseUrl = await getGo2rtcBaseUrl();
-            console.log(`Using go2rtc base URL for HLS: ${go2rtcBaseUrl}`);
-          } catch (err) {
-            console.warn('Failed to get go2rtc URL from settings, using origin proxy:', err);
-            go2rtcBaseUrl = `${window.location.origin}/go2rtc`;
-          }
-
-          if (!isMounted) return;
-
-          // Build the HLS stream URL using go2rtc's dynamic HLS endpoint
-          // Using &mp4=flac for best codec compatibility (H264/H265 + AAC/PCMA/PCMU/PCM)
-          hlsStreamUrl = `${go2rtcBaseUrl}/api/stream.m3u8?src=${encodeURIComponent(effectiveName)}&mp4=flac${audioDisabled ? '&video' : ''}`;
+          hlsStreamUrl = await go2rtcManifestUrl();
           usingGo2rtc = true;
-          console.log(`[HLS ${stream.name}] Using go2rtc HLS: ${hlsStreamUrl}`);
-          console.log(`[HLS ${stream.name}] go2rtc base URL: ${go2rtcBaseUrl}`);
 
           if (!isMounted) return;
         } else if (go2rtcEnabled) {
@@ -378,7 +377,10 @@ export function HLSVideoCell({
       try {
         const preflight = await streamConnectionGate.run(
           async (signal) => {
-            const response = await fetch(hlsStreamUrl, { signal });
+            const headers: Record<string, string> = playbackLease
+              ? { Authorization: `Bearer ${playbackLease}` }
+              : {};
+            const response = await fetch(hlsStreamUrl, { signal, headers });
             // fetch resolves at headers; keep the gate slot and timeout until
             // the manifest or error response body has finished arriving.
             const bodyText = await response.text();
@@ -437,9 +439,34 @@ export function HLSVideoCell({
         };
 
         // go2rtc mode: low-latency live source, keep latency tight
-        // Native mode: FFmpeg file-based segments, slightly more tolerant retry settings
+        // Native mode: FFmpeg file-based segments, slightly more tolerant retry settings.
+        const directRequest = (source: string) => {
+          const url = new URL(source, window.location.href);
+          if (url.origin !== window.location.origin || !url.pathname.startsWith('/go2rtc-playback/api/')) {
+            return null;
+          }
+          // The fork includes the session lease in child playlist and segment
+          // URLs for clients such as native HLS. Send it in the header instead.
+          const lease = url.searchParams.get('lease') ?? playbackLease;
+          if (!lease) return null;
+          url.searchParams.delete('lease');
+          return { url, authorization: `Bearer ${lease}` };
+        };
         const hlsConfig = usingGo2rtc ? {
           ...sharedMemoryConfig,
+          fetchSetup: (context: LoaderContext, initParams: RequestInit) => {
+            const request = directRequest(context.url);
+            if (!request) return new Request(context.url, initParams);
+            const headers = new Headers(initParams.headers);
+            headers.set('Authorization', request.authorization);
+            return new Request(request.url, { ...initParams, headers });
+          },
+          xhrSetup: (xhr: XMLHttpRequest, url: string) => {
+            const request = directRequest(url);
+            if (!request) return;
+            xhr.open('GET', request.url, true);
+            xhr.setRequestHeader('Authorization', request.authorization);
+          },
           liveSyncDurationCount: 2,
           liveMaxLatencyDurationCount: 6,
           liveDurationInfinity: true,
@@ -565,7 +592,7 @@ export function HLSVideoCell({
 
           if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
             console.warn(`[HLS ${stream.name}] Network error recovery attempt ${attemptNum}/${MAX_RECOVERY}`);
-            setTimeout(() => {
+            setTimeout(async () => {
               if (isMounted && hlsPlayerRef.current) {
                 const isManifestLoadFailure =
                   data.details === Hls.ErrorDetails.MANIFEST_LOAD_ERROR ||
@@ -579,8 +606,20 @@ export function HLSVideoCell({
                   // For native HLS, manifest load failures/timeouts can also
                   // require reloading the source URL before startLoad().
                   console.log(`[HLS ${stream.name}] Reloading master manifest for network recovery`);
-                  hlsPlayerRef.current.loadSource(hlsUrlRef.current);
-                  hlsPlayerRef.current.startLoad();
+                  const player = hlsPlayerRef.current;
+                  try {
+                    const manifest = usingGo2rtc ? await go2rtcManifestUrl() : hlsUrlRef.current;
+                    if (!isMounted || hlsPlayerRef.current !== player) return;
+                    hlsUrlRef.current = manifest;
+                    player.loadSource(manifest);
+                    player.startLoad();
+                  } catch {
+                    if (!isMounted || hlsPlayerRef.current !== player) return;
+                    recoveringRef.current = false;
+                    setError(t('live.go2rtcHlsFailedRetry'));
+                    setIsLoading(false);
+                    setIsPlaying(false);
+                  }
                 } else {
                   hlsPlayerRef.current.startLoad();
                 }
@@ -624,6 +663,12 @@ export function HLSVideoCell({
         // Request CORS media only after the endpoint has passed the fetch preflight.
         // Otherwise keep playback available even if snapshots cannot be exported.
         videoRef.current!.crossOrigin = corsPreflightSucceeded ? 'anonymous' : null;
+        // Native HLS cannot send headers, so a direct-playback lease rides in the query.
+        if (playbackLease) {
+          const url = new URL(hlsStreamUrl);
+          url.searchParams.set('lease', playbackLease);
+          hlsStreamUrl = url.toString();
+        }
         videoRef.current!.src = hlsStreamUrl;
 
         // Store handlers for cleanup

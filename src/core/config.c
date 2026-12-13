@@ -237,6 +237,10 @@ static const env_config_mapping_t env_config_mappings[] = {
     {"TURN_PASSWORD",      CONFIG_TYPE_STRING, CONFIG_OFFSET(turn_password),      64,  "",   0, false},
 
     // go2rtc WebRTC settings
+    {"GO2RTC_DIRECT_PLAYBACK", CONFIG_TYPE_BOOL, CONFIG_OFFSET(go2rtc_direct_playback), 0, NULL, 0, false},
+    {"GO2RTC_DIRECT_PLAYBACK_DEMO", CONFIG_TYPE_BOOL, CONFIG_OFFSET(go2rtc_direct_playback_demo), 0, NULL, 0, false},
+    {"GO2RTC_PLAYBACK_HTTP_PORT", CONFIG_TYPE_INT, CONFIG_OFFSET(go2rtc_playback_http_port), 0, NULL, 1985, false},
+    {"GO2RTC_PLAYBACK_RTSP_PORT", CONFIG_TYPE_INT, CONFIG_OFFSET(go2rtc_playback_rtsp_port), 0, NULL, 8556, false},
     {"GO2RTC_ENABLED",         CONFIG_TYPE_BOOL,   CONFIG_OFFSET(go2rtc_enabled),           0,   NULL, 0, true},
     {"GO2RTC_WEBRTC_ENABLED",  CONFIG_TYPE_BOOL,   CONFIG_OFFSET(go2rtc_webrtc_enabled),    0,   NULL, 0, true},
     {"GO2RTC_STUN_ENABLED",    CONFIG_TYPE_BOOL,   CONFIG_OFFSET(go2rtc_stun_enabled),      0,   NULL, 0, true},
@@ -663,6 +667,10 @@ void load_default_config(config_t *config) {
 #else
     safe_strcpy(config->go2rtc_config_dir, "/etc/lightnvr/go2rtc", MAX_PATH_LENGTH, 0);
 #endif
+    config->go2rtc_direct_playback = false;
+    config->go2rtc_direct_playback_demo = false;
+    config->go2rtc_playback_http_port = 1985;
+    config->go2rtc_playback_rtsp_port = 8556;
     config->go2rtc_api_port = 1984;
     config->go2rtc_rtsp_port = 8554;  // Default RTSP listen port
     config->go2rtc_force_native_hls = false;  // Use go2rtc HLS by default
@@ -1434,6 +1442,18 @@ static int config_ini_handler(void* user, const char* section, const char* name,
     else if (strcmp(section, "go2rtc") == 0) {
         if (strcmp(name, "enabled") == 0) {
             config->go2rtc_enabled = (strcmp(value, "true") == 0 || strcmp(value, "1") == 0);
+        } else if (strcmp(name, "direct_playback") == 0) {
+            config->go2rtc_direct_playback = strcmp(value, "true") == 0 || strcmp(value, "1") == 0;
+        } else if (strcmp(name, "direct_playback_demo") == 0) {
+            config->go2rtc_direct_playback_demo = strcmp(value, "true") == 0 || strcmp(value, "1") == 0;
+        } else if (strcmp(name, "playback_http_port") == 0 || strcmp(name, "playback_rtsp_port") == 0) {
+            int port = safe_atoi(value, -1);
+            if (port < 1 || port > 65535) {
+                log_error("Invalid go2rtc %s: %d (expected 1-65535)", name, port);
+                return 0;
+            }
+            if (strcmp(name, "playback_http_port") == 0) config->go2rtc_playback_http_port = port;
+            else config->go2rtc_playback_rtsp_port = port;
         } else if (strcmp(name, "binary_path") == 0) {
             safe_strcpy(config->go2rtc_binary_path, value, MAX_PATH_LENGTH, 0);
         } else if (strcmp(name, "config_dir") == 0) {
@@ -3050,6 +3070,10 @@ static int save_config_snapshot(const config_t *config, const char *path) {
     fprintf(file, "enabled = %s\n", config->go2rtc_enabled ? "true" : "false");
     fprintf(file, "binary_path = %s\n", config->go2rtc_binary_path);
     fprintf(file, "config_dir = %s\n", config->go2rtc_config_dir);
+    fprintf(file, "direct_playback = %s\n", config->go2rtc_direct_playback ? "true" : "false");
+    fprintf(file, "direct_playback_demo = %s\n", config->go2rtc_direct_playback_demo ? "true" : "false");
+    fprintf(file, "playback_http_port = %d\n", config->go2rtc_playback_http_port);
+    fprintf(file, "playback_rtsp_port = %d\n", config->go2rtc_playback_rtsp_port);
     fprintf(file, "api_port = %d\n", config->go2rtc_api_port);
     fprintf(file, "rtsp_port = %d\n", config->go2rtc_rtsp_port);
     fprintf(file, "webrtc_enabled = %s\n", config->go2rtc_webrtc_enabled ? "true" : "false");

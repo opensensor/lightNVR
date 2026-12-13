@@ -48,7 +48,8 @@ function mount(name) {
     'i18n.ts': { useI18n: () => ({ t }) },
     'query-client.ts': { useQueryClient: () => ({}) },
     'settings-utils.ts': {
-      getGo2rtcBaseUrl: async () => '/go2rtc',
+      getGo2rtcPlaybackUrl: async (endpoint, query) =>
+        ({ url: new URL(`/go2rtc/api/${endpoint}?${query}`, 'http://fixture.invalid'), lease: null }),
       getWebRTCTimeouts: async () => ({ connectionMs, iceRecoveryMs: 5000 }),
     },
     'stream-connection-gate.ts': { ...gateModule, streamConnectionGate: gate },

@@ -366,6 +366,7 @@ static bool g_initialized = false;
 static bool g_using_external_service = false; // true when init detected a live service
 /* Exact final --config argument of the last successfully launched child. */
 static char g_managed_listener_policy[512];
+static bool g_managed_playback_ports_invalid;
 static int g_rtsp_port = 8554; // Default RTSP port
 static int g_api_port = 1984;  // Configured API port (updated during init)
 
@@ -1851,16 +1852,38 @@ const char *go2rtc_process_get_override_path(void) {
     return g_override_path;
 }
 
-bool go2rtc_process_get_listener_policy(char *policy, size_t capacity) {
-    if (!policy || capacity == 0) return false;
-    policy[0] = '\0';
+static bool go2rtc_direct_playback_ports_ok(int managed_api_port, int managed_rtsp_port,
+                                          bool have_override) {
+    /* With an override, go2rtc binds the effective ICE listener first, so it
+     * can refuse a conflicting playback bind without interrupting ICE. */
+    int http = g_config.go2rtc_playback_http_port;
+    int rtsp = g_config.go2rtc_playback_rtsp_port;
+    int ice_port = g_config.go2rtc_webrtc_enabled && g_config.go2rtc_webrtc_listen_port > 0
+                   ? g_config.go2rtc_webrtc_listen_port : 8555;
+    return http > 0 && http <= 65535 && rtsp > 0 && rtsp <= 65535 &&
+           http != rtsp && http != managed_api_port && http != managed_rtsp_port &&
+           http != g_config.web_port && rtsp != managed_api_port &&
+           rtsp != managed_rtsp_port && rtsp != g_config.web_port &&
+           (have_override || (http != ice_port && rtsp != ice_port));
+}
+
+bool go2rtc_process_get_listener_policy(char *policy, size_t capacity,
+                                       bool *playback_ports_invalid) {
+    if (playback_ports_invalid) *playback_ports_invalid = false;
+    if (policy) {
+        if (capacity == 0) return false;
+        policy[0] = '\0';
+    }
     go2rtc_lifecycle_guard_t guard;
     if (!go2rtc_lifecycle_begin(GO2RTC_LIFECYCLE_CHECK, false, false, &guard))
         return false;
     bool available = g_initialized && !g_using_external_service &&
                      g_process_pid > 0 && g_managed_listener_policy[0] &&
-                     strlen(g_managed_listener_policy) < capacity;
-    if (available) strcpy(policy, g_managed_listener_policy);
+                     (!policy || strlen(g_managed_listener_policy) < capacity);
+    if (available) {
+        if (policy) strcpy(policy, g_managed_listener_policy);
+        if (playback_ports_invalid) *playback_ports_invalid = g_managed_playback_ports_invalid;
+    }
     go2rtc_lifecycle_end(&guard, available);
     return available;
 }
@@ -2434,9 +2457,28 @@ static bool go2rtc_process_start_locked(int api_port) {
         log_error("Invalid managed go2rtc listener port");
         return false;
     }
+    char playback_http[32] = {0}, playback_rtsp[32] = {0};
+    bool playback_ports_invalid = false;
+    if (g_config.go2rtc_direct_playback) {
+        playback_ports_invalid = !go2rtc_direct_playback_ports_ok(managed_api_port,
+                                                                 managed_rtsp_port, have_override);
+        if (!playback_ports_invalid) {
+            snprintf(playback_http, sizeof(playback_http), "127.0.0.1:%d",
+                     g_config.go2rtc_playback_http_port);
+            snprintf(playback_rtsp, sizeof(playback_rtsp), "127.0.0.1:%d",
+                     g_config.go2rtc_playback_rtsp_port);
+        } else {
+            log_error("Direct go2rtc playback listener ports are invalid or overlap managed listener ports "
+                      "(http=%d, rtsp=%d); playback listeners will be disabled",
+                      g_config.go2rtc_playback_http_port, g_config.go2rtc_playback_rtsp_port);
+        }
+    }
     snprintf(listener_policy, sizeof(listener_policy),
-        "{\"api\":{\"listen\":\"127.0.0.1:%d\",\"tls_listen\":\"\",\"unix_listen\":\"\",\"media_authority_port\":%d},"
-        "\"rtsp\":{\"listen\":\"127.0.0.1:%d\"}}", managed_api_port, g_config.web_port, managed_rtsp_port);
+        "{\"api\":{\"listen\":\"127.0.0.1:%d\",\"tls_listen\":\"\",\"unix_listen\":\"\","
+        "\"media_authority_port\":%d,\"playback_listen\":\"%s\",\"playback_authority_tls\":%s},"
+        "\"rtsp\":{\"listen\":\"127.0.0.1:%d\",\"playback_listen\":\"%s\"}}",
+        managed_api_port, g_config.web_port, playback_http, g_config.web_ssl_enabled ? "true" : "false",
+        managed_rtsp_port, playback_rtsp);
     char *argv[8];
     int ai = 0;
     argv[ai++] = (char *)"go2rtc";
@@ -2633,6 +2675,7 @@ static bool go2rtc_process_start_locked(int api_port) {
         g_process_start_ticks = start_ticks;
         g_using_external_service = false;
         strcpy(g_managed_listener_policy, listener_policy);
+        g_managed_playback_ports_invalid = playback_ports_invalid;
         g_last_start_time = time(NULL);  /* T4b crash-loop bookkeeping */
         log_info("Verified go2rtc serving PID: %d", pid);
 
@@ -2779,6 +2822,7 @@ static void go2rtc_process_cleanup_locked(void) {
     g_process_start_ticks = 0;
     g_using_external_service = false;
     g_managed_listener_policy[0] = '\0';
+    g_managed_playback_ports_invalid = false;
     g_api_port = 1984;
     g_initialized = false;
     /* Reset T4b crash-loop bookkeeping so a fresh init starts clean. */

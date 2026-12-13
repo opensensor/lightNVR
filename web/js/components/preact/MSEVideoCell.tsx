@@ -13,7 +13,7 @@ import { LoadingIndicator } from './LoadingIndicator.tsx';
 import { showStatusMessage } from './ToastContainer.tsx';
 import { PTZControls } from './PTZControls.tsx';
 import { DayNightControl } from './DayNightControl.tsx';
-import { getGo2rtcWebSocketUrl } from '../../utils/settings-utils.ts';
+import { getGo2rtcPlaybackUrl } from '../../utils/settings-utils.ts';
 import { formatFilenameTimestamp } from '../../utils/date-utils.ts';
 import { forceNavigation } from '../../utils/navigation-utils.ts';
 import { formatUtils } from './recordings/formatUtils.ts';
@@ -237,12 +237,14 @@ export function MSEVideoCell({
     setError(null);
 
     try {
-      // Use LightNVR's authenticated WebSocket proxy on the dashboard origin.
-      const go2rtcWsUrl = await getGo2rtcWebSocketUrl();
       const effectiveName = useSubStream ? `${stream.name}_sub` : stream.name;
-      const wsUrl = `${go2rtcWsUrl}/api/ws?src=${encodeURIComponent(effectiveName)}`;
-
-      await streamConnectionGate.run((signal) => {
+      await streamConnectionGate.run(async (signal) => {
+        // Browsers cannot set headers on a WebSocket, so a direct-playback
+        // lease travels in the query string (supported by the playback listener).
+        const playback = await getGo2rtcPlaybackUrl('ws', new URLSearchParams({ src: effectiveName }), signal);
+        const wsUrl = new URL(playback.url.toString().replace(/^http/, 'ws'));
+        if (playback.lease) wsUrl.searchParams.set('lease', playback.lease);
+        signal.throwIfAborted();
         // Settled by handleMessage (first media = resolve), handleWsError /
         // handleClose (reject), or the abort listener below.
         const connected = new Promise<void>((resolve, reject) => {
@@ -254,7 +256,7 @@ export function MSEVideoCell({
         }, { once: true });
 
         // Create WebSocket connection
-        const ws = new WebSocket(wsUrl);
+        const ws = new WebSocket(wsUrl.toString());
         ws.binaryType = 'arraybuffer';
         wsRef.current = ws;
 

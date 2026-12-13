@@ -138,6 +138,8 @@ export interface SettingsResponse extends HealthSettingsResponse {
   detection_engine_threads?: number;
   detection_engine_delegate?: string;
   go2rtc_enabled?: boolean;
+  go2rtc_direct_playback?: boolean;
+  go2rtc_direct_playback_demo?: boolean;
   go2rtc_binary_path?: string;
   go2rtc_config_dir?: string;
   go2rtc_api_port?: number;
@@ -246,6 +248,8 @@ export interface SettingsFormState extends HealthSettingsState {
   detectionEngineThreads: FormNumber;
   detectionEngineDelegate: string;
   go2rtcEnabled: boolean;
+  go2rtcDirectPlayback: boolean;
+  go2rtcDirectPlaybackDemo: boolean;
   go2rtcBinaryPath: string;
   go2rtcConfigDir: string;
   go2rtcApiPort: string;

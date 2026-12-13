@@ -1417,6 +1417,46 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/live/direct-playback/lease": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Create a read-only playback lease
+         * @description Issues a private lease for one existing camera source. The listener renews the lease during active playback.
+         */
+        post: operations["createDirectPlaybackLease"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/live/direct-playback/streams": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List cameras available for direct playback
+         * @description Lists enabled camera names visible to the current principal when external read-only streaming is enabled.
+         */
+        get: operations["listDirectPlaybackStreams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/live/layouts": {
         parameters: {
             query?: never;
@@ -4167,6 +4207,7 @@ export interface components {
             go2rtc_api_port: number;
             go2rtc_available: boolean;
             go2rtc_base_path: string;
+            go2rtc_direct_playback: boolean;
             go2rtc_enabled: boolean;
             go2rtc_force_native_hls: boolean;
             hls_disabled: boolean;
@@ -8335,6 +8376,8 @@ export interface components {
             go2rtc_config_override: string;
             go2rtc_config_override_disabled_reason: string;
             go2rtc_config_override_quarantined: string;
+            go2rtc_direct_playback?: boolean;
+            go2rtc_direct_playback_demo?: boolean;
             go2rtc_enabled: boolean;
             go2rtc_external_ip: string;
             go2rtc_force_native_hls: boolean;
@@ -8493,6 +8536,8 @@ export interface components {
             go2rtc_binary_path?: string;
             go2rtc_config_dir?: string;
             go2rtc_config_override?: string;
+            go2rtc_direct_playback?: boolean;
+            go2rtc_direct_playback_demo?: boolean;
             go2rtc_enabled?: boolean;
             go2rtc_external_ip?: string;
             go2rtc_force_native_hls?: boolean;
@@ -15974,6 +16019,136 @@ export interface operations {
                 };
             };
             /** @description Protected storage or media work temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createDirectPlaybackLease: {
+        parameters: {
+            query: {
+                /** @description Camera stream name or managed substream name. */
+                src: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Scoped playback lease. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        expires_in: number;
+                        /** Format: uuid */
+                        lease: string;
+                    };
+                };
+            };
+            /** @description Invalid source query. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Direct playback or camera access denied. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Direct playback disabled or the camera unavailable. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Playback authority or inventory unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listDirectPlaybackStreams: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Camera names available for direct playback. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        streams: string[];
+                    };
+                };
+            };
+            /** @description Authentication required. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Direct playback or camera access denied. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Direct playback disabled or the camera unavailable. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Playback authority or inventory unavailable. */
             503: {
                 headers: {
                     [name: string]: unknown;

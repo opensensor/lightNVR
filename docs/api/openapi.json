@@ -182,6 +182,8 @@
       "createFleetView",
       "updateFleetView",
       "deleteFleetView",
+      "listDirectPlaybackStreams",
+      "createDirectPlaybackLease",
       "listLiveLayouts",
       "createLiveLayout",
       "updateLiveLayout",
@@ -12058,6 +12060,221 @@
             "application/json": {
               "schema": {
                 "$ref": "#/components/schemas/FleetTagMergeRequest"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/direct-playback/streams": {
+      "get": {
+        "operationId": "listDirectPlaybackStreams",
+        "summary": "List cameras available for direct playback",
+        "tags": [
+          "Fleet"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          },
+          {
+            "bearerToken": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "authenticated"
+        },
+        "description": "Lists enabled camera names visible to the current principal when external read-only streaming is enabled.",
+        "responses": {
+          "200": {
+            "description": "Camera names available for direct playback.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "streams": {
+                      "type": "array",
+                      "items": {
+                        "type": "string"
+                      }
+                    }
+                  },
+                  "required": [
+                    "streams"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Direct playback or camera access denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Direct playback disabled or the camera unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Playback authority or inventory unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/live/direct-playback/lease": {
+      "post": {
+        "operationId": "createDirectPlaybackLease",
+        "summary": "Create a read-only playback lease",
+        "tags": [
+          "Fleet"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          },
+          {
+            "bearerToken": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "camera",
+          "requirements": [
+            {
+              "action": "live.view",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Issues a private lease for one existing camera source. The listener renews the lease during active playback.",
+        "parameters": [
+          {
+            "name": "src",
+            "in": "query",
+            "required": true,
+            "description": "Camera stream name or managed substream name.",
+            "schema": {
+              "type": "string",
+              "minLength": 1
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Scoped playback lease.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "properties": {
+                    "lease": {
+                      "type": "string",
+                      "format": "uuid"
+                    },
+                    "expires_in": {
+                      "type": "integer",
+                      "minimum": 1
+                    }
+                  },
+                  "required": [
+                    "lease",
+                    "expires_in"
+                  ],
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid source query.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Direct playback or camera access denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Direct playback disabled or the camera unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Playback authority or inventory unavailable.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
               }
             }
           }
@@ -31852,6 +32069,9 @@
       "ClientConfig": {
         "type": "object",
         "properties": {
+          "go2rtc_direct_playback": {
+            "type": "boolean"
+          },
           "go2rtc_enabled": {
             "type": "boolean"
           },
@@ -31921,6 +32141,7 @@
         },
         "required": [
           "go2rtc_enabled",
+          "go2rtc_direct_playback",
           "web_auth_enabled",
           "demo_mode",
           "audio_disabled",
@@ -37501,6 +37722,12 @@
           "detection_engine_delegate": {
             "type": "string"
           },
+          "go2rtc_direct_playback": {
+            "type": "boolean"
+          },
+          "go2rtc_direct_playback_demo": {
+            "type": "boolean"
+          },
           "go2rtc_enabled": {
             "type": "boolean"
           },
@@ -38059,6 +38286,12 @@
           },
           "detection_engine_delegate": {
             "type": "string"
+          },
+          "go2rtc_direct_playback": {
+            "type": "boolean"
+          },
+          "go2rtc_direct_playback_demo": {
+            "type": "boolean"
           },
           "go2rtc_enabled": {
             "type": "boolean"

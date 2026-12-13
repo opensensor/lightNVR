@@ -1,4 +1,5 @@
 unsafe extern "C" {
+    pub type authorization_context;
     unsafe fn go2rtc_api_get_base_path() -> *const ::core::ffi::c_char;
     unsafe fn snprintf(
         __s: *mut ::core::ffi::c_char,
@@ -66,18 +67,40 @@ unsafe extern "C" {
     ) -> ::core::ffi::c_int;
     unsafe fn http_response_init(res: *mut http_response_t);
     unsafe fn http_response_free(res: *mut http_response_t);
+    unsafe fn cJSON_PrintUnformatted(item: *const cJSON) -> *mut ::core::ffi::c_char;
     unsafe fn cJSON_Delete(item: *mut cJSON);
+    unsafe fn cJSON_CreateString(string: *const ::core::ffi::c_char) -> *mut cJSON;
     unsafe fn cJSON_CreateObject() -> *mut cJSON;
+    unsafe fn cJSON_AddItemToArray(array: *mut cJSON, item: *mut cJSON) -> cJSON_bool;
     unsafe fn cJSON_AddStringToObject(
         object: *mut cJSON,
         name: *const ::core::ffi::c_char,
         string: *const ::core::ffi::c_char,
     ) -> *mut cJSON;
+    unsafe fn cJSON_AddArrayToObject(
+        object: *mut cJSON,
+        name: *const ::core::ffi::c_char,
+    ) -> *mut cJSON;
+    unsafe fn cJSON_free(object: *mut ::core::ffi::c_void);
+    unsafe fn authorization_context_create() -> *mut authorization_context_t;
+    unsafe fn authorization_context_free(context: *mut authorization_context_t);
+    unsafe fn authorization_evaluate_in_context(
+        context: *mut authorization_context_t,
+        user: *const user_t,
+        action: authorization_action_t,
+        camera: *const fleet_camera_t,
+        evaluation: *mut authorization_evaluation_t,
+    ) -> ::core::ffi::c_int;
     unsafe fn authorization_evaluate(
         user: *const user_t,
         action: authorization_action_t,
         camera: *const fleet_camera_t,
         evaluation: *mut authorization_evaluation_t,
+    ) -> ::core::ffi::c_int;
+    unsafe fn httpd_get_effective_client_ip(
+        req: *const http_request_t,
+        client_ip: *mut ::core::ffi::c_char,
+        client_ip_size: size_t,
     ) -> ::core::ffi::c_int;
     unsafe fn httpd_secure_cookies() -> bool;
     unsafe fn httpd_check_action_access(
@@ -123,6 +146,10 @@ unsafe extern "C" {
         outcome: *const ::core::ffi::c_char,
         details: *const cJSON,
     );
+    unsafe fn db_fleet_camera_load_readonly(
+        cameras: *mut *mut fleet_camera_t,
+        count: *mut ::core::ffi::c_int,
+    ) -> ::core::ffi::c_int;
     unsafe fn db_fleet_camera_find_by_name_readonly(
         stream_name: *const ::core::ffi::c_char,
         camera: *mut fleet_camera_t,
@@ -947,6 +974,10 @@ pub struct config_t {
     pub go2rtc_api_port: ::core::ffi::c_int,
     pub go2rtc_rtsp_port: ::core::ffi::c_int,
     pub go2rtc_force_native_hls: bool,
+    pub go2rtc_direct_playback: bool,
+    pub go2rtc_direct_playback_demo: bool,
+    pub go2rtc_playback_http_port: ::core::ffi::c_int,
+    pub go2rtc_playback_rtsp_port: ::core::ffi::c_int,
     pub go2rtc_proxy_max_inflight: ::core::ffi::c_int,
     pub go2rtc_webrtc_enabled: bool,
     pub go2rtc_webrtc_listen_port: ::core::ffi::c_int,
@@ -1028,6 +1059,37 @@ pub struct http_response_t {
     pub num_headers: ::core::ffi::c_int,
     pub user_data: *mut ::core::ffi::c_void,
 }
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct user_role_t(pub ::core::ffi::c_uint);
+impl user_role_t {
+    pub const USER_ROLE_ADMIN: Self = Self(0);
+    pub const USER_ROLE_USER: Self = Self(1);
+    pub const USER_ROLE_VIEWER: Self = Self(2);
+    pub const USER_ROLE_API: Self = Self(3);
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct user_t {
+    pub id: int64_t,
+    pub username: [::core::ffi::c_char; 64],
+    pub email: [::core::ffi::c_char; 128],
+    pub role: user_role_t,
+    pub api_key: [::core::ffi::c_char; 64],
+    pub created_at: int64_t,
+    pub updated_at: int64_t,
+    pub last_login: int64_t,
+    pub is_active: bool,
+    pub password_change_locked: bool,
+    pub must_change_password: bool,
+    pub totp_enabled: bool,
+    pub allowed_login_cidrs: [::core::ffi::c_char; 1024],
+    pub has_login_cidr_restriction: bool,
+    pub authorization_mode: [::core::ffi::c_char; 16],
+    pub authenticated_via_scoped_token: bool,
+    pub api_token_uuid: [::core::ffi::c_char; 37],
+    pub authentication_method: [::core::ffi::c_char; 24],
+}
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct C2Rust_Unnamed_1 {
@@ -1037,7 +1099,8 @@ pub struct C2Rust_Unnamed_1 {
     pub principal_id: int64_t,
     pub authentication_method: [::core::ffi::c_char; 24],
     pub request: *mut http_request_t,
-    pub touched: time_t,
+    pub expires_at: time_t,
+    pub direct: bool,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -1089,37 +1152,6 @@ impl go2rtc_proxy_endpoint_t {
     pub const GO2RTC_PROXY_WEBRTC: Self = Self(5);
     pub const GO2RTC_PROXY_WEBSOCKET: Self = Self(6);
     pub const GO2RTC_PROXY_HLS: Self = Self(7);
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct user_t {
-    pub id: int64_t,
-    pub username: [::core::ffi::c_char; 64],
-    pub email: [::core::ffi::c_char; 128],
-    pub role: user_role_t,
-    pub api_key: [::core::ffi::c_char; 64],
-    pub created_at: int64_t,
-    pub updated_at: int64_t,
-    pub last_login: int64_t,
-    pub is_active: bool,
-    pub password_change_locked: bool,
-    pub must_change_password: bool,
-    pub totp_enabled: bool,
-    pub allowed_login_cidrs: [::core::ffi::c_char; 1024],
-    pub has_login_cidr_restriction: bool,
-    pub authorization_mode: [::core::ffi::c_char; 16],
-    pub authenticated_via_scoped_token: bool,
-    pub api_token_uuid: [::core::ffi::c_char; 37],
-    pub authentication_method: [::core::ffi::c_char; 24],
-}
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[repr(transparent)]
-pub struct user_role_t(pub ::core::ffi::c_uint);
-impl user_role_t {
-    pub const USER_ROLE_ADMIN: Self = Self(0);
-    pub const USER_ROLE_USER: Self = Self(1);
-    pub const USER_ROLE_VIEWER: Self = Self(2);
-    pub const USER_ROLE_API: Self = Self(3);
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -1218,6 +1250,8 @@ pub struct cJSON {
     pub valuedouble: ::core::ffi::c_double,
     pub string: *mut ::core::ffi::c_char,
 }
+pub type authorization_context_t = authorization_context;
+pub type cJSON_bool = ::core::ffi::c_int;
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct authorization_decision_t(pub ::core::ffi::c_uint);
@@ -1755,8 +1789,9 @@ unsafe extern "C" fn query_unreserved(mut ch: ::core::ffi::c_uchar) -> bool {
         || ch as ::core::ffi::c_int == '.' as ::core::ffi::c_int
         || ch as ::core::ffi::c_int == '~' as ::core::ffi::c_int;
 }
-unsafe extern "C" fn parse_proxy_query(
+unsafe extern "C" fn parse_proxy_query_for(
     mut req: *const http_request_t,
+    mut endpoint: go2rtc_proxy_endpoint_t,
     mut parsed: *mut proxy_query_t,
 ) -> bool {
     static mut keys: [*const ::core::ffi::c_char; 13] = [
@@ -1774,8 +1809,6 @@ unsafe extern "C" fn parse_proxy_query(
         b"h\0".as_ptr() as *const ::core::ffi::c_char,
         b"rotate\0".as_ptr() as *const ::core::ffi::c_char,
     ];
-    let mut endpoint: go2rtc_proxy_endpoint_t =
-        classify_proxy_path(&raw const (*req).path as *const ::core::ffi::c_char);
     memset(
         parsed as *mut ::core::ffi::c_void,
         0 as ::core::ffi::c_int,
@@ -1964,6 +1997,16 @@ unsafe extern "C" fn parse_proxy_query(
             as ::core::ffi::c_int
     } != 0;
 }
+unsafe extern "C" fn parse_proxy_query(
+    mut req: *const http_request_t,
+    mut parsed: *mut proxy_query_t,
+) -> bool {
+    return parse_proxy_query_for(
+        req,
+        classify_proxy_path(&raw const (*req).path as *const ::core::ffi::c_char),
+        parsed,
+    );
+}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn go2rtc_proxy_parse_source(
     mut req: *const http_request_t,
@@ -2059,17 +2102,22 @@ unsafe extern "C" fn authorize_source(
         &raw mut parent as *mut ::core::ffi::c_char,
     ) != 0 as ::core::ffi::c_int;
 }
-pub const MEDIA_LEASE_CAPACITY: ::core::ffi::c_int = 256 as ::core::ffi::c_int;
+pub const PROXY_MEDIA_LEASE_CAPACITY: ::core::ffi::c_int = 256 as ::core::ffi::c_int;
+pub const DIRECT_MEDIA_LEASE_CAPACITY: ::core::ffi::c_int = 256 as ::core::ffi::c_int;
+pub const MEDIA_LEASE_CAPACITY: ::core::ffi::c_int =
+    PROXY_MEDIA_LEASE_CAPACITY + DIRECT_MEDIA_LEASE_CAPACITY;
+pub const DIRECT_MEDIA_LEASE_START_SECONDS: ::core::ffi::c_int = 60 as ::core::ffi::c_int;
 pub const MEDIA_LEASE_IDLE_SECONDS: ::core::ffi::c_int = 20 as ::core::ffi::c_int;
-static mut media_leases: [C2Rust_Unnamed_1; 256] = [C2Rust_Unnamed_1 {
+static mut media_leases: [C2Rust_Unnamed_1; 512] = [C2Rust_Unnamed_1 {
     token: [0; 37],
     source: [0; 256],
     camera_uuid: [0; 37],
     principal_id: 0,
     authentication_method: [0; 24],
     request: ::core::ptr::null_mut::<http_request_t>(),
-    touched: 0,
-}; 256];
+    expires_at: 0,
+    direct: false,
+}; 512];
 static mut media_lease_mutex: pthread_mutex_t = pthread_mutex_t {
     __data: __pthread_mutex_s {
         __lock: 0 as ::core::ffi::c_int,
@@ -2150,8 +2198,7 @@ unsafe extern "C" fn lease_camera(
 unsafe extern "C" fn go2rtc_proxy_cleanup_expired_media_leases_locked(mut now: time_t) {
     let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     while i < MEDIA_LEASE_CAPACITY {
-        if !media_leases[i as usize].request.is_null()
-            && now - media_leases[i as usize].touched > MEDIA_LEASE_IDLE_SECONDS as time_t
+        if !media_leases[i as usize].request.is_null() && now > media_leases[i as usize].expires_at
         {
             memset(
                 media_leases[i as usize].request as *mut ::core::ffi::c_void,
@@ -2170,28 +2217,28 @@ unsafe extern "C" fn go2rtc_proxy_cleanup_expired_media_leases_locked(mut now: t
     }
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn go2rtc_proxy_create_media_lease(
+pub unsafe extern "C" fn go2rtc_direct_playback_allowed(mut principal: *const user_t) -> bool {
+    return g_config.go2rtc_enabled as ::core::ffi::c_int != 0
+        && g_config.go2rtc_direct_playback as ::core::ffi::c_int != 0
+        && strcmp(
+            &raw const (*principal).authentication_method as *const ::core::ffi::c_char,
+            b"auth_disabled\0".as_ptr() as *const ::core::ffi::c_char,
+        ) != 0 as ::core::ffi::c_int
+        && (strcmp(
+            &raw const (*principal).authentication_method as *const ::core::ffi::c_char,
+            b"demo\0".as_ptr() as *const ::core::ffi::c_char,
+        ) != 0 as ::core::ffi::c_int
+            || g_config.demo_mode as ::core::ffi::c_int != 0
+                && g_config.go2rtc_direct_playback_demo as ::core::ffi::c_int != 0);
+}
+unsafe extern "C" fn create_media_lease(
     mut req: *const http_request_t,
     mut res: *mut http_response_t,
+    mut source: *const ::core::ffi::c_char,
+    mut direct: bool,
     mut token: *mut ::core::ffi::c_char,
 ) -> bool {
     *token.offset(0isize) = 0 as ::core::ffi::c_char;
-    if strcmp(
-        &raw const (*req).path as *const ::core::ffi::c_char,
-        b"/go2rtc/api/webrtc\0".as_ptr() as *const ::core::ffi::c_char,
-    ) != 0
-        && strcmp(
-            &raw const (*req).path as *const ::core::ffi::c_char,
-            b"/go2rtc/api/ws\0".as_ptr() as *const ::core::ffi::c_char,
-        ) != 0
-        && strcmp(
-            &raw const (*req).path as *const ::core::ffi::c_char,
-            b"/go2rtc/api/stream.m3u8\0".as_ptr() as *const ::core::ffi::c_char,
-        ) != 0
-    {
-        return r#true != 0;
-    }
-    let mut source: [::core::ffi::c_char; 256] = [0; 256];
     let mut camera: fleet_camera_t = fleet_camera_t {
         camera_uuid: [0; 37],
         name: [0; 256],
@@ -2225,12 +2272,8 @@ pub unsafe extern "C" fn go2rtc_proxy_create_media_lease(
         current_fps: 0.,
         recording_active: false,
     };
-    if !go2rtc_proxy_parse_source(
-        req,
-        &raw mut source as *mut ::core::ffi::c_char,
-        ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
-    ) || lease_camera(&raw mut source as *mut ::core::ffi::c_char, &raw mut camera)
-        != 0 as ::core::ffi::c_int
+    if lease_camera(source, &raw mut camera) != 0 as ::core::ffi::c_int
+        || direct as ::core::ffi::c_int != 0 && !camera.enabled
     {
         http_response_set_json_error(
             res,
@@ -2267,6 +2310,14 @@ pub unsafe extern "C" fn go2rtc_proxy_create_media_lease(
         );
         return r#false != 0;
     }
+    if direct as ::core::ffi::c_int != 0 && !go2rtc_direct_playback_allowed(&raw mut principal) {
+        http_response_set_json_error(
+            res,
+            403 as ::core::ffi::c_int,
+            b"Direct playback unavailable\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        return r#false != 0;
+    }
     let mut saved: *mut http_request_t =
         calloc(1 as size_t, ::core::mem::size_of::<http_request_t>()) as *mut http_request_t;
     if saved.is_null()
@@ -2282,12 +2333,19 @@ pub unsafe extern "C" fn go2rtc_proxy_create_media_lease(
         );
         return r#false != 0;
     }
-    safe_strcpy(
+    if httpd_get_effective_client_ip(
+        req,
         &raw mut (*saved).client_ip as *mut ::core::ffi::c_char,
-        &raw const (*req).client_ip as *const ::core::ffi::c_char,
         ::core::mem::size_of::<[::core::ffi::c_char; 64]>(),
-        0 as size_t,
-    );
+    ) != 0 as ::core::ffi::c_int
+    {
+        safe_strcpy(
+            &raw mut (*saved).client_ip as *mut ::core::ffi::c_char,
+            &raw const (*req).client_ip as *const ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 64]>(),
+            0 as size_t,
+        );
+    }
     safe_strcpy(
         &raw mut (*saved).user_agent as *mut ::core::ffi::c_char,
         &raw const (*req).user_agent as *const ::core::ffi::c_char,
@@ -2339,12 +2397,24 @@ pub unsafe extern "C" fn go2rtc_proxy_create_media_lease(
     pthread_mutex_lock(&raw mut media_lease_mutex);
     go2rtc_proxy_cleanup_expired_media_leases_locked(now);
     let mut slot: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
-    let mut i_0: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while i_0 < MEDIA_LEASE_CAPACITY {
-        if media_leases[i_0 as usize].request.is_null() && slot < 0 as ::core::ffi::c_int {
+    let mut start: ::core::ffi::c_int = if direct as ::core::ffi::c_int != 0 {
+        PROXY_MEDIA_LEASE_CAPACITY
+    } else {
+        0 as ::core::ffi::c_int
+    };
+    let mut end: ::core::ffi::c_int = if direct as ::core::ffi::c_int != 0 {
+        MEDIA_LEASE_CAPACITY
+    } else {
+        PROXY_MEDIA_LEASE_CAPACITY
+    };
+    let mut i_0: ::core::ffi::c_int = start;
+    while i_0 < end {
+        if media_leases[i_0 as usize].request.is_null() {
             slot = i_0;
+            break;
+        } else {
+            i_0 += 1;
         }
-        i_0 += 1;
     }
     if slot >= 0 as ::core::ffi::c_int {
         memcpy(
@@ -2356,7 +2426,7 @@ pub unsafe extern "C" fn go2rtc_proxy_create_media_lease(
         safe_strcpy(
             &raw mut (*(&raw mut media_leases as *mut C2Rust_Unnamed_1).offset(slot as isize))
                 .source as *mut ::core::ffi::c_char,
-            &raw mut source as *mut ::core::ffi::c_char,
+            source,
             ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
             0 as size_t,
         );
@@ -2376,7 +2446,13 @@ pub unsafe extern "C" fn go2rtc_proxy_create_media_lease(
             0 as size_t,
         );
         media_leases[slot as usize].request = saved;
-        media_leases[slot as usize].touched = now;
+        media_leases[slot as usize].direct = direct;
+        media_leases[slot as usize].expires_at = now
+            + (if direct as ::core::ffi::c_int != 0 {
+                DIRECT_MEDIA_LEASE_START_SECONDS
+            } else {
+                MEDIA_LEASE_IDLE_SECONDS
+            }) as time_t;
     }
     pthread_mutex_unlock(&raw mut media_lease_mutex);
     if slot >= 0 as ::core::ffi::c_int {
@@ -2395,6 +2471,251 @@ pub unsafe extern "C" fn go2rtc_proxy_create_media_lease(
         b"Media capacity reached\0".as_ptr() as *const ::core::ffi::c_char,
     );
     return r#false != 0;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn go2rtc_proxy_create_media_lease(
+    mut req: *const http_request_t,
+    mut res: *mut http_response_t,
+    mut token: *mut ::core::ffi::c_char,
+) -> bool {
+    *token.offset(0isize) = 0 as ::core::ffi::c_char;
+    if strcmp(
+        &raw const (*req).path as *const ::core::ffi::c_char,
+        b"/go2rtc/api/webrtc\0".as_ptr() as *const ::core::ffi::c_char,
+    ) != 0
+        && strcmp(
+            &raw const (*req).path as *const ::core::ffi::c_char,
+            b"/go2rtc/api/ws\0".as_ptr() as *const ::core::ffi::c_char,
+        ) != 0
+        && strcmp(
+            &raw const (*req).path as *const ::core::ffi::c_char,
+            b"/go2rtc/api/stream.m3u8\0".as_ptr() as *const ::core::ffi::c_char,
+        ) != 0
+    {
+        return r#true != 0;
+    }
+    let mut source: [::core::ffi::c_char; 256] = [0; 256];
+    if !go2rtc_proxy_parse_source(
+        req,
+        &raw mut source as *mut ::core::ffi::c_char,
+        ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
+    ) {
+        http_response_set_json_error(
+            res,
+            404 as ::core::ffi::c_int,
+            b"Camera unavailable\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        return r#false != 0;
+    }
+    return create_media_lease(
+        req,
+        res,
+        &raw mut source as *mut ::core::ffi::c_char,
+        r#false != 0,
+        token,
+    );
+}
+unsafe extern "C" fn require_direct_playback(
+    mut req: *const http_request_t,
+    mut res: *mut http_response_t,
+    mut principal: *mut user_t,
+) -> bool {
+    if !g_config.go2rtc_enabled || !g_config.go2rtc_direct_playback {
+        http_response_set_json_error(
+            res,
+            404 as ::core::ffi::c_int,
+            b"Direct playback disabled\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        return r#false != 0;
+    }
+    if httpd_check_action_access(req, principal) == 0 {
+        http_response_set_json_error(
+            res,
+            401 as ::core::ffi::c_int,
+            b"Authentication required\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        return r#false != 0;
+    }
+    if !go2rtc_direct_playback_allowed(principal) {
+        http_response_set_json_error(
+            res,
+            403 as ::core::ffi::c_int,
+            b"Direct playback unavailable\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        return r#false != 0;
+    }
+    return r#true != 0;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn handle_go2rtc_direct_playback_lease(
+    mut req: *const http_request_t,
+    mut res: *mut http_response_t,
+) {
+    let mut principal: user_t = user_t {
+        id: 0,
+        username: [0; 64],
+        email: [0; 128],
+        role: user_role_t::USER_ROLE_ADMIN,
+        api_key: [0; 64],
+        created_at: 0,
+        updated_at: 0,
+        last_login: 0,
+        is_active: false,
+        password_change_locked: false,
+        must_change_password: false,
+        totp_enabled: false,
+        allowed_login_cidrs: [0; 1024],
+        has_login_cidr_restriction: false,
+        authorization_mode: [0; 16],
+        authenticated_via_scoped_token: false,
+        api_token_uuid: [0; 37],
+        authentication_method: [0; 24],
+    };
+    if !require_direct_playback(req, res, &raw mut principal) {
+        return;
+    }
+    let mut query: proxy_query_t = proxy_query_t {
+        source: [0; 256],
+        session: [0; 128],
+        canonical: [0; 2048],
+    };
+    if !parse_proxy_query_for(
+        req,
+        go2rtc_proxy_endpoint_t::GO2RTC_PROXY_WEBRTC,
+        &raw mut query,
+    ) {
+        http_response_set_json_error(
+            res,
+            400 as ::core::ffi::c_int,
+            b"Expected a single src parameter\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        return;
+    }
+    let mut token: [::core::ffi::c_char; 37] = [0; 37];
+    if !authorize_source(
+        req,
+        res,
+        authorization_action_t::AUTHZ_LIVE_VIEW,
+        &raw mut query.source as *mut ::core::ffi::c_char,
+    ) {
+        return;
+    }
+    if !create_media_lease(
+        req,
+        res,
+        &raw mut query.source as *mut ::core::ffi::c_char,
+        r#true != 0,
+        &raw mut token as *mut ::core::ffi::c_char,
+    ) {
+        return;
+    }
+    let mut body: [::core::ffi::c_char; 128] = [0; 128];
+    snprintf(
+        &raw mut body as *mut ::core::ffi::c_char,
+        ::core::mem::size_of::<[::core::ffi::c_char; 128]>(),
+        b"{\"lease\":\"%s\",\"expires_in\":%d}\0".as_ptr() as *const ::core::ffi::c_char,
+        &raw mut token as *mut ::core::ffi::c_char,
+        DIRECT_MEDIA_LEASE_START_SECONDS,
+    );
+    http_response_set_json(
+        res,
+        200 as ::core::ffi::c_int,
+        &raw mut body as *mut ::core::ffi::c_char,
+    );
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn handle_go2rtc_direct_playback_streams(
+    mut req: *const http_request_t,
+    mut res: *mut http_response_t,
+) {
+    let mut principal: user_t = user_t {
+        id: 0,
+        username: [0; 64],
+        email: [0; 128],
+        role: user_role_t::USER_ROLE_ADMIN,
+        api_key: [0; 64],
+        created_at: 0,
+        updated_at: 0,
+        last_login: 0,
+        is_active: false,
+        password_change_locked: false,
+        must_change_password: false,
+        totp_enabled: false,
+        allowed_login_cidrs: [0; 1024],
+        has_login_cidr_restriction: false,
+        authorization_mode: [0; 16],
+        authenticated_via_scoped_token: false,
+        api_token_uuid: [0; 37],
+        authentication_method: [0; 24],
+    };
+    if !require_direct_playback(req, res, &raw mut principal) {
+        return;
+    }
+    let mut cameras: *mut fleet_camera_t = ::core::ptr::null_mut::<fleet_camera_t>();
+    let mut count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    let mut context: *mut authorization_context_t = authorization_context_create();
+    let mut body: *mut cJSON = cJSON_CreateObject();
+    let mut streams: *mut cJSON = if !body.is_null() {
+        cJSON_AddArrayToObject(body, b"streams\0".as_ptr() as *const ::core::ffi::c_char)
+    } else {
+        ::core::ptr::null_mut::<cJSON>()
+    };
+    let mut success: bool = !streams.is_null()
+        && !context.is_null()
+        && db_fleet_camera_load_readonly(&raw mut cameras, &raw mut count)
+            == 0 as ::core::ffi::c_int;
+    let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    while success as ::core::ffi::c_int != 0 && i < count {
+        let mut evaluation: authorization_evaluation_t = authorization_evaluation_t {
+            decision: authorization_decision_t::AUTHZ_DECISION_DENY,
+            source: authorization_decision_source_t::AUTHZ_SOURCE_NONE,
+            policy_version: 0,
+            grant_uuid: [0; 37],
+            token_uuid: [0; 37],
+            role_uuid: [0; 37],
+            role_name: [0; 128],
+            explanation: [0; 256],
+        };
+        if (*cameras.offset(i as isize)).enabled {
+            if authorization_evaluate_in_context(
+                context,
+                &raw mut principal,
+                authorization_action_t::AUTHZ_LIVE_VIEW,
+                cameras.offset(i as isize),
+                &raw mut evaluation,
+            ) != 0 as ::core::ffi::c_int
+            {
+                success = r#false != 0;
+            } else if evaluation.decision.0 == authorization_decision_t::AUTHZ_DECISION_ALLOW.0 {
+                let mut name: *mut cJSON = cJSON_CreateString(
+                    &raw mut (*cameras.offset(i as isize)).name as *mut ::core::ffi::c_char,
+                );
+                success = !name.is_null() && cJSON_AddItemToArray(streams, name) != 0;
+                if !success {
+                    cJSON_Delete(name);
+                }
+            }
+        }
+        i += 1;
+    }
+    let mut json: *mut ::core::ffi::c_char = if success as ::core::ffi::c_int != 0 {
+        cJSON_PrintUnformatted(body)
+    } else {
+        ::core::ptr::null_mut::<::core::ffi::c_char>()
+    };
+    if !json.is_null() {
+        http_response_set_json(res, 200 as ::core::ffi::c_int, json);
+    } else {
+        http_response_set_json_error(
+            res,
+            503 as ::core::ffi::c_int,
+            b"Playback inventory unavailable\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+    }
+    cJSON_free(json as *mut ::core::ffi::c_void);
+    cJSON_Delete(body);
+    authorization_context_free(context);
+    free(cameras as *mut ::core::ffi::c_void);
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn handle_internal_media_lease(
@@ -2447,6 +2768,13 @@ pub unsafe extern "C" fn handle_internal_media_lease(
         return;
     }
     let mut found: bool = r#false != 0;
+    let mut direct_header: *const ::core::ffi::c_char = http_request_get_header(
+        req,
+        b"X-LightNVR-Direct-Playback\0".as_ptr() as *const ::core::ffi::c_char,
+    );
+    let mut direct: bool = !direct_header.is_null()
+        && strcmp(direct_header, b"1\0".as_ptr() as *const ::core::ffi::c_char)
+            == 0 as ::core::ffi::c_int;
     let mut principal_id: int64_t = 0 as int64_t;
     let mut authentication_method: [::core::ffi::c_char; 24] = [
         0 as ::core::ffi::c_char,
@@ -2489,7 +2817,8 @@ pub unsafe extern "C" fn handle_internal_media_lease(
                 &raw mut (*(&raw mut media_leases as *mut C2Rust_Unnamed_1).offset(i as isize))
                     .source as *mut ::core::ffi::c_char,
             ) == 0
-            && now - media_leases[i as usize].touched <= MEDIA_LEASE_IDLE_SECONDS as time_t
+            && media_leases[i as usize].direct as ::core::ffi::c_int == direct as ::core::ffi::c_int
+            && now <= media_leases[i as usize].expires_at
         {
             *saved = *media_leases[i as usize].request;
             strcpy(
@@ -2503,7 +2832,7 @@ pub unsafe extern "C" fn handle_internal_media_lease(
                 &raw mut (*(&raw mut media_leases as *mut C2Rust_Unnamed_1).offset(i as isize))
                     .authentication_method as *mut ::core::ffi::c_char,
             );
-            media_leases[i as usize].touched = now;
+            media_leases[i as usize].expires_at = now + MEDIA_LEASE_IDLE_SECONDS as time_t;
             found = r#true != 0;
             break;
         } else {
@@ -2591,6 +2920,10 @@ pub unsafe extern "C" fn handle_internal_media_lease(
                 &raw mut principal.authentication_method as *mut ::core::ffi::c_char,
                 &raw mut authentication_method as *mut ::core::ffi::c_char,
             ) == 0 as ::core::ffi::c_int
+            && (!direct
+                || camera.enabled as ::core::ffi::c_int != 0
+                    && go2rtc_direct_playback_allowed(&raw mut principal) as ::core::ffi::c_int
+                        != 0)
         {
             view = authorization_evaluate(
                 &raw mut principal,
@@ -2609,6 +2942,7 @@ pub unsafe extern "C" fn handle_internal_media_lease(
                 ) == 0 as ::core::ffi::c_int
                 && evaluation.decision.0 == authorization_decision_t::AUTHZ_DECISION_ALLOW.0;
             talk = view as ::core::ffi::c_int != 0
+                && !direct
                 && !g_config.audio_disabled
                 && authorization_evaluate(
                     &raw mut principal,

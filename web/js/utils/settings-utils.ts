@@ -84,6 +84,41 @@ export async function getGo2rtcWebSocketUrl(): Promise<string> {
   return `${protocol}//${window.location.host}/go2rtc`;
 }
 
+/**
+ * A playback URL plus its direct-playback lease. The lease travels separately
+ * so callers that can set HTTP headers send it as `Authorization: Bearer`;
+ * clients that cannot (WebSocket) append it to the query instead.
+ * `lease` is null when the dashboard proxy route is used.
+ */
+export interface Go2rtcPlaybackUrl {
+  url: URL;
+  lease: string | null;
+}
+
+/** Build a playback URL for the viewer's authorized camera and transport. */
+export async function getGo2rtcPlaybackUrl(
+  path: string,
+  query: URLSearchParams,
+  signal?: AbortSignal,
+  needsTalkback = false
+): Promise<Go2rtcPlaybackUrl> {
+  const settings = await getSettings();
+  const direct = !!settings.go2rtc_direct_playback && !needsTalkback;
+  const url = new URL(`${direct ? '/go2rtc-playback' : '/go2rtc'}/api/${path}`, window.location.origin);
+  url.search = query.toString();
+  if (!direct) return { url, lease: null };
+  const source = new URLSearchParams({ src: query.get('src') ?? '' });
+  const { lease } = await fetchJSON<{ lease: string }>(`/api/live/direct-playback/lease?${source}`, {
+    method: 'POST',
+    cache: 'no-store',
+    sensitive: true,
+    retries: 0,
+    signal,
+  });
+  if (!lease) throw new Error('Playback lease missing');
+  return { url, lease };
+}
+
 // Default browser-side WebRTC live-view timeouts (milliseconds). These mirror
 // the server defaults in include/core/config.h and are used when /api/client-config
 // does not supply values (older server, fetch failure).

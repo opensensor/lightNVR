@@ -21,6 +21,7 @@
 
 #include "web/api_handlers.h"
 #include "web/api_handlers_common.h"
+#include "web/api_handlers_go2rtc_proxy.h"
 #include "web/request_response.h"
 #include "web/httpd_utils.h"
 #define LOG_COMPONENT "SettingsAPI"
@@ -670,6 +671,13 @@ void handle_get_client_config(const http_request_t *req, http_response_t *res) {
         }
     }
     cJSON_AddBoolToObject(config, "go2rtc_available", go2rtc_available);
+    bool direct_playback = go2rtc_direct_playback_allowed(&user);
+    if (direct_playback) {
+        bool playback_ports_invalid;
+        go2rtc_process_get_listener_policy(NULL, 0, &playback_ports_invalid);
+        direct_playback = !playback_ports_invalid;
+    }
+    cJSON_AddBoolToObject(config, "go2rtc_direct_playback", direct_playback);
     cJSON_AddNumberToObject(config, "go2rtc_api_port",
                             g_config.go2rtc_api_port);
     cJSON_AddStringToObject(config, "go2rtc_base_path", go2rtc_api_get_base_path());
@@ -831,6 +839,8 @@ void handle_get_settings(const http_request_t *req, http_response_t *res) {
 
     // go2rtc settings
     cJSON_AddBoolToObject(settings, "go2rtc_enabled", g_config.go2rtc_enabled);
+    cJSON_AddBoolToObject(settings, "go2rtc_direct_playback", g_config.go2rtc_direct_playback);
+    cJSON_AddBoolToObject(settings, "go2rtc_direct_playback_demo", g_config.go2rtc_direct_playback_demo);
     cJSON_AddStringToObject(settings, "go2rtc_binary_path", g_config.go2rtc_binary_path);
     cJSON_AddStringToObject(settings, "go2rtc_config_dir", g_config.go2rtc_config_dir);
     cJSON_AddNumberToObject(settings, "go2rtc_api_port", g_config.go2rtc_api_port);
@@ -965,6 +975,24 @@ void handle_post_settings(const http_request_t *req, http_response_t *res) {
         log_error("Failed to parse settings JSON from request body");
         http_response_set_json_error(res, 400, "Invalid JSON in request body");
         return;
+    }
+
+    // Preflight: reject enabling external read-only playback while go2rtc is
+    // disabled. Persisting it would silently do nothing (the playback listener
+    // is only started with the managed go2rtc), so refuse the whole update.
+    {
+        const cJSON *direct_playback = cJSON_GetObjectItem(settings, "go2rtc_direct_playback");
+        if (direct_playback && cJSON_IsBool(direct_playback) && cJSON_IsTrue(direct_playback)) {
+            bool go2rtc_enabled_after = g_config.go2rtc_enabled;
+            const cJSON *enabled = cJSON_GetObjectItem(settings, "go2rtc_enabled");
+            if (enabled && cJSON_IsBool(enabled)) go2rtc_enabled_after = cJSON_IsTrue(enabled);
+            if (!go2rtc_enabled_after) {
+                log_warn("Rejected go2rtc_direct_playback=true while go2rtc is disabled");
+                cJSON_Delete(settings);
+                http_response_set_json_error(res, 400, "go2rtc_direct_playback requires go2rtc_enabled");
+                return;
+            }
+        }
     }
 
     // Preflight: reject an unknown api_detection_format before any setting is
@@ -1639,6 +1667,22 @@ void handle_post_settings(const http_request_t *req, http_response_t *res) {
                     old_go2rtc_enabled ? "true" : "false",
                     g_config.go2rtc_enabled ? "true" : "false");
         }
+    }
+
+    cJSON *direct_playback = cJSON_GetObjectItem(settings, "go2rtc_direct_playback");
+    if (cJSON_IsBool(direct_playback) &&
+        g_config.go2rtc_direct_playback != cJSON_IsTrue(direct_playback)) {
+        g_config.go2rtc_direct_playback = cJSON_IsTrue(direct_playback);
+        settings_changed = true;
+        go2rtc_config_changed = true;
+        go2rtc_becoming_enabled = g_config.go2rtc_enabled;
+    }
+
+    cJSON *direct_playback_demo = cJSON_GetObjectItem(settings, "go2rtc_direct_playback_demo");
+    if (cJSON_IsBool(direct_playback_demo) &&
+        g_config.go2rtc_direct_playback_demo != cJSON_IsTrue(direct_playback_demo)) {
+        g_config.go2rtc_direct_playback_demo = cJSON_IsTrue(direct_playback_demo);
+        settings_changed = true;
     }
 
     cJSON *go2rtc_binary_path = cJSON_GetObjectItem(settings, "go2rtc_binary_path");

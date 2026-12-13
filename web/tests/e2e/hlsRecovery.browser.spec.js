@@ -35,7 +35,7 @@ beforeAll(async () => {
       HTMLMediaElement.prototype.pause=()=>{};
       HTMLMediaElement.prototype.load=()=>{};
       window.fetch=async(input,options={})=>{
-        window.requests.push({url:String(input),signal:options.signal});
+        window.requests.push({url:String(input),signal:options.signal,authorization:new Headers(options.headers).get('Authorization')});
         if(options.method==='PUT'&&window.config.deferPrivacy) return new Promise(resolve=>{
           window.resolvePrivacyRequest=()=>{window.privacyResolved=true;resolve(new Response('',{status:200}));};
         });
@@ -79,7 +79,7 @@ beforeAll(async () => {
           static ErrorTypes={NETWORK_ERROR:'network',MEDIA_ERROR:'media'};
           static ErrorDetails={MANIFEST_LOAD_ERROR:'manifestLoadError',MANIFEST_LOAD_TIMEOUT:'manifestLoadTimeOut'};
           static isSupported(){return !window.config.nativePlayer;}
-          constructor(){this.handlers={};this.sources=[];this.destroyed=0;this.starts=0;this.mediaRecoveries=0;window.players.push(this);}
+          constructor(config){this.config=config;this.handlers={};this.sources=[];this.destroyed=0;this.starts=0;this.mediaRecoveries=0;window.players.push(this);}
           on(name,callback){this.handlers[name]=callback;}
           emit(name,data){this.handlers[name]?.(name,data);}
           loadSource(url){this.sources.push(url);}
@@ -95,7 +95,10 @@ beforeAll(async () => {
             return !!window.config.enabled;
           };
           export const isGo2rtcAvailable=async()=>true;
-          export const getGo2rtcBaseUrl=async()=>'/go2rtc';
+          export const getGo2rtcPlaybackUrl=async(endpoint,query)=>({
+            url: new URL((window.config.directPlayback ? '/go2rtc-playback' : '/go2rtc')+'/api/'+endpoint+'?'+query,window.location.origin),
+            lease: window.config.directPlayback ? 'fixture-lease' : null,
+          });
         ` : args.path.endsWith('player-telemetry.ts') ? `
           export const createPlayerTelemetry=()=>({recordFirstFrame(){},recordRebufferStart(){},recordRebufferEnd(){},destroy(){window.cleanups++;}});
         ` : 'export const t=key=>key;export const useI18n=()=>({t});'
@@ -130,6 +133,39 @@ async function openPlayer(config={}) {
     throw error;
   }
 }
+
+it('uses bearer authorization for direct HLS preflight, playlists and segments',async()=>{
+  const {browser,page}=await openPlayer({enabled:true,directPlayback:true});
+  try {
+    const result=await page.evaluate(()=>{
+      const {config,sources}=window.players[0];
+      const fetchRequest=config.fetchSetup({url:sources[0]},{headers:{Range:'bytes=0-9'}});
+      const xhr={open(_method,url){this.url=String(url);},setRequestHeader(_name,value){this.authorization=value;}};
+      config.xhrSetup(xhr,window.location.origin+'/go2rtc-playback/api/hls/segment.m4s?id=session&lease=fixture-lease&n=1');
+      const playlist=config.fetchSetup({url:window.location.origin+'/go2rtc-playback/api/hls/playlist.m3u8?id=session&lease=fixture-lease'},{});
+      return {
+        preflight:window.requests[0],
+        manifest:{url:fetchRequest.url,authorization:fetchRequest.headers.get('Authorization'),range:fetchRequest.headers.get('Range')},
+        playlist:{url:playlist.url,authorization:playlist.headers.get('Authorization')},
+        segment:{url:xhr.url,authorization:xhr.authorization},
+      };
+    });
+    for(const request of Object.values(result)) {
+      expect(request.authorization).toBe('Bearer fixture-lease');
+      expect(new URL(request.url).searchParams.has('lease')).toBe(false);
+    }
+    expect(result.manifest.range).toBe('bytes=0-9');
+    expect(new URL(result.segment.url).searchParams.get('n')).toBe('1');
+  } finally {await browser.close();}
+});
+
+it('keeps the direct HLS query lease for native players',async()=>{
+  const {browser,page}=await openPlayer({enabled:true,directPlayback:true,nativePlayer:true});
+  try {
+    const source=await page.evaluate(()=>window.nativeSources.at(-1));
+    expect(new URL(source).searchParams.get('lease')).toBe('fixture-lease');
+  } finally {await browser.close();}
+});
 
 it('reports asynchronous initialization failures and stops loading',async()=>{
   const {browser,page}=await openPlayer({rejectForceNative:true,expectInitFailure:true});
@@ -278,7 +314,8 @@ it.each([
     },changeId);
     await page.waitForFunction(({previousCount,shouldChangeId})=>window.players.length>previousCount&&
       window.players.slice(previousCount).some(p=>!p.destroyed&&p.sources.some(s=>
-        String(s?.src||s).includes(shouldChangeId?'src=fixture%20camera':'src=second%20camera'))),
+        new URL(s?.src||s,'http://fixture.invalid').searchParams.get('src')===
+          (shouldChangeId?'fixture camera':'second camera'))),
     {previousCount:playerCount,shouldChangeId:changeId});
     expect(await page.evaluate(()=>window.errors)).toEqual([]);
   } finally {await browser.close();}
@@ -325,7 +362,7 @@ it.each(['exhausted','networkExhausted','unrecoverable','native'])(
       // The error overlay may fetch the latest recording for its last-frame
       // image; only manifest requests indicate an HLS transport fallback.
       expect(await page.evaluate(()=>window.requests.map(r=>r.url).filter(url=>url.includes('.m3u8'))))
-        .toEqual(['/go2rtc/api/stream.m3u8?src=fixture%20camera&mp4=flac']);
+        .toEqual(['http://fixture.invalid/go2rtc/api/stream.m3u8?src=fixture+camera&mp4=flac']);
       expect(await page.evaluate(()=>window.failures[0])).toBe(
         branch==='unrecoverable'?'fixture fatal':'live.go2rtcHlsFailedRetry',
       );
@@ -338,11 +375,11 @@ it('retries the go2rtc master manifest and prevents pending recovery after unmou
   try {
     await page.evaluate(()=>{window.emitFatal('network');window.recoveries.shift()();});
     expect(await page.evaluate(()=>({starts:window.players[0].starts,sources:window.players[0].sources})))
-      .toEqual({starts:1,sources:Array(2).fill('/go2rtc/api/stream.m3u8?src=fixture%20camera&mp4=flac')});
+      .toEqual({starts:1,sources:Array(2).fill('http://fixture.invalid/go2rtc/api/stream.m3u8?src=fixture+camera&mp4=flac')});
     await page.evaluate(()=>{window.emitFatal('media');window.recoveries.shift()();});
     expect(await page.evaluate(()=>({media:window.players[0].mediaRecoveries,sources:window.players[0].sources,
       failures:window.failures})))
-      .toEqual({media:1,sources:Array(2).fill('/go2rtc/api/stream.m3u8?src=fixture%20camera&mp4=flac'),failures:[]});
+      .toEqual({media:1,sources:Array(2).fill('http://fixture.invalid/go2rtc/api/stream.m3u8?src=fixture+camera&mp4=flac'),failures:[]});
     await page.evaluate(()=>{window.emitFatal('network');window.emitFatal('media');window.unmount();});
     // Preact schedules passive effect cleanup after paint; observe its completion.
     await page.waitForFunction(()=>window.cleanups>0);
@@ -351,7 +388,7 @@ it('retries the go2rtc master manifest and prevents pending recovery after unmou
     expect(await page.evaluate(()=>({starts:window.players[0].starts,media:window.players[0].mediaRecoveries,
       destroyed:window.players[0].destroyed,sources:window.players[0].sources,failures:window.failures,
       errors:window.errors})))
-      .toEqual({starts:1,media:1,destroyed:1,sources:Array(2).fill('/go2rtc/api/stream.m3u8?src=fixture%20camera&mp4=flac'),
+      .toEqual({starts:1,media:1,destroyed:1,sources:Array(2).fill('http://fixture.invalid/go2rtc/api/stream.m3u8?src=fixture+camera&mp4=flac'),
         failures:[],errors:[]});
   } finally {await browser.close();}
 });

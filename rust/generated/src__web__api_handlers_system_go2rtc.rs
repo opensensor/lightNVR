@@ -48,6 +48,7 @@ unsafe extern "C" {
     unsafe fn go2rtc_process_get_listener_policy(
         policy: *mut ::core::ffi::c_char,
         capacity: size_t,
+        playback_ports_invalid: *mut bool,
     ) -> bool;
     unsafe fn go2rtc_process_get_config_path() -> *const ::core::ffi::c_char;
     unsafe fn go2rtc_process_try_get_pid(pid: *mut ::core::ffi::c_int) -> bool;
@@ -719,9 +720,11 @@ pub unsafe extern "C" fn handle_get_system_go2rtc_effective_config(
         );
     }
     let mut listener_policy: [::core::ffi::c_char; 512] = [0; 512];
+    let mut playback_ports_invalid: bool = false;
     let mut managed_policy: bool = go2rtc_process_get_listener_policy(
         &raw mut listener_policy as *mut ::core::ffi::c_char,
         ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+        &raw mut playback_ports_invalid,
     );
     cJSON_AddStringToObject(
         root,
@@ -739,6 +742,13 @@ pub unsafe extern "C" fn handle_get_system_go2rtc_effective_config(
         add_warning(
             warnings,
             b"No managed listener policy recorded. External go2rtc services must restrict their own HTTP and RTSP listeners.\0"
+                .as_ptr() as *const ::core::ffi::c_char,
+        );
+    }
+    if playback_ports_invalid {
+        add_warning(
+            warnings,
+            b"Direct playback listeners were disabled at launch because their ports are invalid or conflict with managed, web or WebRTC ports. The dashboard uses its usual streaming route.\0"
                 .as_ptr() as *const ::core::ffi::c_char,
         );
     }

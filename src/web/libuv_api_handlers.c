@@ -519,6 +519,9 @@ int register_all_libuv_handlers(http_server_handle_t server) {
     // Pattern uses # for single-segment wildcards: /hls/{stream_name}/{filename}
     http_server_register_handler(server, "/hls/#/#", "GET", handle_direct_hls_request);
 
+    http_server_register_handler(server, "/api/live/direct-playback/streams", "GET", handle_go2rtc_direct_playback_streams);
+    http_server_register_handler(server, "/api/live/direct-playback/lease", "POST", handle_go2rtc_direct_playback_lease);
+
     // Loopback-only opaque media lease callback, not a public API operation.
     http_server_register_handler(server, "/api/internal/media-lease", "GET", handle_internal_media_lease);
 
