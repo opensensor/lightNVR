@@ -29,7 +29,7 @@ RUN rm -f /etc/apt/sources.list.d/* \
       clang-${CLANG_MAJOR} libclang-${CLANG_MAJOR}-dev llvm-${CLANG_MAJOR}-dev libssl-dev zlib1g-dev \
       libavcodec-dev libavformat-dev libavutil-dev libswscale-dev libswresample-dev libavfilter-dev \
       libsqlite3-dev libuv1-dev libcurl4-openssl-dev libcjson-dev \
-      libmbedtls-dev libmosquitto-dev ffmpeg \
+      libmbedtls-dev libmosquitto-dev libyaml-dev ffmpeg \
  && rm -rf /var/lib/apt/lists/* \
  && ln -s /usr/bin/clang-${CLANG_MAJOR} /usr/local/bin/clang \
  && ln -s /usr/bin/clang++-${CLANG_MAJOR} /usr/local/bin/clang++

@@ -28,6 +28,6 @@
   "native_system_libraries": [
     "uv", "avformat", "avcodec", "swscale", "swresample", "avutil", "avfilter",
     "sqlite3", "curl", "z", "mbedtls", "mbedx509", "mbedcrypto", "cjson", "mosquitto",
-    "atomic", "pthread", "dl", "rt", "m"
+    "yaml", "atomic", "pthread", "dl", "rt", "m"
   ]
 }

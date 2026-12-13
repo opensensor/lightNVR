@@ -43,6 +43,8 @@ try {
   const document = await fixture.json('/api/openapi.json');
   assert.equal(document.openapi, '3.1.1');
   assert.ok(document.paths['/api/streams']);
+  const effectiveConfig = await fixture.json('/api/system/go2rtc/effective-config');
+  assert.equal(effectiveConfig.redaction_available, true, 'go2rtc YAML redaction is enabled');
   const login = await fixture.request('/api/auth/login', {
     principal: 'anonymous', method: 'POST', body: fixture.credentials.admin,
   });

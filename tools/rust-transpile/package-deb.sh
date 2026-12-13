@@ -89,7 +89,7 @@ for pair in libmbedtls:libmbedtls libmbedx509:libmbedx509- libmbedcrypto:libmbed
   [[ -n "$p" ]] || { echo "ERROR: lightnvr-rs does not link ${pair%%:*}" >&2; exit 1; }
   deps+=("$p")
 done
-deps+=("libuv1t64" "libsqlite3-0" "libcurl4t64 | libcurl4" "libmosquitto1" "libcjson1" "libatomic1" "zlib1g" "procps" "tzdata")
+deps+=("libuv1t64" "libsqlite3-0" "libcurl4t64 | libcurl4" "libmosquitto1" "libcjson1" "libyaml-0-2" "libatomic1" "zlib1g" "procps" "tzdata")
 
 cat > "$pkg/DEBIAN/control" <<EOF
 Package: lightnvr-rs
