@@ -19,9 +19,10 @@ let settingsInflight: Promise<ClientConfig> | null = null;
 /**
  * Fetch settings from the server with caching
  * @param {boolean} forceRefresh - Force refresh the cache
+ * @param {boolean} propagateFetchErrors - When true, rethrow fetch failures instead of resolving with fallback values
  * @returns {Promise<Object>} - Settings object
  */
-export async function getSettings(forceRefresh: boolean = false): Promise<ClientConfig> {
+export async function getSettings(forceRefresh: boolean = false, propagateFetchErrors: boolean = false): Promise<ClientConfig> {
   const now = nowMilliseconds();
 
   // Return cached settings if still valid
@@ -209,7 +210,7 @@ export async function isGo2rtcAvailable(forceRefresh: boolean = false): Promise<
     return go2rtcAvailableInflight;
   }
 
-  const requestPromise = getSettings(forceRefresh)
+  const requestPromise = getSettings(forceRefresh, true)
     .then(settings => {
       const available = settings.go2rtc_available === true;
       if (!available) {
