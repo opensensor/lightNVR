@@ -2777,6 +2777,40 @@ pub unsafe extern "C" fn handle_post_settings(
         );
         return;
     }
+    let mut direct_playback: *const cJSON = cJSON_GetObjectItem(
+        settings,
+        b"go2rtc_direct_playback\0".as_ptr() as *const ::core::ffi::c_char,
+    );
+    if !direct_playback.is_null()
+        && cJSON_IsBool(direct_playback) != 0
+        && cJSON_IsTrue(direct_playback) != 0
+    {
+        let mut go2rtc_enabled_after: bool = g_config.go2rtc_enabled;
+        let mut enabled: *const cJSON = cJSON_GetObjectItem(
+            settings,
+            b"go2rtc_enabled\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        if !enabled.is_null() && cJSON_IsBool(enabled) != 0 {
+            go2rtc_enabled_after = cJSON_IsTrue(enabled) != 0;
+        }
+        if !go2rtc_enabled_after {
+            _log_message_ctx(
+                log_level_t::LOG_LEVEL_WARN,
+                LOG_COMPONENT.as_ptr(),
+                _log_stream_name,
+                b"Rejected go2rtc_direct_playback=true while go2rtc is disabled\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+            );
+            cJSON_Delete(settings);
+            http_response_set_json_error(
+                res,
+                400 as ::core::ffi::c_int,
+                b"go2rtc_direct_playback requires go2rtc_enabled\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+            );
+            return;
+        }
+    }
     let mut format: *const cJSON = cJSON_GetObjectItem(
         settings,
         b"api_detection_format\0".as_ptr() as *const ::core::ffi::c_char,
@@ -3570,15 +3604,15 @@ pub unsafe extern "C" fn handle_post_settings(
         b"mp4_faststart\0".as_ptr() as *const ::core::ffi::c_char,
     );
     if !mp4_faststart.is_null() && cJSON_IsBool(mp4_faststart) != 0 {
-        let mut enabled: bool = cJSON_IsTrue(mp4_faststart) != 0;
-        config_set_mp4_faststart(&raw mut g_config, enabled);
+        let mut enabled_0: bool = cJSON_IsTrue(mp4_faststart) != 0;
+        config_set_mp4_faststart(&raw mut g_config, enabled_0);
         settings_changed = r#true != 0;
         _log_message_ctx(
             log_level_t::LOG_LEVEL_INFO,
             LOG_COMPONENT.as_ptr(),
             _log_stream_name,
             b"Updated mp4_faststart: %s\0".as_ptr() as *const ::core::ffi::c_char,
-            if enabled as ::core::ffi::c_int != 0 {
+            if enabled_0 as ::core::ffi::c_int != 0 {
                 b"true\0".as_ptr() as *const ::core::ffi::c_char
             } else {
                 b"false\0".as_ptr() as *const ::core::ffi::c_char
@@ -4223,14 +4257,14 @@ pub unsafe extern "C" fn handle_post_settings(
             );
         }
     }
-    let mut direct_playback: *mut cJSON = cJSON_GetObjectItem(
+    let mut direct_playback_0: *mut cJSON = cJSON_GetObjectItem(
         settings,
         b"go2rtc_direct_playback\0".as_ptr() as *const ::core::ffi::c_char,
     );
-    if cJSON_IsBool(direct_playback) != 0
-        && g_config.go2rtc_direct_playback as ::core::ffi::c_int != cJSON_IsTrue(direct_playback)
+    if cJSON_IsBool(direct_playback_0) != 0
+        && g_config.go2rtc_direct_playback as ::core::ffi::c_int != cJSON_IsTrue(direct_playback_0)
     {
-        g_config.go2rtc_direct_playback = cJSON_IsTrue(direct_playback) != 0;
+        g_config.go2rtc_direct_playback = cJSON_IsTrue(direct_playback_0) != 0;
         settings_changed = r#true != 0;
         go2rtc_config_changed = r#true != 0;
         go2rtc_becoming_enabled = g_config.go2rtc_enabled;

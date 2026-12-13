@@ -15510,6 +15510,43 @@ pub unsafe extern "C" fn go2rtc_process_get_override_path() -> *const ::core::ff
     return g_override_path;
 }
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn go2rtc_direct_playback_ports_ok(mut have_override: bool) -> bool {
+    let mut http: ::core::ffi::c_int = g_config.go2rtc_playback_http_port;
+    let mut rtsp: ::core::ffi::c_int = g_config.go2rtc_playback_rtsp_port;
+    let mut managed_api_port: ::core::ffi::c_int =
+        if g_config.go2rtc_api_port > 0 as ::core::ffi::c_int {
+            g_config.go2rtc_api_port
+        } else {
+            1984 as ::core::ffi::c_int
+        };
+    let mut managed_rtsp_port: ::core::ffi::c_int =
+        if g_config.go2rtc_rtsp_port > 0 as ::core::ffi::c_int {
+            g_config.go2rtc_rtsp_port
+        } else {
+            8554 as ::core::ffi::c_int
+        };
+    let mut ice_port: ::core::ffi::c_int = if g_config.go2rtc_webrtc_enabled as ::core::ffi::c_int
+        != 0
+        && g_config.go2rtc_webrtc_listen_port > 0 as ::core::ffi::c_int
+    {
+        g_config.go2rtc_webrtc_listen_port
+    } else {
+        8555 as ::core::ffi::c_int
+    };
+    return http > 0 as ::core::ffi::c_int
+        && http <= 65535 as ::core::ffi::c_int
+        && rtsp > 0 as ::core::ffi::c_int
+        && rtsp <= 65535 as ::core::ffi::c_int
+        && http != rtsp
+        && http != managed_api_port
+        && http != managed_rtsp_port
+        && http != g_config.web_port
+        && rtsp != managed_api_port
+        && rtsp != managed_rtsp_port
+        && rtsp != g_config.web_port
+        && (have_override as ::core::ffi::c_int != 0 || http != ice_port && rtsp != ice_port);
+}
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn go2rtc_process_get_listener_policy(
     mut policy: *mut ::core::ffi::c_char,
     mut capacity: size_t,
@@ -16515,48 +16552,28 @@ unsafe extern "C" fn go2rtc_process_start_locked(mut api_port: ::core::ffi::c_in
         0,
     ];
     if g_config.go2rtc_direct_playback {
-        let mut http: ::core::ffi::c_int = g_config.go2rtc_playback_http_port;
-        let mut rtsp: ::core::ffi::c_int = g_config.go2rtc_playback_rtsp_port;
-        let mut ice_port: ::core::ffi::c_int =
-            if g_config.go2rtc_webrtc_enabled as ::core::ffi::c_int != 0
-                && g_config.go2rtc_webrtc_listen_port > 0 as ::core::ffi::c_int
-            {
-                g_config.go2rtc_webrtc_listen_port
-            } else {
-                8555 as ::core::ffi::c_int
-            };
-        if http > 0 as ::core::ffi::c_int
-            && http <= 65535 as ::core::ffi::c_int
-            && rtsp > 0 as ::core::ffi::c_int
-            && rtsp <= 65535 as ::core::ffi::c_int
-            && http != rtsp
-            && http != managed_api_port
-            && http != managed_rtsp_port
-            && http != g_config.web_port
-            && rtsp != managed_api_port
-            && rtsp != managed_rtsp_port
-            && rtsp != g_config.web_port
-            && (have_override as ::core::ffi::c_int != 0 || http != ice_port && rtsp != ice_port)
-        {
+        if go2rtc_direct_playback_ports_ok(have_override) {
             snprintf(
                 &raw mut playback_http as *mut ::core::ffi::c_char,
                 ::core::mem::size_of::<[::core::ffi::c_char; 32]>(),
                 b"127.0.0.1:%d\0".as_ptr() as *const ::core::ffi::c_char,
-                http,
+                g_config.go2rtc_playback_http_port,
             );
             snprintf(
                 &raw mut playback_rtsp as *mut ::core::ffi::c_char,
                 ::core::mem::size_of::<[::core::ffi::c_char; 32]>(),
                 b"127.0.0.1:%d\0".as_ptr() as *const ::core::ffi::c_char,
-                rtsp,
+                g_config.go2rtc_playback_rtsp_port,
             );
         } else {
             _log_message_ctx(
                 log_level_t::LOG_LEVEL_ERROR,
                 LOG_COMPONENT,
                 _log_stream_name,
-                b"Direct go2rtc playback listener ports are invalid or overlap managed listener ports\0"
+                b"Direct go2rtc playback listener ports are invalid or overlap managed listener ports (http=%d, rtsp=%d); playback listeners will be disabled\0"
                     .as_ptr() as *const ::core::ffi::c_char,
+                g_config.go2rtc_playback_http_port,
+                g_config.go2rtc_playback_rtsp_port,
             );
         }
     }
