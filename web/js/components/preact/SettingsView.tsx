@@ -548,7 +548,7 @@ export function SettingsView() {
       detection_engine_threads: parseInt(settings.detectionEngineThreads as string, 10) || 1,
       detection_engine_delegate: settings.detectionEngineDelegate || 'xnnpack',
       go2rtc_enabled: settings.go2rtcEnabled,
-      go2rtc_direct_playback: settings.go2rtcDirectPlayback,
+      go2rtc_direct_playback: settings.go2rtcEnabled ? settings.go2rtcDirectPlayback : false,
       go2rtc_direct_playback_demo: settings.go2rtcDirectPlaybackDemo,
       go2rtc_binary_path: settings.go2rtcBinaryPath,
       go2rtc_config_dir: settings.go2rtcConfigDir,
