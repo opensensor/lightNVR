@@ -12,7 +12,9 @@ COPY lightnvr-rs /bin/lightnvr-rs
 # Scripts call /bin/lightnvr; point it at the Rust build and drop the C binary.
 RUN chmod 0755 /bin/lightnvr-rs \
  && ln -sf lightnvr-rs /bin/lightnvr \
- && if ldd /bin/lightnvr-rs | grep 'not found'; then exit 1; fi \
+ && ldd_output="$(ldd /bin/lightnvr-rs)" \
+ && if printf '%s\n' "$ldd_output" | grep 'not found'; then exit 1; fi \
+ && printf '%s\n' "$ldd_output" | grep -Eq '^[[:space:]]*libyaml-0\.so\.2 => /' \
  && /bin/lightnvr-rs --version
 USER 10001:10001
 
