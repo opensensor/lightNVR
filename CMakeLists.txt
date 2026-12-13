@@ -860,14 +860,10 @@ target_link_libraries(lightnvr
         atomic
 )
 
-# Link libraries for rebuild_recordings utility
-target_link_libraries(rebuild_recordings
-        lightnvr_lib
-)
+target_link_libraries(rebuild_recordings PRIVATE lightnvr_lib)
 
 # Link cJSON (system library)
 target_link_libraries(lightnvr ${CJSON_LINK_LIB})
-target_link_libraries(rebuild_recordings ${CJSON_LINK_LIB})
 
 # Link libyaml if available (used by src/utils/yaml_validate.c)
 # Use LDFLAGS to get both -L and -l from pkg-config so non-default prefixes work.
