@@ -663,6 +663,11 @@ export function SettingsView() {
     const query = debouncedQuery.toLowerCase();
     const nodes = root.querySelectorAll('[data-setting-label]');
 
+    if (lastSearchQueryRef.current !== query) {
+      firstMatchScrolledRef.current = false;
+      lastSearchQueryRef.current = query;
+    }
+
     if (!query) {
       nodes.forEach((node) => {
         node.classList.remove('ring-2', 'ring-primary', 'bg-primary/5', 'rounded-md', 'opacity-40');
