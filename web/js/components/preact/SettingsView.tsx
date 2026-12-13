@@ -77,8 +77,13 @@ const VALID_TAB_IDS = new Set(TAB_DEFS.map(t => t.id));
 const DESKTOP_TABS_QUERY = '(min-width: 40rem)'; // Matches the Tailwind sm breakpoint.
 
 function parseOptionalInteger(value: string): number | undefined {
-  const parsed = Number.parseInt(value, 10);
-  return Number.isNaN(parsed) ? undefined : parsed;
+  const trimmed = value.trim();
+  if (trimmed === '') return undefined;
+
+  const parsed = Number(trimmed);
+  if (!Number.isFinite(parsed) || !Number.isInteger(parsed)) return undefined;
+
+  return parsed;
 }
 
 /** Read the initial tab from URL hash, defaulting to "general". */
