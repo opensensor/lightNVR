@@ -203,7 +203,6 @@ export function SettingsView() {
   const [searchQuery, setSearchQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
   const containerRef = useRef<HTMLDivElement | null>(null);
-  const firstMatchScrolledRef = useRef(false);
 
   useEffect(() => {
     if (typeof window === 'undefined' || typeof window.matchMedia !== 'function') return;
@@ -663,16 +662,10 @@ export function SettingsView() {
     const query = debouncedQuery.toLowerCase();
     const nodes = root.querySelectorAll('[data-setting-label]');
 
-    if (lastSearchQueryRef.current !== query) {
-      firstMatchScrolledRef.current = false;
-      lastSearchQueryRef.current = query;
-    }
-
     if (!query) {
       nodes.forEach((node) => {
         node.classList.remove('ring-2', 'ring-primary', 'bg-primary/5', 'rounded-md', 'opacity-40');
       });
-      firstMatchScrolledRef.current = false;
       return;
     }
 
@@ -690,7 +683,8 @@ export function SettingsView() {
       }
     });
 
-    if (firstMatch && !firstMatchScrolledRef.current) {
+    if (firstMatch) {
+      const match = firstMatch;
       // Auto-switch to the tab containing the first match.
       const panel = firstMatch.closest('[data-tab-panel]');
       if (panel) {
@@ -700,9 +694,9 @@ export function SettingsView() {
         }
       }
       // Scroll into view after a tick so tab switch has landed.
-      setTimeout(() => {
+      const scrollTimer = setTimeout(() => {
         try {
-          firstMatch!.scrollIntoView({
+          match.scrollIntoView({
             behavior: isReduceMotionActive() ? 'instant' : 'smooth',
             block: 'center',
           });
@@ -710,15 +704,9 @@ export function SettingsView() {
           /* no-op for non-DOM env */
         }
       }, 0);
-      firstMatchScrolledRef.current = true;
+      return () => clearTimeout(scrollTimer);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [debouncedQuery]);
-
-  // When the user clears the search, reset the auto-scroll guard so the next
-  // query re-scrolls.
-  useEffect(() => {
-    if (!debouncedQuery) firstMatchScrolledRef.current = false;
   }, [debouncedQuery]);
 
   // Memoize tab metadata with live-resolved labels.
