@@ -30,8 +30,8 @@ cat > "$pkg/etc/lightnvr/go2rtc/go2rtc.yaml" <<'EOF'
 # See https://github.com/AlexxIT/go2rtc for documentation
 
 api:
-  listen: 127.0.0.1:1984
-  origin: "http://127.0.0.1:1984"
+  listen: :1984
+  origin: "*"
 
 webrtc:
   ice_servers:
@@ -116,7 +116,7 @@ cat > "$pkg/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
 if command -v systemctl >/dev/null 2>&1; then
-  systemctl daemon-reload || true
+  systemctl daemon-reload 2>/dev/null || true
 fi
 echo "LightNVR (lightnvr-rs) installed."
 echo "  Start:       sudo systemctl start lightnvr-rs"
@@ -134,7 +134,7 @@ case "${1:-}" in
       systemctl disable lightnvr-rs 2>/dev/null || true
     fi
     ;;
-  upgrade|failed-upgrade|abort-upgrade|abort-remove|abort-deconfigure|*)
+  *)
     :
     ;;
 esac
