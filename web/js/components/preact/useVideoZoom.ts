@@ -2,22 +2,23 @@
  * useVideoZoom — digital (client-side) zoom for a video surface.
  *
  * Adds scroll-wheel zoom on desktop and pinch-to-zoom on touch, with
- * drag-to-pan once zoomed in (#465, #453). Purely a CSS transform on the video
+ * drag-to-pan once zoomed in (#465, #453). Purely client-side CSS on the video
  * element: no extra bandwidth, no server round-trip, and it works the same for
  * WebRTC live view and recorded timeline playback.
  *
  * Usage:
  *   const zoom = useVideoZoom();
  *   <div ref={zoom.containerRef} style={{ position: 'relative', overflow: 'hidden' }}>
- *     <video style={{ transform: zoom.transform, transformOrigin: 'center center' }} />
+ *     <video style={{ objectViewBox: zoom.objectViewBox, transform: zoom.transform, transformOrigin: 'center center' }} />
  *   </div>
  *
  * The hook owns no DOM of its own — the caller decides where the transform and
  * the optional reset control go.
  */
 
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
+import { PSEUDO_FULLSCREEN_EVENT } from './fullscreenApi.ts';
 
 export const MIN_ZOOM_SCALE = 1;
 export const MAX_ZOOM_SCALE = 8;
@@ -59,6 +60,7 @@ export interface VideoZoom {
   offset: ZoomPoint;
   isZoomed: boolean;
   transform: string;
+  objectViewBox: string;
   touchAction: 'none' | 'pan-y';
   reset: () => void;
   zoomBy: (factor: number) => void;
@@ -317,7 +319,55 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
     if (!enabled && scaleRef.current !== MIN_ZOOM_SCALE) reset();
   }, [enabled, reset]);
 
-  const transform = isZoomed
+  // At 8× a transformed fullscreen 4K video spans 30720 CSS pixels.
+  // Crop the source frame instead so the compositor only needs a viewport-sized
+  // video layer (#1876). Keep the transform for ordinary tiles and older browsers.
+  const [frame, setFrame] = useState<{ width: number; height: number; fitWidth: number; fitHeight: number } | null>(null);
+  useLayoutEffect(() => {
+    const container = containerRef.current;
+    const video = container?.querySelector('video');
+    if (!isZoomed || !container || !video || typeof CSS === 'undefined' ||
+        !CSS.supports('object-view-box', 'inset(25%)')) return;
+
+    const measure = () => {
+      const { videoWidth, videoHeight, clientWidth: width, clientHeight: height } = video;
+      if (!container.matches(':fullscreen, .pseudo-native-fullscreen') ||
+          !videoWidth || !videoHeight || !width || !height) {
+        setFrame(null);
+        return;
+      }
+      // Single-camera fullscreen uses object-fit: contain. Include the bars
+      // in the viewport so the point under the pointer stays fixed.
+      const fit = Math.min(width / videoWidth, height / videoHeight);
+      setFrame({ width, height, fitWidth: videoWidth * fit, fitHeight: videoHeight * fit });
+    };
+    measure();
+    const observer = new ResizeObserver(measure);
+    observer.observe(video);
+    video.addEventListener('resize', measure);
+    document.addEventListener('fullscreenchange', measure);
+    document.addEventListener(PSEUDO_FULLSCREEN_EVENT, measure);
+    return () => {
+      observer.disconnect();
+      video.removeEventListener('resize', measure);
+      document.removeEventListener('fullscreenchange', measure);
+      document.removeEventListener(PSEUDO_FULLSCREEN_EVENT, measure);
+      setFrame(null);
+    };
+  }, [isZoomed]);
+
+  let objectViewBox = '';
+  if (isZoomed && frame) {
+    const x = scale * frame.fitWidth;
+    const y = scale * frame.fitHeight;
+    const left = 50 - (frame.width / 2 + offset.x) * 100 / x;
+    const right = 50 - (frame.width / 2 - offset.x) * 100 / x;
+    const top = 50 - (frame.height / 2 + offset.y) * 100 / y;
+    const bottom = 50 - (frame.height / 2 - offset.y) * 100 / y;
+    objectViewBox = `inset(${top}% ${right}% ${bottom}% ${left}%)`;
+  }
+
+  const transform = isZoomed && !objectViewBox
     ? `translate(${offset.x}px, ${offset.y}px) scale(${scale})`
     : '';
 
@@ -327,6 +377,7 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
     offset,
     isZoomed,
     transform,
+    objectViewBox,
     touchAction: isZoomed ? 'none' : 'pan-y',
     reset,
     zoomBy,
