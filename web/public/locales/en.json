@@ -1827,6 +1827,8 @@
   "streamsConfig.objectFilterNone": "None (detect all objects)",
   "streamsConfig.objectFilterInclude": "Include only (whitelist)",
   "streamsConfig.objectFilterExclude": "Exclude (blacklist)",
+  "streamsConfig.motionFilterBlocked": "The built-in motion detector only reports the label ‘motion’. This filter blocks every motion event. Change the list or disable the filter, then save the stream.",
+  "streamsConfig.disableObjectFilter": "Disable object filter",
   "streamsConfig.objectFilterModeHelp": "Filter which object types trigger detections for this stream",
   "streamsConfig.includeObjects": "Include Objects",
   "streamsConfig.excludeObjects": "Exclude Objects",

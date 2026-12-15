@@ -1,3 +1,4 @@
+import { blocksMotion } from '../../utils/motionFilter.ts';
 import { getStreamZones } from '../../api/mediaLifecycle.ts';
 /**
  * Stream Configuration Modal Component
@@ -1237,6 +1238,19 @@ export function StreamConfigModal({
                           {t('streamsConfig.objectFilterModeHelp')}
                         </p>
                       </div>
+
+                      {blocksMotion(currentStream.detectionModel, currentStream.detectionObjectFilter, currentStream.detectionObjectFilterList) && (
+                        <div role="alert" className="rounded border border-[hsl(var(--warning))] p-3 text-sm">
+                          <p>{t('streamsConfig.motionFilterBlocked')}</p>
+                          <button
+                            type="button"
+                            className="mt-2 underline"
+                            onClick={() => onInputChange({ target: { name: 'detectionObjectFilter', value: 'none' } })}
+                          >
+                            {t('streamsConfig.disableObjectFilter')}
+                          </button>
+                        </div>
+                      )}
 
                       {currentStream.detectionObjectFilter && currentStream.detectionObjectFilter !== 'none' && (
                         <div>
