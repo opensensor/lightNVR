@@ -64,6 +64,7 @@ export function ZoneEditor({ streamName, streamWidth, streamHeight, zones = [], 
   const [selectedZoneIndex, setSelectedZoneIndex] = useState<number | null>(null);
   const [imageLoaded, setImageLoaded] = useState(false);
   const [snapshotUrl, setSnapshotUrl] = useState<string | null>(null);
+  const [snapshotAttempt, setSnapshotAttempt] = useState(0);
   const [snapshotError, setSnapshotError] = useState(false);
   const [editMode, setEditMode] = useState('draw'); // 'draw', 'edit', 'delete'
   const [zoneList, setZoneList] = useState(zones);
@@ -141,7 +142,7 @@ export function ZoneEditor({ streamName, streamWidth, streamHeight, zones = [], 
         if (snapshotTimeoutRef.current === timeout) snapshotTimeoutRef.current = null;
       };
     }
-  }, [streamName]);
+  }, [streamName, snapshotAttempt]);
 
   const clearSnapshotTimeout = () => {
     if (snapshotTimeoutRef.current !== null) {
@@ -621,6 +622,13 @@ export function ZoneEditor({ streamName, streamWidth, streamHeight, zones = [], 
               {imageLoaded && snapshotError && (
                 <div className="absolute top-4 inset-s-4 bg-[hsl(var(--warning-muted))] border border-[hsl(var(--warning))] text-[hsl(var(--warning-muted-foreground))] px-3 py-2 rounded text-sm">
                   ⚠️ {t('zoneEditor.snapshotUnavailable')}
+                  <button
+                    type="button"
+                    className="ms-2 underline"
+                    onClick={() => setSnapshotAttempt(attempt => attempt + 1)}
+                  >
+                    {t('common.retry')}
+                  </button>
                 </div>
               )}
             </div>

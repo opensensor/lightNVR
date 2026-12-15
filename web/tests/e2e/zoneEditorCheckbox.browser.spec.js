@@ -302,3 +302,28 @@ it.each(['vertex', 'polygon'])('dragging a %s does not mutate the supplied zone 
     expect(result.saved[0].polygon).not.toEqual(fixtureZones[0].polygon);
   } finally { await browser.close(); }
 });
+
+browserTest('retrying a failed snapshot preserves unsaved zone edits', async () => {
+  const { browser, page } = await openZoneBrowser(true);
+  try {
+    await page.waitForFunction(() => window.pendingZones.length && window.pendingSnapshots.length);
+    await page.route('**/api/frame.jpeg?*', route => route.abort(), { times: 1 });
+    await page.evaluate(() => {
+      window.pendingZones[0].resolve(window.jsonResponse({ zones: window.originalZones }));
+      window.pendingSnapshots[0]('/go2rtc');
+    });
+    const retry = page.getByRole('button', { name: t('common.retry') });
+    await retry.waitFor();
+    const checkbox = page.getByRole('checkbox', { name: t('common.enabled'), exact: true });
+    await checkbox.uncheck();
+    await retry.click();
+    await page.waitForFunction(() => window.pendingSnapshots.length === 2);
+    await page.evaluate(() => window.pendingSnapshots[1]('/go2rtc'));
+    await page.waitForFunction(() => document.querySelector('img')?.naturalWidth === 640);
+    expect(await retry.count()).toBe(0);
+    expect(await checkbox.isChecked()).toBe(false);
+    expect(await page.evaluate(() => window.pendingZones.length)).toBe(1);
+  } finally {
+    await browser.close();
+  }
+});
