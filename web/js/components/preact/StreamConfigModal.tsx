@@ -1045,6 +1045,12 @@ export function StreamConfigModal({
                           </button>
                         </div>
 
+                        {!currentStream.detectionModel && (
+                          <p className="mt-2 text-sm text-muted-foreground">
+                            {t('streamsConfig.noDetectionModelHelp')}
+                          </p>
+                        )}
+
                         {/* Show info box and custom endpoint option for API detection */}
                         {(currentStream.detectionModel === 'api-detection' ||
                           isCustomApiUrl(currentStream.detectionModel)) && (
