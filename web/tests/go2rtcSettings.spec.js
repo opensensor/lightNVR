@@ -44,6 +44,28 @@ test('an older request cannot overwrite settings from a completed refresh', asyn
   expect(await getSettings()).toBe(refreshed);
 });
 
+test('an older response cannot displace a refresh that is still pending', async () => {
+  clearSettingsCache();
+  fetchJSON.mockClear();
+  let finishOlder, finishRefresh;
+  fetchJSON.mockReturnValueOnce(new Promise(resolve => { finishOlder = resolve; }));
+  fetchJSON.mockReturnValueOnce(new Promise(resolve => { finishRefresh = resolve; }));
+
+  const older = getSettings();
+  const refresh = getSettings(true);
+  const stale = { go2rtc_available: false };
+  finishOlder(stale);
+  expect(await older).toBe(stale);
+
+  const concurrent = getSettings();
+  expect(fetchJSON).toHaveBeenCalledTimes(2);
+  const fresh = { go2rtc_available: true };
+  finishRefresh(fresh);
+  expect(await refresh).toBe(fresh);
+  expect(await concurrent).toBe(fresh);
+  expect(await getSettings()).toBe(fresh);
+});
+
 test('concurrent settings callers share one fetch and receive its result', async () => {
   clearSettingsCache();
   fetchJSON.mockClear();
