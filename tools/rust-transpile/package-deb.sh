@@ -115,8 +115,8 @@ printf '/etc/lightnvr/lightnvr.ini\n/etc/lightnvr/go2rtc/go2rtc.yaml\n' > "$pkg/
 cat > "$pkg/DEBIAN/postinst" <<'EOF'
 #!/bin/sh
 set -e
-if command -v systemctl >/dev/null 2>&1 && systemctl is-system-running --quiet 2>/dev/null; then
-  systemctl daemon-reload || true
+if command -v systemctl >/dev/null 2>&1; then
+  systemctl daemon-reload 2>/dev/null || true
 fi
 echo "LightNVR (lightnvr-rs) installed."
 echo "  Start:       sudo systemctl start lightnvr-rs"
@@ -127,10 +127,17 @@ EOF
 cat > "$pkg/DEBIAN/prerm" <<'EOF'
 #!/bin/sh
 set -e
-if command -v systemctl >/dev/null 2>&1; then
-  systemctl stop    lightnvr-rs 2>/dev/null || true
-  systemctl disable lightnvr-rs 2>/dev/null || true
-fi
+case "${1:-}" in
+  remove|purge|deconfigure)
+    if command -v systemctl >/dev/null 2>&1; then
+      systemctl stop    lightnvr-rs 2>/dev/null || true
+      systemctl disable lightnvr-rs 2>/dev/null || true
+    fi
+    ;;
+  *)
+    :
+    ;;
+esac
 EOF
 chmod 0755 "$pkg/DEBIAN/postinst" "$pkg/DEBIAN/prerm"
 
