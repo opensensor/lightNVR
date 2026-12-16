@@ -25,6 +25,26 @@ def green(sha='candidate'):
     return [run(w, sha, ident=i) for i, w in enumerate(sorted(release.REQUIRED_WORKFLOWS), 1)]
 
 
+class PromptTests(unittest.TestCase):
+    def test_bump_choices(self):
+        for choice, expected in [('patch', '1.2.4'), ('minor', '1.3.0'), ('major', '2.0.0')]:
+            with self.subTest(choice=choice), patch('builtins.input', return_value=choice):
+                self.assertEqual(release.prompt_version('1.2.3'), expected)
+
+    def test_cancel_before_preflight(self):
+        with patch.object(release, 'versions', return_value=('1.2.3', '1.2.3')), \
+             patch('builtins.input', return_value='q'), patch.object(release, 'command') as command:
+            release.main([])
+            command.assert_not_called()
+
+    def test_automation_requires_explicit_version(self):
+        for args in (['--yes'], ['--verify-tag', 'v1.2.3']):
+            with self.subTest(args=args), patch('builtins.input') as prompt:
+                with self.assertRaisesRegex(release.ReleaseError, 'explicit'):
+                    release.main(args)
+                prompt.assert_not_called()
+
+
 class CiTests(unittest.TestCase):
     def test_missing_workflows_wait(self):
         waiting, failed = release.ci_state([], 'candidate')
@@ -126,6 +146,21 @@ class RepositoryTests(unittest.TestCase):
         release.git('add', '.')
         release.git('commit', '-q', '-m', message)
         return release.git('rev-parse', 'HEAD')
+
+    def test_interactive_local_bump_retries_and_confirms(self):
+        self.install_bump_script()
+        with patch('builtins.input', side_effect=['invalid', ' Minor ', 'yes']):
+            release.main(['--no-push'])
+        self.assertEqual(release.versions('HEAD'), ('1.3.0', '1.3.0'))
+        self.assert_web_lock_version('1.3.0')
+        self.assertEqual(release.git('rev-parse', 'origin/main'), self.anchor)
+        self.assertEqual(release.git('tag', '--list'), '')
+
+    def test_declining_confirmation_keeps_checkout(self):
+        with patch('builtins.input', side_effect=['patch', '']):
+            release.main(['--no-push'])
+        self.assertEqual(release.git('rev-parse', 'HEAD'), self.anchor)
+        self.assertEqual(release.git('status', '--porcelain'), '')
 
     def test_generated_descendant_allowed(self):
         (self.root / 'rust/generated.rs').write_text('// generated\n')
@@ -254,6 +289,10 @@ class RepositoryTests(unittest.TestCase):
             release.git('push', '-q', 'origin', 'main')
             release.git('reset', '--hard', self.anchor)
             release.main(['1.2.3', '--publish-only', '--yes'])
+            publish.assert_called_once_with('owner/repo', head, '1.2.3', 14400)
+            publish.reset_mock()
+            with patch('builtins.input', side_effect=['y']):
+                release.main(['--publish-only'])
             publish.assert_called_once_with('owner/repo', head, '1.2.3', 14400)
 
     def test_publish_only_pushes_requested_tag_at_verified_commit(self):

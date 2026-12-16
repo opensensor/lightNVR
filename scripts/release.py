@@ -199,9 +199,29 @@ def publish(repo, anchor, version, timeout):
     print(f'https://github.com/{repo}/actions')
 
 
+def prompt_version(current):
+    major, minor, patch = map(int, current.split('.'))
+    choices = {
+        'patch': f'{major}.{minor}.{patch + 1}',
+        'minor': f'{major}.{minor + 1}.0',
+        'major': f'{major + 1}.0.0',
+    }
+    print(f'Current LightNVR version: {current}')
+    for name, version in choices.items():
+        print(f'  {name} → {version}')
+    while True:
+        choice = input('Version bump (patch/minor/major, q to cancel): ').strip().lower()
+        if choice in choices:
+            return choices[choice]
+        if choice == 'q':
+            return None
+        print('Choose patch, minor, major or q.')
+
+
 def main(argv=None):
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('version', nargs='?', help='MAJOR.MINOR.PATCH')
+    parser.add_argument('version', nargs='?', help='MAJOR.MINOR.PATCH (omit to choose a bump '
+                        'or resume the current version with --publish-only)')
     modes = parser.add_mutually_exclusive_group()
     modes.add_argument('--prepare-only', action='store_true',
                        help='bump, commit and push; do not wait or tag')
@@ -220,8 +240,18 @@ def main(argv=None):
     if args.check_version_commit:
         check_version_commit('HEAD')
         return
-    if not args.version or not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', args.version) or args.timeout <= 0:
-        raise ReleaseError('Use a MAJOR.MINOR.PATCH version and a positive timeout.')
+    if args.timeout <= 0:
+        raise ReleaseError('--timeout must be positive.')
+    if args.version is None:
+        if args.yes or args.verify_tag is not None:
+            raise ReleaseError('Provide an explicit MAJOR.MINOR.PATCH version with --yes or --verify-tag.')
+        current, _ = versions('HEAD')
+        args.version = current if args.publish_only else prompt_version(current)
+        if args.version is None:
+            print('Release cancelled.')
+            return
+    if not re.fullmatch(r'[0-9]+\.[0-9]+\.[0-9]+', args.version):
+        raise ReleaseError('Use a MAJOR.MINOR.PATCH version.')
     if args.verify_tag:
         if args.verify_tag not in (args.version, f'v{args.version}'):
             raise ReleaseError('Tag name does not match the requested version.')
@@ -263,8 +293,14 @@ def main(argv=None):
                            'Run without --publish-only to prepare them first.')
     if tuple(map(int, args.version.split('.'))) < tuple(map(int, current.split('.'))):
         raise ReleaseError('Refusing to lower the release version.')
-    print(f'Release v{args.version}: prepare main, wait for Rust regeneration and CI, then tag.')
-    if not args.yes and input('Proceed? [y/N] ').strip().lower() != 'y':
+    if args.no_push:
+        plan = 'prepare locally without pushing or tagging'
+    elif args.prepare_only:
+        plan = 'prepare and push main without tagging'
+    else:
+        plan = 'push main, wait for Rust regeneration and CI, then push the tag'
+    print(f'Release v{args.version}: {plan}.')
+    if not args.yes and input('Proceed? [y/N] ').strip().lower() not in ('y', 'yes'):
         print('Release cancelled.')
         return
     # CMake is the release version authority. Preparation also repairs legacy
@@ -292,5 +328,7 @@ if __name__ == '__main__':
         main()
     except (ReleaseError, subprocess.CalledProcessError, OSError) as error:
         sys.exit(f'Release stopped: {error}')
+    except EOFError:
+        sys.exit('Release cancelled. For unattended runs, supply a version and --yes.')
     except KeyboardInterrupt:
         sys.exit('Release interrupted. Resume the prepared version with --publish-only.')

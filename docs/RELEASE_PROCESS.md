@@ -16,10 +16,16 @@ The release process has been fully automated to eliminate manual steps and ensur
 To create a new release, simply run:
 
 ```bash
-./scripts/release.sh 0.13.0
+./scripts/release.sh
 ```
 
-This single command will:
+Choose `patch`, `minor`, or `major` from the version preview, or enter `q` to cancel.
+Review the plan and type `y` to proceed. Pressing Enter at confirmation cancels.
+You can also pass an exact version, such as `./scripts/release.sh 0.13.0`.
+For unattended runs, supply both the version and `--yes`. With `--publish-only`,
+omitting the version resumes the current CMake version after confirmation.
+
+After confirmation, the script will:
 1. Bump the version in all necessary files
 2. Commit the changes
 3. Push the preparation commit to `main`
@@ -100,10 +106,10 @@ happened.
 
 ### 2. Creating a Release
 
-The recommended way to create a release is using the automated script:
+To choose a version interactively, run the release script.
 
 ```bash
-./scripts/release.sh 0.13.0
+./scripts/release.sh
 ```
 
 #### What the Release Script Does

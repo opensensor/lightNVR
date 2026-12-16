@@ -15,8 +15,8 @@ Quick reference for creating a new LightNVR release.
 ### Option 1: Automated Release (Recommended)
 
 ```bash
-# One command does everything!
-./scripts/release.sh 0.13.0
+# Choose patch, minor, or major and confirm the version
+./scripts/release.sh
 ```
 
 This will:
