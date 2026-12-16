@@ -1,0 +1,67 @@
+const { chromium } = require('../../../node_modules/playwright');
+const { build } = require('esbuild');
+const path = require('node:path');
+
+test('fullscreen zoom crops live video at the pointer without growing the layer', async () => {
+  const bundle = await build({
+    stdin: {
+      resolveDir: path.resolve(__dirname, '../..'),
+      contents: `
+        import { h, render } from 'preact';
+        import { useVideoZoom } from './js/components/preact/useVideoZoom.ts';
+        function Tile() {
+          const zoom = useVideoZoom();
+          return h('div', {ref: zoom.containerRef, style: 'width:640px;height:480px;overflow:hidden'},
+            h('video', {muted:true, autoplay:true, style:{
+              width:'100%', height:'100%', objectFit:'contain',
+              transform:zoom.transform, objectViewBox:zoom.objectViewBox
+            }}));
+        }
+        render(h(Tile), document.body);
+        const source = document.createElement('canvas');
+        source.width = 640;
+        source.height = 360;
+        const ctx = source.getContext('2d');
+        ctx.fillStyle = 'red';
+        ctx.fillRect(0,0,640,360);
+        ctx.fillStyle = 'lime';
+        ctx.fillRect(120,80,80,80);
+        document.querySelector('video').srcObject = source.captureStream(10);
+      `
+    },
+    bundle: true,
+    write: false
+  });
+  const browser = await chromium.launch();
+  try {
+    const page = await browser.newPage({ viewport: { width: 640, height: 480 } });
+    page.setDefaultTimeout(5000);
+    await page.setContent('<body style="margin:0"></body>');
+    await page.addScriptTag({ content: bundle.outputFiles[0].text });
+    await page.waitForFunction(() => document.querySelector('video').readyState >= 2);
+    await page.evaluate(() => document.querySelector('div').requestFullscreen());
+    await page.mouse.move(160, 180);
+    await page.mouse.wheel(0, -2000);
+    await page.waitForFunction(() => document.querySelector('video').style.objectViewBox);
+    const video = page.locator('video');
+    expect(await video.boundingBox()).toEqual({ x: 0, y: 0, width: 640, height: 480 });
+    // At 8x the green patch reaches the center despite the 60px letterbox.
+    const screenshot = await page.screenshot();
+    const pixel = await page.evaluate(async encoded => {
+      const image = new Image();
+      image.src = 'data:image/png;base64,' + encoded;
+      await image.decode();
+      const ctx = document.createElement('canvas').getContext('2d');
+      ctx.drawImage(image, -320, -240);
+      return Array.from(ctx.getImageData(0, 0, 1, 1).data);
+    }, screenshot.toString('base64'));
+    expect(pixel).toEqual([0, 255, 0, 255]);
+    await page.evaluate(() => document.exitFullscreen());
+    await page.waitForFunction(() => document.querySelector('video').style.transform.includes('scale(8)'));
+    expect(await video.evaluate(el => el.style.objectViewBox)).toBe('');
+    await page.mouse.wheel(0, 2000);
+    await page.waitForFunction(() => !document.querySelector('video').style.transform);
+  } finally {
+    await browser.close();
+  }
+});

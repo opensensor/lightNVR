@@ -1513,6 +1513,7 @@ export function WebRTCVideoCell({
           width: '100%',
           height: '100%',
           // object-fit is set by live.css from the page's data-display-mode (#619).
+          objectViewBox: zoom.objectViewBox,
           transform: zoom.transform,
           transformOrigin: 'center center'
         }}
