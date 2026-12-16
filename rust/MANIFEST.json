@@ -110,14 +110,14 @@
       "c": "src/core/main.c",
       "c_sha256": "a1fe351652673140ccc29e57f5eb4e92a47c9fa533b051cceac7f7a857392b56",
       "rust": "generated/src__core__main.rs",
-      "rust_sha256": "e06c60080a21c2b2c024042a08b939d2d233a61802c89cd48b8106f6a7fae325",
+      "rust_sha256": "1c62a2484b4dae1a56eed7aa95b31ff0dd3a7e4f1178d97703fdd1a51813388c",
       "adapted": true
     },
     {
       "c": "src/core/mqtt_client.c",
       "c_sha256": "f7477e6e8ff86a1c49b829d9022f563995bb83b041266233957ed946002154eb",
       "rust": "generated/src__core__mqtt_client.rs",
-      "rust_sha256": "0e57d523ff6b4d021527e825ae97d370ef8851cf8bae16029b79ba1b5886dffb",
+      "rust_sha256": "ea600f349c20a6f1533001eab9ed7927c90bd0e0198d13f2e2f5d3d4e2eaa69f",
       "adapted": false
     },
     {
@@ -131,7 +131,7 @@
       "c": "src/core/mqtt_destination_client.c",
       "c_sha256": "9b2060609243d94f5124c2e8bc62dae63144e2b1a174c5841df24b185d6239b8",
       "rust": "generated/src__core__mqtt_destination_client.rs",
-      "rust_sha256": "6276a6dd89cf8f4b1defde48f840d9c34ec39d88ea05dd0210817301d95e95b3",
+      "rust_sha256": "2a435d9bffdeed96cefef8df2528c3b3348560fbfba9f8aa011ad18f3ac9eb4b",
       "adapted": false
     },
     {
@@ -992,7 +992,7 @@
       "c": "src/video/go2rtc/go2rtc_process.c",
       "c_sha256": "62f6fb9e67e6201fac24e3a72381cb605d1a34f2e0beb32912f3f309f1c33e09",
       "rust": "generated/src__video__go2rtc__go2rtc_process.rs",
-      "rust_sha256": "090683c1e4354b0835d3ba00e54b2aaace35d10ec1a92e07293dd43c1f32d6b4",
+      "rust_sha256": "b0d388b20cb2bc94602702b43373a61daacb00aa3ae28fd5ba67ebb34fa91c12",
       "adapted": false
     },
     {
@@ -1538,7 +1538,7 @@
       "c": "src/web/api_handlers_observations.c",
       "c_sha256": "4c274aef79b6a4c73a9ad11e85c06a0e255b6608b863adc7ba39755764926d6d",
       "rust": "generated/src__web__api_handlers_observations.rs",
-      "rust_sha256": "96ecabcf30908cae524d784b192954d761f1c3f838c9b211636367f1e512af41",
+      "rust_sha256": "f866cac9cb6ebcd510aa62cb3823fdc5e5753c8dcd59ed8ddfe47181df23104c",
       "adapted": false
     },
     {
@@ -1734,7 +1734,7 @@
       "c": "src/web/api_handlers_system.c",
       "c_sha256": "d1ace8b40b7b50385014fd926a778c20d19a0bde2ba59ab9043712b3b2913b17",
       "rust": "generated/src__web__api_handlers_system.rs",
-      "rust_sha256": "8e61aa29b6b702f0f2fcfe4697315e1f4a2fe44e2922c252c03656c88049465e",
+      "rust_sha256": "035425576e7f38b0637a8ecf37b4e617a211c7474bd940686df163ba94374be4",
       "adapted": true
     },
     {
