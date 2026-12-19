@@ -89,6 +89,11 @@
       "code": "ar",
       "name": "Arabic",
       "nativeName": "العربية"
+    },
+    {
+      "code": "sv",
+      "name": "Swedish",
+      "nativeName": "Svenska"
     }
   ]
 }

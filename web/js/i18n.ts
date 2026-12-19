@@ -45,6 +45,7 @@ const FALLBACK_MANIFEST: LocaleManifest = {
     { code: 'uk', name: 'Ukrainian', nativeName: 'Українська' },
     { code: 'ru', name: 'Russian', nativeName: 'Русский' },
     { code: 'ar', name: 'Arabic', nativeName: 'العربية' },
+    { code: 'sv', name: 'Swedish', nativeName: 'Svenska' },
   ],
 };
 

@@ -20,6 +20,11 @@ const filCatalog = JSON.parse(fs.readFileSync(
   path.resolve(__dirname, '../public/locales/fil.json'),
   'utf8',
 ));
+
+const svCatalog = JSON.parse(fs.readFileSync(
+  path.resolve(__dirname, '../public/locales/sv.json'),
+  'utf8',
+));
 const localeManifest = JSON.parse(fs.readFileSync(
   path.resolve(__dirname, '../public/locales/manifest.json'),
   'utf8',
@@ -38,6 +43,25 @@ test('Filipino is selectable and has a flag and valid translation placeholders',
   const placeholders = (value) => (value.match(/\{[^}]+\}/g) || []).sort();
   for (const [key, value] of Object.entries(filCatalog)) {
     expect(englishCatalog).toHaveProperty([key]);
+    expect(typeof value).toBe('string');
+    expect(value.trim()).not.toBe('');
+    expect(placeholders(value)).toEqual(placeholders(englishCatalog[key]));
+  }
+});
+
+test('Swedish is selectable and has a flag and valid translation placeholders', () => {
+  expect(localeManifest.locales).toContainEqual({
+    code: 'sv', name: 'Swedish', nativeName: 'Svenska',
+  });
+  const flag = fs.readFileSync(path.resolve(__dirname, '../public/locales/sv.png'));
+  expect(flag.subarray(0, 8)).toEqual(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+
+  const englishCatalog = JSON.parse(fs.readFileSync(
+    path.resolve(__dirname, '../public/locales/en.json'), 'utf8',
+  ));
+  const placeholders = (value) => (value.match(/\{[^}]+\}/g) || []).sort();
+  expect(Object.keys(svCatalog)).toEqual(Object.keys(englishCatalog));
+  for (const [key, value] of Object.entries(svCatalog)) {
     expect(typeof value).toBe('string');
     expect(value.trim()).not.toBe('');
     expect(placeholders(value)).toEqual(placeholders(englishCatalog[key]));
@@ -138,6 +162,7 @@ describe('i18n locale selection', () => {
             { code: 'de', nativeName: 'Deutsch' },
             { code: 'fil', nativeName: 'Filipino' },
             { code: 'pt-BR', nativeName: 'Português (Brasil)' },
+            { code: 'sv', nativeName: 'Svenska' },
           ],
         }));
       }
@@ -159,6 +184,10 @@ describe('i18n locale selection', () => {
 
       if (url.endsWith('/locales/fil.json')) {
         return Promise.resolve(createJsonResponse(filCatalog));
+      }
+
+      if (url.endsWith('/locales/sv.json')) {
+        return Promise.resolve(createJsonResponse(svCatalog));
       }
 
       if (url.endsWith('/locales/es.json')) {
@@ -184,6 +213,7 @@ describe('i18n locale selection', () => {
     expect(resolveSupportedLocale('pt-BR')).toBe('pt-BR');
     expect(resolveSupportedLocale('pt-PT')).toBe('pt-PT');
     expect(resolveSupportedLocale('de-DE')).toBe('de');
+    expect(resolveSupportedLocale('sv-SE')).toBe('sv');
   });
 
   test('defaults to browser preference on initialization', async () => {
@@ -246,6 +276,35 @@ describe('i18n locale selection', () => {
     await initI18n();
     expect(getLocale()).toBe('fil');
     expect(t('nav.settings')).toBe('Mga Setting');
+  });
+
+  test.each(['sv', 'sv-SE', 'SV_se'])(
+    'recognizes Swedish browser preference %s', async (language) => {
+      navigator.languages = [language, 'en-US'];
+      await initI18n();
+
+      expect(getBrowserPreferredLocale()).toBe('sv');
+      expect(getLocale()).toBe('sv');
+      expect(getLocalePreference()).toBeNull();
+      expect(document.documentElement.lang).toBe('sv');
+      expect(document.documentElement.dir).toBe('ltr');
+      expect(t('nav.settings')).toBe('Inställningar');
+      expect(t('login.rememberDevice', { days: 30 })).toBe('Kom ihåg den här enheten i 30 dagar');
+      expect(t('englishOnly')).toBe('English fallback');
+      expect(fetch).toHaveBeenCalledWith('http://localhost/locales/sv.json', { cache: 'no-cache' });
+    },
+  );
+
+  test('recognizes Swedish when the manifest cannot be loaded', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn((url, options) => url.endsWith('/locales/manifest.json')
+      ? Promise.reject(new Error('manifest unavailable'))
+      : originalFetch(url, options));
+    navigator.languages = ['sv-SE', 'en-US'];
+
+    await initI18n();
+    expect(getLocale()).toBe('sv');
+    expect(t('nav.settings')).toBe('Inställningar');
   });
 
   test('stores manual overrides and can return to browser default', async () => {
