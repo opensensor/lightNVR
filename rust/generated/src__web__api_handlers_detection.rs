@@ -1,5 +1,6 @@
 unsafe extern "C" {
     pub type stream_handle_s;
+    static mut g_config: config_t;
     unsafe fn http_request_get_query_param(
         req: *const http_request_t,
         name: *const ::core::ffi::c_char,
@@ -87,12 +88,11 @@ unsafe extern "C" {
     unsafe fn observation_detection_link_to_json(
         link: *const observation_detection_link_t,
     ) -> *mut cJSON;
-    unsafe fn get_detection_results_for_camera_readonly(
+    unsafe fn get_camera_detection_rows_readonly(
         camera_uuid: *const ::core::ffi::c_char,
         legacy_stream_name: *const ::core::ffi::c_char,
-        result: *mut detection_result_t,
-        timestamps: *mut time_t,
-        end_timestamps: *mut time_t,
+        rows: *mut *mut detection_row_t,
+        limit: ::core::ffi::c_int,
         max_age: uint64_t,
         start_time: time_t,
         end_time: time_t,
@@ -139,7 +139,22 @@ pub struct tm {
     pub tm_zone: *const ::core::ffi::c_char,
 }
 pub type uint8_t = u8;
+pub type uint32_t = u32;
 pub type uint64_t = u64;
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct system_health_policy_settings_t {
+    pub enabled: bool,
+    pub profile: [::core::ffi::c_char; 16],
+    pub fast_interval_seconds: uint32_t,
+    pub normal_interval_seconds: uint32_t,
+    pub slow_interval_seconds: uint32_t,
+    pub device_interval_seconds: uint32_t,
+    pub write_probe_enabled: bool,
+    pub hardware_provider: [::core::ffi::c_char; 16],
+    pub presence_interval_seconds: uint32_t,
+    pub incident_retention_days: uint32_t,
+}
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct stream_protocol_t(pub ::core::ffi::c_uint);
@@ -213,6 +228,140 @@ pub struct stream_config_t {
     pub observation_max_age_days: ::core::ffi::c_int,
     pub observation_max_bytes: int64_t,
 }
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct detection_engine_config_t {
+    pub enabled: bool,
+    pub num_threads: ::core::ffi::c_int,
+    pub delegate: [::core::ffi::c_char; 16],
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct config_t {
+    pub pid_file: [::core::ffi::c_char; 512],
+    pub log_file: [::core::ffi::c_char; 512],
+    pub log_level: ::core::ffi::c_int,
+    pub syslog_enabled: bool,
+    pub syslog_ident: [::core::ffi::c_char; 64],
+    pub syslog_facility: ::core::ffi::c_int,
+    pub storage_path: [::core::ffi::c_char; 512],
+    pub storage_path_hls: [::core::ffi::c_char; 512],
+    pub max_storage_size: uint64_t,
+    pub retention_days: ::core::ffi::c_int,
+    pub auto_delete_oldest: bool,
+    pub mp4_faststart: bool,
+    pub storage_min_free_pct: ::core::ffi::c_int,
+    pub storage_pressure_warning_pct: ::core::ffi::c_double,
+    pub storage_pressure_critical_pct: ::core::ffi::c_double,
+    pub storage_pressure_emergency_pct: ::core::ffi::c_double,
+    pub generate_thumbnails: bool,
+    pub thumbnails_per_recording: ::core::ffi::c_int,
+    pub record_mp4_directly: bool,
+    pub mp4_storage_path: [::core::ffi::c_char; 512],
+    pub mp4_directory_format: [::core::ffi::c_char; 32],
+    pub mp4_segment_duration: ::core::ffi::c_int,
+    pub mp4_retention_days: ::core::ffi::c_int,
+    pub models_path: [::core::ffi::c_char; 512],
+    pub api_detection_url: [::core::ffi::c_char; 512],
+    pub api_detection_backend: [::core::ffi::c_char; 32],
+    pub api_detection_format: [::core::ffi::c_char; 32],
+    pub api_detection_detector_name: [::core::ffi::c_char; 64],
+    pub default_detection_threshold: ::core::ffi::c_int,
+    pub default_pre_detection_buffer: ::core::ffi::c_int,
+    pub default_post_detection_buffer: ::core::ffi::c_int,
+    pub default_playback_transport: [::core::ffi::c_char; 24],
+    pub detection_grace_period: ::core::ffi::c_int,
+    pub db_path: [::core::ffi::c_char; 512],
+    pub db_backup_interval_minutes: ::core::ffi::c_int,
+    pub db_backup_retention_count: ::core::ffi::c_int,
+    pub db_post_backup_script: [::core::ffi::c_char; 512],
+    pub db_startup_check: ::core::ffi::c_int,
+    pub db_backup_verify: ::core::ffi::c_int,
+    pub web_thread_pool_size: ::core::ffi::c_int,
+    pub web_port: ::core::ffi::c_int,
+    pub web_bind_ip: [::core::ffi::c_char; 32],
+    pub web_root: [::core::ffi::c_char; 512],
+    pub web_ssl_enabled: bool,
+    pub web_ssl_cert_path: [::core::ffi::c_char; 512],
+    pub web_ssl_key_path: [::core::ffi::c_char; 512],
+    pub web_auth_enabled: bool,
+    pub web_username: [::core::ffi::c_char; 32],
+    pub web_password: [::core::ffi::c_char; 32],
+    pub audio_disabled: bool,
+    pub auto_disabled: bool,
+    pub webrtc_disabled: bool,
+    pub hls_disabled: bool,
+    pub mse_disabled: bool,
+    pub auth_timeout_hours: ::core::ffi::c_int,
+    pub auth_absolute_timeout_hours: ::core::ffi::c_int,
+    pub trusted_device_days: ::core::ffi::c_int,
+    pub trusted_proxy_cidrs: [::core::ffi::c_char; 1024],
+    pub demo_mode: bool,
+    pub force_mfa_on_login: bool,
+    pub login_rate_limit_enabled: bool,
+    pub login_rate_limit_max_attempts: ::core::ffi::c_int,
+    pub login_rate_limit_window_seconds: ::core::ffi::c_int,
+    pub web_compression_enabled: bool,
+    pub web_use_minified_assets: bool,
+    pub web_cache_max_age_html: ::core::ffi::c_int,
+    pub web_cache_max_age_css: ::core::ffi::c_int,
+    pub web_cache_max_age_js: ::core::ffi::c_int,
+    pub web_cache_max_age_images: ::core::ffi::c_int,
+    pub web_cache_max_age_fonts: ::core::ffi::c_int,
+    pub web_cache_max_age_default: ::core::ffi::c_int,
+    pub onvif_discovery_enabled: bool,
+    pub onvif_discovery_interval: ::core::ffi::c_int,
+    pub onvif_discovery_network: [::core::ffi::c_char; 64],
+    pub max_streams: ::core::ffi::c_int,
+    pub streams: *mut stream_config_t,
+    pub buffer_size: ::core::ffi::c_int,
+    pub use_swap: bool,
+    pub swap_file: [::core::ffi::c_char; 512],
+    pub swap_size: uint64_t,
+    pub memory_constrained: bool,
+    pub hw_accel_enabled: bool,
+    pub hw_accel_device: [::core::ffi::c_char; 32],
+    pub go2rtc_enabled: bool,
+    pub go2rtc_binary_path: [::core::ffi::c_char; 512],
+    pub go2rtc_config_dir: [::core::ffi::c_char; 512],
+    pub go2rtc_api_port: ::core::ffi::c_int,
+    pub go2rtc_rtsp_port: ::core::ffi::c_int,
+    pub go2rtc_force_native_hls: bool,
+    pub go2rtc_direct_playback: bool,
+    pub go2rtc_direct_playback_demo: bool,
+    pub go2rtc_playback_http_port: ::core::ffi::c_int,
+    pub go2rtc_playback_rtsp_port: ::core::ffi::c_int,
+    pub go2rtc_proxy_max_inflight: ::core::ffi::c_int,
+    pub go2rtc_webrtc_enabled: bool,
+    pub go2rtc_webrtc_listen_port: ::core::ffi::c_int,
+    pub go2rtc_stun_enabled: bool,
+    pub go2rtc_stun_server: [::core::ffi::c_char; 256],
+    pub go2rtc_external_ip: [::core::ffi::c_char; 256],
+    pub go2rtc_ice_servers: [::core::ffi::c_char; 512],
+    pub webrtc_connection_timeout_ms: ::core::ffi::c_int,
+    pub webrtc_ice_recovery_timeout_ms: ::core::ffi::c_int,
+    pub turn_enabled: bool,
+    pub turn_server_url: [::core::ffi::c_char; 256],
+    pub turn_username: [::core::ffi::c_char; 64],
+    pub turn_password: [::core::ffi::c_char; 64],
+    pub mqtt_enabled: bool,
+    pub mqtt_broker_host: [::core::ffi::c_char; 256],
+    pub mqtt_broker_port: ::core::ffi::c_int,
+    pub mqtt_username: [::core::ffi::c_char; 64],
+    pub mqtt_password: [::core::ffi::c_char; 128],
+    pub mqtt_client_id: [::core::ffi::c_char; 64],
+    pub mqtt_topic_prefix: [::core::ffi::c_char; 128],
+    pub mqtt_tls_enabled: bool,
+    pub mqtt_keepalive: ::core::ffi::c_int,
+    pub mqtt_qos: ::core::ffi::c_int,
+    pub mqtt_retain: bool,
+    pub mqtt_ha_discovery: bool,
+    pub mqtt_ha_discovery_prefix: [::core::ffi::c_char; 128],
+    pub mqtt_ha_snapshot_interval: ::core::ffi::c_int,
+    pub health: system_health_policy_settings_t,
+    pub detection_engine: detection_engine_config_t,
+    pub playback_detection_limit: ::core::ffi::c_int,
+}
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct http_method_t(pub ::core::ffi::c_uint);
@@ -279,9 +428,10 @@ pub struct cJSON {
 pub type cJSON_bool = ::core::ffi::c_int;
 #[derive(Copy, Clone)]
 #[repr(C)]
-pub struct detection_result_t {
-    pub count: ::core::ffi::c_int,
-    pub detections: [detection_t; 20],
+pub struct detection_row_t {
+    pub detection: detection_t,
+    pub timestamp: time_t,
+    pub end_timestamp: time_t,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -294,64 +444,6 @@ pub struct detection_t {
     pub height: ::core::ffi::c_float,
     pub track_id: ::core::ffi::c_int,
     pub zone_id: [::core::ffi::c_char; 32],
-}
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[repr(transparent)]
-pub struct log_level_t(pub ::core::ffi::c_uint);
-impl log_level_t {
-    pub const LOG_LEVEL_ERROR: Self = Self(0);
-    pub const LOG_LEVEL_WARN: Self = Self(1);
-    pub const LOG_LEVEL_INFO: Self = Self(2);
-    pub const LOG_LEVEL_DEBUG: Self = Self(3);
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct observation_detection_link_t {
-    pub linked: bool,
-    pub observation_uuid: [::core::ffi::c_char; 37],
-    pub has_classification: bool,
-    pub owner_confirmed: bool,
-    pub classification: observation_classification_t,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct observation_classification_t {
-    pub key: [::core::ffi::c_char; 66],
-    pub writer_namespace: [::core::ffi::c_char; 33],
-    pub writer_user_id: int64_t,
-    pub classifier: [::core::ffi::c_char; 65],
-    pub model_version: [::core::ffi::c_char; 65],
-    pub label: [::core::ffi::c_char; 129],
-    pub taxonomy_id: [::core::ffi::c_char; 65],
-    pub confidence: ::core::ffi::c_double,
-    pub classified_at_ms: int64_t,
-    pub input_asset_uuid: [::core::ffi::c_char; 37],
-    pub input_revision: ::core::ffi::c_int,
-    pub kind: observation_classification_kind_t,
-    pub annotation_revision: ::core::ffi::c_int,
-    pub created_at_ms: int64_t,
-    pub updated_at_ms: int64_t,
-}
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[repr(transparent)]
-pub struct observation_classification_kind_t(pub ::core::ffi::c_uint);
-impl observation_classification_kind_t {
-    pub const OBS_CLS_KIND_AUTOMATED: Self = Self(0);
-    pub const OBS_CLS_KIND_OWNER_CONFIRMED: Self = Self(1);
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct api_phase_timer_t {
-    pub started: timespec,
-    pub request: *const http_request_t,
-    pub phase: *const ::core::ffi::c_char,
-    pub valid: bool,
-}
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct observation_detection_ref_t {
-    pub label: *const ::core::ffi::c_char,
-    pub timestamp: int64_t,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -410,6 +502,64 @@ impl fleet_health_state_t {
 pub struct fleet_camera_tag_t {
     pub uuid: [::core::ffi::c_char; 37],
     pub label: [::core::ffi::c_char; 256],
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct log_level_t(pub ::core::ffi::c_uint);
+impl log_level_t {
+    pub const LOG_LEVEL_ERROR: Self = Self(0);
+    pub const LOG_LEVEL_WARN: Self = Self(1);
+    pub const LOG_LEVEL_INFO: Self = Self(2);
+    pub const LOG_LEVEL_DEBUG: Self = Self(3);
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct observation_detection_link_t {
+    pub linked: bool,
+    pub observation_uuid: [::core::ffi::c_char; 37],
+    pub has_classification: bool,
+    pub owner_confirmed: bool,
+    pub classification: observation_classification_t,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct observation_classification_t {
+    pub key: [::core::ffi::c_char; 66],
+    pub writer_namespace: [::core::ffi::c_char; 33],
+    pub writer_user_id: int64_t,
+    pub classifier: [::core::ffi::c_char; 65],
+    pub model_version: [::core::ffi::c_char; 65],
+    pub label: [::core::ffi::c_char; 129],
+    pub taxonomy_id: [::core::ffi::c_char; 65],
+    pub confidence: ::core::ffi::c_double,
+    pub classified_at_ms: int64_t,
+    pub input_asset_uuid: [::core::ffi::c_char; 37],
+    pub input_revision: ::core::ffi::c_int,
+    pub kind: observation_classification_kind_t,
+    pub annotation_revision: ::core::ffi::c_int,
+    pub created_at_ms: int64_t,
+    pub updated_at_ms: int64_t,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct observation_classification_kind_t(pub ::core::ffi::c_uint);
+impl observation_classification_kind_t {
+    pub const OBS_CLS_KIND_AUTOMATED: Self = Self(0);
+    pub const OBS_CLS_KIND_OWNER_CONFIRMED: Self = Self(1);
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct observation_detection_ref_t {
+    pub label: *const ::core::ffi::c_char,
+    pub timestamp: int64_t,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct api_phase_timer_t {
+    pub started: timespec,
+    pub request: *const http_request_t,
+    pub phase: *const ::core::ffi::c_char,
+    pub valid: bool,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
@@ -588,6 +738,7 @@ unsafe extern "C" fn api_phase_end(mut timer: *const api_phase_timer_t) {
         );
     }
 }
+pub const MAX_DETECTIONS: ::core::ffi::c_int = 20 as ::core::ffi::c_int;
 pub const NULL_0: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const MIN_DETECTION_AGE: ::core::ffi::c_int = 30 as ::core::ffi::c_int;
@@ -913,46 +1064,21 @@ pub unsafe extern "C" fn handle_get_detection_results(
             }
         }
     }
-    let mut result: detection_result_t = detection_result_t {
-        count: 0,
-        detections: [detection_t {
-            label: [0; 32],
-            confidence: 0.,
-            x: 0.,
-            y: 0.,
-            width: 0.,
-            height: 0.,
-            track_id: 0,
-            zone_id: [0; 32],
-        }; 20],
+    let mut limit: ::core::ffi::c_int = if start_time > 0 as time_t && end_time > 0 as time_t {
+        g_config.playback_detection_limit
+    } else {
+        MAX_DETECTIONS
     };
-    memset(
-        &raw mut result as *mut ::core::ffi::c_void,
-        0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<detection_result_t>(),
-    );
-    let mut timestamps: [time_t; 20] = [0; 20];
-    let mut end_timestamps: [time_t; 20] = [0; 20];
-    memset(
-        &raw mut timestamps as *mut time_t as *mut ::core::ffi::c_void,
-        0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<[time_t; 20]>(),
-    );
-    memset(
-        &raw mut end_timestamps as *mut time_t as *mut ::core::ffi::c_void,
-        0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<[time_t; 20]>(),
-    );
+    let mut rows: *mut detection_row_t = ::core::ptr::null_mut::<detection_row_t>();
     phase = api_phase_begin(
         req,
         b"detection result database snapshot\0".as_ptr() as *const ::core::ffi::c_char,
     );
-    let mut count: ::core::ffi::c_int = get_detection_results_for_camera_readonly(
+    let mut count: ::core::ffi::c_int = get_camera_detection_rows_readonly(
         &raw mut camera.camera_uuid as *mut ::core::ffi::c_char,
         &raw mut stream_name as *mut ::core::ffi::c_char,
-        &raw mut result,
-        &raw mut timestamps as *mut time_t,
-        &raw mut end_timestamps as *mut time_t,
+        &raw mut rows,
+        limit,
         max_age,
         start_time,
         end_time,
@@ -976,6 +1102,7 @@ pub unsafe extern "C" fn handle_get_detection_results(
     }
     let mut response: *mut cJSON = cJSON_CreateObject();
     if response.is_null() {
+        free(rows as *mut ::core::ffi::c_void);
         _log_message_ctx(
             log_level_t::LOG_LEVEL_ERROR,
             LOG_COMPONENT.as_ptr(),
@@ -990,7 +1117,15 @@ pub unsafe extern "C" fn handle_get_detection_results(
         return;
     }
     let mut detections_array: *mut cJSON = cJSON_CreateArray();
-    if detections_array.is_null() {
+    if detections_array.is_null()
+        || cJSON_AddItemToObject(
+            response,
+            b"detections\0".as_ptr() as *const ::core::ffi::c_char,
+            detections_array,
+        ) == 0
+    {
+        cJSON_Delete(detections_array);
+        free(rows as *mut ::core::ffi::c_void);
         _log_message_ctx(
             log_level_t::LOG_LEVEL_ERROR,
             LOG_COMPONENT.as_ptr(),
@@ -1005,11 +1140,6 @@ pub unsafe extern "C" fn handle_get_detection_results(
         );
         return;
     }
-    cJSON_AddItemToObject(
-        response,
-        b"detections\0".as_ptr() as *const ::core::ffi::c_char,
-        detections_array,
-    );
     let mut timestamp: [::core::ffi::c_char; 32] = [0; 32];
     let mut now: time_t = time(::core::ptr::null_mut::<time_t>());
     let mut tm_buf: tm = tm {
@@ -1158,27 +1288,30 @@ pub unsafe extern "C" fn handle_get_detection_results(
     );
     let mut links: *mut observation_detection_link_t =
         ::core::ptr::null_mut::<observation_detection_link_t>();
-    if result.count > 0 as ::core::ffi::c_int
+    let mut refs: *mut observation_detection_ref_t =
+        ::core::ptr::null_mut::<observation_detection_ref_t>();
+    if count > 0 as ::core::ffi::c_int
         && lightnvr_uuid_is_valid(&raw mut camera.camera_uuid as *mut ::core::ffi::c_char)
             as ::core::ffi::c_int
             != 0
     {
-        links = calloc(
-            result.count as size_t,
-            ::core::mem::size_of::<observation_detection_link_t>(),
-        ) as *mut observation_detection_link_t;
+        refs = calloc(
+            count as size_t,
+            ::core::mem::size_of::<observation_detection_ref_t>(),
+        ) as *mut observation_detection_ref_t;
+        if !refs.is_null() {
+            links = calloc(
+                count as size_t,
+                ::core::mem::size_of::<observation_detection_link_t>(),
+            ) as *mut observation_detection_link_t;
+        }
     }
     if !links.is_null() {
-        let mut refs: [observation_detection_ref_t; 20] = [observation_detection_ref_t {
-            label: ::core::ptr::null::<::core::ffi::c_char>(),
-            timestamp: 0,
-        }; 20];
         let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-        while i < result.count {
-            refs[i as usize].label = &raw mut (*(&raw mut result.detections as *mut detection_t)
-                .offset(i as isize))
-            .label as *mut ::core::ffi::c_char;
-            refs[i as usize].timestamp = timestamps[i as usize] as int64_t;
+        while i < count {
+            (*refs.offset(i as isize)).label =
+                &raw mut (*rows.offset(i as isize)).detection.label as *mut ::core::ffi::c_char;
+            (*refs.offset(i as isize)).timestamp = (*rows.offset(i as isize)).timestamp as int64_t;
             i += 1;
         }
         phase = api_phase_begin(
@@ -1187,8 +1320,8 @@ pub unsafe extern "C" fn handle_get_detection_results(
         );
         if db_observation_link_detections(
             &raw mut camera.camera_uuid as *mut ::core::ffi::c_char,
-            &raw mut refs as *mut observation_detection_ref_t,
-            result.count as size_t,
+            refs,
+            count as size_t,
             links,
         ) != C2Rust_Unnamed::DB_OBS_OK.0
         {
@@ -1203,75 +1336,91 @@ pub unsafe extern "C" fn handle_get_detection_results(
         }
         api_phase_end(&raw mut phase);
     }
+    free(refs as *mut ::core::ffi::c_void);
     let mut i_0: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while i_0 < result.count {
+    while i_0 < count {
         let mut detection: *mut cJSON = cJSON_CreateObject();
-        if detection.is_null() {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_ERROR,
-                LOG_COMPONENT.as_ptr(),
-                _log_stream_name,
-                b"Failed to create detection JSON object\0".as_ptr() as *const ::core::ffi::c_char,
-            );
-        } else {
-            cJSON_AddStringToObject(
+        let mut r#box: *const detection_t = &raw mut (*rows.offset(i_0 as isize)).detection;
+        if detection.is_null()
+            || cJSON_AddStringToObject(
                 detection,
                 b"label\0".as_ptr() as *const ::core::ffi::c_char,
-                &raw mut (*(&raw mut result.detections as *mut detection_t).offset(i_0 as isize))
-                    .label as *mut ::core::ffi::c_char,
-            );
-            cJSON_AddNumberToObject(
+                &raw const (*r#box).label as *const ::core::ffi::c_char,
+            )
+            .is_null()
+            || cJSON_AddNumberToObject(
                 detection,
                 b"confidence\0".as_ptr() as *const ::core::ffi::c_char,
-                result.detections[i_0 as usize].confidence as ::core::ffi::c_double,
-            );
-            cJSON_AddNumberToObject(
+                (*r#box).confidence as ::core::ffi::c_double,
+            )
+            .is_null()
+            || cJSON_AddNumberToObject(
                 detection,
                 b"x\0".as_ptr() as *const ::core::ffi::c_char,
-                result.detections[i_0 as usize].x as ::core::ffi::c_double,
-            );
-            cJSON_AddNumberToObject(
+                (*r#box).x as ::core::ffi::c_double,
+            )
+            .is_null()
+            || cJSON_AddNumberToObject(
                 detection,
                 b"y\0".as_ptr() as *const ::core::ffi::c_char,
-                result.detections[i_0 as usize].y as ::core::ffi::c_double,
-            );
-            cJSON_AddNumberToObject(
+                (*r#box).y as ::core::ffi::c_double,
+            )
+            .is_null()
+            || cJSON_AddNumberToObject(
                 detection,
                 b"width\0".as_ptr() as *const ::core::ffi::c_char,
-                result.detections[i_0 as usize].width as ::core::ffi::c_double,
-            );
-            cJSON_AddNumberToObject(
+                (*r#box).width as ::core::ffi::c_double,
+            )
+            .is_null()
+            || cJSON_AddNumberToObject(
                 detection,
                 b"height\0".as_ptr() as *const ::core::ffi::c_char,
-                result.detections[i_0 as usize].height as ::core::ffi::c_double,
-            );
-            cJSON_AddNumberToObject(
+                (*r#box).height as ::core::ffi::c_double,
+            )
+            .is_null()
+            || cJSON_AddNumberToObject(
                 detection,
                 b"timestamp\0".as_ptr() as *const ::core::ffi::c_char,
-                timestamps[i_0 as usize] as ::core::ffi::c_double,
-            );
-            cJSON_AddNumberToObject(
+                (*rows.offset(i_0 as isize)).timestamp as ::core::ffi::c_double,
+            )
+            .is_null()
+            || cJSON_AddNumberToObject(
                 detection,
                 b"end_timestamp\0".as_ptr() as *const ::core::ffi::c_char,
-                end_timestamps[i_0 as usize] as ::core::ffi::c_double,
+                (*rows.offset(i_0 as isize)).end_timestamp as ::core::ffi::c_double,
+            )
+            .is_null()
+            || cJSON_AddItemToArray(detections_array, detection) == 0
+        {
+            cJSON_Delete(detection);
+            cJSON_Delete(response);
+            free(links as *mut ::core::ffi::c_void);
+            free(rows as *mut ::core::ffi::c_void);
+            http_response_set_json_error(
+                res,
+                500 as ::core::ffi::c_int,
+                b"Failed to create detection JSON\0".as_ptr() as *const ::core::ffi::c_char,
             );
-            let mut observation: *mut cJSON = if !links.is_null() {
-                observation_detection_link_to_json(links.offset(i_0 as isize))
-            } else {
-                ::core::ptr::null_mut::<cJSON>()
-            };
-            if !observation.is_null() {
-                cJSON_AddItemToObject(
-                    detection,
-                    b"observation\0".as_ptr() as *const ::core::ffi::c_char,
-                    observation,
-                );
-            }
-            cJSON_AddItemToArray(detections_array, detection);
+            return;
+        }
+        let mut observation: *mut cJSON = if !links.is_null() {
+            observation_detection_link_to_json(links.offset(i_0 as isize))
+        } else {
+            ::core::ptr::null_mut::<cJSON>()
+        };
+        if !observation.is_null()
+            && cJSON_AddItemToObject(
+                detection,
+                b"observation\0".as_ptr() as *const ::core::ffi::c_char,
+                observation,
+            ) == 0
+        {
+            cJSON_Delete(observation);
         }
         i_0 += 1;
     }
     free(links as *mut ::core::ffi::c_void);
+    free(rows as *mut ::core::ffi::c_void);
     let mut json_str: *mut ::core::ffi::c_char = cJSON_PrintUnformatted(response);
     if json_str.is_null() {
         _log_message_ctx(
@@ -1298,6 +1447,6 @@ pub unsafe extern "C" fn handle_get_detection_results(
         b"Successfully handled GET /api/detection/results/%s request, returned %d detections\0"
             .as_ptr() as *const ::core::ffi::c_char,
         &raw mut stream_name as *mut ::core::ffi::c_char,
-        result.count,
+        count,
     );
 }

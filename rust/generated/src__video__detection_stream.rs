@@ -1638,6 +1638,7 @@ pub struct config_t {
     pub mqtt_ha_snapshot_interval: ::core::ffi::c_int,
     pub health: system_health_policy_settings_t,
     pub detection_engine: detection_engine_config_t,
+    pub playback_detection_limit: ::core::ffi::c_int,
 }
 pub type stream_handle_t = *mut stream_handle_s;
 pub type packet_callback_t = Option<
