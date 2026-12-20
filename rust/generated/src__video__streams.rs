@@ -341,6 +341,7 @@ pub struct config_t {
     pub mqtt_ha_snapshot_interval: ::core::ffi::c_int,
     pub health: system_health_policy_settings_t,
     pub detection_engine: detection_engine_config_t,
+    pub playback_detection_limit: ::core::ffi::c_int,
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -2023,6 +2024,7 @@ pub unsafe extern "C" fn get_streaming_config() -> *mut config_t {
             num_threads: 0,
             delegate: [0; 16],
         },
+        playback_detection_limit: 0,
     };
     static mut config_mutex: pthread_mutex_t = pthread_mutex_t {
         __data: __pthread_mutex_s {

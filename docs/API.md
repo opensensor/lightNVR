@@ -2146,7 +2146,23 @@ Tests connectivity to an ONVIF device.
 GET /api/detection/results/{stream_name}
 ```
 
-Returns recent detection results for a stream.
+Returns detections newest first. For playback, pass both `start` and `end`
+as positive Unix timestamps in seconds (inclusive). By default, the response
+includes up to 200 rows. Each detected object counts as one row, so a frame
+can contribute multiple rows.
+
+To change this limit, edit the following setting in `lightnvr.ini` and
+restart LightNVR.
+
+```ini
+[detection]
+playback_limit = 200
+```
+
+Set `playback_limit = 0` to return all matching rows. Large time ranges can
+consume significant memory because the server builds the full JSON response
+in memory. Negative or invalid values fall back to 200. Live queries and
+queries with only one time bound still return at most 20 rows.
 
 Each result includes `timestamp` and `end_timestamp`. They are equal for
 instantaneous model detections; external motion events use the persisted

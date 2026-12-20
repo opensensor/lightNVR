@@ -123,6 +123,7 @@ unsafe extern "C" {
         __s2: *const ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
     unsafe fn strdup(__s: *const ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+    unsafe fn realloc(__ptr: *mut ::core::ffi::c_void, __size: size_t) -> *mut ::core::ffi::c_void;
     unsafe fn free(__ptr: *mut ::core::ffi::c_void);
 }
 pub type size_t = usize;
@@ -221,6 +222,13 @@ pub struct detection_interval_t {
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
+pub struct detection_row_t {
+    pub detection: detection_t,
+    pub timestamp: time_t,
+    pub end_timestamp: time_t,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
 pub struct detection_label_summary_t {
     pub label: [::core::ffi::c_char; 32],
     pub count: ::core::ffi::c_int,
@@ -232,7 +240,10 @@ pub struct recording_detection_summary_t {
     pub label_count: ::core::ffi::c_int,
     pub labels: [detection_label_summary_t; 10],
 }
+pub const SIZE_MAX: ::core::ffi::c_ulong = 18446744073709551615 as ::core::ffi::c_ulong;
 pub const SQLITE_OK: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+pub const SQLITE_NOMEM: ::core::ffi::c_int = 7 as ::core::ffi::c_int;
+pub const SQLITE_TOOBIG: ::core::ffi::c_int = 18 as ::core::ffi::c_int;
 pub const SQLITE_ROW: ::core::ffi::c_int = 100 as ::core::ffi::c_int;
 pub const SQLITE_DONE: ::core::ffi::c_int = 101 as ::core::ffi::c_int;
 pub const SQLITE_LIMIT_VARIABLE_NUMBER: ::core::ffi::c_int = 9 as ::core::ffi::c_int;
@@ -1540,29 +1551,31 @@ unsafe extern "C" fn read_detection_rows(
     return count;
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn get_detection_results_for_camera_readonly(
+pub unsafe extern "C" fn get_camera_detection_rows_readonly(
     mut camera_uuid: *const ::core::ffi::c_char,
     mut legacy_stream_name: *const ::core::ffi::c_char,
-    mut result: *mut detection_result_t,
-    mut timestamps: *mut time_t,
-    mut end_timestamps: *mut time_t,
+    mut rows: *mut *mut detection_row_t,
+    mut limit: ::core::ffi::c_int,
     mut max_age: uint64_t,
     mut start_time: time_t,
     mut end_time: time_t,
 ) -> ::core::ffi::c_int {
+    if rows.is_null() {
+        return -1 as ::core::ffi::c_int;
+    }
+    *rows = ::core::ptr::null_mut::<detection_row_t>();
     if camera_uuid.is_null()
         || *camera_uuid == 0
         || legacy_stream_name.is_null()
-        || result.is_null()
-        || timestamps.is_null()
+        || limit < 0 as ::core::ffi::c_int
+        || limit == 0 as ::core::ffi::c_int
+            && (start_time <= 0 as time_t || end_time <= 0 as time_t)
     {
         return -1 as ::core::ffi::c_int;
     }
-    memset(
-        result as *mut ::core::ffi::c_void,
-        0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<detection_result_t>(),
-    );
+    let mut count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    let mut capacity: size_t = 0 as size_t;
+    let mut data: *mut detection_row_t = ::core::ptr::null_mut::<detection_row_t>();
     let mut connection: *mut sqlite3 = ::core::ptr::null_mut::<sqlite3>();
     if db_open_readonly_connection(&raw mut connection) != 0 as ::core::ffi::c_int {
         return -1 as ::core::ffi::c_int;
@@ -1668,21 +1681,59 @@ pub unsafe extern "C" fn get_detection_results_for_camera_readonly(
             );
         }
         sqlite3_bind_int64(statement, 5 as ::core::ffi::c_int, now as sqlite3_int64);
-        sqlite3_bind_int(statement, 6 as ::core::ffi::c_int, MAX_DETECTIONS);
+        sqlite3_bind_int(
+            statement,
+            6 as ::core::ffi::c_int,
+            if limit != 0 {
+                limit
+            } else {
+                -1 as ::core::ffi::c_int
+            },
+        );
         loop {
             rc = sqlite3_step(statement);
             if rc != SQLITE_ROW {
                 break;
             }
-            let mut index: ::core::ffi::c_int = (*result).count;
-            let mut detection: *mut detection_t =
-                (&raw mut (*result).detections as *mut detection_t).offset(index as isize);
-            *timestamps.offset(index as isize) =
-                sqlite3_column_int64(statement, 0 as ::core::ffi::c_int) as time_t;
-            if !end_timestamps.is_null() {
-                *end_timestamps.offset(index as isize) =
-                    sqlite3_column_int64(statement, 1 as ::core::ffi::c_int) as time_t;
+            if count as size_t == capacity {
+                let mut next: size_t = if capacity != 0 {
+                    capacity.wrapping_mul(2 as size_t)
+                } else {
+                    MAX_DETECTIONS as size_t
+                };
+                if limit != 0 && next > limit as size_t {
+                    next = limit as size_t;
+                }
+                if next <= capacity
+                    || next > INT_MAX as size_t
+                    || next
+                        > (SIZE_MAX as usize)
+                            .wrapping_div(::core::mem::size_of::<detection_row_t>())
+                {
+                    rc = SQLITE_TOOBIG;
+                    break;
+                } else {
+                    let mut grown: *mut detection_row_t = realloc(
+                        data as *mut ::core::ffi::c_void,
+                        next.wrapping_mul(::core::mem::size_of::<detection_row_t>()),
+                    )
+                        as *mut detection_row_t;
+                    if grown.is_null() {
+                        rc = SQLITE_NOMEM;
+                        break;
+                    } else {
+                        data = grown;
+                        capacity = next;
+                    }
+                }
             }
+            let c2rust_fresh0 = count;
+            count += 1;
+            let mut row: *mut detection_row_t = data.offset(c2rust_fresh0 as isize);
+            let mut detection: *mut detection_t = &raw mut (*row).detection;
+            (*row).timestamp = sqlite3_column_int64(statement, 0 as ::core::ffi::c_int) as time_t;
+            (*row).end_timestamp =
+                sqlite3_column_int64(statement, 1 as ::core::ffi::c_int) as time_t;
             let mut label: *const ::core::ffi::c_char =
                 sqlite3_column_text(statement, 2 as ::core::ffi::c_int)
                     as *const ::core::ffi::c_char;
@@ -1725,20 +1776,66 @@ pub unsafe extern "C" fn get_detection_results_for_camera_readonly(
                 ::core::mem::size_of::<[::core::ffi::c_char; 32]>(),
                 0 as size_t,
             );
-            (*result).count += 1;
         }
     }
     sqlite3_finalize(statement);
     db_close_readonly_connection(connection);
     if rc != SQLITE_DONE {
-        memset(
-            result as *mut ::core::ffi::c_void,
-            0 as ::core::ffi::c_int,
-            ::core::mem::size_of::<detection_result_t>(),
-        );
+        free(data as *mut ::core::ffi::c_void);
         return -1 as ::core::ffi::c_int;
     }
-    return (*result).count;
+    *rows = data;
+    return count;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn get_detection_results_for_camera_readonly(
+    mut camera_uuid: *const ::core::ffi::c_char,
+    mut legacy_stream_name: *const ::core::ffi::c_char,
+    mut result: *mut detection_result_t,
+    mut timestamps: *mut time_t,
+    mut end_timestamps: *mut time_t,
+    mut max_age: uint64_t,
+    mut start_time: time_t,
+    mut end_time: time_t,
+) -> ::core::ffi::c_int {
+    if camera_uuid.is_null()
+        || *camera_uuid == 0
+        || legacy_stream_name.is_null()
+        || result.is_null()
+        || timestamps.is_null()
+    {
+        return -1 as ::core::ffi::c_int;
+    }
+    memset(
+        result as *mut ::core::ffi::c_void,
+        0 as ::core::ffi::c_int,
+        ::core::mem::size_of::<detection_result_t>(),
+    );
+    let mut rows: *mut detection_row_t = ::core::ptr::null_mut::<detection_row_t>();
+    let mut count: ::core::ffi::c_int = get_camera_detection_rows_readonly(
+        camera_uuid,
+        legacy_stream_name,
+        &raw mut rows,
+        MAX_DETECTIONS,
+        max_age,
+        start_time,
+        end_time,
+    );
+    if count < 0 as ::core::ffi::c_int {
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    while i < count {
+        (*result).detections[i as usize] = (*rows.offset(i as isize)).detection;
+        *timestamps.offset(i as isize) = (*rows.offset(i as isize)).timestamp;
+        if !end_timestamps.is_null() {
+            *end_timestamps.offset(i as isize) = (*rows.offset(i as isize)).end_timestamp;
+        }
+        i += 1;
+    }
+    free(rows as *mut ::core::ffi::c_void);
+    (*result).count = count;
+    return count;
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn get_detection_results_readonly(
@@ -2424,33 +2521,33 @@ unsafe extern "C" fn detection_summaries_for_scope(
             } else {
                 time(::core::ptr::null_mut::<time_t>())
             };
-            let c2rust_fresh0 = param_index;
-            param_index += 1;
-            sqlite3_bind_int64(stmt, c2rust_fresh0, (*recording).id as sqlite3_int64);
             let c2rust_fresh1 = param_index;
+            param_index += 1;
+            sqlite3_bind_int64(stmt, c2rust_fresh1, (*recording).id as sqlite3_int64);
+            let c2rust_fresh2 = param_index;
             param_index += 1;
             sqlite3_bind_text(
                 stmt,
-                c2rust_fresh1,
+                c2rust_fresh2,
                 &raw const (*recording).stream_name as *const ::core::ffi::c_char,
                 -1 as ::core::ffi::c_int,
                 SQLITE_STATIC,
             );
-            let c2rust_fresh2 = param_index;
+            let c2rust_fresh3 = param_index;
             param_index += 1;
             sqlite3_bind_int64(
                 stmt,
-                c2rust_fresh2,
+                c2rust_fresh3,
                 (*recording).start_time as sqlite3_int64,
             );
-            let c2rust_fresh3 = param_index;
-            param_index += 1;
-            sqlite3_bind_int64(stmt, c2rust_fresh3, effective_end_time as sqlite3_int64);
             let c2rust_fresh4 = param_index;
+            param_index += 1;
+            sqlite3_bind_int64(stmt, c2rust_fresh4, effective_end_time as sqlite3_int64);
+            let c2rust_fresh5 = param_index;
             param_index += 1;
             sqlite3_bind_text(
                 stmt,
-                c2rust_fresh4,
+                c2rust_fresh5,
                 &raw const (*recording).camera_uuid as *const ::core::ffi::c_char,
                 -1 as ::core::ffi::c_int,
                 SQLITE_STATIC,
@@ -3248,3 +3345,5 @@ pub const _log_stream_name: *const ::core::ffi::c_char = NULL as *const ::core::
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+pub const INT_MAX: ::core::ffi::c_int = __INT_MAX__;
+pub const __INT_MAX__: ::core::ffi::c_int = 2147483647 as ::core::ffi::c_int;

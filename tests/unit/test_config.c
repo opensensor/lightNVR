@@ -683,6 +683,8 @@ void test_save_config_round_trips_web_cache_and_mp4_faststart(void) {
     cfg.web_cache_max_age_images = 44;
     cfg.web_cache_max_age_fonts = 55;
     cfg.web_cache_max_age_default = 66;
+    TEST_ASSERT_EQUAL_INT(200, cfg.playback_detection_limit);
+    cfg.playback_detection_limit = 0;
     TEST_ASSERT_EQUAL_INT(0, save_config(&cfg, config_path));
 
     memset(&reloaded_cfg, 0, sizeof(reloaded_cfg));
@@ -697,6 +699,7 @@ void test_save_config_round_trips_web_cache_and_mp4_faststart(void) {
     TEST_ASSERT_EQUAL_INT(44, reloaded_cfg.web_cache_max_age_images);
     TEST_ASSERT_EQUAL_INT(55, reloaded_cfg.web_cache_max_age_fonts);
     TEST_ASSERT_EQUAL_INT(66, reloaded_cfg.web_cache_max_age_default);
+    TEST_ASSERT_EQUAL_INT(0, reloaded_cfg.playback_detection_limit);
     TEST_ASSERT_EQUAL_STRING(cfg.db_post_backup_script,
                              reloaded_cfg.db_post_backup_script);
 

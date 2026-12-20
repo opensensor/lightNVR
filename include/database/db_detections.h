@@ -76,6 +76,19 @@ int get_external_motion_detection_intervals_by_camera_uuid(
 int get_detections_from_db_time_range(const char *stream_name, detection_result_t *result, 
                                      uint64_t max_age, time_t start_time, time_t end_time);
 
+typedef struct {
+    detection_t detection;
+    time_t timestamp;
+    time_t end_timestamp;
+} detection_row_t;
+
+/** Same camera authorization and identity rules as the fixed-size query below.
+ * Returns row count or -1 on error. Caller frees *rows. A zero limit requires
+ * both time bounds and returns all matching rows. */
+int get_camera_detection_rows_readonly(const char *camera_uuid,
+    const char *legacy_stream_name, detection_row_t **rows, int limit,
+    uint64_t max_age, time_t start_time, time_t end_time);
+
 /** Captured UUID takes precedence; only legacy rows without UUID use the name.
  * Caller must authorize the resolved camera before using this read-only query. */
 int get_detection_results_for_camera_readonly(const char *camera_uuid,

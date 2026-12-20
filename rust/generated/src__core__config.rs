@@ -814,6 +814,7 @@ pub struct config_t {
     pub mqtt_ha_snapshot_interval: ::core::ffi::c_int,
     pub health: system_health_policy_settings_t,
     pub detection_engine: detection_engine_config_t,
+    pub playback_detection_limit: ::core::ffi::c_int,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
@@ -914,6 +915,7 @@ pub const API_DETECTION_FORMAT_NAME_DOODS2: [::core::ffi::c_char; 7] =
 pub const MAX_PATH_LENGTH: ::core::ffi::c_int = 512 as ::core::ffi::c_int;
 pub const MAX_URL_LENGTH: ::core::ffi::c_int = 512 as ::core::ffi::c_int;
 pub const MAX_STREAMS: ::core::ffi::c_int = LIGHTNVR_MAX_STREAMS;
+pub const DEFAULT_PLAYBACK_DETECTION_LIMIT: ::core::ffi::c_int = 200 as ::core::ffi::c_int;
 pub const DEFAULT_MAX_STREAMS: ::core::ffi::c_int = if MAX_STREAMS < 32 as ::core::ffi::c_int {
     MAX_STREAMS
 } else {
@@ -1068,6 +1070,7 @@ pub static mut g_config: config_t = config_t {
         num_threads: 0,
         delegate: [0; 16],
     },
+    playback_detection_limit: 0,
 };
 static mut config_load_mutex: pthread_mutex_t = pthread_mutex_t {
     __data: __pthread_mutex_s {
@@ -2197,6 +2200,7 @@ pub unsafe extern "C" fn load_default_config(mut config: *mut config_t) {
     (*config).default_detection_threshold = 50 as ::core::ffi::c_int;
     (*config).default_pre_detection_buffer = 5 as ::core::ffi::c_int;
     (*config).default_post_detection_buffer = 10 as ::core::ffi::c_int;
+    (*config).playback_detection_limit = DEFAULT_PLAYBACK_DETECTION_LIMIT;
     (*config).detection_grace_period = 2 as ::core::ffi::c_int;
     safe_strcpy(
         &raw mut (*config).default_playback_transport as *mut ::core::ffi::c_char,
@@ -3508,6 +3512,17 @@ unsafe extern "C" fn config_ini_handler(
         ) == 0 as ::core::ffi::c_int
         {
             config_set_detection_grace_period(config, safe_atoi(value, 0 as ::core::ffi::c_int));
+        } else if strcmp(
+            name,
+            b"playback_limit\0".as_ptr() as *const ::core::ffi::c_char,
+        ) == 0 as ::core::ffi::c_int
+        {
+            let mut limit: ::core::ffi::c_int = safe_atoi(value, DEFAULT_PLAYBACK_DETECTION_LIMIT);
+            (*config).playback_detection_limit = if limit < 0 as ::core::ffi::c_int {
+                DEFAULT_PLAYBACK_DETECTION_LIMIT
+            } else {
+                limit
+            };
         }
     } else if strcmp(
         section,
@@ -7337,6 +7352,7 @@ pub unsafe extern "C" fn load_config(mut config: *mut config_t) -> ::core::ffi::
             num_threads: 0,
             delegate: [0; 16],
         },
+        playback_detection_limit: 0,
     };
     let mut original_streams: *mut stream_config_t = ::core::ptr::null_mut::<stream_config_t>();
     pthread_mutex_lock(&raw mut mp4_faststart_mutex);
@@ -8028,6 +8044,7 @@ pub unsafe extern "C" fn load_config(mut config: *mut config_t) -> ::core::ffi::
             num_threads: 0,
             delegate: [0; 16],
         },
+        playback_detection_limit: 0,
     };
     let mut result: ::core::ffi::c_int = load_config_into(&raw mut next_config);
     if result == 0 as ::core::ffi::c_int {
@@ -9605,6 +9622,12 @@ unsafe extern "C" fn save_config_snapshot(
     );
     fprintf(
         file,
+        b"playback_limit = %d  ; Rows per playback query (0 = unlimited)\n\0".as_ptr()
+            as *const ::core::ffi::c_char,
+        (*config).playback_detection_limit,
+    );
+    fprintf(
+        file,
         b"grace_period = %d  ; Seconds after last detection before entering post-buffer (0-60, default: 2)\n\n\0"
             .as_ptr() as *const ::core::ffi::c_char,
         (*config).detection_grace_period,
@@ -11109,6 +11132,7 @@ pub unsafe extern "C" fn save_config(
             num_threads: 0,
             delegate: [0; 16],
         },
+        playback_detection_limit: 0,
     };
     if !config_copy_settings_only(&raw mut snapshot, config) {
         _log_message_ctx(
@@ -11778,6 +11802,7 @@ pub unsafe extern "C" fn print_config(mut config: *const config_t) {
             num_threads: 0,
             delegate: [0; 16],
         },
+        playback_detection_limit: 0,
     };
     if !config_copy(&raw mut snapshot, config) {
         _log_message_ctx(

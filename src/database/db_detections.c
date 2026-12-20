@@ -14,6 +14,7 @@
 #include <string.h>
 #include <time.h>
 #include <inttypes.h>
+#include <limits.h>
 #include <sqlite3.h>
 #include <stdbool.h>
 #include <math.h>
@@ -755,13 +756,16 @@ static int read_detection_rows(sqlite3 *db, const char *stream_name,
     return count;
 }
 
-int get_detection_results_for_camera_readonly(const char *camera_uuid,
-    const char *legacy_stream_name, detection_result_t *result,
-    time_t *timestamps, time_t *end_timestamps, uint64_t max_age,
-    time_t start_time, time_t end_time) {
-    if (!camera_uuid || !*camera_uuid || !legacy_stream_name || !result || !timestamps)
-        return -1;
-    memset(result, 0, sizeof(*result));
+int get_camera_detection_rows_readonly(const char *camera_uuid,
+    const char *legacy_stream_name, detection_row_t **rows, int limit,
+    uint64_t max_age, time_t start_time, time_t end_time) {
+    if (!rows) return -1;
+    *rows = NULL;
+    if (!camera_uuid || !*camera_uuid || !legacy_stream_name || limit < 0 ||
+        (limit == 0 && (start_time <= 0 || end_time <= 0))) return -1;
+    int count = 0;
+    size_t capacity = 0;
+    detection_row_t *data = NULL;
     sqlite3 *connection = NULL;
     if (db_open_readonly_connection(&connection) != 0) return -1;
     sqlite3_busy_timeout(connection, 1000);
@@ -818,12 +822,28 @@ int get_detection_results_for_camera_readonly(const char *camera_uuid,
             sqlite3_bind_int64(statement, 4, (sqlite3_int64)end_time);
         }
         sqlite3_bind_int64(statement, 5, (sqlite3_int64)now);
-        sqlite3_bind_int(statement, 6, MAX_DETECTIONS);
+        sqlite3_bind_int(statement, 6, limit ? limit : -1);
         while ((rc = sqlite3_step(statement)) == SQLITE_ROW) {
-            int index = result->count;
-            detection_t *detection = &result->detections[index];
-            timestamps[index] = (time_t)sqlite3_column_int64(statement, 0);
-            if (end_timestamps) end_timestamps[index] = (time_t)sqlite3_column_int64(statement, 1);
+            // Grow with actual matches, even for a very large configured limit.
+            if ((size_t)count == capacity) {
+                size_t next = capacity ? capacity * 2 : MAX_DETECTIONS;
+                if (limit && next > (size_t)limit) next = (size_t)limit;
+                if (next <= capacity || next > INT_MAX || next > SIZE_MAX / sizeof(*data)) {
+                    rc = SQLITE_TOOBIG;
+                    break;
+                }
+                detection_row_t *grown = realloc(data, next * sizeof(*data));
+                if (!grown) {
+                    rc = SQLITE_NOMEM;
+                    break;
+                }
+                data = grown;
+                capacity = next;
+            }
+            detection_row_t *row = &data[count++];
+            detection_t *detection = &row->detection;
+            row->timestamp = (time_t)sqlite3_column_int64(statement, 0);
+            row->end_timestamp = (time_t)sqlite3_column_int64(statement, 1);
             const char *label = (const char *)sqlite3_column_text(statement, 2);
             safe_strcpy(detection->label, label ? label : "unknown", MAX_LABEL_LENGTH, 0);
             detection->confidence = (float)sqlite3_column_double(statement, 3);
@@ -836,16 +856,37 @@ int get_detection_results_for_camera_readonly(const char *camera_uuid,
             const char *zone_id = (const char *)sqlite3_column_text(statement, 9);
             safe_strcpy(detection->zone_id, zone_id ? zone_id : "",
                         sizeof(detection->zone_id), 0);
-            result->count++;
         }
     }
     sqlite3_finalize(statement);
     db_close_readonly_connection(connection);
     if (rc != SQLITE_DONE) {
-        memset(result, 0, sizeof(*result));
+        free(data);
         return -1;
     }
-    return result->count;
+    *rows = data;
+    return count;
+}
+
+int get_detection_results_for_camera_readonly(const char *camera_uuid,
+    const char *legacy_stream_name, detection_result_t *result,
+    time_t *timestamps, time_t *end_timestamps, uint64_t max_age,
+    time_t start_time, time_t end_time) {
+    if (!camera_uuid || !*camera_uuid || !legacy_stream_name || !result || !timestamps)
+        return -1;
+    memset(result, 0, sizeof(*result));
+    detection_row_t *rows = NULL;
+    int count = get_camera_detection_rows_readonly(camera_uuid, legacy_stream_name,
+        &rows, MAX_DETECTIONS, max_age, start_time, end_time);
+    if (count < 0) return -1;
+    for (int i = 0; i < count; ++i) {
+        result->detections[i] = rows[i].detection;
+        timestamps[i] = rows[i].timestamp;
+        if (end_timestamps) end_timestamps[i] = rows[i].end_timestamp;
+    }
+    free(rows);
+    result->count = count;
+    return count;
 }
 
 int get_detection_results_readonly(const char *stream_name,

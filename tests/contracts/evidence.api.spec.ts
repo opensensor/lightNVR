@@ -1,3 +1,4 @@
+import {startFixture} from './fixture-server.mjs';
 import {test,expect,viewer,ok} from './permissionCases';
 import {seedRecordings,seedHistoricalNameReuse} from './fixtures/recordings/seed';
 test('detection history resolves captured camera UUIDs before a reused stream name',async({server})=>{
@@ -12,6 +13,33 @@ import {admin,wire,valid,createUser,role,policy,token,cameraScope,database,opera
 import {copyFileSync,mkdirSync,readFileSync,existsSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+for (const [setting, expected] of [[undefined, 200], [35, 35], [0, 240]] as const) {
+  test(`playback detection limit ${setting ?? 'default'} preserves the live query cap`, async () => {
+    const server = await startFixture({
+      extraConfig: setting === undefined ? '' : `[detection]\nplayback_limit = ${setting}`,
+    });
+    try {
+      const end = Math.floor(Date.now() / 1000);
+      database(server, `WITH RECURSIVE samples(i) AS (
+        SELECT 0 UNION ALL SELECT i+1 FROM samples WHERE i<239
+      ) INSERT INTO detections(stream_name,camera_uuid,timestamp,label,confidence,source)
+        SELECT 'A', ?, ? - i/3, 'person', 1, 'api' FROM samples`, [server.cameras.A.camera_uuid, end]);
+      const route = '/api/detection/results/A';
+      const playback = await ok(server, `${route}?start=${end-79}&end=${end}`, viewer);
+      valid('EvidenceDetections', playback);
+      expect(playback.detections).toHaveLength(expected);
+      expect(playback.detections[0].timestamp).toBe(end);
+      expect(playback.detections.at(-1).end_timestamp).toBe(end - Math.floor((expected-1)/3));
+      const segment = await ok(server, `${route}?start=${end-21}&end=${end}`, viewer);
+      expect(segment.detections).toHaveLength(Math.min(66, expected));
+      expect((await ok(server, route, viewer)).detections).toHaveLength(20);
+      expect((await ok(server, `${route}?end=${end}`, viewer)).detections).toHaveLength(20);
+    } finally {
+      await server.stop();
+    }
+  });
+}
+
 const evidenceOps=['getEvidenceDetections','listEvidenceModels','searchEvidenceLpr','exportEvidenceLpr','deleteEvidenceLpr','checkEvidenceRecordingFile','deleteEvidenceRecordingFile','countEvidenceProtected','syncEvidenceRecordings','queryEvidenceTimeline','resolveEvidenceSegment','searchEvidence','previewEvidenceRecordings','sampleEvidenceThumbnails','listEvidenceBookmarks','createEvidenceBookmark','getEvidenceBookmark','updateEvidenceBookmark','deleteEvidenceBookmark','getEvidenceSnapshot','getEvidenceThumbnail','getEvidenceManifest','redirectEvidencePlayback'].sort();
 function query(server:any,fixture:any){return {camera_uuids:[server.cameras.A.camera_uuid],start_time:fixture.start-1,end_time:fixture.end+1};}
 test('investigation queries retain captured identity, filter summaries and reject mixed unauthorized scopes',async({server})=>{
@@ -82,7 +110,6 @@ test('discovery has every evidence operation and conjunctive same-camera LPR acc
  lintProjections(info);
 });
 
-import {startFixture} from './fixture-server.mjs';
 import {randomBytes,randomUUID,createCipheriv,createHmac} from 'node:crypto';
 test('LPR search and attachment export decrypt owned fixture rows; token intersection and deletion preserve confidentiality',async()=>{
  const key=randomBytes(32),server=await startFixture({lprMasterKeyHex:key.toString('hex')});
