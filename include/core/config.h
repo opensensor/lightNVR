@@ -41,6 +41,7 @@ typedef enum {
 #define LIGHTNVR_MAX_STREAMS 1024
 #endif
 #define MAX_STREAMS LIGHTNVR_MAX_STREAMS
+#define DEFAULT_PLAYBACK_DETECTION_LIMIT 200
 #define DEFAULT_MAX_STREAMS ((MAX_STREAMS < 32) ? MAX_STREAMS : 32)
 #define WEB_TRUSTED_PROXY_CIDRS_MAX 1024
 
@@ -398,6 +399,7 @@ typedef struct {
     // In-process LiteRT (TFLite) detection engine.
     // Runtime knobs only; per-model state (path, labels) lives elsewhere.
     detection_engine_config_t detection_engine;
+    int playback_detection_limit; // Rows per bounded time range (0 = unlimited)
 } config_t;
 
 /**
