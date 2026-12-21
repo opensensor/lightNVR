@@ -78,6 +78,13 @@ int transcode_pcm_to_aac(const AVCodecParameters *codec_params,
                            const char *stream_name,
                            AVCodecParameters **transcoded_params);
 
+// Direct packet writers (detection clips) never use the continuous stream pool.
+int mp4_writer_transcode_audio(mp4_writer_t *writer, const AVPacket *in_pkt,
+                               AVPacket *out_pkt, const AVStream *input_stream);
+int mp4_writer_flush_audio(mp4_writer_t *writer, AVPacket ***packets_out,
+                           int *packet_count_out, int *discard_padding_out);
+void mp4_writer_free_audio(mp4_writer_t *writer);
+
 /**
  * Transcode an audio packet from PCM to AAC
  *
@@ -106,7 +113,7 @@ int transcode_audio_flush(const char *stream_name, AVPacket ***packets_out,
 void cleanup_audio_transcoder(const char *stream_name);
 
 /**
- * Opt the stream's audio transcoder in or out of the voice-enhancement filter
+ * Opt the continuous audio transcoder in or out of the voice-enhancement filter
  * chain (afftdn / highpass / lowpass — see discussion #395).
  *
  * Safe to call before the transcoder slot exists; the flag is staged and
@@ -120,11 +127,11 @@ void cleanup_audio_transcoder(const char *stream_name);
 void set_audio_voice_enhancement(const char *stream_name, bool enabled);
 
 /**
- * Query the effective voice-enhancement state for a stream.
+ * Query the effective voice-enhancement state for continuous recording.
  *
  * Returns the live transcoder's flag when a slot is allocated, otherwise the
  * staged opt-in set via set_audio_voice_enhancement(), or false when neither
- * exists.  Mirrors the lookup init_audio_transcoder() performs, so callers can
+ * exists.  Mirrors the lookup continuous_transcoder() performs, so callers can
  * read back exactly what the transcode path will use.
  *
  * @param stream_name Stream name (same key used for transcode_audio_packet)

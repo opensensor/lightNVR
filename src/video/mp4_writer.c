@@ -168,7 +168,7 @@ int mp4_writer_write_packet(mp4_writer_t *writer, const AVPacket *in_pkt, const 
             }
 
             // Transcode the audio packet
-            int ret = transcode_audio_packet(writer->stream_name,
+            int ret = mp4_writer_transcode_audio(writer,
                                            in_pkt,
                                            transcoded_pkt,
                                            input_stream);
@@ -183,7 +183,7 @@ int mp4_writer_write_packet(mp4_writer_t *writer, const AVPacket *in_pkt, const 
             while (ret >= 0 && transcoded_pkt->size > 0) {
                 ret = mp4_segment_recorder_write_packet(writer, transcoded_pkt, input_stream);
                 if (ret < 0) break;
-                ret = transcode_audio_packet(writer->stream_name, NULL,
+                ret = mp4_writer_transcode_audio(writer, NULL,
                                              transcoded_pkt, input_stream);
             }
             av_packet_free(&transcoded_pkt);

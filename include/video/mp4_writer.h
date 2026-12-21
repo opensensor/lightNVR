@@ -36,6 +36,9 @@ typedef struct {
     int initialized;          // Flag to track if audio has been initialized
     AVRational time_base;     // Audio stream timebase
     int frame_size;           // Audio frame size in samples (needed for MP4 muxing)
+    // Direct packet writers own their AAC clock independently of continuous segments.
+    struct audio_transcoder *transcoder;
+    bool voice_enhancement;
     pthread_mutex_t mutex;    // Mutex to protect audio state
 } mp4_audio_state_t;
 
