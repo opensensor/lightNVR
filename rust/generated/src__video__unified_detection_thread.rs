@@ -11,6 +11,7 @@ unsafe extern "C" {
     pub type AVIAMFAudioElement;
     pub type AVCodecTag;
     pub type AVCodecInternal;
+    pub type audio_transcoder;
     pub type stream_handle_s;
     unsafe fn lightnvr_uuid_generate_v4(output: *mut ::core::ffi::c_char) -> ::core::ffi::c_int;
     unsafe fn snprintf(
@@ -358,7 +359,6 @@ unsafe extern "C" {
         stream_name: *const ::core::ffi::c_char,
         transcoded_params: *mut *mut AVCodecParameters,
     ) -> ::core::ffi::c_int;
-    unsafe fn set_audio_voice_enhancement(stream_name: *const ::core::ffi::c_char, enabled: bool);
     unsafe fn get_current_recording_id_for_stream(
         stream_name: *const ::core::ffi::c_char,
     ) -> uint64_t;
@@ -3068,6 +3068,8 @@ pub struct mp4_audio_state_t {
     pub initialized: ::core::ffi::c_int,
     pub time_base: AVRational,
     pub frame_size: ::core::ffi::c_int,
+    pub transcoder: *mut audio_transcoder,
+    pub voice_enhancement: bool,
     pub mutex: pthread_mutex_t,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -8595,10 +8597,7 @@ unsafe extern "C" fn udt_start_recording(
                         as *const ::core::ffi::c_char,
                     &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
                 );
-                set_audio_voice_enhancement(
-                    &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-                    (*ctx).audio_voice_enhancement,
-                );
+                (*(*ctx).mp4_writer).audio.voice_enhancement = (*ctx).audio_voice_enhancement;
             }
         } else if is_audio_codec_compatible_with_mp4(
             (*(*ain).codecpar).codec_id,

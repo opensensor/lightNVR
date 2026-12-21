@@ -4,6 +4,7 @@ unsafe extern "C" {
     pub type AVIAMFMixPresentation;
     pub type AVIAMFAudioElement;
     pub type AVCodecTag;
+    pub type audio_transcoder;
     unsafe fn recording_file_close(context: *mut *mut AVIOContext) -> ::core::ffi::c_int;
     unsafe fn time(__timer: *mut time_t) -> time_t;
     unsafe fn stat(__file: *const ::core::ffi::c_char, __buf: *mut stat) -> ::core::ffi::c_int;
@@ -70,13 +71,13 @@ unsafe extern "C" {
         operation: recording_io_operation_t,
         error_code: ::core::ffi::c_int,
     );
-    unsafe fn transcode_audio_flush(
-        stream_name: *const ::core::ffi::c_char,
+    unsafe fn mp4_writer_flush_audio(
+        writer: *mut mp4_writer_t,
         packets_out: *mut *mut *mut AVPacket,
         packet_count_out: *mut ::core::ffi::c_int,
         discard_padding_out: *mut ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
-    unsafe fn cleanup_audio_transcoder(stream_name: *const ::core::ffi::c_char);
+    unsafe fn mp4_writer_free_audio(writer: *mut mp4_writer_t);
     unsafe fn strrchr(
         __s: *const ::core::ffi::c_char,
         __c: ::core::ffi::c_int,
@@ -1670,6 +1671,8 @@ pub struct mp4_audio_state_t {
     pub initialized: ::core::ffi::c_int,
     pub time_base: AVRational,
     pub frame_size: ::core::ffi::c_int,
+    pub transcoder: *mut audio_transcoder,
+    pub voice_enhancement: bool,
     pub mutex: pthread_mutex_t,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
@@ -1710,12 +1713,8 @@ unsafe extern "C" fn flush_writer_audio(mut writer: *mut mp4_writer_t) {
     let mut packets: *mut *mut AVPacket = ::core::ptr::null_mut::<*mut AVPacket>();
     let mut count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     let mut padding: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    let mut ret: ::core::ffi::c_int = transcode_audio_flush(
-        &raw mut (*writer).stream_name as *mut ::core::ffi::c_char,
-        &raw mut packets,
-        &raw mut count,
-        &raw mut padding,
-    );
+    let mut ret: ::core::ffi::c_int =
+        mp4_writer_flush_audio(writer, &raw mut packets, &raw mut count, &raw mut padding);
     if ret >= 0 as ::core::ffi::c_int {
         let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
         while i < count {
@@ -2235,7 +2234,7 @@ pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) {
             strerror(mutex_result),
         );
     }
-    cleanup_audio_transcoder(&raw mut (*writer).stream_name as *mut ::core::ffi::c_char);
+    mp4_writer_free_audio(writer);
     if !(*writer).pending_audio_codecpar.is_null() {
         avcodec_parameters_free(&raw mut (*writer).pending_audio_codecpar);
         (*writer).pending_audio_codecpar = ::core::ptr::null_mut::<AVCodecParameters>();
