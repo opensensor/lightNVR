@@ -8,7 +8,8 @@ static mp4_writer_thread_t reader;
 static AVFormatContext *audio_input;
 static AVPacket *pcm, *aac;
 static int segment_calls, reconnect_waits;
-static bool reconnect_before_first_segment;
+static bool start_without_input;
+static bool toggle_audio;
 
 static void prime_flushed_encoder(const char *name) {
     TEST_ASSERT_EQUAL_INT(0, transcode_audio_packet(name, pcm, aac, audio_input->streams[0]));
@@ -33,7 +34,12 @@ int __wrap_av_usleep(unsigned usec) {
 }
 
 int __wrap_get_stream_config_by_name(const char *name, stream_config_t *config) {
-    (void)name; (void)config;
+    (void)name;
+    if (toggle_audio) {
+        *config = (stream_config_t){.record_audio = start_without_input || segment_calls == 0,
+                                    .audio_voice_enhancement = true};
+        return 0;
+    }
     return -1; // isolate the loop from the configuration database
 }
 
@@ -52,11 +58,11 @@ int __wrap_record_segment(const char *url, const char *path, int duration, int a
     AVFormatContext **input, segment_info_t *segment,
     record_segment_started_cb started, record_segment_activity_cb activity,
     void *opaque, atomic_int *shutdown_flag) {
-    (void)url; (void)path; (void)duration; (void)audio; (void)started;
+    (void)url; (void)path; (void)duration; (void)started;
     (void)activity; (void)opaque; (void)shutdown_flag;
     segment_calls++;
     TEST_ASSERT_LESS_OR_EQUAL_INT(2, segment_calls);
-    if (segment_calls == 1 && !reconnect_before_first_segment) {
+    if (segment_calls == 1 && !start_without_input) {
         // Leave a real stale demuxer, carried keyframe and flushed AAC slot.
         *input = avformat_alloc_context();
         TEST_ASSERT_NOT_NULL(*input);
@@ -66,10 +72,18 @@ int __wrap_record_segment(const char *url, const char *path, int duration, int a
         reader.retry_count = 4;
         reader.video_params_detected = true;
         prime_flushed_encoder(writer.stream_name);
+        if (toggle_audio) {
+            TEST_ASSERT_TRUE(audio);
+            return 0; // The next config read disables audio without a force signal.
+        }
         mp4_writer_signal_reconnect(&writer);
         TEST_ASSERT_EQUAL_INT(1, atomic_load(&reader.force_reconnect));
     } else {
-        TEST_ASSERT_EQUAL_INT(6, reconnect_waits);
+        TEST_ASSERT_EQUAL_INT(toggle_audio ? 0 : 6, reconnect_waits);
+        if (toggle_audio) {
+            TEST_ASSERT_EQUAL_INT(start_without_input, audio);
+            TEST_ASSERT_TRUE(get_audio_voice_enhancement(writer.stream_name));
+        }
         TEST_ASSERT_NULL(*input);
         TEST_ASSERT_NULL(segment->pending_video_keyframe);
         TEST_ASSERT_EQUAL_INT(0, atomic_load(&reader.force_reconnect));
@@ -116,7 +130,8 @@ void setUp(void) {
     memset(pcm->data, 0xd5, pcm->size);
     pcm->pts = pcm->dts = 0;
     segment_calls = reconnect_waits = 0;
-    reconnect_before_first_segment = false;
+    start_without_input = false;
+    toggle_audio = false;
     prime_flushed_encoder("other-camera");
 }
 
@@ -138,7 +153,7 @@ static void test_reconnect_discards_old_session_and_resumes_audio(void) {
 }
 
 static void test_reconnect_without_demuxer_still_resets_flushed_audio(void) {
-    reconnect_before_first_segment = true;
+    start_without_input = true;
     prime_flushed_encoder(writer.stream_name);
     atomic_store(&reader.force_reconnect, 1);
     mp4_writer_rtsp_thread(&reader);
@@ -146,8 +161,25 @@ static void test_reconnect_without_demuxer_still_resets_flushed_audio(void) {
     TEST_ASSERT_EQUAL_INT(6, reconnect_waits);
 }
 
+static void test_audio_toggle_resets_encoder_and_restages_voice_preference(void) {
+    toggle_audio = true;
+    mp4_writer_rtsp_thread(&reader);
+    TEST_ASSERT_EQUAL_INT(2, segment_calls);
+}
+
+static void test_enabling_audio_without_input_resets_flushed_encoder(void) {
+    start_without_input = true;
+    toggle_audio = true;
+    writer.has_audio = 0;
+    prime_flushed_encoder(writer.stream_name);
+    mp4_writer_rtsp_thread(&reader);
+    TEST_ASSERT_EQUAL_INT(1, segment_calls);
+}
+
 int main(void) {
     UNITY_BEGIN();
+    RUN_TEST(test_enabling_audio_without_input_resets_flushed_encoder);
+    RUN_TEST(test_audio_toggle_resets_encoder_and_restages_voice_preference);
     RUN_TEST(test_reconnect_discards_old_session_and_resumes_audio);
     RUN_TEST(test_reconnect_without_demuxer_still_resets_flushed_audio);
     return UNITY_END();
