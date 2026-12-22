@@ -15,7 +15,9 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <errno.h>
 
+#include "utils/strings.h"
 #include "web/api_handlers.h"
 #include "web/request_response.h"
 #include "web/httpd_utils.h"
@@ -39,6 +41,37 @@
 // Without this, a 5-second window paired with a 5-second detection interval creates
 // a guaranteed gap where the API returns nothing (stale box disappears mid-motion).
 #define MIN_DETECTION_AGE 30
+
+// Zero denotes an unset bound, as in the live and open-ended query paths.
+// Decode whole values so truncation or a decoding error cannot hide bad input.
+static bool parse_detection_range(const http_request_t *req, time_t *start, time_t *end) {
+    char query[sizeof(req->query_string)];
+    safe_strcpy(query, req->query_string, sizeof(query), 0);
+    char *cursor = query;
+    char *field;
+    bool seen_start = false, seen_end = false;
+    while ((field = strsep(&cursor, "&")) != NULL) {
+        char *name = strsep(&field, "=");
+        bool is_start = strcmp(name, "start") == 0;
+        if (!is_start && strcmp(name, "end") != 0) continue;
+
+        bool *seen = is_start ? &seen_start : &seen_end;
+        if (*seen || !field) return false;
+        *seen = true;
+
+        char value[sizeof(query)];
+        if (url_decode(field, value, sizeof(value)) != 0 ||
+            !isdigit((unsigned char)value[0])) return false;
+
+        char *tail;
+        errno = 0;
+        long long seconds = strtoll(value, &tail, 10);
+        if (errno == ERANGE || *tail || (long long)(time_t)seconds != seconds) return false;
+        if (is_start) *start = (time_t)seconds;
+        else *end = (time_t)seconds;
+    }
+    return *end == 0 || *start <= *end;
+}
 
 /**
  * @brief Backend-agnostic handler for GET /api/detection/results/:stream
@@ -65,19 +98,9 @@ void handle_get_detection_results(const http_request_t *req, http_response_t *re
     // Parse query parameters for time range
     time_t start_time = 0;
     time_t end_time = 0;
-
-    // Extract start time parameter
-    char start_str[32] = {0};
-    if (http_request_get_query_param(req, "start", start_str, sizeof(start_str)) > 0 && start_str[0]) {
-        start_time = (time_t)strtoll(start_str, NULL, 10);
-        log_info("Using start_time filter: %lld (str='%s')", (long long)start_time, start_str);
-    }
-
-    // Extract end time parameter
-    char end_str[32] = {0};
-    if (http_request_get_query_param(req, "end", end_str, sizeof(end_str)) > 0 && end_str[0]) {
-        end_time = (time_t)strtoll(end_str, NULL, 10);
-        log_info("Using end_time filter: %lld (str='%s')", (long long)end_time, end_str);
+    if (!parse_detection_range(req, &start_time, &end_time)) {
+        http_response_set_json_error(res, 400, "Invalid detection time range");
+        return;
     }
 
     // If no time range specified, compute a per-stream max_age so that a stored

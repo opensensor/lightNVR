@@ -1,12 +1,14 @@
 unsafe extern "C" {
     pub type stream_handle_s;
-    static mut g_config: config_t;
-    unsafe fn http_request_get_query_param(
-        req: *const http_request_t,
-        name: *const ::core::ffi::c_char,
-        value: *mut ::core::ffi::c_char,
-        value_len: size_t,
+    unsafe fn __ctype_b_loc() -> *mut *const ::core::ffi::c_ushort;
+    unsafe fn __errno_location() -> *mut ::core::ffi::c_int;
+    unsafe fn safe_strcpy(
+        dest: *mut ::core::ffi::c_char,
+        src: *const ::core::ffi::c_char,
+        dst_size: size_t,
+        src_size: size_t,
     ) -> ::core::ffi::c_int;
+    static mut g_config: config_t;
     unsafe fn http_request_extract_path_param(
         req: *const http_request_t,
         prefix: *const ::core::ffi::c_char,
@@ -22,6 +24,11 @@ unsafe extern "C" {
         res: *mut http_response_t,
         status_code: ::core::ffi::c_int,
         error_message: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+    unsafe fn url_decode(
+        src: *const ::core::ffi::c_char,
+        dst: *mut ::core::ffi::c_char,
+        dst_size: size_t,
     ) -> ::core::ffi::c_int;
     unsafe fn cJSON_PrintUnformatted(item: *const cJSON) -> *mut ::core::ffi::c_char;
     unsafe fn cJSON_Delete(item: *mut cJSON);
@@ -102,6 +109,14 @@ unsafe extern "C" {
         __c: ::core::ffi::c_int,
         __n: size_t,
     ) -> *mut ::core::ffi::c_void;
+    unsafe fn strcmp(
+        __s1: *const ::core::ffi::c_char,
+        __s2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+    unsafe fn strsep(
+        __stringp: *mut *mut ::core::ffi::c_char,
+        __delim: *const ::core::ffi::c_char,
+    ) -> *mut ::core::ffi::c_char;
     unsafe fn strtoll(
         __nptr: *const ::core::ffi::c_char,
         __endptr: *mut *mut ::core::ffi::c_char,
@@ -137,6 +152,23 @@ pub struct tm {
     pub tm_isdst: ::core::ffi::c_int,
     pub tm_gmtoff: ::core::ffi::c_long,
     pub tm_zone: *const ::core::ffi::c_char,
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct C2Rust_Unnamed(pub ::core::ffi::c_uint);
+impl C2Rust_Unnamed {
+    pub const _ISupper: Self = Self(256);
+    pub const _ISlower: Self = Self(512);
+    pub const _ISalpha: Self = Self(1024);
+    pub const _ISdigit: Self = Self(2048);
+    pub const _ISxdigit: Self = Self(4096);
+    pub const _ISspace: Self = Self(8192);
+    pub const _ISprint: Self = Self(16384);
+    pub const _ISgraph: Self = Self(32768);
+    pub const _ISblank: Self = Self(1);
+    pub const _IScntrl: Self = Self(2);
+    pub const _ISpunct: Self = Self(4);
+    pub const _ISalnum: Self = Self(8);
 }
 pub type uint8_t = u8;
 pub type uint32_t = u32;
@@ -661,8 +693,8 @@ impl authorization_action_t {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
-pub struct C2Rust_Unnamed(pub ::core::ffi::c_int);
-impl C2Rust_Unnamed {
+pub struct C2Rust_Unnamed_0(pub ::core::ffi::c_int);
+impl C2Rust_Unnamed_0 {
     pub const DB_OBS_OK: Self = Self(0);
     pub const DB_OBS_DUPLICATE: Self = Self(1);
     pub const DB_OBS_CAS_LOST: Self = Self(2);
@@ -739,9 +771,93 @@ unsafe extern "C" fn api_phase_end(mut timer: *const api_phase_timer_t) {
     }
 }
 pub const MAX_DETECTIONS: ::core::ffi::c_int = 20 as ::core::ffi::c_int;
+pub const ERANGE: ::core::ffi::c_int = 34 as ::core::ffi::c_int;
+pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
+pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const NULL_0: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const MIN_DETECTION_AGE: ::core::ffi::c_int = 30 as ::core::ffi::c_int;
+unsafe extern "C" fn parse_detection_range(
+    mut req: *const http_request_t,
+    mut start: *mut time_t,
+    mut end: *mut time_t,
+) -> bool {
+    let mut query: [::core::ffi::c_char; 1024] = [0; 1024];
+    safe_strcpy(
+        &raw mut query as *mut ::core::ffi::c_char,
+        &raw const (*req).query_string as *const ::core::ffi::c_char,
+        ::core::mem::size_of::<[::core::ffi::c_char; 1024]>(),
+        0 as size_t,
+    );
+    let mut cursor: *mut ::core::ffi::c_char = &raw mut query as *mut ::core::ffi::c_char;
+    let mut field: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
+    let mut seen_start: bool = r#false != 0;
+    let mut seen_end: bool = r#false != 0;
+    loop {
+        field = strsep(
+            &raw mut cursor,
+            b"&\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        if field.is_null() {
+            break;
+        }
+        let mut name: *mut ::core::ffi::c_char = strsep(
+            &raw mut field,
+            b"=\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        let mut is_start: bool = strcmp(name, b"start\0".as_ptr() as *const ::core::ffi::c_char)
+            == 0 as ::core::ffi::c_int;
+        if !is_start
+            && strcmp(name, b"end\0".as_ptr() as *const ::core::ffi::c_char)
+                != 0 as ::core::ffi::c_int
+        {
+            continue;
+        }
+        let mut seen: *mut bool = if is_start as ::core::ffi::c_int != 0 {
+            &raw mut seen_start
+        } else {
+            &raw mut seen_end
+        };
+        if *seen as ::core::ffi::c_int != 0 || field.is_null() {
+            return r#false != 0;
+        }
+        *seen = r#true != 0;
+        let mut value: [::core::ffi::c_char; 1024] = [0; 1024];
+        if url_decode(
+            field,
+            &raw mut value as *mut ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 1024]>(),
+        ) != 0 as ::core::ffi::c_int
+            || *(*__ctype_b_loc())
+                .offset(value[0usize] as ::core::ffi::c_uchar as ::core::ffi::c_int as isize)
+                as ::core::ffi::c_int
+                & C2Rust_Unnamed::_ISdigit.0 as ::core::ffi::c_int as ::core::ffi::c_ushort
+                    as ::core::ffi::c_int
+                == 0
+        {
+            return r#false != 0;
+        }
+        let mut tail: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
+        *__errno_location() = 0 as ::core::ffi::c_int;
+        let mut seconds: ::core::ffi::c_longlong = strtoll(
+            &raw mut value as *mut ::core::ffi::c_char,
+            &raw mut tail,
+            10 as ::core::ffi::c_int,
+        );
+        if *__errno_location() == ERANGE
+            || *tail as ::core::ffi::c_int != 0
+            || seconds as time_t as ::core::ffi::c_longlong != seconds
+        {
+            return r#false != 0;
+        }
+        if is_start {
+            *start = seconds as time_t;
+        } else {
+            *end = seconds as time_t;
+        }
+    }
+    return *end == 0 as time_t || *start <= *end;
+}
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn handle_get_detection_results(
     mut req: *const http_request_t,
@@ -857,117 +973,13 @@ pub unsafe extern "C" fn handle_get_detection_results(
     );
     let mut start_time: time_t = 0 as time_t;
     let mut end_time: time_t = 0 as time_t;
-    let mut start_str: [::core::ffi::c_char; 32] = [
-        0 as ::core::ffi::c_char,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ];
-    if http_request_get_query_param(
-        req,
-        b"start\0".as_ptr() as *const ::core::ffi::c_char,
-        &raw mut start_str as *mut ::core::ffi::c_char,
-        ::core::mem::size_of::<[::core::ffi::c_char; 32]>(),
-    ) > 0 as ::core::ffi::c_int
-        && start_str[0usize] as ::core::ffi::c_int != 0
-    {
-        start_time = strtoll(
-            &raw mut start_str as *mut ::core::ffi::c_char,
-            ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
-            10 as ::core::ffi::c_int,
-        ) as time_t;
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT.as_ptr(),
-            _log_stream_name,
-            b"Using start_time filter: %lld (str='%s')\0".as_ptr() as *const ::core::ffi::c_char,
-            start_time as ::core::ffi::c_longlong,
-            &raw mut start_str as *mut ::core::ffi::c_char,
+    if !parse_detection_range(req, &raw mut start_time, &raw mut end_time) {
+        http_response_set_json_error(
+            res,
+            400 as ::core::ffi::c_int,
+            b"Invalid detection time range\0".as_ptr() as *const ::core::ffi::c_char,
         );
-    }
-    let mut end_str: [::core::ffi::c_char; 32] = [
-        0 as ::core::ffi::c_char,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-        0,
-    ];
-    if http_request_get_query_param(
-        req,
-        b"end\0".as_ptr() as *const ::core::ffi::c_char,
-        &raw mut end_str as *mut ::core::ffi::c_char,
-        ::core::mem::size_of::<[::core::ffi::c_char; 32]>(),
-    ) > 0 as ::core::ffi::c_int
-        && end_str[0usize] as ::core::ffi::c_int != 0
-    {
-        end_time = strtoll(
-            &raw mut end_str as *mut ::core::ffi::c_char,
-            ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
-            10 as ::core::ffi::c_int,
-        ) as time_t;
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT.as_ptr(),
-            _log_stream_name,
-            b"Using end_time filter: %lld (str='%s')\0".as_ptr() as *const ::core::ffi::c_char,
-            end_time as ::core::ffi::c_longlong,
-            &raw mut end_str as *mut ::core::ffi::c_char,
-        );
+        return;
     }
     let mut max_age: uint64_t = MIN_DETECTION_AGE as uint64_t;
     if start_time > 0 as time_t || end_time > 0 as time_t {
@@ -1323,7 +1335,7 @@ pub unsafe extern "C" fn handle_get_detection_results(
             refs,
             count as size_t,
             links,
-        ) != C2Rust_Unnamed::DB_OBS_OK.0
+        ) != C2Rust_Unnamed_0::DB_OBS_OK.0
         {
             _log_message_ctx(
                 log_level_t::LOG_LEVEL_WARN,
