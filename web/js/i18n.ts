@@ -184,9 +184,18 @@ function notifyListeners() {
   listeners.forEach((listener) => listener());
 }
 
+let localeApplyGeneration = 0;
+
 async function applyLocale(locale: string): Promise<string> {
+  const requestGeneration = ++localeApplyGeneration;
+  const loadedTranslations = await loadTranslations(locale);
+
+  if (requestGeneration !== localeApplyGeneration) {
+    return currentLocale;
+  }
+
   currentLocale = locale;
-  translations = await loadTranslations(locale);
+  translations = loadedTranslations;
   notifyListeners();
   return currentLocale;
 }
