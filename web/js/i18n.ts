@@ -184,9 +184,18 @@ function notifyListeners() {
   listeners.forEach((listener) => listener());
 }
 
+let localeApplyGeneration = 0;
+
 async function applyLocale(locale: string): Promise<string> {
+  const requestGeneration = ++localeApplyGeneration;
+  const loadedTranslations = await loadTranslations(locale);
+
+  if (requestGeneration !== localeApplyGeneration) {
+    return currentLocale;
+  }
+
   currentLocale = locale;
-  translations = await loadTranslations(locale);
+  translations = loadedTranslations;
   notifyListeners();
   return currentLocale;
 }
@@ -245,7 +254,8 @@ export async function setLocalePreference(preference?: string | null): Promise<s
  * controls) use this to restore the page direction for nested text UI.
  */
 export function getTextDirection(locale: string | null | undefined = currentLocale): TextDirection {
-  return RTL_LANGUAGES.has(String(locale || '').split('-')[0]!) ? 'rtl' : 'ltr';
+  const language = String(locale || '').trim().split('-')[0]!.toLowerCase();
+  return RTL_LANGUAGES.has(language) ? 'rtl' : 'ltr';
 }
 
 export function getLocale() {

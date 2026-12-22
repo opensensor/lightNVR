@@ -4,6 +4,7 @@ import {
   __resetI18nStateForTests,
   getBrowserPreferredLocale,
   getLocale,
+  getTextDirection,
   getLocalePreference,
   initI18n,
   resolveSupportedLocale,
@@ -305,6 +306,39 @@ describe('i18n locale selection', () => {
     await initI18n();
     expect(getLocale()).toBe('sv');
     expect(t('nav.settings')).toBe('Inställningar');
+  });
+
+  test.each([
+    [' AR-EG ', 'rtl'], ['He', 'rtl'], ['fa-IR', 'rtl'], ['UR', 'rtl'],
+    [' fr-AR ', 'ltr'], [null, 'ltr'],
+  ])('normalizes the primary language of %p for direction', (locale, direction) => {
+    expect(getTextDirection(locale)).toBe(direction);
+  });
+
+  test('a slow catalog cannot overwrite a newer selection or emit a stale change', async () => {
+    await initI18n();
+    let finishSpanish;
+    const spanishResponse = new Promise(resolve => { finishSpanish = resolve; });
+    const started = new Promise(resolve => {
+      global.fetch.mockImplementationOnce(url => {
+        resolve(url);
+        return spanishResponse;
+      });
+    });
+    document.dispatchEvent.mockClear();
+    const slow = setLocalePreference('es');
+    expect(await started).toMatch(/locales\/es\.json$/);
+    expect(getLocale()).toBe('pt-BR');
+    expect(t('nav.settings')).toBe('Configurações');
+
+    await setLocalePreference('en');
+    finishSpanish(createJsonResponse({ 'nav.settings': 'Configuración' }));
+    await slow;
+    expect(getLocale()).toBe('en');
+    expect(getLocalePreference()).toBe('en');
+    expect(t('nav.settings')).toBe('Settings');
+    expect(document.documentElement.lang).toBe('en');
+    expect(document.dispatchEvent).toHaveBeenCalledTimes(1);
   });
 
   test('stores manual overrides and can return to browser default', async () => {
