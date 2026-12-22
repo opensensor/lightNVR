@@ -15,6 +15,7 @@
 #include <unistd.h>
 #include <sys/stat.h>
 #include <dirent.h>
+#include <errno.h>
 
 #include "web/api_handlers.h"
 #include "web/request_response.h"
@@ -65,19 +66,42 @@ void handle_get_detection_results(const http_request_t *req, http_response_t *re
     // Parse query parameters for time range
     time_t start_time = 0;
     time_t end_time = 0;
+    bool has_start = false;
+    bool has_end = false;
 
-    // Extract start time parameter
+    // Extract and validate start time parameter
     char start_str[32] = {0};
     if (http_request_get_query_param(req, "start", start_str, sizeof(start_str)) > 0 && start_str[0]) {
-        start_time = (time_t)strtoll(start_str, NULL, 10);
+        char *endptr = NULL;
+        errno = 0;
+        long long parsed_start = strtoll(start_str, &endptr, 10);
+        if (endptr == start_str || *endptr != '\0' || errno == ERANGE || parsed_start <= 0) {
+            http_response_set_json_error(res, 400, "Invalid 'start' query parameter");
+            return;
+        }
+        start_time = (time_t)parsed_start;
+        has_start = true;
         log_info("Using start_time filter: %lld (str='%s')", (long long)start_time, start_str);
     }
 
-    // Extract end time parameter
+    // Extract and validate end time parameter
     char end_str[32] = {0};
     if (http_request_get_query_param(req, "end", end_str, sizeof(end_str)) > 0 && end_str[0]) {
-        end_time = (time_t)strtoll(end_str, NULL, 10);
+        char *endptr = NULL;
+        errno = 0;
+        long long parsed_end = strtoll(end_str, &endptr, 10);
+        if (endptr == end_str || *endptr != '\0' || errno == ERANGE || parsed_end <= 0) {
+            http_response_set_json_error(res, 400, "Invalid 'end' query parameter");
+            return;
+        }
+        end_time = (time_t)parsed_end;
+        has_end = true;
         log_info("Using end_time filter: %lld (str='%s')", (long long)end_time, end_str);
+    }
+
+    if (has_start && has_end && start_time > end_time) {
+        http_response_set_json_error(res, 400, "Invalid time range: 'start' must be <= 'end'");
+        return;
     }
 
     // If no time range specified, compute a per-stream max_age so that a stored
