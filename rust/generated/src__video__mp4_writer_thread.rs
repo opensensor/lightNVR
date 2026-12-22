@@ -6,6 +6,7 @@ unsafe extern "C" {
     pub type AVIAMFMixPresentation;
     pub type AVIAMFAudioElement;
     pub type AVCodecTag;
+    pub type audio_transcoder;
     unsafe fn usleep(__useconds: __useconds_t) -> ::core::ffi::c_int;
     unsafe fn time(__timer: *mut time_t) -> time_t;
     unsafe fn clock_gettime(__clock_id: clockid_t, __tp: *mut timespec) -> ::core::ffi::c_int;
@@ -1946,6 +1947,8 @@ pub struct mp4_audio_state_t {
     pub initialized: ::core::ffi::c_int,
     pub time_base: AVRational,
     pub frame_size: ::core::ffi::c_int,
+    pub transcoder: *mut audio_transcoder,
+    pub voice_enhancement: bool,
     pub mutex: pthread_mutex_t,
 }
 #[derive(Copy, Clone)]
@@ -3228,6 +3231,7 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
             }
         }
     }
+    cleanup_audio_transcoder(&raw mut stream_name as *mut ::core::ffi::c_char);
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,
         LOG_COMPONENT,

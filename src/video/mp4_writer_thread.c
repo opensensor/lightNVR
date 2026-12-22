@@ -709,6 +709,9 @@ static void *mp4_writer_rtsp_thread(void *arg) {
     }
 
 thread_cleanup:
+    // The continuous encoder survives segment rotation, but never the RTSP session.
+    cleanup_audio_transcoder(stream_name);
+
     // MEMORY LEAK FIX: Aggressive cleanup of all FFmpeg resources
     log_info("Performing aggressive cleanup of all FFmpeg resources for stream %s", stream_name);
 

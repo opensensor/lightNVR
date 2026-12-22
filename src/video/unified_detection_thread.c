@@ -2677,9 +2677,7 @@ static int udt_start_recording(unified_detection_ctx_t *ctx) {
             } else {
                 log_info("[%s] PCM->AAC codec params prepared for MP4 header (eager init)",
                          ctx->stream_name);
-                // The continuous writer thread stages this every segment; do the
-                // same here so detection recordings honour the opt-in too.
-                set_audio_voice_enhancement(ctx->stream_name, ctx->audio_voice_enhancement);
+                ctx->mp4_writer->audio.voice_enhancement = ctx->audio_voice_enhancement;
             }
         } else if (is_audio_codec_compatible_with_mp4(ain->codecpar->codec_id, &codec_name)) {
             // Already MP4-compatible (AAC, MP3, AC3, Opus): deep-copy codec params.

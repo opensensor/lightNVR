@@ -7,6 +7,7 @@ unsafe extern "C" {
     pub type AVIAMFAudioElement;
     pub type AVCodecTag;
     pub type AVCodecInternal;
+    pub type audio_transcoder;
     unsafe fn av_dict_set(
         pm: *mut *mut AVDictionary,
         key: *const ::core::ffi::c_char,
@@ -2576,6 +2577,8 @@ pub struct mp4_audio_state_t {
     pub initialized: ::core::ffi::c_int,
     pub time_base: AVRational,
     pub frame_size: ::core::ffi::c_int,
+    pub transcoder: *mut audio_transcoder,
+    pub voice_enhancement: bool,
     pub mutex: pthread_mutex_t,
 }
 pub type record_segment_started_cb = Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>;

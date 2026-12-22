@@ -208,7 +208,6 @@ unsafe extern "C" {
         dst_size: size_t,
         src_size: size_t,
     ) -> ::core::ffi::c_int;
-    unsafe fn log_ffmpeg_error(err: ::core::ffi::c_int, message: *const ::core::ffi::c_char);
     unsafe fn faac_adapter_open(config: *const faac_encoder_config_t) -> *mut faac_adapter_t;
     unsafe fn faac_adapter_get_asc(
         adapter: *mut faac_adapter_t,
@@ -229,6 +228,7 @@ unsafe extern "C" {
         bytes_written: *mut uint32_t,
     ) -> ::core::ffi::c_int;
     unsafe fn faac_adapter_close(adapter_ptr: *mut *mut faac_adapter_t);
+    unsafe fn log_ffmpeg_error(err: ::core::ffi::c_int, message: *const ::core::ffi::c_char);
     unsafe fn recording_io_report_failure(
         resource: recording_io_resource_t,
         operation: recording_io_operation_t,
@@ -253,6 +253,7 @@ unsafe extern "C" {
         __c: ::core::ffi::c_int,
     ) -> *mut ::core::ffi::c_char;
     unsafe fn malloc(__size: size_t) -> *mut ::core::ffi::c_void;
+    unsafe fn calloc(__nmemb: size_t, __size: size_t) -> *mut ::core::ffi::c_void;
     unsafe fn free(__ptr: *mut ::core::ffi::c_void);
 }
 pub type size_t = usize;
@@ -2831,8 +2832,34 @@ pub struct mp4_audio_state_t {
     pub initialized: ::core::ffi::c_int,
     pub time_base: AVRational,
     pub frame_size: ::core::ffi::c_int,
+    pub transcoder: *mut audio_transcoder,
+    pub voice_enhancement: bool,
     pub mutex: pthread_mutex_t,
 }
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct audio_transcoder {
+    pub decoder_ctx: *mut AVCodecContext,
+    pub faac_enc: *mut faac_adapter_t,
+    pub swr_ctx: *mut SwrContext,
+    pub fifo: *mut AVAudioFifo,
+    pub frame: *mut AVFrame,
+    pub resampled_frame: *mut AVFrame,
+    pub in_pkt: *mut AVPacket,
+    pub out_pkt: *mut AVPacket,
+    pub initialized: ::core::ffi::c_int,
+    pub faac_input_samples: uint64_t,
+    pub faac_output_frames: uint64_t,
+    pub faac_flushed: bool,
+    pub next_faac_pts: int64_t,
+    pub voice_enhancement_enabled: bool,
+    pub filter_failed: bool,
+    pub filter_graph: *mut AVFilterGraph,
+    pub filter_buffersrc_ctx: *mut AVFilterContext,
+    pub filter_buffersink_ctx: *mut AVFilterContext,
+    pub filter_next_pts: int64_t,
+}
+pub type faac_adapter_t = faac_adapter;
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct recording_io_operation_t(pub ::core::ffi::c_uint);
@@ -2854,7 +2881,6 @@ impl recording_io_resource_t {
     pub const RECORDING_IO_RESOURCE_HLS: Self = Self(1);
     pub const RECORDING_IO_RESOURCE_COUNT: Self = Self(2);
 }
-pub type faac_adapter_t = faac_adapter;
 pub type faac_encoder_config_t = faac_encoder_config;
 #[derive(Copy, Clone)]
 #[repr(C)]
@@ -2874,29 +2900,7 @@ impl faac_object_type {
     pub const FAAC_OBJ_HE_AAC_V2: Self = Self(29);
     pub const FAAC_OBJ_MAX: Self = Self(2147483647);
 }
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct audio_transcoder_t {
-    pub decoder_ctx: *mut AVCodecContext,
-    pub faac_enc: *mut faac_adapter_t,
-    pub swr_ctx: *mut SwrContext,
-    pub fifo: *mut AVAudioFifo,
-    pub frame: *mut AVFrame,
-    pub resampled_frame: *mut AVFrame,
-    pub in_pkt: *mut AVPacket,
-    pub out_pkt: *mut AVPacket,
-    pub initialized: ::core::ffi::c_int,
-    pub faac_input_samples: uint64_t,
-    pub faac_output_frames: uint64_t,
-    pub faac_flushed: bool,
-    pub next_faac_pts: int64_t,
-    pub voice_enhancement_enabled: bool,
-    pub filter_failed: bool,
-    pub filter_graph: *mut AVFilterGraph,
-    pub filter_buffersrc_ctx: *mut AVFilterContext,
-    pub filter_buffersink_ctx: *mut AVFilterContext,
-    pub filter_next_pts: int64_t,
-}
+pub type audio_transcoder_t = audio_transcoder;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct voice_enhancement_pending_t {
@@ -2966,7 +2970,7 @@ unsafe extern "C" fn make_faac_config(
     };
 }
 static mut audio_transcoders: [audio_transcoder_t; 1024] = [
-    audio_transcoder_t {
+    audio_transcoder {
         decoder_ctx: ::core::ptr::null_mut::<AVCodecContext>(),
         faac_enc: ::core::ptr::null_mut::<faac_adapter_t>(),
         swr_ctx: ::core::ptr::null_mut::<SwrContext>(),
@@ -30402,10 +30406,57 @@ unsafe extern "C" fn voice_filter_process(
     }
     return r#true != 0;
 }
+unsafe extern "C" fn release_audio_transcoder(mut t: *mut audio_transcoder_t) {
+    if !(*t).faac_enc.is_null() {
+        faac_adapter_close(&raw mut (*t).faac_enc);
+    }
+    avcodec_free_context(&raw mut (*t).decoder_ctx);
+    swr_free(&raw mut (*t).swr_ctx);
+    if !(*t).fifo.is_null() {
+        av_audio_fifo_free((*t).fifo);
+    }
+    av_frame_free(&raw mut (*t).frame);
+    av_frame_free(&raw mut (*t).resampled_frame);
+    av_packet_free(&raw mut (*t).in_pkt);
+    av_packet_free(&raw mut (*t).out_pkt);
+    voice_filter_free(t);
+    *t = audio_transcoder {
+        decoder_ctx: ::core::ptr::null_mut::<AVCodecContext>(),
+        faac_enc: ::core::ptr::null_mut::<faac_adapter_t>(),
+        swr_ctx: ::core::ptr::null_mut::<SwrContext>(),
+        fifo: ::core::ptr::null_mut::<AVAudioFifo>(),
+        frame: ::core::ptr::null_mut::<AVFrame>(),
+        resampled_frame: ::core::ptr::null_mut::<AVFrame>(),
+        in_pkt: ::core::ptr::null_mut::<AVPacket>(),
+        out_pkt: ::core::ptr::null_mut::<AVPacket>(),
+        initialized: 0,
+        faac_input_samples: 0,
+        faac_output_frames: 0,
+        faac_flushed: false,
+        next_faac_pts: 0,
+        voice_enhancement_enabled: false,
+        filter_failed: false,
+        filter_graph: ::core::ptr::null_mut::<AVFilterGraph>(),
+        filter_buffersrc_ctx: ::core::ptr::null_mut::<AVFilterContext>(),
+        filter_buffersink_ctx: ::core::ptr::null_mut::<AVFilterContext>(),
+        filter_next_pts: 0,
+    };
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mp4_writer_free_audio(mut writer: *mut mp4_writer_t) {
+    if (*writer).audio.transcoder.is_null() {
+        return;
+    }
+    release_audio_transcoder((*writer).audio.transcoder);
+    free((*writer).audio.transcoder as *mut ::core::ffi::c_void);
+    (*writer).audio.transcoder = ::core::ptr::null_mut::<audio_transcoder>();
+}
 unsafe extern "C" fn init_audio_transcoder(
+    mut t: *mut audio_transcoder_t,
     mut stream_name: *const ::core::ffi::c_char,
     mut codec_params: *const AVCodecParameters,
     mut time_base: *const AVRational,
+    mut enhance: bool,
 ) -> ::core::ffi::c_int {
     let mut sr: ::core::ffi::c_int = 0;
     let mut nb_ch: ::core::ffi::c_int = 0;
@@ -30423,38 +30474,7 @@ unsafe extern "C" fn init_audio_transcoder(
         opaque: ::core::ptr::null_mut::<::core::ffi::c_void>(),
     };
     let mut ret: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
-    let mut slot: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
     let mut decoder: *const AVCodec = ::core::ptr::null::<AVCodec>();
-    let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while i < g_config.max_streams {
-        if audio_transcoders[i as usize].initialized == 0 {
-            slot = i;
-            break;
-        } else {
-            if audio_transcoder_stream_names[i as usize][0usize] as ::core::ffi::c_int
-                != '\0' as ::core::ffi::c_int
-                && strcmp(
-                    &raw mut *(&raw mut audio_transcoder_stream_names
-                        as *mut [::core::ffi::c_char; 256])
-                        .offset(i as isize) as *mut ::core::ffi::c_char,
-                    stream_name,
-                ) == 0 as ::core::ffi::c_int
-            {
-                return i;
-            }
-            i += 1;
-        }
-    }
-    if slot == -1 as ::core::ffi::c_int {
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_ERROR,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"No available slots for audio transcoder registration\0".as_ptr()
-                as *const ::core::ffi::c_char,
-        );
-        return -1 as ::core::ffi::c_int;
-    }
     decoder = avcodec_find_decoder((*codec_params).codec_id);
     if decoder.is_null() {
         _log_message_ctx(
@@ -30468,8 +30488,8 @@ unsafe extern "C" fn init_audio_transcoder(
         );
         return -1 as ::core::ffi::c_int;
     }
-    audio_transcoders[slot as usize].decoder_ctx = avcodec_alloc_context3(decoder);
-    if audio_transcoders[slot as usize].decoder_ctx.is_null() {
+    (*t).decoder_ctx = avcodec_alloc_context3(decoder);
+    if (*t).decoder_ctx.is_null() {
         recording_io_report_failure(
             recording_io_resource_t::RECORDING_IO_RESOURCE_RECORDING,
             recording_io_operation_t::RECORDING_IO_OPERATION_ALLOCATE,
@@ -30483,10 +30503,7 @@ unsafe extern "C" fn init_audio_transcoder(
             stream_name,
         );
     } else {
-        ret = avcodec_parameters_to_context(
-            audio_transcoders[slot as usize].decoder_ctx,
-            codec_params,
-        );
+        ret = avcodec_parameters_to_context((*t).decoder_ctx, codec_params);
         if ret < 0 as ::core::ffi::c_int {
             log_ffmpeg_error(
                 ret,
@@ -30494,9 +30511,9 @@ unsafe extern "C" fn init_audio_transcoder(
                     as *const ::core::ffi::c_char,
             );
         } else {
-            (*audio_transcoders[slot as usize].decoder_ctx).time_base = *time_base;
+            (*(*t).decoder_ctx).time_base = *time_base;
             ret = avcodec_open2(
-                audio_transcoders[slot as usize].decoder_ctx,
+                (*t).decoder_ctx,
                 decoder,
                 ::core::ptr::null_mut::<*mut AVDictionary>(),
             );
@@ -30506,23 +30523,17 @@ unsafe extern "C" fn init_audio_transcoder(
                     b"Failed to open PCM audio decoder\0".as_ptr() as *const ::core::ffi::c_char,
                 );
             } else {
-                sr = (*audio_transcoders[slot as usize].decoder_ctx).sample_rate;
+                sr = (*(*t).decoder_ctx).sample_rate;
                 nb_ch = 1 as ::core::ffi::c_int;
-                if (*audio_transcoders[slot as usize].decoder_ctx)
-                    .ch_layout
-                    .nb_channels
-                    > 0 as ::core::ffi::c_int
-                {
-                    nb_ch = (*audio_transcoders[slot as usize].decoder_ctx)
-                        .ch_layout
-                        .nb_channels;
+                if (*(*t).decoder_ctx).ch_layout.nb_channels > 0 as ::core::ffi::c_int {
+                    nb_ch = (*(*t).decoder_ctx).ch_layout.nb_channels;
                 }
                 if nb_ch < MIN_AUDIO_CHANNELS {
                     nb_ch = MIN_AUDIO_CHANNELS;
                 }
                 faac_cfg = make_faac_config(sr, nb_ch);
-                audio_transcoders[slot as usize].faac_enc = faac_adapter_open(&raw mut faac_cfg);
-                if audio_transcoders[slot as usize].faac_enc.is_null() {
+                (*t).faac_enc = faac_adapter_open(&raw mut faac_cfg);
+                if (*t).faac_enc.is_null() {
                     _log_message_ctx(
                         log_level_t::LOG_LEVEL_ERROR,
                         LOG_COMPONENT,
@@ -30541,28 +30552,19 @@ unsafe extern "C" fn init_audio_transcoder(
                     };
                     av_channel_layout_default(&raw mut out_ch_layout, nb_ch);
                     ret = swr_alloc_set_opts2(
-                        &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                            .offset(slot as isize))
-                        .swr_ctx,
+                        &raw mut (*t).swr_ctx,
                         &raw mut out_ch_layout,
                         enc_sample_fmt,
                         sr,
-                        &raw mut (*(*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                            .offset(slot as isize))
-                        .decoder_ctx)
-                            .ch_layout,
-                        (*audio_transcoders[slot as usize].decoder_ctx).sample_fmt,
-                        (*audio_transcoders[slot as usize].decoder_ctx).sample_rate,
+                        &raw mut (*(*t).decoder_ctx).ch_layout,
+                        (*(*t).decoder_ctx).sample_fmt,
+                        (*(*t).decoder_ctx).sample_rate,
                         0 as ::core::ffi::c_int,
                         NULL,
                     );
                     av_channel_layout_uninit(&raw mut out_ch_layout);
-                    if ret < 0 as ::core::ffi::c_int
-                        || audio_transcoders[slot as usize].swr_ctx.is_null()
-                    {
-                        if ret == -12 as ::core::ffi::c_int
-                            || audio_transcoders[slot as usize].swr_ctx.is_null()
-                        {
+                    if ret < 0 as ::core::ffi::c_int || (*t).swr_ctx.is_null() {
+                        if ret == -12 as ::core::ffi::c_int || (*t).swr_ctx.is_null() {
                             recording_io_report_failure(
                                 recording_io_resource_t::RECORDING_IO_RESOURCE_RECORDING,
                                 recording_io_operation_t::RECORDING_IO_OPERATION_ALLOCATE,
@@ -30575,7 +30577,7 @@ unsafe extern "C" fn init_audio_transcoder(
                                 as *const ::core::ffi::c_char,
                         );
                     } else {
-                        ret = swr_init(audio_transcoders[slot as usize].swr_ctx);
+                        ret = swr_init((*t).swr_ctx);
                         if ret < 0 as ::core::ffi::c_int {
                             log_ffmpeg_error(
                                 ret,
@@ -30583,16 +30585,13 @@ unsafe extern "C" fn init_audio_transcoder(
                                     as *const ::core::ffi::c_char,
                             );
                         } else {
-                            let mut enc_frame_size: ::core::ffi::c_int = get_encoder_frame_size(
-                                (&raw mut audio_transcoders as *mut audio_transcoder_t)
-                                    .offset(slot as isize),
-                            );
-                            audio_transcoders[slot as usize].fifo = av_audio_fifo_alloc(
+                            let mut enc_frame_size: ::core::ffi::c_int = get_encoder_frame_size(t);
+                            (*t).fifo = av_audio_fifo_alloc(
                                 enc_sample_fmt,
                                 nb_ch,
                                 enc_frame_size * 4 as ::core::ffi::c_int,
                             );
-                            if audio_transcoders[slot as usize].fifo.is_null() {
+                            if (*t).fifo.is_null() {
                                 recording_io_report_failure(
                                     recording_io_resource_t::RECORDING_IO_RESOURCE_RECORDING,
                                     recording_io_operation_t::RECORDING_IO_OPERATION_ALLOCATE,
@@ -30607,15 +30606,13 @@ unsafe extern "C" fn init_audio_transcoder(
                                     stream_name,
                                 );
                             } else {
-                                audio_transcoders[slot as usize].faac_input_samples = 0 as uint64_t;
-                                audio_transcoders[slot as usize].faac_output_frames = 0 as uint64_t;
-                                audio_transcoders[slot as usize].faac_flushed = r#false != 0;
-                                audio_transcoders[slot as usize].next_faac_pts =
-                                    -(faac_adapter_get_encoder_delay(
-                                        audio_transcoders[slot as usize].faac_enc,
-                                    ) as int64_t);
-                                audio_transcoders[slot as usize].frame = av_frame_alloc();
-                                if audio_transcoders[slot as usize].frame.is_null() {
+                                (*t).faac_input_samples = 0 as uint64_t;
+                                (*t).faac_output_frames = 0 as uint64_t;
+                                (*t).faac_flushed = r#false != 0;
+                                (*t).next_faac_pts =
+                                    -(faac_adapter_get_encoder_delay((*t).faac_enc) as int64_t);
+                                (*t).frame = av_frame_alloc();
+                                if (*t).frame.is_null() {
                                     recording_io_report_failure(
                                         recording_io_resource_t::RECORDING_IO_RESOURCE_RECORDING,
                                         recording_io_operation_t::RECORDING_IO_OPERATION_ALLOCATE,
@@ -30630,9 +30627,8 @@ unsafe extern "C" fn init_audio_transcoder(
                                         stream_name,
                                     );
                                 } else {
-                                    audio_transcoders[slot as usize].resampled_frame =
-                                        av_frame_alloc();
-                                    if audio_transcoders[slot as usize].resampled_frame.is_null() {
+                                    (*t).resampled_frame = av_frame_alloc();
+                                    if (*t).resampled_frame.is_null() {
                                         recording_io_report_failure(
                                             recording_io_resource_t::RECORDING_IO_RESOURCE_RECORDING,
                                             recording_io_operation_t::RECORDING_IO_OPERATION_ALLOCATE,
@@ -30647,9 +30643,8 @@ unsafe extern "C" fn init_audio_transcoder(
                                             stream_name,
                                         );
                                     } else {
-                                        audio_transcoders[slot as usize].in_pkt =
-                                            av_packet_alloc() as *mut AVPacket;
-                                        if audio_transcoders[slot as usize].in_pkt.is_null() {
+                                        (*t).in_pkt = av_packet_alloc() as *mut AVPacket;
+                                        if (*t).in_pkt.is_null() {
                                             recording_io_report_failure(
                                                 recording_io_resource_t::RECORDING_IO_RESOURCE_RECORDING,
                                                 recording_io_operation_t::RECORDING_IO_OPERATION_ALLOCATE,
@@ -30664,9 +30659,8 @@ unsafe extern "C" fn init_audio_transcoder(
                                                 stream_name,
                                             );
                                         } else {
-                                            audio_transcoders[slot as usize].out_pkt =
-                                                av_packet_alloc() as *mut AVPacket;
-                                            if audio_transcoders[slot as usize].out_pkt.is_null() {
+                                            (*t).out_pkt = av_packet_alloc() as *mut AVPacket;
+                                            if (*t).out_pkt.is_null() {
                                                 recording_io_report_failure(
                                                     recording_io_resource_t::RECORDING_IO_RESOURCE_RECORDING,
                                                     recording_io_operation_t::RECORDING_IO_OPERATION_ALLOCATE,
@@ -30682,53 +30676,8 @@ unsafe extern "C" fn init_audio_transcoder(
                                                     stream_name,
                                                 );
                                             } else {
-                                                audio_transcoders[slot as usize]
-                                                    .voice_enhancement_enabled = r#false != 0;
-                                                let mut i_0: ::core::ffi::c_int =
-                                                    0 as ::core::ffi::c_int;
-                                                while i_0 < g_config.max_streams {
-                                                    if voice_enhancement_pending[i_0 as usize]
-                                                        .stream_name[0usize] as ::core::ffi::c_int
-                                                        != '\0' as ::core::ffi::c_int
-                                                        && strcmp(
-                                                            &raw mut (*(&raw mut voice_enhancement_pending
-                                                                as *mut voice_enhancement_pending_t)
-                                                                .offset(i_0 as isize))
-                                                                .stream_name as *mut ::core::ffi::c_char,
-                                                            stream_name,
-                                                        ) == 0 as ::core::ffi::c_int
-                                                    {
-                                                        audio_transcoders[slot as usize]
-                                                            .voice_enhancement_enabled = voice_enhancement_pending[i_0
-                                                                as usize]
-                                                            .enabled;
-                                                        break;
-                                                    } else {
-                                                        i_0 += 1;
-                                                    }
-                                                }
-                                                audio_transcoders[slot as usize].filter_failed =
-                                                    r#false != 0;
-                                                audio_transcoders[slot as usize].filter_graph =
-                                                    ::core::ptr::null_mut::<AVFilterGraph>();
-                                                audio_transcoders[slot as usize]
-                                                    .filter_buffersrc_ctx =
-                                                    ::core::ptr::null_mut::<AVFilterContext>();
-                                                audio_transcoders[slot as usize]
-                                                    .filter_buffersink_ctx =
-                                                    ::core::ptr::null_mut::<AVFilterContext>();
-                                                audio_transcoders[slot as usize].filter_next_pts =
-                                                    0 as int64_t;
-                                                audio_transcoders[slot as usize].initialized =
-                                                    1 as ::core::ffi::c_int;
-                                                safe_strcpy(
-                                                    &raw mut *(&raw mut audio_transcoder_stream_names
-                                                        as *mut [::core::ffi::c_char; 256])
-                                                        .offset(slot as isize) as *mut ::core::ffi::c_char,
-                                                    stream_name,
-                                                    MAX_STREAM_NAME as size_t,
-                                                    0 as size_t,
-                                                );
+                                                (*t).voice_enhancement_enabled = enhance;
+                                                (*t).initialized = 1 as ::core::ffi::c_int;
                                                 _log_message_ctx(
                                                     log_level_t::LOG_LEVEL_INFO,
                                                     LOG_COMPONENT,
@@ -30738,11 +30687,9 @@ unsafe extern "C" fn init_audio_transcoder(
                                                     stream_name,
                                                     sr,
                                                     nb_ch,
-                                                    faac_adapter_get_encoder_delay(
-                                                        audio_transcoders[slot as usize].faac_enc,
-                                                    ),
+                                                    faac_adapter_get_encoder_delay((*t).faac_enc),
                                                 );
-                                                return slot;
+                                                return 0 as ::core::ffi::c_int;
                                             }
                                         }
                                     }
@@ -30754,67 +30701,7 @@ unsafe extern "C" fn init_audio_transcoder(
             }
         }
     }
-    if !audio_transcoders[slot as usize].faac_enc.is_null() {
-        faac_adapter_close(
-            &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                .offset(slot as isize))
-            .faac_enc,
-        );
-    }
-    if !audio_transcoders[slot as usize].decoder_ctx.is_null() {
-        avcodec_free_context(
-            &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                .offset(slot as isize))
-            .decoder_ctx,
-        );
-        audio_transcoders[slot as usize].decoder_ctx = ::core::ptr::null_mut::<AVCodecContext>();
-    }
-    if !audio_transcoders[slot as usize].swr_ctx.is_null() {
-        swr_free(
-            &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                .offset(slot as isize))
-            .swr_ctx,
-        );
-        audio_transcoders[slot as usize].swr_ctx = ::core::ptr::null_mut::<SwrContext>();
-    }
-    if !audio_transcoders[slot as usize].fifo.is_null() {
-        av_audio_fifo_free(audio_transcoders[slot as usize].fifo);
-        audio_transcoders[slot as usize].fifo = ::core::ptr::null_mut::<AVAudioFifo>();
-    }
-    if !audio_transcoders[slot as usize].frame.is_null() {
-        av_frame_free(
-            &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                .offset(slot as isize))
-            .frame,
-        );
-        audio_transcoders[slot as usize].frame = ::core::ptr::null_mut::<AVFrame>();
-    }
-    if !audio_transcoders[slot as usize].resampled_frame.is_null() {
-        av_frame_free(
-            &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                .offset(slot as isize))
-            .resampled_frame,
-        );
-        audio_transcoders[slot as usize].resampled_frame = ::core::ptr::null_mut::<AVFrame>();
-    }
-    if !audio_transcoders[slot as usize].in_pkt.is_null() {
-        av_packet_free(
-            &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                .offset(slot as isize))
-            .in_pkt,
-        );
-        audio_transcoders[slot as usize].in_pkt = ::core::ptr::null_mut::<AVPacket>();
-    }
-    if !audio_transcoders[slot as usize].out_pkt.is_null() {
-        av_packet_free(
-            &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                .offset(slot as isize))
-            .out_pkt,
-        );
-        audio_transcoders[slot as usize].out_pkt = ::core::ptr::null_mut::<AVPacket>();
-    }
-    audio_transcoders[slot as usize].initialized = 0 as ::core::ffi::c_int;
-    audio_transcoder_stream_names[slot as usize][0usize] = '\0' as ::core::ffi::c_char;
+    release_audio_transcoder(t);
     return -1 as ::core::ffi::c_int;
 }
 #[unsafe(no_mangle)]
@@ -30831,72 +30718,9 @@ pub unsafe extern "C" fn cleanup_audio_transcoder(mut stream_name: *const ::core
                 stream_name,
             ) == 0 as ::core::ffi::c_int
         {
-            if !audio_transcoders[i as usize].faac_enc.is_null() {
-                faac_adapter_close(
-                    &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                        .offset(i as isize))
-                    .faac_enc,
-                );
-            }
-            if !audio_transcoders[i as usize].decoder_ctx.is_null() {
-                avcodec_free_context(
-                    &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                        .offset(i as isize))
-                    .decoder_ctx,
-                );
-                audio_transcoders[i as usize].decoder_ctx =
-                    ::core::ptr::null_mut::<AVCodecContext>();
-            }
-            if !audio_transcoders[i as usize].swr_ctx.is_null() {
-                swr_free(
-                    &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                        .offset(i as isize))
-                    .swr_ctx,
-                );
-                audio_transcoders[i as usize].swr_ctx = ::core::ptr::null_mut::<SwrContext>();
-            }
-            if !audio_transcoders[i as usize].fifo.is_null() {
-                av_audio_fifo_free(audio_transcoders[i as usize].fifo);
-                audio_transcoders[i as usize].fifo = ::core::ptr::null_mut::<AVAudioFifo>();
-            }
-            if !audio_transcoders[i as usize].frame.is_null() {
-                av_frame_free(
-                    &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                        .offset(i as isize))
-                    .frame,
-                );
-                audio_transcoders[i as usize].frame = ::core::ptr::null_mut::<AVFrame>();
-            }
-            if !audio_transcoders[i as usize].resampled_frame.is_null() {
-                av_frame_free(
-                    &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                        .offset(i as isize))
-                    .resampled_frame,
-                );
-                audio_transcoders[i as usize].resampled_frame = ::core::ptr::null_mut::<AVFrame>();
-            }
-            if !audio_transcoders[i as usize].in_pkt.is_null() {
-                av_packet_free(
-                    &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                        .offset(i as isize))
-                    .in_pkt,
-                );
-                audio_transcoders[i as usize].in_pkt = ::core::ptr::null_mut::<AVPacket>();
-            }
-            if !audio_transcoders[i as usize].out_pkt.is_null() {
-                av_packet_free(
-                    &raw mut (*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                        .offset(i as isize))
-                    .out_pkt,
-                );
-                audio_transcoders[i as usize].out_pkt = ::core::ptr::null_mut::<AVPacket>();
-            }
-            voice_filter_free(
+            release_audio_transcoder(
                 (&raw mut audio_transcoders as *mut audio_transcoder_t).offset(i as isize),
             );
-            audio_transcoders[i as usize].initialized = 0 as ::core::ffi::c_int;
-            audio_transcoders[i as usize].voice_enhancement_enabled = r#false != 0;
-            audio_transcoders[i as usize].filter_failed = r#false != 0;
             audio_transcoder_stream_names[i as usize][0usize] = '\0' as ::core::ffi::c_char;
             _log_message_ctx(
                 log_level_t::LOG_LEVEL_INFO,
@@ -31251,64 +31075,94 @@ unsafe extern "C" fn receive_audio_packet(
     }
     return 0 as ::core::ffi::c_int;
 }
-unsafe extern "C" fn transcode_audio_packet_locked(
+unsafe extern "C" fn continuous_transcoder(
+    mut stream_name: *const ::core::ffi::c_char,
+    mut input: *const AVStream,
+    mut out: *mut *mut audio_transcoder_t,
+) -> ::core::ffi::c_int {
+    let mut slot: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
+    *out = ::core::ptr::null_mut::<audio_transcoder_t>();
+    let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    while i < g_config.max_streams {
+        if audio_transcoders[i as usize].initialized == 0 {
+            if slot < 0 as ::core::ffi::c_int {
+                slot = i;
+            }
+        } else if strcmp(
+            &raw mut *(&raw mut audio_transcoder_stream_names as *mut [::core::ffi::c_char; 256])
+                .offset(i as isize) as *mut ::core::ffi::c_char,
+            stream_name,
+        ) == 0 as ::core::ffi::c_int
+        {
+            *out = (&raw mut audio_transcoders as *mut audio_transcoder_t).offset(i as isize);
+            return 0 as ::core::ffi::c_int;
+        }
+        i += 1;
+    }
+    if input.is_null() {
+        return 0 as ::core::ffi::c_int;
+    }
+    if slot < 0 as ::core::ffi::c_int {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_ERROR,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"No available slots for audio transcoder registration\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        return -28 as ::core::ffi::c_int;
+    }
+    let mut enhance: bool = r#false != 0;
+    let mut i_0: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    while i_0 < g_config.max_streams {
+        if strcmp(
+            &raw mut (*(&raw mut voice_enhancement_pending as *mut voice_enhancement_pending_t)
+                .offset(i_0 as isize))
+            .stream_name as *mut ::core::ffi::c_char,
+            stream_name,
+        ) == 0 as ::core::ffi::c_int
+        {
+            enhance = voice_enhancement_pending[i_0 as usize].enabled;
+            break;
+        } else {
+            i_0 += 1;
+        }
+    }
+    let mut ret: ::core::ffi::c_int = init_audio_transcoder(
+        (&raw mut audio_transcoders as *mut audio_transcoder_t).offset(slot as isize),
+        stream_name,
+        (*input).codecpar,
+        &raw const (*input).time_base,
+        enhance,
+    );
+    if ret < 0 as ::core::ffi::c_int {
+        return ret;
+    }
+    safe_strcpy(
+        &raw mut *(&raw mut audio_transcoder_stream_names as *mut [::core::ffi::c_char; 256])
+            .offset(slot as isize) as *mut ::core::ffi::c_char,
+        stream_name,
+        MAX_STREAM_NAME as size_t,
+        0 as size_t,
+    );
+    *out = (&raw mut audio_transcoders as *mut audio_transcoder_t).offset(slot as isize);
+    return 0 as ::core::ffi::c_int;
+}
+unsafe extern "C" fn encode_audio_packet(
+    mut t: *mut audio_transcoder_t,
     mut stream_name: *const ::core::ffi::c_char,
     mut in_pkt: *const AVPacket,
     mut out_pkt: *mut AVPacket,
-    mut input_stream: *const AVStream,
 ) -> ::core::ffi::c_int {
-    let mut ret: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    let mut transcoder_idx: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
-    let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while i < g_config.max_streams {
-        if audio_transcoders[i as usize].initialized != 0
-            && audio_transcoder_stream_names[i as usize][0usize] as ::core::ffi::c_int
-                != '\0' as ::core::ffi::c_int
-            && strcmp(
-                &raw mut *(&raw mut audio_transcoder_stream_names
-                    as *mut [::core::ffi::c_char; 256])
-                    .offset(i as isize) as *mut ::core::ffi::c_char,
-                stream_name,
-            ) == 0 as ::core::ffi::c_int
-        {
-            transcoder_idx = i;
-            break;
-        } else {
-            i += 1;
-        }
-    }
-    if transcoder_idx == -1 as ::core::ffi::c_int {
-        if in_pkt.is_null() {
-            return 0 as ::core::ffi::c_int;
-        }
-        transcoder_idx = init_audio_transcoder(
-            stream_name,
-            (*input_stream).codecpar,
-            &raw const (*input_stream).time_base,
-        );
-        if transcoder_idx == -1 as ::core::ffi::c_int {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_ERROR,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"Failed to initialize audio transcoder for %s\0".as_ptr()
-                    as *const ::core::ffi::c_char,
-                stream_name,
-            );
-            return -1 as ::core::ffi::c_int;
-        }
-    }
+    let mut ret: ::core::ffi::c_int = 0;
     if in_pkt.is_null() {
-        return receive_audio_packet(
-            (&raw mut audio_transcoders as *mut audio_transcoder_t).offset(transcoder_idx as isize),
-            out_pkt,
-        );
+        return receive_audio_packet(t, out_pkt);
     }
-    if audio_transcoders[transcoder_idx as usize].faac_flushed {
+    if (*t).faac_flushed {
         return AVERROR_EOF;
     }
-    av_packet_unref(audio_transcoders[transcoder_idx as usize].in_pkt);
-    ret = av_packet_ref(audio_transcoders[transcoder_idx as usize].in_pkt, in_pkt);
+    av_packet_unref((*t).in_pkt);
+    ret = av_packet_ref((*t).in_pkt, in_pkt);
     if ret < 0 as ::core::ffi::c_int {
         log_ffmpeg_error(
             ret,
@@ -31316,10 +31170,7 @@ unsafe extern "C" fn transcode_audio_packet_locked(
         );
         return ret;
     }
-    ret = avcodec_send_packet(
-        audio_transcoders[transcoder_idx as usize].decoder_ctx,
-        audio_transcoders[transcoder_idx as usize].in_pkt,
-    );
+    ret = avcodec_send_packet((*t).decoder_ctx, (*t).in_pkt);
     if ret < 0 as ::core::ffi::c_int {
         log_ffmpeg_error(
             ret,
@@ -31327,10 +31178,7 @@ unsafe extern "C" fn transcode_audio_packet_locked(
         );
         return ret;
     }
-    ret = avcodec_receive_frame(
-        audio_transcoders[transcoder_idx as usize].decoder_ctx,
-        audio_transcoders[transcoder_idx as usize].frame,
-    );
+    ret = avcodec_receive_frame((*t).decoder_ctx, (*t).frame);
     if ret < 0 as ::core::ffi::c_int {
         if ret == -11 as ::core::ffi::c_int {
             return 0 as ::core::ffi::c_int;
@@ -31344,40 +31192,25 @@ unsafe extern "C" fn transcode_audio_packet_locked(
         );
         return ret;
     }
-    let mut sr: ::core::ffi::c_int =
-        (*audio_transcoders[transcoder_idx as usize].decoder_ctx).sample_rate;
+    let mut sr: ::core::ffi::c_int = (*(*t).decoder_ctx).sample_rate;
     let mut nb_ch: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
-    if (*audio_transcoders[transcoder_idx as usize].decoder_ctx)
-        .ch_layout
-        .nb_channels
-        > 0 as ::core::ffi::c_int
-    {
-        nb_ch = (*audio_transcoders[transcoder_idx as usize].decoder_ctx)
-            .ch_layout
-            .nb_channels;
+    if (*(*t).decoder_ctx).ch_layout.nb_channels > 0 as ::core::ffi::c_int {
+        nb_ch = (*(*t).decoder_ctx).ch_layout.nb_channels;
     }
     if nb_ch < MIN_AUDIO_CHANNELS {
         nb_ch = MIN_AUDIO_CHANNELS;
     }
     let mut enc_sample_fmt: AVSampleFormat = AVSampleFormat::AV_SAMPLE_FMT_S16;
-    let mut filtered: bool = voice_filter_process(
-        (&raw mut audio_transcoders as *mut audio_transcoder_t).offset(transcoder_idx as isize),
-        stream_name,
-    );
-    if !filtered && !audio_transcoders[transcoder_idx as usize].swr_ctx.is_null() {
-        let mut resampled: *mut AVFrame =
-            audio_transcoders[transcoder_idx as usize].resampled_frame;
+    let mut filtered: bool = voice_filter_process(t, stream_name);
+    if !filtered && !(*t).swr_ctx.is_null() {
+        let mut resampled: *mut AVFrame = (*t).resampled_frame;
         av_frame_unref(resampled);
         (*resampled).format = enc_sample_fmt.0;
         (*resampled).sample_rate = sr;
         av_channel_layout_default(&raw mut (*resampled).ch_layout, nb_ch);
-        (*resampled).nb_samples = swr_get_out_samples(
-            audio_transcoders[transcoder_idx as usize].swr_ctx,
-            (*audio_transcoders[transcoder_idx as usize].frame).nb_samples,
-        );
+        (*resampled).nb_samples = swr_get_out_samples((*t).swr_ctx, (*(*t).frame).nb_samples);
         if (*resampled).nb_samples <= 0 as ::core::ffi::c_int {
-            (*resampled).nb_samples =
-                (*audio_transcoders[transcoder_idx as usize].frame).nb_samples;
+            (*resampled).nb_samples = (*(*t).frame).nb_samples;
         }
         ret = av_frame_get_buffer(resampled, 0 as ::core::ffi::c_int);
         if ret < 0 as ::core::ffi::c_int {
@@ -31396,14 +31229,11 @@ unsafe extern "C" fn transcode_audio_packet_locked(
             return ret;
         }
         ret = swr_convert(
-            audio_transcoders[transcoder_idx as usize].swr_ctx,
+            (*t).swr_ctx,
             &raw mut (*resampled).data as *mut *mut uint8_t,
             (*resampled).nb_samples,
-            &raw mut (*(*(&raw mut audio_transcoders as *mut audio_transcoder_t)
-                .offset(transcoder_idx as isize))
-            .frame)
-                .data as *mut *mut uint8_t as *mut *const uint8_t,
-            (*audio_transcoders[transcoder_idx as usize].frame).nb_samples,
+            &raw mut (*(*t).frame).data as *mut *mut uint8_t as *mut *const uint8_t,
+            (*(*t).frame).nb_samples,
         );
         if ret < 0 as ::core::ffi::c_int {
             log_ffmpeg_error(
@@ -31413,9 +31243,9 @@ unsafe extern "C" fn transcode_audio_packet_locked(
             return ret;
         }
         (*resampled).nb_samples = ret;
-        if !audio_transcoders[transcoder_idx as usize].fifo.is_null() {
+        if !(*t).fifo.is_null() {
             ret = av_audio_fifo_write(
-                audio_transcoders[transcoder_idx as usize].fifo,
+                (*t).fifo,
                 &raw mut (*resampled).data as *mut *mut uint8_t as *mut *mut ::core::ffi::c_void,
                 (*resampled).nb_samples,
             );
@@ -31437,10 +31267,7 @@ unsafe extern "C" fn transcode_audio_packet_locked(
             }
         }
     }
-    ret = receive_audio_packet(
-        (&raw mut audio_transcoders as *mut audio_transcoder_t).offset(transcoder_idx as isize),
-        out_pkt,
-    );
+    ret = receive_audio_packet(t, out_pkt);
     if ret >= 0 as ::core::ffi::c_int && (*out_pkt).size > 0 as ::core::ffi::c_int {
         (*out_pkt).stream_index = (*in_pkt).stream_index;
     }
@@ -31458,45 +31285,76 @@ pub unsafe extern "C" fn transcode_audio_packet(
     }
     av_packet_unref(out_pkt);
     pthread_mutex_lock(&raw mut audio_transcoder_mutex);
-    let mut ret: ::core::ffi::c_int =
-        transcode_audio_packet_locked(stream_name, in_pkt, out_pkt, input_stream);
+    let mut t: *mut audio_transcoder_t = ::core::ptr::null_mut::<audio_transcoder_t>();
+    let mut ret: ::core::ffi::c_int = continuous_transcoder(
+        stream_name,
+        if !in_pkt.is_null() {
+            input_stream
+        } else {
+            ::core::ptr::null::<AVStream>()
+        },
+        &raw mut t,
+    );
+    if ret == 0 as ::core::ffi::c_int && !t.is_null() {
+        ret = encode_audio_packet(t, stream_name, in_pkt, out_pkt);
+    }
     pthread_mutex_unlock(&raw mut audio_transcoder_mutex);
     return ret;
 }
-unsafe extern "C" fn transcode_audio_flush_locked(
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mp4_writer_transcode_audio(
+    mut writer: *mut mp4_writer_t,
+    mut in_pkt: *const AVPacket,
+    mut out_pkt: *mut AVPacket,
+    mut input_stream: *const AVStream,
+) -> ::core::ffi::c_int {
+    if writer.is_null() || out_pkt.is_null() || input_stream.is_null() {
+        return -22 as ::core::ffi::c_int;
+    }
+    av_packet_unref(out_pkt);
+    if (*writer).audio.transcoder.is_null() {
+        if in_pkt.is_null() {
+            return 0 as ::core::ffi::c_int;
+        }
+        let mut t: *mut audio_transcoder_t =
+            calloc(1 as size_t, ::core::mem::size_of::<audio_transcoder_t>())
+                as *mut audio_transcoder_t;
+        if t.is_null() {
+            return -12 as ::core::ffi::c_int;
+        }
+        let mut ret: ::core::ffi::c_int = init_audio_transcoder(
+            t,
+            &raw mut (*writer).stream_name as *mut ::core::ffi::c_char,
+            (*input_stream).codecpar,
+            &raw const (*input_stream).time_base,
+            (*writer).audio.voice_enhancement,
+        );
+        if ret < 0 as ::core::ffi::c_int {
+            free(t as *mut ::core::ffi::c_void);
+            return ret;
+        }
+        (*writer).audio.transcoder = t as *mut audio_transcoder;
+    }
+    return encode_audio_packet(
+        (*writer).audio.transcoder,
+        &raw mut (*writer).stream_name as *mut ::core::ffi::c_char,
+        in_pkt,
+        out_pkt,
+    );
+}
+unsafe extern "C" fn flush_audio_transcoder(
+    mut t: *mut audio_transcoder_t,
     mut stream_name: *const ::core::ffi::c_char,
     mut packets_out: *mut *mut *mut AVPacket,
     mut packet_count_out: *mut ::core::ffi::c_int,
     mut discard_padding_out: *mut ::core::ffi::c_int,
 ) -> ::core::ffi::c_int {
-    if stream_name.is_null()
-        || packets_out.is_null()
-        || packet_count_out.is_null()
-        || discard_padding_out.is_null()
-    {
+    if packets_out.is_null() || packet_count_out.is_null() || discard_padding_out.is_null() {
         return -22 as ::core::ffi::c_int;
     }
     *packets_out = ::core::ptr::null_mut::<*mut AVPacket>();
     *packet_count_out = 0 as ::core::ffi::c_int;
     *discard_padding_out = 0 as ::core::ffi::c_int;
-    let mut t: *mut audio_transcoder_t = ::core::ptr::null_mut::<audio_transcoder_t>();
-    let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while i < g_config.max_streams {
-        if audio_transcoders[i as usize].initialized != 0
-            && audio_transcoder_stream_names[i as usize][0usize] as ::core::ffi::c_int != 0
-            && strcmp(
-                &raw mut *(&raw mut audio_transcoder_stream_names
-                    as *mut [::core::ffi::c_char; 256])
-                    .offset(i as isize) as *mut ::core::ffi::c_char,
-                stream_name,
-            ) == 0 as ::core::ffi::c_int
-        {
-            t = (&raw mut audio_transcoders as *mut audio_transcoder_t).offset(i as isize);
-            break;
-        } else {
-            i += 1;
-        }
-    }
     if t.is_null() || (*t).faac_enc.is_null() || (*t).faac_flushed as ::core::ffi::c_int != 0 {
         return 0 as ::core::ffi::c_int;
     }
@@ -31641,8 +31499,14 @@ pub unsafe extern "C" fn transcode_audio_flush(
     mut packet_count_out: *mut ::core::ffi::c_int,
     mut discard_padding_out: *mut ::core::ffi::c_int,
 ) -> ::core::ffi::c_int {
+    if stream_name.is_null() {
+        return -22 as ::core::ffi::c_int;
+    }
     pthread_mutex_lock(&raw mut audio_transcoder_mutex);
-    let mut ret: ::core::ffi::c_int = transcode_audio_flush_locked(
+    let mut t: *mut audio_transcoder_t = ::core::ptr::null_mut::<audio_transcoder_t>();
+    continuous_transcoder(stream_name, ::core::ptr::null::<AVStream>(), &raw mut t);
+    let mut ret: ::core::ffi::c_int = flush_audio_transcoder(
+        t,
         stream_name,
         packets_out,
         packet_count_out,
@@ -31650,6 +31514,21 @@ pub unsafe extern "C" fn transcode_audio_flush(
     );
     pthread_mutex_unlock(&raw mut audio_transcoder_mutex);
     return ret;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn mp4_writer_flush_audio(
+    mut writer: *mut mp4_writer_t,
+    mut packets_out: *mut *mut *mut AVPacket,
+    mut packet_count_out: *mut ::core::ffi::c_int,
+    mut discard_padding_out: *mut ::core::ffi::c_int,
+) -> ::core::ffi::c_int {
+    return flush_audio_transcoder(
+        (*writer).audio.transcoder,
+        &raw mut (*writer).stream_name as *mut ::core::ffi::c_char,
+        packets_out,
+        packet_count_out,
+        discard_padding_out,
+    );
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn transcode_pcm_to_aac(

@@ -54,7 +54,7 @@ static void flush_writer_audio(mp4_writer_t *writer)
     AVStream *stream = writer->output_ctx->streams[writer->audio.stream_idx];
     AVPacket **packets = NULL;
     int count = 0, padding = 0;
-    int ret = transcode_audio_flush(writer->stream_name, &packets, &count, &padding);
+    int ret = mp4_writer_flush_audio(writer, &packets, &count, &padding);
     if (ret >= 0) {
         for (int i = 0; i < count; i++) {
             AVPacket *packet = packets[i];
@@ -333,7 +333,7 @@ void mp4_writer_close(mp4_writer_t *writer) {
         log_warn("Failed to destroy audio mutex: %s", strerror(mutex_result));
     }
 
-    cleanup_audio_transcoder(writer->stream_name);
+    mp4_writer_free_audio(writer);
 
     if (writer->pending_audio_codecpar) {
         avcodec_parameters_free(&writer->pending_audio_codecpar);

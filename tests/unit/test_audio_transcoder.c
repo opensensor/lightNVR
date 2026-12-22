@@ -150,6 +150,46 @@ static void check_writer_round_trip(int samples) {
     TEST_ASSERT_GREATER_OR_EQUAL(samples, decoded_samples);
 }
 
+// A detection clip must start at zero and leave the continuous recorder's
+// queued samples and encoder clock intact, even with only one camera slot.
+static void test_detection_clip_isolated_from_continuous_audio(void) {
+    g_config.max_streams = 1;
+    AVStream *s = input->streams[0];
+    s->codecpar->codec_id = AV_CODEC_ID_PCM_ALAW;
+    const int samples = 8 * 1024 + 160;
+    TEST_ASSERT_EQUAL_INT(0, av_new_packet(pcm, samples));
+    memset(pcm->data, 0xd5, samples);
+    pcm->pts = pcm->dts = 0;
+    TEST_ASSERT_EQUAL_INT(0, transcode_audio_packet("audio-test", pcm, aac, s));
+    TEST_ASSERT_GREATER_THAN(0, aac->size);
+    int64_t next_pts = aac->pts;
+    while (aac->size) {
+        TEST_ASSERT_EQUAL_INT64(next_pts, aac->pts);
+        next_pts += aac->duration;
+        TEST_ASSERT_EQUAL_INT(0, transcode_audio_packet("audio-test", NULL, aac, s));
+    }
+    TEST_ASSERT_GREATER_THAN_INT64(0, next_pts);
+    av_packet_unref(pcm);
+
+    check_writer_round_trip(5 * 1024 + 137);
+
+    av_packet_unref(pcm);
+    TEST_ASSERT_EQUAL_INT(0, av_new_packet(pcm, 5 * 1024));
+    memset(pcm->data, 0xd5, pcm->size);
+    pcm->pts = pcm->dts = samples;
+    TEST_ASSERT_EQUAL_INT(0, transcode_audio_packet("audio-test", pcm, aac, s));
+    TEST_ASSERT_GREATER_THAN(0, aac->size);
+    TEST_ASSERT_EQUAL_INT64(next_pts, aac->pts);
+    int padding = 0;
+    TEST_ASSERT_EQUAL_INT(0, transcode_audio_flush("audio-test", &tail, &tail_count, &padding));
+    next_pts += aac->duration;
+    for (int i = 0; i < tail_count; i++) {
+        TEST_ASSERT_EQUAL_INT64(next_pts, tail[i]->pts);
+        next_pts += tail[i]->duration;
+    }
+    TEST_ASSERT_EQUAL_INT64(samples + pcm->size, next_pts - padding);
+}
+
 static void test_writer_close_preserves_short_audio(void) {
     check_writer_round_trip(400);
 }
@@ -375,6 +415,7 @@ static void test_voice_enhancement_live_toggle_keeps_samples(void) {
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_large_pcm_packet_flushes_all_samples);
+    RUN_TEST(test_detection_clip_isolated_from_continuous_audio);
     RUN_TEST(test_writer_close_preserves_short_audio);
     RUN_TEST(test_unsupported_channel_count_fails_cleanly);
     RUN_TEST(test_writer_drains_large_packet_and_preserves_priming);

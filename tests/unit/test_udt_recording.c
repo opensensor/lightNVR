@@ -263,7 +263,9 @@ static void test_detection_records_pcm_audio_with_voice_enhancement(void) {
     TEST_ASSERT_TRUE(ctx->mp4_writer->has_audio);
     TEST_ASSERT_TRUE(ctx->mp4_writer->is_initialized);
     TEST_ASSERT_TRUE(ctx->mp4_writer->start_time_corrected);
-    TEST_ASSERT_TRUE(get_audio_voice_enhancement(STREAM));
+    TEST_ASSERT_TRUE(ctx->mp4_writer->audio.voice_enhancement);
+    TEST_ASSERT_NOT_NULL(ctx->mp4_writer->audio.transcoder);
+    TEST_ASSERT_FALSE(get_audio_voice_enhancement(STREAM));
     TEST_ASSERT_EQUAL_INT(1, (int)ctx->total_detections);
     TEST_ASSERT_EQUAL_INT(1, (int)ctx->total_recordings);
 
