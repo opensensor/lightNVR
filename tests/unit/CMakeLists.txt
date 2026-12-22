@@ -645,6 +645,13 @@ target_link_options(test_detection_io_recovery PRIVATE
     "-Wl,--wrap=_log_message_ctx"
 )
 set_tests_properties(test_detection_io_recovery PROPERTIES TIMEOUT 30)
+add_layer3_test(test_detection_startup CI_UNIT CI_SANITIZER)
+target_link_options(test_detection_startup PRIVATE
+    -Wl,--wrap=start_unified_detection_thread
+    -Wl,--wrap=get_streaming_config
+    -Wl,--wrap=is_recording_scheduled
+    -Wl,--wrap=get_recording_state)
+
 add_layer3_test(test_udt_recording CI_UNIT CI_SANITIZER)
 target_link_options(test_udt_recording PRIVATE
     "-Wl,--wrap=lightnvr_uuid_generate_v4"
