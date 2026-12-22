@@ -60,7 +60,7 @@ test('Swedish is selectable and has a flag and valid translation placeholders', 
     path.resolve(__dirname, '../public/locales/en.json'), 'utf8',
   ));
   const placeholders = (value) => (value.match(/\{[^}]+\}/g) || []).sort();
-  expect(Object.keys(svCatalog)).toEqual(Object.keys(englishCatalog));
+  expect(Object.keys(svCatalog).sort()).toEqual(Object.keys(englishCatalog).sort());
   for (const [key, value] of Object.entries(svCatalog)) {
     expect(typeof value).toBe('string');
     expect(value.trim()).not.toBe('');
