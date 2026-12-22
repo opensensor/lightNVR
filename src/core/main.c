@@ -1486,10 +1486,9 @@ int main(int argc, char *argv[]) {
                         config.streams[i].name, result);
             }
 
-            // Now directly start the unified detection thread
-            // Use ACTIVE continuous-recording state (not config intent) for annotation-only mode
-            bool annotation_only = config.streams[i].record &&
-                get_recording_state(config.streams[i].name) == 1;
+            // Detection starts before the continuous writer. Cache the configuration,
+            // then let should_annotate_continuous() check registration at each event.
+            bool annotation_only = config.streams[i].record;
             log_info("Directly starting unified detection thread for stream %s with model %s (annotation_only=%s)",
                     config.streams[i].name, model_path, annotation_only ? "true" : "false");
 
@@ -2240,10 +2239,8 @@ static void check_and_ensure_services(void) {
             current_config->streams[i].enabled &&
             current_config->streams[i].detection_based_recording &&
             is_detection_recording_scheduled(&current_config->streams[i])) {
-            // Suppress detection recording only while continuous recording is active.
-            bool annotation_only =
-                current_config->streams[i].record &&
-                get_recording_state(current_config->streams[i].name) == 1;
+            // A scheduled or recovering writer may register after detection starts.
+            bool annotation_only = current_config->streams[i].record;
             log_info("Ensuring detection-based recording is active for stream: %s (annotation_only=%s)",
                      current_config->streams[i].name, annotation_only ? "true" : "false");
             char resolved_detection_model[MAX_PATH_LENGTH];
