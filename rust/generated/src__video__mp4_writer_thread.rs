@@ -2526,10 +2526,6 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                 );
                             }
                         }
-                        set_audio_voice_enhancement(
-                            &raw mut stream_name as *mut ::core::ffi::c_char,
-                            db_stream_config.audio_voice_enhancement,
-                        );
                         let mut has_audio: ::core::ffi::c_int =
                             if db_stream_config.record_audio as ::core::ffi::c_int != 0
                                 && !g_config.audio_disabled
@@ -2625,6 +2621,9 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                     &raw mut stream_name as *mut ::core::ffi::c_char,
                                 );
                             }
+                            cleanup_audio_transcoder(
+                                &raw mut stream_name as *mut ::core::ffi::c_char,
+                            );
                             if !(*thread_ctx).segment_info.pending_video_keyframe.is_null() {
                                 av_packet_unref((*thread_ctx).segment_info.pending_video_keyframe);
                                 av_packet_free(
@@ -2642,6 +2641,10 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                 );
                             }
                         }
+                        set_audio_voice_enhancement(
+                            &raw mut stream_name as *mut ::core::ffi::c_char,
+                            db_stream_config.audio_voice_enhancement,
+                        );
                     }
                     if segment_duration > 0 as ::core::ffi::c_int
                         || segment_attempted as ::core::ffi::c_int != 0
