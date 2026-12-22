@@ -4747,14 +4747,11 @@ unsafe fn main_0(
                                                                         result,
                                                                     );
                                                                 }
-                                                                let mut annotation_only: bool = (*config
-                                                                    .streams
-                                                                    .offset(i_0 as isize))
-                                                                    .record as ::core::ffi::c_int != 0
-                                                                    && get_recording_state(
-                                                                        &raw mut (*config.streams.offset(i_0 as isize)).name
-                                                                            as *mut ::core::ffi::c_char,
-                                                                    ) == 1 as ::core::ffi::c_int;
+                                                                let mut annotation_only: bool =
+                                                                    (*config
+                                                                        .streams
+                                                                        .offset(i_0 as isize))
+                                                                    .record;
                                                                 _log_message_ctx(
                                                                     log_level_t::LOG_LEVEL_INFO,
                                                                     LOG_COMPONENT,
@@ -5923,13 +5920,8 @@ unsafe extern "C" fn check_and_ensure_services() {
                     as ::core::ffi::c_int
                     != 0
             {
-                let mut annotation_only: bool = (*(*current_config).streams.offset(i as isize))
-                    .record as ::core::ffi::c_int
-                    != 0
-                    && get_recording_state(
-                        &raw mut (*(*current_config).streams.offset(i as isize)).name
-                            as *mut ::core::ffi::c_char,
-                    ) == 1 as ::core::ffi::c_int;
+                let mut annotation_only: bool =
+                    (*(*current_config).streams.offset(i as isize)).record;
                 _log_message_ctx(
                     log_level_t::LOG_LEVEL_INFO,
                     LOG_COMPONENT,
