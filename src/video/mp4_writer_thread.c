@@ -380,6 +380,16 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                 if (thread_ctx->input_ctx) {
                     avformat_close_input(&thread_ctx->input_ctx);
                     thread_ctx->input_ctx = NULL;
+
+                    // Keep reconnect behavior consistent with forced-reconnect:
+                    // tear down continuous audio transcoder state so no queued
+                    // samples/decoder configuration leak across connections.
+                    mp4_writer_cleanup_continuous_audio_transcoder(thread_ctx);
+
+                    // Cleanup clears staged preferences; restore voice-enhancement
+                    // preference so it is applied to the next transcoder instance.
+                    mp4_writer_stage_voice_enhancement_preference(thread_ctx);
+
                     log_info("Closed RTSP connection for stream %s to apply audio setting change on next segment",
                              stream_name);
                 }
