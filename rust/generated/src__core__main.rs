@@ -2215,6 +2215,33 @@ unsafe extern "C" fn daemonize(mut pid_file: *const ::core::ffi::c_char) -> ::co
     daemon_mode = r#true != 0;
     return fd;
 }
+unsafe extern "C" fn start_configured_detector(
+    mut stream: *const stream_config_t,
+    mut model_path: *const ::core::ffi::c_char,
+) -> ::core::ffi::c_int {
+    _log_message_ctx(
+        log_level_t::LOG_LEVEL_INFO,
+        LOG_COMPONENT,
+        _log_stream_name,
+        b"Starting unified detection thread for stream %s with model %s (annotation_only=%s)\0"
+            .as_ptr() as *const ::core::ffi::c_char,
+        &raw const (*stream).name as *const ::core::ffi::c_char,
+        model_path,
+        if (*stream).record as ::core::ffi::c_int != 0 {
+            b"true\0".as_ptr() as *const ::core::ffi::c_char
+        } else {
+            b"false\0".as_ptr() as *const ::core::ffi::c_char
+        },
+    );
+    return start_unified_detection_thread(
+        &raw const (*stream).name as *const ::core::ffi::c_char,
+        model_path,
+        (*stream).detection_threshold,
+        (*stream).pre_detection_buffer,
+        (*stream).post_detection_buffer,
+        (*stream).record,
+    );
+}
 unsafe extern "C" fn detect_container_mode() -> bool {
     if access(
         b"/.dockerenv\0".as_ptr() as *const ::core::ffi::c_char,
@@ -4747,50 +4774,12 @@ unsafe fn main_0(
                                                                         result,
                                                                     );
                                                                 }
-                                                                let mut annotation_only: bool = (*config
-                                                                    .streams
-                                                                    .offset(i_0 as isize))
-                                                                    .record as ::core::ffi::c_int != 0
-                                                                    && get_recording_state(
-                                                                        &raw mut (*config.streams.offset(i_0 as isize)).name
-                                                                            as *mut ::core::ffi::c_char,
-                                                                    ) == 1 as ::core::ffi::c_int;
-                                                                _log_message_ctx(
-                                                                    log_level_t::LOG_LEVEL_INFO,
-                                                                    LOG_COMPONENT,
-                                                                    _log_stream_name,
-                                                                    b"Directly starting unified detection thread for stream %s with model %s (annotation_only=%s)\0"
-                                                                        .as_ptr() as *const ::core::ffi::c_char,
-                                                                    &raw mut (*config.streams.offset(i_0 as isize)).name
-                                                                        as *mut ::core::ffi::c_char,
-                                                                    &raw mut model_path as *mut ::core::ffi::c_char,
-                                                                    if annotation_only as ::core::ffi::c_int != 0 {
-                                                                        b"true\0".as_ptr() as *const ::core::ffi::c_char
-                                                                    } else {
-                                                                        b"false\0".as_ptr() as *const ::core::ffi::c_char
-                                                                    },
-                                                                );
-                                                                if start_unified_detection_thread(
-                                                                    &raw mut (*config
+                                                                if start_configured_detector(
+                                                                    config
                                                                         .streams
-                                                                        .offset(i_0 as isize))
-                                                                    .name
-                                                                        as *mut ::core::ffi::c_char,
+                                                                        .offset(i_0 as isize),
                                                                     &raw mut model_path
                                                                         as *mut ::core::ffi::c_char,
-                                                                    (*config
-                                                                        .streams
-                                                                        .offset(i_0 as isize))
-                                                                    .detection_threshold,
-                                                                    (*config
-                                                                        .streams
-                                                                        .offset(i_0 as isize))
-                                                                    .pre_detection_buffer,
-                                                                    (*config
-                                                                        .streams
-                                                                        .offset(i_0 as isize))
-                                                                    .post_detection_buffer,
-                                                                    annotation_only,
                                                                 ) != 0 as ::core::ffi::c_int
                                                                 {
                                                                     _log_message_ctx(
@@ -5923,27 +5912,6 @@ unsafe extern "C" fn check_and_ensure_services() {
                     as ::core::ffi::c_int
                     != 0
             {
-                let mut annotation_only: bool = (*(*current_config).streams.offset(i as isize))
-                    .record as ::core::ffi::c_int
-                    != 0
-                    && get_recording_state(
-                        &raw mut (*(*current_config).streams.offset(i as isize)).name
-                            as *mut ::core::ffi::c_char,
-                    ) == 1 as ::core::ffi::c_int;
-                _log_message_ctx(
-                    log_level_t::LOG_LEVEL_INFO,
-                    LOG_COMPONENT,
-                    _log_stream_name,
-                    b"Ensuring detection-based recording is active for stream: %s (annotation_only=%s)\0"
-                        .as_ptr() as *const ::core::ffi::c_char,
-                    &raw mut (*(*current_config).streams.offset(i as isize)).name
-                        as *mut ::core::ffi::c_char,
-                    if annotation_only as ::core::ffi::c_int != 0 {
-                        b"true\0".as_ptr() as *const ::core::ffi::c_char
-                    } else {
-                        b"false\0".as_ptr() as *const ::core::ffi::c_char
-                    },
-                );
                 let mut resolved_detection_model: [::core::ffi::c_char; 512] = [0; 512];
                 let mut detection_model_path: *const ::core::ffi::c_char =
                     &raw mut (*(*current_config).streams.offset(i as isize)).detection_model
@@ -6008,14 +5976,9 @@ unsafe extern "C" fn check_and_ensure_services() {
                             &raw mut resolved_detection_model as *mut ::core::ffi::c_char;
                     }
                 }
-                if start_unified_detection_thread(
-                    &raw mut (*(*current_config).streams.offset(i as isize)).name
-                        as *mut ::core::ffi::c_char,
+                if start_configured_detector(
+                    (*current_config).streams.offset(i as isize),
                     detection_model_path,
-                    (*(*current_config).streams.offset(i as isize)).detection_threshold,
-                    (*(*current_config).streams.offset(i as isize)).pre_detection_buffer,
-                    (*(*current_config).streams.offset(i as isize)).post_detection_buffer,
-                    annotation_only,
                 ) != 0 as ::core::ffi::c_int
                 {
                     _log_message_ctx(

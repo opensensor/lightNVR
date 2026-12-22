@@ -108,9 +108,9 @@
     },
     {
       "c": "src/core/main.c",
-      "c_sha256": "a1fe351652673140ccc29e57f5eb4e92a47c9fa533b051cceac7f7a857392b56",
+      "c_sha256": "ee679048560219a95d35580502fcbb49c369f1f69d3c0da6cc083af210371dbe",
       "rust": "generated/src__core__main.rs",
-      "rust_sha256": "15c8ba8c7d55e5a82b6fcbda0610b594412e79640a63010ca67976448dc21502",
+      "rust_sha256": "02e251eedac9573fbf570ba1c12cb36efd8bfd3f41fec45e4c1c51cd0c4d5ab3",
       "adapted": true
     },
     {

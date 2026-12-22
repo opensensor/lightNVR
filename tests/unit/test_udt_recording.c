@@ -223,6 +223,7 @@ void setUp(void) {
 }
 
 void tearDown(void) {
+    if (stream_has_continuous_writer(STREAM)) unregister_mp4_writer_for_stream(STREAM);
     if (ctx->mp4_writer) udt_stop_recording(ctx);
     for (int i = 0; i < MAX_UNIFIED_DETECTION_THREADS; i++)
         if (detection_contexts[i] == ctx) detection_contexts[i] = NULL;
@@ -236,6 +237,30 @@ void tearDown(void) {
 }
 
 /* ---- tests -------------------------------------------------------------- */
+
+/* Startup launches detection first. The same detector must follow the
+ * continuous writer as it registers and leaves the recording schedule. */
+static void test_onvif_follows_late_continuous_writer(void) {
+    static mp4_writer_t continuous;
+    build_input(AV_CODEC_ID_NONE);
+    ctx->annotation_only = true;
+    TEST_ASSERT_FALSE(should_annotate_continuous(ctx));
+
+    TEST_ASSERT_EQUAL_INT(0, register_mp4_writer_for_stream(STREAM, &continuous));
+    atomic_store(&ctx->onvif_motion_detected, 1);
+    atomic_store(&ctx->last_detection_check_time, 0);
+    feed_keyframe();
+    TEST_ASSERT_GREATER_THAN(0, ctx->total_detections);
+    TEST_ASSERT_EQUAL_INT(UDT_STATE_BUFFERING, state());
+    TEST_ASSERT_NULL(ctx->mp4_writer);
+
+    unregister_mp4_writer_for_stream(STREAM);
+    atomic_store(&ctx->last_detection_check_time, 0);
+    atomic_store(&ctx->onvif_motion_detected, 1);
+    feed_keyframe();
+    TEST_ASSERT_EQUAL_INT(UDT_STATE_RECORDING, state());
+    TEST_ASSERT_NOT_NULL(ctx->mp4_writer);
+}
 
 /* A detection on a keyframe starts a clip from the pre-buffer, transcodes the
  * G.711 track with the stream's voice-enhancement opt-in applied, and the clip
@@ -834,6 +859,7 @@ int main(void) {
     if (init_unified_detection_system() != 0) return 2;
 
     UNITY_BEGIN();
+    RUN_TEST(test_onvif_follows_late_continuous_writer);
     RUN_TEST(test_detection_records_pcm_audio_with_voice_enhancement);
     RUN_TEST(test_external_trigger_cycle);
     RUN_TEST(test_detection_stream_hand_off);

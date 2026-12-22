@@ -628,6 +628,18 @@ static int daemonize(const char *pid_file) {
     return fd;
 }
 
+// Startup and service recovery can both precede writer registration.
+// Pass configuration intent so the detector can check the writer at event time.
+static int start_configured_detector(const stream_config_t *stream, const char *model_path) {
+    log_info("Starting unified detection thread for stream %s with model %s (annotation_only=%s)",
+             stream->name, model_path, stream->record ? "true" : "false");
+    return start_unified_detection_thread(stream->name, model_path,
+                                          stream->detection_threshold,
+                                          stream->pre_detection_buffer,
+                                          stream->post_detection_buffer,
+                                          stream->record);
+}
+
 // Function to check and ensure recording is active for streams that have recording enabled
 static void check_and_ensure_services(void);
 
@@ -1486,20 +1498,7 @@ int main(int argc, char *argv[]) {
                         config.streams[i].name, result);
             }
 
-            // Now directly start the unified detection thread
-            // Use ACTIVE continuous-recording state (not config intent) for annotation-only mode
-            bool annotation_only = config.streams[i].record &&
-                get_recording_state(config.streams[i].name) == 1;
-            log_info("Directly starting unified detection thread for stream %s with model %s (annotation_only=%s)",
-                    config.streams[i].name, model_path, annotation_only ? "true" : "false");
-
-            // Start the unified detection thread
-            if (start_unified_detection_thread(config.streams[i].name,
-                                              model_path,
-                                              config.streams[i].detection_threshold,
-                                              config.streams[i].pre_detection_buffer,
-                                              config.streams[i].post_detection_buffer,
-                                              annotation_only) != 0) {
+            if (start_configured_detector(&config.streams[i], model_path) != 0) {
                 log_warn("Failed to start unified detection thread for stream %s", config.streams[i].name);
             } else {
                 log_info("Successfully started unified detection thread for stream %s", config.streams[i].name);
@@ -2240,12 +2239,6 @@ static void check_and_ensure_services(void) {
             current_config->streams[i].enabled &&
             current_config->streams[i].detection_based_recording &&
             is_detection_recording_scheduled(&current_config->streams[i])) {
-            // Suppress detection recording only while continuous recording is active.
-            bool annotation_only =
-                current_config->streams[i].record &&
-                get_recording_state(current_config->streams[i].name) == 1;
-            log_info("Ensuring detection-based recording is active for stream: %s (annotation_only=%s)",
-                     current_config->streams[i].name, annotation_only ? "true" : "false");
             char resolved_detection_model[MAX_PATH_LENGTH];
             const char *detection_model_path = current_config->streams[i].detection_model;
             if (detection_model_path[0] != '\0' &&
@@ -2266,12 +2259,7 @@ static void check_and_ensure_services(void) {
                 }
                 detection_model_path = resolved_detection_model;
             }
-            if (start_unified_detection_thread(current_config->streams[i].name,
-                                              detection_model_path,
-                                              current_config->streams[i].detection_threshold,
-                                              current_config->streams[i].pre_detection_buffer,
-                                              current_config->streams[i].post_detection_buffer,
-                                              annotation_only) != 0) {
+            if (start_configured_detector(&current_config->streams[i], detection_model_path) != 0) {
                 log_warn("Failed to start detection-based recording for stream: %s", current_config->streams[i].name);
             } else {
                 log_info("Successfully started detection-based recording for stream: %s", current_config->streams[i].name);
