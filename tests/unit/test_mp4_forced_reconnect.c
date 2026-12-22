@@ -24,6 +24,10 @@ static void prime_flushed_encoder(const char *name) {
 
 int __wrap_av_usleep(unsigned usec) {
     TEST_ASSERT_EQUAL_UINT(500000, usec);
+    if (!toggle_audio && reconnect_waits == 0) {
+        /* Seed nonzero right at loop boundary so reconnect-path reset is exercised. */
+        reader.retry_count = 4;
+    }
     TEST_ASSERT_NULL(reader.input_ctx);
     TEST_ASSERT_NULL(reader.segment_info.pending_video_keyframe);
     TEST_ASSERT_EQUAL_INT(0, reader.retry_count);
@@ -69,7 +73,6 @@ int __wrap_record_segment(const char *url, const char *path, int duration, int a
         segment->pending_video_keyframe = av_packet_alloc();
         TEST_ASSERT_NOT_NULL(segment->pending_video_keyframe);
         TEST_ASSERT_EQUAL_INT(0, av_new_packet(segment->pending_video_keyframe, 16));
-        reader.retry_count = 4;
         reader.video_params_detected = true;
         prime_flushed_encoder(writer.stream_name);
         if (toggle_audio) {
