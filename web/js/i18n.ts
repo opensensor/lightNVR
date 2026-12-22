@@ -160,13 +160,18 @@ async function fetchTranslations(locale: string) {
 }
 
 async function loadTranslations(locale: string): Promise<TranslationTable> {
-  const fallbackTranslations = await fetchTranslations(DEFAULT_LOCALE) || {};
-
   if (locale === DEFAULT_LOCALE) {
-    return fallbackTranslations;
+    return await fetchTranslations(DEFAULT_LOCALE) || {};
   }
 
-  const localizedTranslations = await fetchTranslations(locale);
+  const fallbackPromise = fetchTranslations(DEFAULT_LOCALE);
+  const localizedPromise = fetchTranslations(locale);
+  const [fallbackTranslationsRaw, localizedTranslations] = await Promise.all([
+    fallbackPromise,
+    localizedPromise,
+  ]);
+  const fallbackTranslations = fallbackTranslationsRaw || {};
+
   if (localizedTranslations) {
     return { ...fallbackTranslations, ...localizedTranslations };
   }
