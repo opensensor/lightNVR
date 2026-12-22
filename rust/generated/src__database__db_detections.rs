@@ -1597,7 +1597,7 @@ pub unsafe extern "C" fn get_camera_detection_rows_readonly(
     let mut offset: ::core::ffi::c_int = snprintf(
         &raw mut sql as *mut ::core::ffi::c_char,
         ::core::mem::size_of::<[::core::ffi::c_char; 2048]>(),
-        b"SELECT timestamp, event_end, label, confidence, x, y, width, height, track_id, zone_id FROM (SELECT timestamp, timestamp AS event_end, label, confidence, x, y, width, height, track_id, zone_id FROM detections WHERE (camera_uuid=?1 OR ((camera_uuid IS NULL OR camera_uuid='') AND stream_name=?2)) AND (source IS NULL OR source!='external_motion') \0"
+        b"SELECT timestamp, event_end, label, confidence, x, y, width, height, track_id, zone_id FROM (SELECT timestamp, COALESCE(event_end_time, timestamp) AS event_end, label, confidence, x, y, width, height, track_id, zone_id FROM detections WHERE (camera_uuid=?1 OR ((camera_uuid IS NULL OR camera_uuid='') AND stream_name=?2)) AND (source IS NULL OR source!='external_motion') \0"
             .as_ptr() as *const ::core::ffi::c_char,
     );
     if lower > 0 as time_t {

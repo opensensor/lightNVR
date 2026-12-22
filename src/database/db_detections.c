@@ -782,7 +782,7 @@ int get_camera_detection_rows_readonly(const char *camera_uuid,
     char sql[2048];
     int offset = snprintf(sql, sizeof(sql),
         "SELECT timestamp, event_end, label, confidence, x, y, width, height, track_id, zone_id FROM ("
-        "SELECT timestamp, timestamp AS event_end, label, confidence, x, y, width, height, track_id, zone_id "
+        "SELECT timestamp, COALESCE(event_end_time, timestamp) AS event_end, label, confidence, x, y, width, height, track_id, zone_id "
         "FROM detections WHERE (camera_uuid=?1 OR "
         "((camera_uuid IS NULL OR camera_uuid='') AND stream_name=?2)) "
         "AND (source IS NULL OR source!='external_motion') ");
