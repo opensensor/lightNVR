@@ -13,6 +13,22 @@ import {admin,wire,valid,createUser,role,policy,token,cameraScope,database,opera
 import {copyFileSync,mkdirSync,readFileSync,existsSync,writeFileSync} from 'node:fs';
 import path from 'node:path';
 import {DatabaseSync} from 'node:sqlite';
+test('detection time bounds reject malformed input and preserve open ranges', async ({server}) => {
+  const route = '/api/detection/results/A?';
+  for (const query of [
+    'start=', 'end', 'start=-1', 'end=1.5', 'start=%201', 'end=10%00junk',
+    'start=9223372036854775808', 'end=9223372036854775808', 'start=20&end=19',
+    'start=1&start=2', 'end=1&end=2', 'start=' + '0'.repeat(40) + '1x',
+  ]) {
+    expect((await wire(server, route + query, viewer)).response.status, query).toBe(400);
+  }
+  for (const query of ['start=0&end=0', 'start=1&end=0', 'end=10', 'start=10',
+                       'start=%31%30&end=10', 'other=1&end=11&start=10']) {
+    const result = await ok(server, route + query, viewer);
+    valid('EvidenceDetections', result);
+  }
+});
+
 for (const [setting, expected] of [[undefined, 200], [35, 35], [0, 240]] as const) {
   test(`playback detection limit ${setting ?? 'default'} preserves the live query cap`, async () => {
     const server = await startFixture({
