@@ -333,46 +333,17 @@ describe('i18n locale selection', () => {
     expect(t('login.rememberDevice', { days: 30 })).toBe('Remember this device for 30 days');
   });
 
-  test('handles complete locale loading failure gracefully', async () => {
-    // Force browser preference to Spanish so initialization requests Spanish first.
-    Object.defineProperty(navigator, 'languages', {
-      configurable: true,
-      value: ['es'],
-    });
+  test('keeps the selected locale and displays keys when both catalogs fail', async () => {
+    navigator.languages = ['es'];
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn((url, options) => url.endsWith('/locales/manifest.json')
+      ? originalFetch(url, options)
+      : Promise.resolve({ ok: false }));
 
-    // Override fetch for this test to simulate failures for both requested and fallback locales.
-    global.fetch = jest.fn((url) => {
-      if (url.endsWith('/locales/manifest.json')) {
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({
-            locales: [
-              { code: 'en', nativeName: 'English' },
-              { code: 'es', nativeName: 'Español' },
-            ],
-          }),
-        });
-      }
-
-      // Simulate failure to load both the requested locale and the English fallback.
-      if (url.endsWith('/locales/es.json') || url.endsWith('/locales/en.json')) {
-        return Promise.resolve({
-          ok: false,
-          json: async () => ({}),
-        });
-      }
-
-      return Promise.resolve({
-        ok: false,
-        json: async () => ({}),
-      });
-    });
-
-    await expect(initI18n()).resolves.toBe('en');
-    expect(global.fetch).toHaveBeenCalledWith(expect.stringMatching(/\/locales\/es\.json$/));
-    expect(global.fetch).toHaveBeenCalledWith(expect.stringMatching(/\/locales\/en\.json$/));
-
-    // Even if translations fail to load, t should still be callable without throwing.
-    expect(() => t('nav.settings')).not.toThrow();
+    await expect(initI18n()).resolves.toBe('es');
+    expect(global.fetch).toHaveBeenCalledWith('http://localhost/locales/es.json', { cache: 'no-cache' });
+    expect(global.fetch).toHaveBeenCalledWith('http://localhost/locales/en.json', { cache: 'no-cache' });
+    expect(document.documentElement.lang).toBe('es');
+    expect(t('nav.settings')).toBe('nav.settings');
   });
 });
