@@ -1,5 +1,6 @@
 unsafe extern "C" {
     pub type stream_handle_s;
+    unsafe fn __errno_location() -> *mut ::core::ffi::c_int;
     static mut g_config: config_t;
     unsafe fn http_request_get_query_param(
         req: *const http_request_t,
@@ -739,6 +740,9 @@ unsafe extern "C" fn api_phase_end(mut timer: *const api_phase_timer_t) {
     }
 }
 pub const MAX_DETECTIONS: ::core::ffi::c_int = 20 as ::core::ffi::c_int;
+pub const ERANGE: ::core::ffi::c_int = 34 as ::core::ffi::c_int;
+pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
+pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const NULL_0: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const MIN_DETECTION_AGE: ::core::ffi::c_int = 30 as ::core::ffi::c_int;
@@ -857,6 +861,8 @@ pub unsafe extern "C" fn handle_get_detection_results(
     );
     let mut start_time: time_t = 0 as time_t;
     let mut end_time: time_t = 0 as time_t;
+    let mut has_start: bool = r#false != 0;
+    let mut has_end: bool = r#false != 0;
     let mut start_str: [::core::ffi::c_char; 32] = [
         0 as ::core::ffi::c_char,
         0,
@@ -899,11 +905,27 @@ pub unsafe extern "C" fn handle_get_detection_results(
     ) > 0 as ::core::ffi::c_int
         && start_str[0usize] as ::core::ffi::c_int != 0
     {
-        start_time = strtoll(
+        let mut endptr: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
+        *__errno_location() = 0 as ::core::ffi::c_int;
+        let mut parsed_start: ::core::ffi::c_longlong = strtoll(
             &raw mut start_str as *mut ::core::ffi::c_char,
-            ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+            &raw mut endptr,
             10 as ::core::ffi::c_int,
-        ) as time_t;
+        );
+        if endptr == &raw mut start_str as *mut ::core::ffi::c_char
+            || *endptr as ::core::ffi::c_int != '\0' as ::core::ffi::c_int
+            || *__errno_location() == ERANGE
+            || parsed_start <= 0 as ::core::ffi::c_longlong
+        {
+            http_response_set_json_error(
+                res,
+                400 as ::core::ffi::c_int,
+                b"Invalid 'start' query parameter\0".as_ptr() as *const ::core::ffi::c_char,
+            );
+            return;
+        }
+        start_time = parsed_start as time_t;
+        has_start = r#true != 0;
         _log_message_ctx(
             log_level_t::LOG_LEVEL_INFO,
             LOG_COMPONENT.as_ptr(),
@@ -955,11 +977,27 @@ pub unsafe extern "C" fn handle_get_detection_results(
     ) > 0 as ::core::ffi::c_int
         && end_str[0usize] as ::core::ffi::c_int != 0
     {
-        end_time = strtoll(
+        let mut endptr_0: *mut ::core::ffi::c_char = ::core::ptr::null_mut::<::core::ffi::c_char>();
+        *__errno_location() = 0 as ::core::ffi::c_int;
+        let mut parsed_end: ::core::ffi::c_longlong = strtoll(
             &raw mut end_str as *mut ::core::ffi::c_char,
-            ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+            &raw mut endptr_0,
             10 as ::core::ffi::c_int,
-        ) as time_t;
+        );
+        if endptr_0 == &raw mut end_str as *mut ::core::ffi::c_char
+            || *endptr_0 as ::core::ffi::c_int != '\0' as ::core::ffi::c_int
+            || *__errno_location() == ERANGE
+            || parsed_end <= 0 as ::core::ffi::c_longlong
+        {
+            http_response_set_json_error(
+                res,
+                400 as ::core::ffi::c_int,
+                b"Invalid 'end' query parameter\0".as_ptr() as *const ::core::ffi::c_char,
+            );
+            return;
+        }
+        end_time = parsed_end as time_t;
+        has_end = r#true != 0;
         _log_message_ctx(
             log_level_t::LOG_LEVEL_INFO,
             LOG_COMPONENT.as_ptr(),
@@ -968,6 +1006,18 @@ pub unsafe extern "C" fn handle_get_detection_results(
             end_time as ::core::ffi::c_longlong,
             &raw mut end_str as *mut ::core::ffi::c_char,
         );
+    }
+    if has_start as ::core::ffi::c_int != 0
+        && has_end as ::core::ffi::c_int != 0
+        && start_time > end_time
+    {
+        http_response_set_json_error(
+            res,
+            400 as ::core::ffi::c_int,
+            b"Invalid time range: 'start' must be <= 'end'\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        return;
     }
     let mut max_age: uint64_t = MIN_DETECTION_AGE as uint64_t;
     if start_time > 0 as time_t || end_time > 0 as time_t {
