@@ -346,15 +346,15 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                 size_t suffix_len = strlen(video_suffix);
                 bool ends_with_video = (url_len > suffix_len &&
                     strcmp(thread_ctx->rtsp_url + url_len - suffix_len, video_suffix) == 0);
+                bool is_go2rtc_url = (strstr(thread_ctx->rtsp_url, "localhost") != NULL ||
+                                      strstr(thread_ctx->rtsp_url, "127.0.0.1") != NULL);
 
-                if (has_audio && ends_with_video) {
+                if (has_audio && ends_with_video && is_go2rtc_url) {
                     // Audio enabled: strip ?video so go2rtc delivers audio+video
                     thread_ctx->rtsp_url[url_len - suffix_len] = '\0';
                     log_info("Removed ?video suffix from RTSP URL for stream %s (audio now enabled)",
                              stream_name);
-                } else if (!has_audio && !ends_with_video &&
-                           (strstr(thread_ctx->rtsp_url, "localhost") != NULL ||
-                            strstr(thread_ctx->rtsp_url, "127.0.0.1") != NULL)) {
+                } else if (!has_audio && !ends_with_video && is_go2rtc_url) {
                     // Audio disabled on a go2rtc URL: append ?video to request
                     // video-only and avoid phantom audio track issues.
                     if (url_len + suffix_len < sizeof(thread_ctx->rtsp_url)) {
