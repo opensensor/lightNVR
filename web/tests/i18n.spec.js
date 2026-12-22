@@ -334,6 +334,12 @@ describe('i18n locale selection', () => {
   });
 
   test('handles complete locale loading failure gracefully', async () => {
+    // Force browser preference to Spanish so initialization requests Spanish first.
+    Object.defineProperty(navigator, 'languages', {
+      configurable: true,
+      value: ['es'],
+    });
+
     // Override fetch for this test to simulate failures for both requested and fallback locales.
     global.fetch = jest.fn((url) => {
       if (url.endsWith('/locales/manifest.json')) {
@@ -363,6 +369,8 @@ describe('i18n locale selection', () => {
     });
 
     await expect(initI18n()).resolves.toBe('en');
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringMatching(/\/locales\/es\.json$/));
+    expect(global.fetch).toHaveBeenCalledWith(expect.stringMatching(/\/locales\/en\.json$/));
 
     // Even if translations fail to load, t should still be callable without throwing.
     expect(() => t('nav.settings')).not.toThrow();
