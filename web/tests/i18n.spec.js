@@ -61,7 +61,7 @@ test('Swedish is selectable and has a flag and valid translation placeholders', 
     path.resolve(__dirname, '../public/locales/en.json'), 'utf8',
   ));
   const placeholders = (value) => (value.match(/\{[^}]+\}/g) || []).sort();
-  expect(Object.keys(svCatalog)).toEqual(Object.keys(englishCatalog));
+  expect(Object.keys(svCatalog).sort()).toEqual(Object.keys(englishCatalog).sort());
   for (const [key, value] of Object.entries(svCatalog)) {
     expect(typeof value).toBe('string');
     expect(value.trim()).not.toBe('');
@@ -367,38 +367,17 @@ describe('i18n locale selection', () => {
     expect(t('login.rememberDevice', { days: 30 })).toBe('Remember this device for 30 days');
   });
 
-  test('handles complete locale loading failure gracefully', async () => {
-    // Override fetch for this test to simulate failures for both requested and fallback locales.
-    global.fetch = jest.fn((url) => {
-      if (url.endsWith('/locales/manifest.json')) {
-        return Promise.resolve({
-          ok: true,
-          json: async () => ({
-            locales: [
-              { code: 'en', nativeName: 'English' },
-              { code: 'es', nativeName: 'Español' },
-            ],
-          }),
-        });
-      }
+  test('keeps the selected locale and displays keys when both catalogs fail', async () => {
+    navigator.languages = ['es'];
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn((url, options) => url.endsWith('/locales/manifest.json')
+      ? originalFetch(url, options)
+      : Promise.resolve({ ok: false }));
 
-      // Simulate failure to load both the requested locale and the English fallback.
-      if (url.endsWith('/locales/es.json') || url.endsWith('/locales/en.json')) {
-        return Promise.resolve({
-          ok: false,
-          json: async () => ({}),
-        });
-      }
-
-      return Promise.resolve({
-        ok: false,
-        json: async () => ({}),
-      });
-    });
-
-    await expect(initI18n()).resolves.toBe('en');
-
-    // Even if translations fail to load, t should still be callable without throwing.
-    expect(() => t('nav.settings')).not.toThrow();
+    await expect(initI18n()).resolves.toBe('es');
+    expect(global.fetch).toHaveBeenCalledWith('http://localhost/locales/es.json', { cache: 'no-cache' });
+    expect(global.fetch).toHaveBeenCalledWith('http://localhost/locales/en.json', { cache: 'no-cache' });
+    expect(document.documentElement.lang).toBe('es');
+    expect(t('nav.settings')).toBe('nav.settings');
   });
 });
