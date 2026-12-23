@@ -95,8 +95,27 @@ export function resolveSupportedLocale(candidates: string | readonly string[] | 
       return exactMatch;
     }
 
+    const candidateParts = candidate.split('-').filter(Boolean);
+    const candidateLanguage = (candidateParts[0] ?? '').toLowerCase();
+
+    // Preserve Chinese script preferences before generic base-language fallback.
+    // Example: zh-Hant / zh-Hant-TW should prefer Traditional Chinese locales.
+    if (candidateLanguage === 'zh') {
+      const scriptPart = candidateParts.slice(1).find((part) => /^[A-Za-z]{4}$/.test(part));
+      const script = scriptPart?.toLowerCase();
+      const preferredChineseLocale =
+        script === 'hant'
+          ? supportedLower.get('zh-tw') || supportedLower.get('zh-hant')
+          : script === 'hans'
+            ? supportedLower.get('zh-cn') || supportedLower.get('zh-hans') ||
+              supportedLower.get('zh')
+            : undefined;
+      if (preferredChineseLocale) {
+        return preferredChineseLocale;
+      }
+    }
+
     // Browsers may identify Filipino preferences with the Tagalog code.
-    const candidateLanguage = candidate.split('-')[0]!.toLowerCase();
     const baseLanguage = candidateLanguage === 'tl' ? 'fil' : candidateLanguage;
     const baseMatch = supportedLocales.find((locale) => locale.toLowerCase().split('-')[0] === baseLanguage);
     if (baseMatch) {

@@ -217,6 +217,25 @@ describe('i18n locale selection', () => {
     expect(resolveSupportedLocale('sv-SE')).toBe('sv');
   });
 
+  test('preserves Chinese script preferences and handles malformed candidates', async () => {
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn((url, options) => url.endsWith('/locales/manifest.json')
+      ? Promise.resolve(createJsonResponse({
+          locales: [
+            { code: 'en', nativeName: 'English' },
+            { code: 'zh-TW', nativeName: 'Traditional Chinese' },
+            { code: 'zh', nativeName: 'Chinese' },
+          ],
+        }))
+      : originalFetch(url, options));
+    await initI18n();
+
+    expect(resolveSupportedLocale('zh-Hant')).toBe('zh-TW');
+    expect(resolveSupportedLocale('zh-Hant-TW')).toBe('zh-TW');
+    expect(resolveSupportedLocale('zh-Hans')).toBe('zh');
+    expect(resolveSupportedLocale('-')).toBe('en');
+  });
+
   test('defaults to browser preference on initialization', async () => {
     await initI18n();
 
