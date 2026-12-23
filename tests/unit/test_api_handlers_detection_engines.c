@@ -97,24 +97,8 @@ static void test_detection_range_rejects_missing_recognized_values(void) {
     call_detection_results("start=10&st%61rt=11", 400);
 }
 
-static void test_get_and_replace_motion_plus_object_configuration(void) {
-    stream_config_t stream;
-    memset(&stream, 0, sizeof(stream));
-    safe_strcpy(stream.name, "Gate", sizeof(stream.name), 0);
-    safe_strcpy(stream.url, "rtsp://camera/live", sizeof(stream.url), 0);
-    safe_strcpy(stream.codec, "h264", sizeof(stream.codec), 0);
-    safe_strcpy(stream.detection_model, "object.tflite",
-                sizeof(stream.detection_model), 0);
-    stream.detection_threshold = 0.7f;
-    stream.detection_interval = 5;
-    stream.enabled = true;
-    stream.streaming_enabled = true;
-    TEST_ASSERT_NOT_EQUAL(0, add_stream_config(&stream));
-
-    const char *body =
-        "{\"engines\":[{\"key\":\"motion-fast\",\"type\":\"motion\","
-        "\"model_path\":\"motion\",\"enabled\":true,\"threshold\":0.2,"
-        "\"interval_seconds\":1,\"sort_order\":-10,\"config\":{}}]}";
+static void put_and_verify_engines(const char *body, const char *motion_key,
+                                   float threshold, int interval, int sort_order) {
     cJSON *json = call(handle_put_detection_engines, HTTP_METHOD_PUT, body, 200);
     TEST_ASSERT_EQUAL_INT(2, cJSON_GetObjectItemCaseSensitive(json, "count")->valueint);
     TEST_ASSERT_TRUE(cJSON_IsTrue(
@@ -136,9 +120,15 @@ static void test_get_and_replace_motion_plus_object_configuration(void) {
     cJSON *engine = NULL;
     cJSON_ArrayForEach(engine, engines) {
         cJSON *key = cJSON_GetObjectItemCaseSensitive(engine, "key");
-        if (!cJSON_IsString(key) || key->valuestring == NULL) continue;
-        if (strcmp(key->valuestring, "motion-fast") == 0) motion = engine;
-        if (strcmp(key->valuestring, "legacy-primary") == 0) object = engine;
+        TEST_ASSERT_TRUE(cJSON_IsString(key));
+        TEST_ASSERT_NOT_NULL(key->valuestring);
+        if (strcmp(key->valuestring, "legacy-primary") == 0) {
+            object = engine;
+        } else {
+            // Any leftover motion key must fail the replacement check.
+            TEST_ASSERT_EQUAL_STRING(motion_key, key->valuestring);
+            motion = engine;
+        }
     }
 
     TEST_ASSERT_NOT_NULL(motion);
@@ -148,11 +138,11 @@ static void test_get_and_replace_motion_plus_object_configuration(void) {
         "motion", cJSON_GetObjectItemCaseSensitive(motion, "model_path")->valuestring);
     TEST_ASSERT_TRUE(cJSON_IsTrue(
         cJSON_GetObjectItemCaseSensitive(motion, "enabled")));
-    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.2f,
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, threshold,
         (float)cJSON_GetObjectItemCaseSensitive(motion, "threshold")->valuedouble);
-    TEST_ASSERT_EQUAL_INT(1,
+    TEST_ASSERT_EQUAL_INT(interval,
         cJSON_GetObjectItemCaseSensitive(motion, "interval_seconds")->valueint);
-    TEST_ASSERT_EQUAL_INT(-10,
+    TEST_ASSERT_EQUAL_INT(sort_order,
         cJSON_GetObjectItemCaseSensitive(motion, "sort_order")->valueint);
 
     TEST_ASSERT_NOT_NULL(object);
@@ -170,6 +160,33 @@ static void test_get_and_replace_motion_plus_object_configuration(void) {
         cJSON_GetObjectItemCaseSensitive(object, "sort_order")->valueint);
 
     cJSON_Delete(json);
+}
+
+static void test_get_and_replace_motion_plus_object_configuration(void) {
+    stream_config_t stream;
+    memset(&stream, 0, sizeof(stream));
+    safe_strcpy(stream.name, "Gate", sizeof(stream.name), 0);
+    safe_strcpy(stream.url, "rtsp://camera/live", sizeof(stream.url), 0);
+    safe_strcpy(stream.codec, "h264", sizeof(stream.codec), 0);
+    safe_strcpy(stream.detection_model, "object.tflite",
+                sizeof(stream.detection_model), 0);
+    stream.detection_threshold = 0.7f;
+    stream.detection_interval = 5;
+    stream.enabled = true;
+    stream.streaming_enabled = true;
+    TEST_ASSERT_NOT_EQUAL(0, add_stream_config(&stream));
+
+    const char *body =
+        "{\"engines\":[{\"key\":\"motion-fast\",\"type\":\"motion\","
+        "\"model_path\":\"motion\",\"enabled\":true,\"threshold\":0.2,"
+        "\"interval_seconds\":1,\"sort_order\":-10,\"config\":{}}]}";
+    put_and_verify_engines(body, "motion-fast", 0.2f, 1, -10);
+
+    body =
+        "{\"engines\":[{\"key\":\"motion-slow\",\"type\":\"motion\","
+        "\"model_path\":\"motion\",\"enabled\":true,\"threshold\":0.35,"
+        "\"interval_seconds\":3,\"sort_order\":7,\"config\":{}}]}";
+    put_and_verify_engines(body, "motion-slow", 0.35f, 3, 7);
 }
 
 static int remove_test_path(const char *path, const struct stat *status,
