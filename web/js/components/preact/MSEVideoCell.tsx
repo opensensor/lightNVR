@@ -341,6 +341,7 @@ export function MSEVideoCell({
         setIsLoading(false);
         return;
       }
+      cleanup();
       console.error(`[MSE ${stream.name}] Init error:`, err);
       setError((err as Error).message || t('live.failedToInitializeMseStream'));
       setIsLoading(false);
