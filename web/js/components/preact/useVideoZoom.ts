@@ -214,6 +214,14 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
       return { x: (a.x + b.x) / 2, y: (a.y + b.y) / 2 };
     };
 
+    const capture = (id: number) => {
+      try {
+        container.setPointerCapture(id);
+      } catch {
+        // Pointer capture is unavailable on a few older embedded browsers.
+      }
+    };
+
     const handlePointerDown = (event: PointerEvent) => {
       // Never turn a press on an overlay control into a pan — the live-view
       // tiles put snapshot/PTZ/fullscreen buttons on top of the video.
@@ -225,11 +233,8 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
 
       if (pointers.size === 2) {
-        try {
-          container.setPointerCapture(event.pointerId);
-        } catch {
-          // Pointer capture is unavailable on a few older embedded browsers.
-        }
+        // A pinch that starts at 1× also needs the uncaptured first pointer.
+        pointers.forEach((_, id) => capture(id));
         panStateRef.current = null;
         pinchStateRef.current = {
           startDistance: pinchDistance(),
@@ -242,11 +247,7 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
       // nothing to pan, and swallowing the gesture would break click-to-play,
       // the native controls, and the timeline's keyboard-nav mode switching.
       if (pointers.size === 1 && scaleRef.current > MIN_ZOOM_SCALE + ZOOM_EPSILON) {
-        try {
-          container.setPointerCapture(event.pointerId);
-        } catch {
-          // Pointer capture is unavailable on a few older embedded browsers.
-        }
+        capture(event.pointerId);
         panStateRef.current = {
           pointerId: event.pointerId,
           startX: event.clientX,
@@ -285,7 +286,7 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
     };
 
     const endPointer = (event: PointerEvent) => {
-      pointers.delete(event.pointerId);
+      if (!pointers.delete(event.pointerId)) return;
       try {
         if (container.hasPointerCapture(event.pointerId)) {
           container.releasePointerCapture(event.pointerId);
@@ -299,12 +300,18 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
       }
     };
 
+    // An uncaptured press can leave the tile before pointerup.
+    const leavePointer = (event: PointerEvent) => {
+      if (!container.hasPointerCapture?.(event.pointerId)) endPointer(event);
+    };
+    container.addEventListener('pointerleave', leavePointer);
     container.addEventListener('pointerdown', handlePointerDown);
     container.addEventListener('pointermove', handlePointerMove, { passive: false });
     container.addEventListener('pointerup', endPointer);
     container.addEventListener('pointercancel', endPointer);
 
     return () => {
+      container.removeEventListener('pointerleave', leavePointer);
       container.removeEventListener('pointerdown', handlePointerDown);
       container.removeEventListener('pointermove', handlePointerMove);
       container.removeEventListener('pointerup', endPointer);
@@ -345,21 +352,14 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
   useLayoutEffect(() => {
     const container = containerRef.current;
     if (!isZoomed || !container) return;
-    const page = container.closest('#live-page');
     const events = ['fullscreenchange', 'webkitfullscreenchange', PSEUDO_FULLSCREEN_EVENT];
     events.forEach(event => document.addEventListener(event, syncFullscreen));
     const observer = new MutationObserver(syncFullscreen);
     // The fallback class can change without a native fullscreen event.
     const options = { attributes: true, attributeFilter: ['class'] };
-    const observed = new Set<Element>();
-    observed.add(container);
-    let ancestor: Element | null = container.parentElement;
-    while (ancestor) {
-      observed.add(ancestor);
-      ancestor = ancestor.parentElement;
+    for (let node: Element | null = container; node; node = node.parentElement) {
+      observer.observe(node, options);
     }
-    if (page) observed.add(page);
-    observed.forEach(target => observer.observe(target, options));
     return () => {
       observer.disconnect();
       events.forEach(event => document.removeEventListener(event, syncFullscreen));
@@ -396,15 +396,10 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
     // Also redraw a paused frame when panning/resizing or when fit mode changes.
     const observer = new ResizeObserver(draw);
     observer.observe(video);
-    const fitObserver = new MutationObserver((mutations) => {
-      for (const mutation of mutations) {
-        if (mutation.type === 'attributes' && (mutation.attributeName === 'style' || mutation.attributeName === 'class')) {
-          draw();
-          break;
-        }
-      }
-    });
+    const fitObserver = new MutationObserver(draw);
     fitObserver.observe(video, { attributes: true, attributeFilter: ['style', 'class'] });
+    const page = video.closest('#live-page');
+    if (page) fitObserver.observe(page, { attributes: true, attributeFilter: ['data-display-mode'] });
     video.addEventListener('emptied', draw);
     const onFrame = () => {
       draw();
