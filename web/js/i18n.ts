@@ -279,7 +279,10 @@ export function t(key: string, params?: TranslationParams): string;
 /** @deprecated t() has no fallback argument. A string here is not used as the text; see StreamsView.tsx. */
 export function t(key: string, ignored: string): string;
 export function t(key: string, params: TranslationParams | string = {}): string {
-  const template = translations[key] || key;
+  const rawTemplate = Object.prototype.hasOwnProperty.call(translations, key)
+    ? translations[key]
+    : undefined;
+  const template = typeof rawTemplate === 'string' ? rawTemplate : key;
   return template.replace(/\{([^}]+)\}/g, (_, name: string) => {
     const value = (params as TranslationParams)[name.trim()];
     return value === undefined || value === null ? '' : String(value);
