@@ -232,16 +232,18 @@ async function applyLocale(locale: string): Promise<string> {
   return currentLocale;
 }
 
+function handleLanguageChange() {
+  if (!localePreference) {
+    void applyLocale(getBrowserPreferredLocale());
+  }
+}
+
 function ensureLanguageChangeListener() {
   if (languageChangeListenerRegistered || typeof window === 'undefined') {
     return;
   }
 
-  window.addEventListener('languagechange', () => {
-    if (!localePreference) {
-      void applyLocale(getBrowserPreferredLocale());
-    }
-  });
+  window.addEventListener('languagechange', handleLanguageChange);
   languageChangeListenerRegistered = true;
 }
 
@@ -314,7 +316,11 @@ export function t(key: string, params: TranslationParams | string = {}): string 
     : undefined;
   const template = typeof rawTemplate === 'string' ? rawTemplate : key;
   return template.replace(/\{([^}]+)\}/g, (_, name: string) => {
-    const value = (params as TranslationParams)[name.trim()];
+    const placeholder = name.trim();
+    if (!Object.prototype.hasOwnProperty.call(params as object, placeholder)) {
+      return '';
+    }
+    const value = (params as TranslationParams)[placeholder];
     return value === undefined || value === null ? '' : String(value);
   });
 }
