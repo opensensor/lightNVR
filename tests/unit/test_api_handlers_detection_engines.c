@@ -137,7 +137,7 @@ static void test_get_and_replace_motion_plus_object_configuration(void) {
         cJSON *key = cJSON_GetObjectItemCaseSensitive(engine, "key");
         if (!cJSON_IsString(key) || key->valuestring == NULL) continue;
         if (strcmp(key->valuestring, "motion-fast") == 0) motion = engine;
-        if (strcmp(key->valuestring, "object") == 0) object = engine;
+        if (strcmp(key->valuestring, "legacy-primary") == 0) object = engine;
     }
 
     TEST_ASSERT_NOT_NULL(motion);
