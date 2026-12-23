@@ -384,6 +384,9 @@ export function __resetI18nStateForTests() {
   currentLocale = DEFAULT_LOCALE;
   localePreference = null;
   translations = {};
+  if (typeof window !== 'undefined' && languageChangeListenerRegistered) {
+    window.removeEventListener('languagechange', handleLanguageChange);
+  }
   languageChangeListenerRegistered = false;
   translationsCache = new Map();
   listeners.clear();
