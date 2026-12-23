@@ -242,6 +242,13 @@ describe('i18n locale selection', () => {
     expect(resolveSupportedLocale('zh-Hant')).toBe('zh-TW');
     expect(resolveSupportedLocale('zh-Hant-TW')).toBe('zh-TW');
     expect(resolveSupportedLocale('zh-Hans')).toBe('zh');
+    expect(resolveSupportedLocale('zh-HK')).toBe('zh-TW');
+    expect(resolveSupportedLocale('zh-MO')).toBe('zh-TW');
+    expect(resolveSupportedLocale('zh-SG')).toBe('zh');
+    expect(resolveSupportedLocale('zh-CN')).toBe('zh');
+    expect(resolveSupportedLocale('zh-Hans-HK')).toBe('zh');
+    expect(resolveSupportedLocale('zh-Hant-CN')).toBe('zh-TW');
+    expect(resolveSupportedLocale('zh-x-hans')).toBe('zh-TW');
     expect(resolveSupportedLocale('-')).toBe('en');
   });
 
@@ -361,6 +368,27 @@ describe('i18n locale selection', () => {
     [' fr-AR ', 'ltr'], [null, 'ltr'],
   ])('normalizes the primary language of %p for direction', (locale, direction) => {
     expect(getTextDirection(locale)).toBe(direction);
+  });
+
+  test('reset invalidates an in-flight locale change', async () => {
+    await initI18n();
+    let finishSpanish;
+    const response = new Promise(resolve => { finishSpanish = resolve; });
+    const started = new Promise(resolve => {
+      global.fetch.mockImplementationOnce(url => {
+        resolve(url);
+        return response;
+      });
+    });
+    const pending = setLocalePreference('es');
+    expect(await started).toMatch(/locales\/es\.json$/);
+    document.dispatchEvent.mockClear();
+    __resetI18nStateForTests();
+    finishSpanish(createJsonResponse({ 'nav.settings': 'Configuración' }));
+    await pending;
+    expect(getLocale()).toBe('en');
+    expect(t('nav.settings')).toBe('nav.settings');
+    expect(document.dispatchEvent).not.toHaveBeenCalled();
   });
 
   test('a slow catalog cannot overwrite a newer selection or emit a stale change', async () => {
