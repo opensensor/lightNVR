@@ -24,10 +24,6 @@ static void prime_flushed_encoder(const char *name) {
 
 int __wrap_av_usleep(unsigned usec) {
     TEST_ASSERT_EQUAL_UINT(500000, usec);
-    if (!toggle_audio && reconnect_waits == 0) {
-        /* Seed nonzero right at loop boundary so reconnect-path reset is exercised. */
-        reader.retry_count = 4;
-    }
     TEST_ASSERT_NULL(reader.input_ctx);
     TEST_ASSERT_NULL(reader.segment_info.pending_video_keyframe);
     TEST_ASSERT_EQUAL_INT(0, reader.retry_count);
@@ -150,12 +146,14 @@ void tearDown(void) {
 }
 
 static void test_reconnect_discards_old_session_and_resumes_audio(void) {
+    reader.retry_count = 4;
     mp4_writer_rtsp_thread(&reader);
     TEST_ASSERT_EQUAL_INT(2, segment_calls);
     TEST_ASSERT_EQUAL_INT(6, reconnect_waits);
 }
 
 static void test_reconnect_without_demuxer_still_resets_flushed_audio(void) {
+    reader.retry_count = 4;
     start_without_input = true;
     prime_flushed_encoder(writer.stream_name);
     atomic_store(&reader.force_reconnect, 1);
