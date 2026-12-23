@@ -97,6 +97,71 @@ static void test_detection_range_rejects_missing_recognized_values(void) {
     call_detection_results("start=10&st%61rt=11", 400);
 }
 
+static void put_and_verify_engines(const char *body, const char *motion_key,
+                                   float threshold, int interval, int sort_order) {
+    cJSON *json = call(handle_put_detection_engines, HTTP_METHOD_PUT, body, 200);
+    TEST_ASSERT_EQUAL_INT(2, cJSON_GetObjectItemCaseSensitive(json, "count")->valueint);
+    TEST_ASSERT_TRUE(cJSON_IsTrue(
+        cJSON_GetObjectItemCaseSensitive(json, "restart_required")));
+    cJSON_Delete(json);
+
+    json = call(handle_get_detection_engines, HTTP_METHOD_GET, NULL, 200);
+    TEST_ASSERT_EQUAL_INT(2, cJSON_GetObjectItemCaseSensitive(json, "count")->valueint);
+    TEST_ASSERT_EQUAL_STRING("any_of",
+        cJSON_GetObjectItemCaseSensitive(json, "trigger_policy")->valuestring);
+
+    cJSON *engines = cJSON_GetObjectItemCaseSensitive(json, "engines");
+    TEST_ASSERT_NOT_NULL(engines);
+    TEST_ASSERT_TRUE(cJSON_IsArray(engines));
+    TEST_ASSERT_EQUAL_INT(2, cJSON_GetArraySize(engines));
+
+    cJSON *motion = NULL;
+    cJSON *object = NULL;
+    cJSON *engine = NULL;
+    cJSON_ArrayForEach(engine, engines) {
+        cJSON *key = cJSON_GetObjectItemCaseSensitive(engine, "key");
+        TEST_ASSERT_TRUE(cJSON_IsString(key));
+        TEST_ASSERT_NOT_NULL(key->valuestring);
+        if (strcmp(key->valuestring, "legacy-primary") == 0) {
+            object = engine;
+        } else {
+            // Any leftover motion key must fail the replacement check.
+            TEST_ASSERT_EQUAL_STRING(motion_key, key->valuestring);
+            motion = engine;
+        }
+    }
+
+    TEST_ASSERT_NOT_NULL(motion);
+    TEST_ASSERT_EQUAL_STRING(
+        "motion", cJSON_GetObjectItemCaseSensitive(motion, "type")->valuestring);
+    TEST_ASSERT_EQUAL_STRING(
+        "motion", cJSON_GetObjectItemCaseSensitive(motion, "model_path")->valuestring);
+    TEST_ASSERT_TRUE(cJSON_IsTrue(
+        cJSON_GetObjectItemCaseSensitive(motion, "enabled")));
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, threshold,
+        (float)cJSON_GetObjectItemCaseSensitive(motion, "threshold")->valuedouble);
+    TEST_ASSERT_EQUAL_INT(interval,
+        cJSON_GetObjectItemCaseSensitive(motion, "interval_seconds")->valueint);
+    TEST_ASSERT_EQUAL_INT(sort_order,
+        cJSON_GetObjectItemCaseSensitive(motion, "sort_order")->valueint);
+
+    TEST_ASSERT_NOT_NULL(object);
+    TEST_ASSERT_EQUAL_STRING(
+        "object", cJSON_GetObjectItemCaseSensitive(object, "type")->valuestring);
+    TEST_ASSERT_EQUAL_STRING("object.tflite",
+        cJSON_GetObjectItemCaseSensitive(object, "model_path")->valuestring);
+    TEST_ASSERT_TRUE(cJSON_IsTrue(
+        cJSON_GetObjectItemCaseSensitive(object, "enabled")));
+    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.7f,
+        (float)cJSON_GetObjectItemCaseSensitive(object, "threshold")->valuedouble);
+    TEST_ASSERT_EQUAL_INT(5,
+        cJSON_GetObjectItemCaseSensitive(object, "interval_seconds")->valueint);
+    TEST_ASSERT_EQUAL_INT(0,
+        cJSON_GetObjectItemCaseSensitive(object, "sort_order")->valueint);
+
+    cJSON_Delete(json);
+}
+
 static void test_get_and_replace_motion_plus_object_configuration(void) {
     stream_config_t stream;
     memset(&stream, 0, sizeof(stream));
@@ -115,74 +180,13 @@ static void test_get_and_replace_motion_plus_object_configuration(void) {
         "{\"engines\":[{\"key\":\"motion-fast\",\"type\":\"motion\","
         "\"model_path\":\"motion\",\"enabled\":true,\"threshold\":0.2,"
         "\"interval_seconds\":1,\"sort_order\":-10,\"config\":{}}]}";
-    cJSON *json = call(handle_put_detection_engines, HTTP_METHOD_PUT, body, 200);
-    TEST_ASSERT_EQUAL_INT(2, cJSON_GetObjectItemCaseSensitive(json, "count")->valueint);
-    TEST_ASSERT_TRUE(cJSON_IsTrue(
-        cJSON_GetObjectItemCaseSensitive(json, "restart_required")));
-    cJSON_Delete(json);
+    put_and_verify_engines(body, "motion-fast", 0.2f, 1, -10);
 
     body =
         "{\"engines\":[{\"key\":\"motion-slow\",\"type\":\"motion\","
         "\"model_path\":\"motion\",\"enabled\":true,\"threshold\":0.35,"
         "\"interval_seconds\":3,\"sort_order\":7,\"config\":{}}]}";
-    json = call(handle_put_detection_engines, HTTP_METHOD_PUT, body, 200);
-    TEST_ASSERT_EQUAL_INT(2, cJSON_GetObjectItemCaseSensitive(json, "count")->valueint);
-    TEST_ASSERT_TRUE(cJSON_IsTrue(
-        cJSON_GetObjectItemCaseSensitive(json, "restart_required")));
-    cJSON_Delete(json);
-
-    json = call(handle_get_detection_engines, HTTP_METHOD_GET, NULL, 200);
-    TEST_ASSERT_EQUAL_INT(2, cJSON_GetObjectItemCaseSensitive(json, "count")->valueint);
-    TEST_ASSERT_EQUAL_STRING("any_of",
-        cJSON_GetObjectItemCaseSensitive(json, "trigger_policy")->valuestring);
-
-    cJSON *engines = cJSON_GetObjectItemCaseSensitive(json, "engines");
-    TEST_ASSERT_NOT_NULL(engines);
-    TEST_ASSERT_TRUE(cJSON_IsArray(engines));
-    TEST_ASSERT_EQUAL_INT(2, cJSON_GetArraySize(engines));
-
-    cJSON *motion = NULL;
-    cJSON *object = NULL;
-    bool found_old_motion = false;
-    cJSON *engine = NULL;
-    cJSON_ArrayForEach(engine, engines) {
-        cJSON *key = cJSON_GetObjectItemCaseSensitive(engine, "key");
-        if (!cJSON_IsString(key) || key->valuestring == NULL) continue;
-        if (strcmp(key->valuestring, "motion-fast") == 0) found_old_motion = true;
-        if (strcmp(key->valuestring, "motion-slow") == 0) motion = engine;
-        if (strcmp(key->valuestring, "legacy-primary") == 0) object = engine;
-    }
-
-    TEST_ASSERT_FALSE(found_old_motion);
-    TEST_ASSERT_NOT_NULL(motion);
-    TEST_ASSERT_EQUAL_STRING(
-        "motion", cJSON_GetObjectItemCaseSensitive(motion, "type")->valuestring);
-    TEST_ASSERT_EQUAL_STRING(
-        "motion", cJSON_GetObjectItemCaseSensitive(motion, "model_path")->valuestring);
-    TEST_ASSERT_TRUE(cJSON_IsTrue(
-        cJSON_GetObjectItemCaseSensitive(motion, "enabled")));
-    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.35f,
-        (float)cJSON_GetObjectItemCaseSensitive(motion, "threshold")->valuedouble);
-    TEST_ASSERT_EQUAL_INT(3,
-        cJSON_GetObjectItemCaseSensitive(motion, "interval_seconds")->valueint);
-    TEST_ASSERT_EQUAL_INT(7,
-        cJSON_GetObjectItemCaseSensitive(motion, "sort_order")->valueint);
-
-    TEST_ASSERT_NOT_NULL(object);
-    TEST_ASSERT_EQUAL_STRING(
-        "object", cJSON_GetObjectItemCaseSensitive(object, "type")->valuestring);
-    TEST_ASSERT_EQUAL_STRING("object.tflite",
-        cJSON_GetObjectItemCaseSensitive(object, "model_path")->valuestring);
-    TEST_ASSERT_TRUE(cJSON_IsTrue(
-        cJSON_GetObjectItemCaseSensitive(object, "enabled")));
-    TEST_ASSERT_FLOAT_WITHIN(0.0001f, 0.7f,
-        (float)cJSON_GetObjectItemCaseSensitive(object, "threshold")->valuedouble);
-    TEST_ASSERT_EQUAL_INT(5,
-        cJSON_GetObjectItemCaseSensitive(object, "interval_seconds")->valueint);
-    TEST_ASSERT_EQUAL_INT(0,
-        cJSON_GetObjectItemCaseSensitive(object, "sort_order")->valueint);
-
-    cJSON_Delete(json);
+    put_and_verify_engines(body, "motion-slow", 0.35f, 3, 7);
 }
 
 static int remove_test_path(const char *path, const struct stat *status,
