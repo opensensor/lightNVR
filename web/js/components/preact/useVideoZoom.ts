@@ -115,7 +115,9 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
   const syncFullscreen = useCallback(() => {
     const container = containerRef.current;
     setFullscreen(Boolean(container && (
-      getNativeFullscreenElement()?.contains(container) || container.closest('#live-page.fullscreen-mode')
+      getNativeFullscreenElement()?.contains(container) ||
+      container.closest('#live-page.fullscreen-mode') ||
+      container.closest('.pseudo-native-fullscreen')
     )));
   }, []);
 
