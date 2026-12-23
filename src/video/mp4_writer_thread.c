@@ -601,6 +601,9 @@ static void *mp4_writer_rtsp_thread(void *arg) {
             thread_ctx->video_params_detected = false;
             memset(&thread_ctx->segment_info.fps_measurement, 0,
                    sizeof(thread_ctx->segment_info.fps_measurement));
+            // Reset connection-scoped audio transcoder state as well so retries
+            // do not reuse encoder/session state from the failed connection.
+            cleanup_audio_transcoder(stream_name);
 
             // "404 Not Found" from rtsp://localhost:<port>/<stream> means go2rtc
             // cannot produce media for this stream right now (missing entry or
