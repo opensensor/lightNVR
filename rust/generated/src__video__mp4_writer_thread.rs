@@ -2592,7 +2592,8 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                         .offset(-(video_qmark_len as isize)),
                                     video_qmark,
                                 ) == 0 as ::core::ffi::c_int;
-                            let mut ends_with_video_amp: bool = url_len >= video_amp_len
+                            let mut ends_with_video_amp: bool = !query_start.is_null()
+                                && url_len >= video_amp_len
                                 && strcmp(
                                     (&raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char)
                                         .offset(url_len as isize)
