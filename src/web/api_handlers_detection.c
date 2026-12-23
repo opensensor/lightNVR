@@ -52,7 +52,7 @@ static bool parse_detection_range(const http_request_t *req, time_t *start, time
     bool seen_start = false, seen_end = false;
     while ((field = strsep(&cursor, "&")) != NULL) {
         char *name = strsep(&field, "=");
-        if (!name || !field) return false;
+        if (!name) return false;
 
         char decoded_name[sizeof(query)];
         if (url_decode(name, decoded_name, sizeof(decoded_name)) != 0) return false;
@@ -61,7 +61,7 @@ static bool parse_detection_range(const http_request_t *req, time_t *start, time
         if (!is_start && strcmp(decoded_name, "end") != 0) continue;
 
         bool *seen = is_start ? &seen_start : &seen_end;
-        if (*seen) return false;
+        if (*seen || !field) return false;
         *seen = true;
 
         char value[sizeof(query)];

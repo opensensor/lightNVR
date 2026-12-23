@@ -23,7 +23,8 @@ test('detection time bounds reject malformed input and preserve open ranges', as
     expect((await wire(server, route + query, viewer)).response.status, query).toBe(400);
   }
   for (const query of ['start=0&end=0', 'start=1&end=0', 'end=10', 'start=10',
-                       'start=%31%30&end=10', 'other=1&end=11&start=10']) {
+                       'start=%31%30&end=10', 'other=1&end=11&start=10',
+                       'other&end=11&start=10', 'st%61rt=10&end=11']) {
     const result = await ok(server, route + query, viewer);
     valid('EvidenceDetections', result);
   }
