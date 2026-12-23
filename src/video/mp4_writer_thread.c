@@ -534,6 +534,15 @@ static void *mp4_writer_rtsp_thread(void *arg) {
             log_warn("Stream %s: disk at EMERGENCY pressure, pausing recording and requesting cleanup",
                      stream_name);
             trigger_storage_cleanup(true);
+
+            // Ensure recovery starts from fresh media after pressure pause:
+            // drop current input/connection state so no pre-pause buffered packets
+            // or pending overlap keyframe are carried into the resumed segment.
+            if (thread_ctx->writer->input_ctx) {
+                avformat_close_input(&thread_ctx->writer->input_ctx);
+            }
+            thread_ctx->writer->pending_keyframe = false;
+
             for (int w = 0; w < 30 && thread_ctx->running && !thread_ctx->shutdown_requested; w++) {
                 if (!storage_should_pause_recording()) break;
                 thread_ctx->writer->last_packet_time = time(NULL);
