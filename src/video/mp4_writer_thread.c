@@ -342,8 +342,9 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                 // disabled to request a video-only RTSP track.  We must
                 // add/remove that suffix whenever the audio setting changes.
                 size_t url_len = strlen(thread_ctx->rtsp_url);
-                bool is_go2rtc_url = (strstr(thread_ctx->rtsp_url, "localhost") != NULL ||
-                                      strstr(thread_ctx->rtsp_url, "127.0.0.1") != NULL);
+                // Determine go2rtc usage from explicit integration state,
+                // not by searching arbitrary URL text.
+                bool is_go2rtc_url = go2rtc_is_enabled_for_stream(stream_name);
 
                 const char *video_qmark = "?video";
                 const char *video_amp = "&video";
