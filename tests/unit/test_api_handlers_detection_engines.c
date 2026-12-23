@@ -17,7 +17,21 @@
 #include "web/httpd_utils.h"
 #include "web/request_response.h"
 
-#define TEST_DB_PATH "/tmp/lightnvr_unit_api_detection_engines.db"
+static char g_test_db_path[] =
+    "/tmp/lightnvr_unit_api_detection_engines.XXXXXX";
+static int g_test_db_path_initialized = 0;
+
+static const char *get_test_db_path(void) {
+    if (!g_test_db_path_initialized) {
+        int fd = mkstemp(g_test_db_path);
+        if (fd < 0) {
+            TEST_FAIL_MESSAGE("mkstemp failed for test database path");
+        }
+        close(fd);
+        g_test_db_path_initialized = 1;
+    }
+    return g_test_db_path;
+}
 
 int __wrap_httpd_authorize_stream_action_with_context(
     const http_request_t *req, http_response_t *res,
