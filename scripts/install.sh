@@ -422,8 +422,8 @@ After=network.target network-online.target
 Wants=network-online.target
 
 [Service]
-Type=forking
-PIDFile=/var/run/lightnvr.pid
+# Track the foreground process even when an upgrade retains a custom pid_file.
+Type=simple
 User=root
 Group=root
 # Set environment variables for proper operation
@@ -431,9 +431,9 @@ Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 Environment="HOME=/root"
 Environment="LD_LIBRARY_PATH=/usr/local/lib:/usr/lib:/lib"
 Environment="FFMPEG_DATADIR=/usr/share/ffmpeg"
-# Do NOT set WorkingDirectory - daemon code handles this to avoid SQLite issues
-# Do NOT set PWD environment variable - let the daemon determine the working directory
-ExecStart=$PREFIX/bin/lightnvr -c $CONFIG_DIR/lightnvr.ini -d
+# Do NOT set WorkingDirectory - LightNVR handles this to avoid SQLite issues
+# Do NOT set PWD environment variable - let LightNVR determine the working directory
+ExecStart=$PREFIX/bin/lightnvr -c $CONFIG_DIR/lightnvr.ini
 ExecReload=/bin/kill -HUP \$MAINPID
 KillMode=mixed
 KillSignal=SIGTERM

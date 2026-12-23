@@ -226,7 +226,10 @@ max_streams = ${resolved_max_streams}
 path = /var/lib/lightnvr/data/models
 
 [api_detection]
-url = http://localhost:9001/detect
+url = http://localhost:8000/api/v1/detect
+detection_threshold = 50
+pre_detection_buffer = 5
+post_detection_buffer = 10
 
 [memory]
 buffer_size = 1024
@@ -246,7 +249,9 @@ api_port = 1984
 
 ; WebRTC configuration for NAT/firewall traversal
 webrtc_enabled = true
-webrtc_ice_servers = stun:stun.l.google.com:19302
+webrtc_listen_port = 8555
+stun_enabled = true
+stun_server = stun.l.google.com:19302
 
 [mqtt]
 ; MQTT settings for detection event streaming
@@ -319,7 +324,7 @@ webrtc:
     - urls: [stun:stun.l.google.com:19302]
   candidates:
     - "*:8555"
-    - stun:stun.l.google.com:19302
+    - stun:8555
 
 log:
   level: info
