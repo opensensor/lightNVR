@@ -151,6 +151,10 @@ unsafe extern "C" {
         __s1: *const ::core::ffi::c_char,
         __s2: *const ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
+    unsafe fn strchr(
+        __s: *const ::core::ffi::c_char,
+        __c: ::core::ffi::c_int,
+    ) -> *mut ::core::ffi::c_char;
     unsafe fn strrchr(
         __s: *const ::core::ffi::c_char,
         __c: ::core::ffi::c_int,
@@ -2554,18 +2558,8 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                 },
                             );
                             (*(*thread_ctx).writer).has_audio = has_audio;
-                            let mut video_suffix: *const ::core::ffi::c_char =
-                                b"?video\0".as_ptr() as *const ::core::ffi::c_char;
                             let mut url_len: size_t =
                                 strlen(&raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char);
-                            let mut suffix_len: size_t = strlen(video_suffix);
-                            let mut ends_with_video: bool = url_len > suffix_len
-                                && strcmp(
-                                    (&raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char)
-                                        .offset(url_len as isize)
-                                        .offset(-(suffix_len as isize)),
-                                    video_suffix,
-                                ) == 0 as ::core::ffi::c_int;
                             let mut is_go2rtc_url: bool = !strstr(
                                 &raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char,
                                 b"localhost\0".as_ptr() as *const ::core::ffi::c_char,
@@ -2576,17 +2570,54 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                     b"127.0.0.1\0".as_ptr() as *const ::core::ffi::c_char,
                                 )
                                 .is_null();
+                            let mut video_qmark: *const ::core::ffi::c_char =
+                                b"?video\0".as_ptr() as *const ::core::ffi::c_char;
+                            let mut video_amp: *const ::core::ffi::c_char =
+                                b"&video\0".as_ptr() as *const ::core::ffi::c_char;
+                            let mut video_qmark_len: size_t = strlen(video_qmark);
+                            let mut video_amp_len: size_t = strlen(video_amp);
+                            let mut query_start: *const ::core::ffi::c_char = strchr(
+                                &raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char,
+                                '?' as ::core::ffi::c_int,
+                            );
+                            let mut ends_with_video_qmark: bool = url_len >= video_qmark_len
+                                && query_start
+                                    == (&raw mut (*thread_ctx).rtsp_url
+                                        as *mut ::core::ffi::c_char)
+                                        .offset(url_len as isize)
+                                        .offset(-(video_qmark_len as isize))
+                                && strcmp(
+                                    (&raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char)
+                                        .offset(url_len as isize)
+                                        .offset(-(video_qmark_len as isize)),
+                                    video_qmark,
+                                ) == 0 as ::core::ffi::c_int;
+                            let mut ends_with_video_amp: bool = url_len >= video_amp_len
+                                && strcmp(
+                                    (&raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char)
+                                        .offset(url_len as isize)
+                                        .offset(-(video_amp_len as isize)),
+                                    video_amp,
+                                ) == 0 as ::core::ffi::c_int;
+                            let mut ends_with_video: bool =
+                                ends_with_video_qmark as ::core::ffi::c_int != 0
+                                    || ends_with_video_amp as ::core::ffi::c_int != 0;
                             if has_audio != 0
                                 && ends_with_video as ::core::ffi::c_int != 0
                                 && is_go2rtc_url as ::core::ffi::c_int != 0
                             {
-                                (*thread_ctx).rtsp_url[url_len.wrapping_sub(suffix_len)] =
-                                    '\0' as ::core::ffi::c_char;
+                                if ends_with_video_qmark {
+                                    (*thread_ctx).rtsp_url[url_len.wrapping_sub(video_qmark_len)] =
+                                        '\0' as ::core::ffi::c_char;
+                                } else {
+                                    (*thread_ctx).rtsp_url[url_len.wrapping_sub(video_amp_len)] =
+                                        '\0' as ::core::ffi::c_char;
+                                }
                                 _log_message_ctx(
                                     log_level_t::LOG_LEVEL_INFO,
                                     LOG_COMPONENT,
                                     _log_stream_name,
-                                    b"Removed ?video suffix from RTSP URL for stream %s (audio now enabled)\0"
+                                    b"Removed video selector suffix from RTSP URL for stream %s (audio now enabled)\0"
                                         .as_ptr() as *const ::core::ffi::c_char,
                                     &raw mut stream_name as *mut ::core::ffi::c_char,
                                 );
@@ -2594,19 +2625,30 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                 && !ends_with_video
                                 && is_go2rtc_url as ::core::ffi::c_int != 0
                             {
-                                if url_len.wrapping_add(suffix_len)
+                                let mut video_token: *const ::core::ffi::c_char = if strchr(
+                                    &raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char,
+                                    '?' as ::core::ffi::c_int,
+                                )
+                                .is_null()
+                                {
+                                    b"?video\0".as_ptr() as *const ::core::ffi::c_char
+                                } else {
+                                    b"&video\0".as_ptr() as *const ::core::ffi::c_char
+                                };
+                                let mut token_len: size_t = strlen(video_token);
+                                if url_len.wrapping_add(token_len)
                                     < ::core::mem::size_of::<[::core::ffi::c_char; 512]>()
                                 {
                                     safe_strcat(
                                         &raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char,
-                                        video_suffix,
+                                        video_token,
                                         ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
                                     );
                                     _log_message_ctx(
                                         log_level_t::LOG_LEVEL_INFO,
                                         LOG_COMPONENT,
                                         _log_stream_name,
-                                        b"Appended ?video suffix to RTSP URL for stream %s (audio now disabled)\0"
+                                        b"Appended video selector suffix to RTSP URL for stream %s (audio now disabled)\0"
                                             .as_ptr() as *const ::core::ffi::c_char,
                                         &raw mut stream_name as *mut ::core::ffi::c_char,
                                     );
@@ -3075,6 +3117,9 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                     as *mut ::core::ffi::c_void,
                                 0 as ::core::ffi::c_int,
                                 ::core::mem::size_of::<stream_frame_rate_measurement_t>(),
+                            );
+                            cleanup_audio_transcoder(
+                                &raw mut stream_name as *mut ::core::ffi::c_char,
                             );
                             if ret == AVERROR_HTTP_NOT_FOUND
                                 && go2rtc_integration_is_using_go2rtc_for_recording(
