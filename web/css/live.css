@@ -1302,6 +1302,15 @@
     object-fit: contain;
 }
 
+.fullscreen-zoom {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    z-index: 1;
+    pointer-events: none;
+}
+
 /* Last known image behind a tile's error overlay (#974) follows the same Fit / Fill rules. */
 .last-frame-image {
     object-fit: contain;
