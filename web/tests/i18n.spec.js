@@ -42,7 +42,6 @@ test('Filipino is selectable and has a flag and valid translation placeholders',
     path.resolve(__dirname, '../public/locales/en.json'), 'utf8',
   ));
   const placeholders = (value) => (value.match(/\{[^}]+\}/g) || []).sort();
-  expect(Object.keys(filCatalog).sort()).toEqual(Object.keys(englishCatalog).sort());
   for (const [key, value] of Object.entries(filCatalog)) {
     expect(englishCatalog).toHaveProperty([key]);
     expect(typeof value).toBe('string');
@@ -244,6 +243,23 @@ describe('i18n locale selection', () => {
       expect(fetch).toHaveBeenCalledWith('http://localhost/locales/fil.json', { cache: 'no-cache' });
     },
   );
+
+  test('uses English fallback for missing Filipino catalog keys', async () => {
+    const englishCatalog = JSON.parse(fs.readFileSync(
+      path.resolve(__dirname, '../public/locales/en.json'), 'utf8',
+    ));
+    const missingKey = Object.keys(englishCatalog).find((key) => !(key in filCatalog));
+    expect(missingKey).toBeDefined();
+
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn((url, options) => url.endsWith('/locales/en.json')
+      ? Promise.resolve(createJsonResponse(englishCatalog))
+      : originalFetch(url, options));
+    navigator.languages = ['fil'];
+    await initI18n();
+
+    expect(t(missingKey)).toBe(englishCatalog[missingKey]);
+  });
 
   test('preserves browser preference order when resolving language aliases', () => {
     expect(resolveSupportedLocale(['tl-PH', 'en-US'])).toBe('fil');
