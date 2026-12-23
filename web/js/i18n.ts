@@ -232,16 +232,18 @@ async function applyLocale(locale: string): Promise<string> {
   return currentLocale;
 }
 
+function handleLanguageChange() {
+  if (!localePreference) {
+    void applyLocale(getBrowserPreferredLocale());
+  }
+}
+
 function ensureLanguageChangeListener() {
   if (languageChangeListenerRegistered || typeof window === 'undefined') {
     return;
   }
 
-  window.addEventListener('languagechange', () => {
-    if (!localePreference) {
-      void applyLocale(getBrowserPreferredLocale());
-    }
-  });
+  window.addEventListener('languagechange', handleLanguageChange);
   languageChangeListenerRegistered = true;
 }
 
