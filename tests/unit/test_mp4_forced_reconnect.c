@@ -10,6 +10,17 @@ static AVPacket *pcm, *aac;
 static int segment_calls, reconnect_waits;
 static bool start_without_input;
 static bool toggle_audio;
+static bool pressure;
+static int cleanup_calls;
+
+bool __wrap_go2rtc_integration_is_using_go2rtc_for_recording(const char *name) {
+    return strcmp(name, writer.stream_name) == 0;
+}
+
+void __wrap_trigger_storage_cleanup(bool aggressive) {
+    TEST_ASSERT_TRUE(aggressive);
+    cleanup_calls++;
+}
 static char last_recorded_url[256];
 
 static void prime_flushed_encoder(const char *name) {
@@ -44,7 +55,9 @@ int __wrap_get_stream_config_by_name(const char *name, stream_config_t *config) 
     return -1; // isolate the loop from the configuration database
 }
 
-bool __wrap_storage_should_pause_recording(void) { return false; }
+bool __wrap_storage_should_pause_recording(void) {
+    return pressure && segment_calls == 1 && cleanup_calls == 0;
+}
 
 int __wrap_prepare_placed_mp4_recording_path(const config_t *config,
     const char *name, time_t timestamp, char *path, size_t size,
@@ -77,10 +90,11 @@ int __wrap_record_segment(const char *url, const char *path, int duration, int a
             TEST_ASSERT_TRUE(audio);
             return 0; // The next config read disables audio without a force signal.
         }
+        if (pressure) return 0;
         mp4_writer_signal_reconnect(&writer);
         TEST_ASSERT_EQUAL_INT(1, atomic_load(&reader.force_reconnect));
     } else {
-        TEST_ASSERT_EQUAL_INT(toggle_audio ? 0 : 6, reconnect_waits);
+        TEST_ASSERT_EQUAL_INT((pressure || toggle_audio) ? 0 : 6, reconnect_waits);
         if (toggle_audio) {
             TEST_ASSERT_EQUAL_INT(start_without_input, audio);
             TEST_ASSERT_TRUE(get_audio_voice_enhancement(writer.stream_name));
@@ -134,6 +148,8 @@ void setUp(void) {
     last_recorded_url[0] = '\0';
     start_without_input = false;
     toggle_audio = false;
+    pressure = false;
+    cleanup_calls = 0;
     prime_flushed_encoder("other-camera");
 }
 
@@ -211,8 +227,34 @@ static void test_enabling_audio_without_input_resets_flushed_encoder(void) {
     TEST_ASSERT_EQUAL_INT(1, segment_calls);
 }
 
+static void test_pressure_discards_stale_input_before_resume(void) {
+    pressure = true;
+    mp4_writer_rtsp_thread(&reader);
+    TEST_ASSERT_EQUAL_INT(1, cleanup_calls);
+    TEST_ASSERT_EQUAL_INT(2, segment_calls);
+    TEST_ASSERT_FALSE(reader.video_params_detected);
+}
+
+static void test_video_selector_matches_whole_tokens(void) {
+    TEST_ASSERT_FALSE(is_recording_proxy_url("rtsp://localhost:pass@camera:554/test"));
+    TEST_ASSERT_FALSE(is_recording_proxy_url("rtsp://camera:554/test?next=127.0.0.1"));
+    TEST_ASSERT_TRUE(is_recording_proxy_url("rtsp://127.0.0.1:8554/test"));
+    char url[128] = "rtsp://localhost:8554/test?video&foo=1&video&video=h264";
+    update_video_selector(url, sizeof(url), false);
+    TEST_ASSERT_EQUAL_STRING("rtsp://localhost:8554/test?video&foo=1&video&video=h264", url);
+    update_video_selector(url, sizeof(url), true);
+    TEST_ASSERT_EQUAL_STRING("rtsp://localhost:8554/test?foo=1&video=h264", url);
+    strcpy(url, "rtsp://localhost:8554/test&video");
+    update_video_selector(url, sizeof(url), false);
+    TEST_ASSERT_EQUAL_STRING("rtsp://localhost:8554/test&video?video", url);
+    update_video_selector(url, sizeof(url), true);
+    TEST_ASSERT_EQUAL_STRING("rtsp://localhost:8554/test&video", url);
+}
+
 int main(void) {
     UNITY_BEGIN();
+    RUN_TEST(test_pressure_discards_stale_input_before_resume);
+    RUN_TEST(test_video_selector_matches_whole_tokens);
     RUN_TEST(test_enabling_audio_without_input_resets_flushed_encoder);
     RUN_TEST(test_audio_disable_appends_video_to_existing_query);
     RUN_TEST(test_audio_enable_strips_amp_video_selector);

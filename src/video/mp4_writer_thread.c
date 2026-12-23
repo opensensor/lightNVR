@@ -177,6 +177,56 @@ static void update_recording_video_params(mp4_writer_thread_t *thread_ctx,
     }
 }
 
+// Called between segments. A flushed encoder or overlap packet can outlive
+// the demuxer, so discard them even when the input is already closed.
+static void reset_recording_input(mp4_writer_thread_t *ctx) {
+    avformat_close_input(&ctx->input_ctx);
+    av_packet_free(&ctx->segment_info.pending_video_keyframe);
+    cleanup_audio_transcoder(ctx->writer->stream_name);
+    ctx->video_params_detected = false;
+    memset(&ctx->segment_info.fps_measurement, 0, sizeof(ctx->segment_info.fps_measurement));
+}
+
+// go2rtc emits a loopback authority with an explicit port. A tracked
+// stream can also be recording directly after a proxy startup failure.
+static bool is_recording_proxy_url(const char *url) {
+    char host[256];
+    int port;
+    av_url_split(NULL, 0, NULL, 0, host, sizeof(host), &port, NULL, 0, url);
+    return port > 0 && (strcmp(host, "localhost") == 0 || strcmp(host, "127.0.0.1") == 0);
+}
+
+// Match only standalone query tokens. Preserve parameter values and ordering.
+static void update_video_selector(char *url, size_t capacity, bool has_audio) {
+    char *query = strchr(url, '?');
+    if (query) {
+        char *out = query;
+        for (char *token = query + 1; ; ) {
+            size_t len = strcspn(token, "&");
+            char *next = token[len] ? token + len + 1 : NULL;
+            if (len == 5 && memcmp(token, "video", 5) == 0) {
+                if (!has_audio) return;
+            } else if (has_audio) {
+                *out = out == query ? '?' : '&';
+                out++;
+                memmove(out, token, len);
+                out += len;
+            }
+            if (!next) break;
+            token = next;
+        }
+        if (has_audio) *out = '\0';
+    }
+    if (!has_audio) {
+        size_t len = strlen(url);
+        const char *suffix = !query ? "?video" :
+            (query[1] == '\0' || url[len - 1] == '&') ? "video" : "&video";
+        if (len + strlen(suffix) < capacity) {
+            safe_strcat(url, suffix, capacity);
+        }
+    }
+}
+
 /**
  * RTSP stream reading thread function
  * This function maintains a single RTSP connection across multiple segments
@@ -257,33 +307,8 @@ static void *mp4_writer_rtsp_thread(void *arg) {
         if (atomic_exchange(&thread_ctx->force_reconnect, 0)) {
             log_info("Force reconnect signaled for stream %s, closing current connection", stream_name);
 
-            // Close the current input context to force a fresh connection
-            if (thread_ctx->input_ctx) {
-                avformat_close_input(&thread_ctx->input_ctx);
-                thread_ctx->input_ctx = NULL;
-            }
-            cleanup_audio_transcoder(stream_name);
-
-            // If we were carrying a keyframe for overlap, it belongs to the old connection.
-            if (thread_ctx->segment_info.pending_video_keyframe) {
-                av_packet_unref(thread_ctx->segment_info.pending_video_keyframe);
-                av_packet_free(&thread_ctx->segment_info.pending_video_keyframe);
-                thread_ctx->segment_info.pending_video_keyframe = NULL;
-                log_debug("Cleared pending keyframe due to forced reconnect for stream %s", stream_name);
-            }
-
-            // Reset retry count to give the reconnection a clean slate
+            reset_recording_input(thread_ctx);
             thread_ctx->retry_count = 0;
-
-            // Re-detect video params after reconnect — stream characteristics
-            // may have changed (e.g., camera firmware update, stream switch).
-            thread_ctx->video_params_detected = false;
-
-            // FPS measurement is connection-specific; discard any samples/finalized
-            // value from the previous connection to avoid carrying stale FPS into
-            // metadata updates for the new stream.
-            memset(&thread_ctx->segment_info.fps_measurement, 0,
-                   sizeof(thread_ctx->segment_info.fps_measurement));
 
             // Wait a moment for the upstream to be ready (go2rtc may still be initializing streams)
             // Check for shutdown every 500ms during the wait
@@ -333,86 +358,11 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                         has_audio ? "enabled" : "disabled");
                 thread_ctx->writer->has_audio = has_audio;
 
-                // Update the RTSP URL to reflect the new audio setting so the
-                // change takes effect immediately on the next segment without
-                // requiring a manual stream restart.
-                //
-                // When recording via go2rtc (URL contains "localhost" or
-                // "127.0.0.1") the URL has "?video" appended when audio is
-                // disabled to request a video-only RTSP track.  We must
-                // add/remove that suffix whenever the audio setting changes.
-                size_t url_len = strlen(thread_ctx->rtsp_url);
-                bool is_go2rtc_url = (strstr(thread_ctx->rtsp_url, "localhost") != NULL ||
-                                      strstr(thread_ctx->rtsp_url, "127.0.0.1") != NULL);
-
-                const char *video_qmark = "?video";
-                const char *video_amp = "&video";
-                size_t video_qmark_len = strlen(video_qmark);
-                size_t video_amp_len = strlen(video_amp);
-
-                const char *query_start = strchr(thread_ctx->rtsp_url, '?');
-                bool ends_with_video_qmark = (url_len >= video_qmark_len &&
-                    query_start == thread_ctx->rtsp_url + url_len - video_qmark_len &&
-                    strcmp(thread_ctx->rtsp_url + url_len - video_qmark_len, video_qmark) == 0);
-                bool ends_with_video_amp = (query_start != NULL &&
-                    url_len >= video_amp_len &&
-                    strcmp(thread_ctx->rtsp_url + url_len - video_amp_len, video_amp) == 0);
-                bool ends_with_video = (ends_with_video_qmark || ends_with_video_amp);
-
-                if (has_audio && ends_with_video && is_go2rtc_url) {
-                    // Audio enabled: strip trailing video selector so go2rtc delivers audio+video.
-                    if (ends_with_video_qmark) {
-                        thread_ctx->rtsp_url[url_len - video_qmark_len] = '\0';
-                    } else {
-                        thread_ctx->rtsp_url[url_len - video_amp_len] = '\0';
-                    }
-                    log_info("Removed video selector suffix from RTSP URL for stream %s (audio now enabled)",
-                             stream_name);
-                } else if (!has_audio && !ends_with_video && is_go2rtc_url) {
-                    // Audio disabled on a go2rtc URL: append video selector as a query token,
-                    // preserving existing query parameters.
-                    const char *video_token = (strchr(thread_ctx->rtsp_url, '?') == NULL) ? "?video" : "&video";
-                    size_t token_len = strlen(video_token);
-
-                    if (url_len + token_len < sizeof(thread_ctx->rtsp_url)) {
-                        safe_strcat(thread_ctx->rtsp_url, video_token,
-                                sizeof(thread_ctx->rtsp_url));
-                        log_info("Appended video selector suffix to RTSP URL for stream %s (audio now disabled)",
-                                 stream_name);
-                    }
+                if (go2rtc_integration_is_using_go2rtc_for_recording(stream_name) &&
+                    is_recording_proxy_url(thread_ctx->rtsp_url)) {
+                    update_video_selector(thread_ctx->rtsp_url, sizeof(thread_ctx->rtsp_url), has_audio);
                 }
-
-                // Close the existing RTSP connection so the next call to
-                // record_segment opens a fresh connection using the updated URL.
-                // This is safe here because we are between segments (record_segment
-                // is not currently executing).
-                if (thread_ctx->input_ctx) {
-                    avformat_close_input(&thread_ctx->input_ctx);
-                    thread_ctx->input_ctx = NULL;
-
-                    // Reset connection-derived video detection state so the next
-                    // RTSP connection is fully re-probed.
-                    thread_ctx->video_params_detected = false;
-                    memset(&thread_ctx->segment_info.fps_measurement, 0,
-                           sizeof(thread_ctx->segment_info.fps_measurement));
-
-                    log_info("Closed RTSP connection for stream %s to apply audio setting change on next segment",
-                             stream_name);
-                }
-
-                // A flushed encoder can outlive the input it belonged to.
-                cleanup_audio_transcoder(stream_name);
-
-                // Discard any pending keyframe carried from the old connection —
-                // it belongs to the previous stream state and must not be reused
-                // with a new connection that may have different stream indices.
-                if (thread_ctx->segment_info.pending_video_keyframe) {
-                    av_packet_unref(thread_ctx->segment_info.pending_video_keyframe);
-                    av_packet_free(&thread_ctx->segment_info.pending_video_keyframe);
-                    thread_ctx->segment_info.pending_video_keyframe = NULL;
-                    log_debug("Cleared pending keyframe for stream %s due to audio setting change",
-                              stream_name);
-                }
+                reset_recording_input(thread_ctx);
             }
 
             // Cleanup also clears staged preferences. Apply this after any reset
@@ -534,6 +484,9 @@ static void *mp4_writer_rtsp_thread(void *arg) {
             log_warn("Stream %s: disk at EMERGENCY pressure, pausing recording and requesting cleanup",
                      stream_name);
             trigger_storage_cleanup(true);
+
+            // Resume with fresh media after the storage pause.
+            reset_recording_input(thread_ctx);
             for (int w = 0; w < 30 && thread_ctx->running && !thread_ctx->shutdown_requested; w++) {
                 if (!storage_should_pause_recording()) break;
                 thread_ctx->writer->last_packet_time = time(NULL);
