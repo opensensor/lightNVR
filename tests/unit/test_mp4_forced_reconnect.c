@@ -163,6 +163,7 @@ static void test_reconnect_without_demuxer_still_resets_flushed_audio(void) {
     mp4_writer_rtsp_thread(&reader);
     TEST_ASSERT_EQUAL_INT(1, segment_calls);
     TEST_ASSERT_EQUAL_INT(6, reconnect_waits);
+    TEST_ASSERT_EQUAL_INT(0, reader.retry_count);
 }
 
 static void test_audio_disable_appends_video_to_existing_query(void) {
