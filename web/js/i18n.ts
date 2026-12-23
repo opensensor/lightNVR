@@ -248,7 +248,9 @@ export async function initI18n() {
 
 export async function setLocalePreference(preference?: string | null): Promise<string> {
   await loadManifest();
-  localePreference = preference ? resolveSupportedLocale(preference) : null;
+  localePreference = preference && preference !== AUTO_LOCALE
+    ? resolveSupportedLocale(preference)
+    : null;
   persistLocalePreference(localePreference);
   return applyLocale(localePreference || getBrowserPreferredLocale());
 }
