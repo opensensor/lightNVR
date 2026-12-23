@@ -199,7 +199,7 @@ jobs:
 
           [Service]
           Type=forking
-          PIDFile=/var/run/lightnvr/lightnvr.pid
+          PIDFile=/var/run/lightnvr.pid
           User=root
           Group=root
           Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"

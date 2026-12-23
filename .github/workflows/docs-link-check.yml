@@ -1,10 +1,7 @@
 name: Documentation Links
 
-# Documentation that points at files which do not exist is a recurring failure mode
-# (see #492): nothing builds it, no test covers it, and the first person to notice is a
-# user following a dead link. scripts/check_docs_links.py catches the two classes we can
-# check mechanically - relative links to missing files, and referenced repo paths that
-# are gone. Run it locally the same way.
+# Check links, heading anchors, and referenced repository paths.
+# Run locally with python3 scripts/check_docs_links.py.
 
 on:
   push:
@@ -12,12 +9,14 @@ on:
     paths:
       - '**/*.md'
       - 'scripts/check_docs_links.py'
+      - 'scripts/test_check_docs_links.py'
       - '.github/workflows/docs-link-check.yml'
   pull_request:
     types: [opened, synchronize, reopened, closed]
     paths:
       - '**/*.md'
       - 'scripts/check_docs_links.py'
+      - 'scripts/test_check_docs_links.py'
       - '.github/workflows/docs-link-check.yml'
   workflow_dispatch:
 
@@ -33,6 +32,9 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
+
+      - name: Test Markdown handling
+        run: python3 scripts/test_check_docs_links.py
 
       - name: Check links and referenced paths
         run: python3 scripts/check_docs_links.py

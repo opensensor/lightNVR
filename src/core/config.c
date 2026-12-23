@@ -532,8 +532,8 @@ void load_default_config(config_t *config) {
     }
     
     // General settings
-    safe_strcpy(config->pid_file, "/var/run/lightnvr/lightnvr.pid", MAX_PATH_LENGTH, 0);
-    safe_strcpy(config->log_file, "/var/log/lightnvr/lightnvr.log", MAX_PATH_LENGTH, 0);
+    safe_strcpy(config->pid_file, "/var/run/lightnvr.pid", MAX_PATH_LENGTH, 0);
+    safe_strcpy(config->log_file, "/var/log/lightnvr.log", MAX_PATH_LENGTH, 0);
     config->log_level = LOG_LEVEL_INFO;
 
     // Syslog settings

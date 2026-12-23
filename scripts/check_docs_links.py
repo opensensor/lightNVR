@@ -42,7 +42,8 @@ REFERENCED_PATH_RE = re.compile(r"\b(scripts/[\w.-]+\.sh|config/[\w.-]+\.ini)\b"
 # Link targets we cannot resolve statically.
 EXTERNAL_PREFIXES = ("http://", "https://", "mailto:", "tel:")
 PLACEHOLDER_CHARS = ("<", ">", "$", "{")
-HEADING_RE = re.compile(r"^#{1,6}\s+(.+?)\s*#*\s*$")
+FENCE_RE = re.compile(r"^ {0,3}(`{3,}|~{3,})(.*)$")
+HEADING_RE = re.compile(r"^ {0,3}#{1,6}\s+(.+?)\s*#*\s*$")
 INLINE_LINK_RE = re.compile(r"\[([^\]]*)\]\([^)]*\)")
 INLINE_IMAGE_RE = re.compile(r"!\[([^\]]*)\]\([^)]*\)")
 
@@ -87,6 +88,22 @@ def _slugify(text: str) -> str:
     return text.replace(" ", "-")
 
 
+def markdown_lines(lines: list[str]):
+    """Mark fenced examples so shell comments and sample links stay literal."""
+    fence = ""
+    for number, line in enumerate(lines, 1):
+        match = FENCE_RE.match(line)
+        if fence:
+            if match and match[1].startswith(fence) and not match[2].strip():
+                fence = ""
+            yield number, line, True
+        elif match and not (match[1][0] == "`" and "`" in match[2]):
+            fence = match[1]
+            yield number, line, True
+        else:
+            yield number, line, False
+
+
 def heading_anchors(path: Path) -> set[str]:
     """Return GitHub-style anchors for every heading in a markdown file."""
     try:
@@ -96,7 +113,9 @@ def heading_anchors(path: Path) -> set[str]:
 
     anchors: set[str] = set()
     counts: dict[str, int] = {}
-    for line in lines:
+    for _, line, fenced in markdown_lines(lines):
+        if fenced:
+            continue
         match = HEADING_RE.match(line)
         if not match:
             continue
@@ -120,9 +139,9 @@ def check() -> int:
             broken += 1
             continue
 
-        for lineno, line in enumerate(lines, 1):
+        for lineno, line, fenced in markdown_lines(lines):
             # Inline links to a file plus optional heading anchor.
-            for target in LINK_RE.findall(line):
+            for target in LINK_RE.findall(line) if not fenced else ():
                 target = target.strip().split(" ", 1)[0]  # drop optional "title"
 
                 if not target or target.startswith(EXTERNAL_PREFIXES):

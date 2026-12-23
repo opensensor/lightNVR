@@ -270,7 +270,7 @@ one package or the other, not both.
 
 ```bash
 # Substitute the version, suite and architecture you need
-wget https://github.com/opensensor/lightNVR/releases/download/0.51.1/lightnvr_0.51.1_trixie_arm64.deb
+wget https://github.com/opensensor/lightNVR/releases/download/v0.51.1/lightnvr_0.51.1_trixie_arm64.deb
 
 # Install the package
 sudo dpkg -i lightnvr_0.51.1_trixie_arm64.deb
@@ -622,9 +622,10 @@ Open a web browser and navigate to:
 http://your-device-ip:8080
 ```
 
-Log in with the configured `[web] username` (default `admin`). The password is
-the one you set before first start, or `admin` if the fallback account was
-created; that fallback password must be replaced before continuing.
+On a fresh database, log in as `admin`. Changing `[web] username` does not
+rename this account. Use the password you set before first start. If you left
+it blank, use `admin` and replace it when prompted. Manage existing accounts
+on the **Users** page.
 
 ## Upgrading
 

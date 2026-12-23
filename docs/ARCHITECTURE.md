@@ -630,7 +630,7 @@ files are no longer read. Recognized sections include:
 - **`[health]`**: Host/container/hardware health monitoring profiles and intervals
 - **`[storage]`**: Recording paths, retention, pressure thresholds, MP4 options, thumbnails
 - **`[database]`**: SQLite path, startup check, backup interval/retention/verification
-- **`[web]`**: Port/bind/root, SSL, authentication/session/MFA/rate limits, transport selectors, caching, compression, thread pool
+- **`[web]`**: Port/bind/root, SSL, authentication/session/MFA/rate limits, transport selectors, compression, thread pool
 - **`[streams]`**: Runtime stream capacity (`max_streams`)
 - **`[models]`**: Detection model storage path
 - **`[api_detection]`**: External detection API URL, backend, format, threshold, buffer defaults

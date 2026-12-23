@@ -10,8 +10,8 @@ guide.
 ```c
 // Per-stream retention configuration (src/database/db_streams.c)
 typedef struct {
-    int retention_days;              // -1 global, 0 unlimited, >0 days
-    int detection_retention_days;    // -1 global, 0 unlimited, >0 days
+    int retention_days;              // -1 global, 0 disables age expiry, >0 days
+    int detection_retention_days;    // -1 global, 0 disables age expiry, >0 days
     uint64_t max_storage_mb;         // Storage quota in MB (0 = unlimited)
 } stream_retention_config_t;
 
@@ -82,7 +82,7 @@ Fields are optional and omitted fields keep their current value. Response
 }
 ```
 
-`-1` inherits the live global setting, `0` means unlimited retention, and a
+`-1` inherits the live global setting, `0` disables age-based expiry, and a
 positive number up to `365` sets a per-stream day limit. `max_storage_mb` must
 be a nonnegative integer.
 
@@ -132,9 +132,12 @@ Response `200 OK`:
 }
 ```
 
-A negative `retention_days` clears the override; `0` means indefinite retention;
-a positive value is the override in days. The returned integer reflects the
-converted input.
+A negative `retention_days` clears the override. Set it to `0` to disable
+age-based expiry for this recording, or use a positive number of days.
+
+**Quota cleanup can still delete an unprotected recording**, even with a zero
+or unexpired override. To keep a recording through quota cleanup, set
+`protected` to `true` using the protection endpoint above.
 
 #### Count Protected Recordings
 
@@ -262,8 +265,10 @@ ORDER BY CASE WHEN trigger_type = 'detection' THEN 1 ELSE 0 END ASC,
 LIMIT ?;
 ```
 
-Protected recordings are excluded by `protected = 0`; `retention_override_days
-= 0` never expires, and positive overrides expire against their own cutoff.
+This age-based query excludes protected recordings and zero-day overrides.
+For a positive override, both the stream cutoff and the override cutoff must
+have passed. Per-stream quota enforcement uses a separate query that sorts
+overrides later within a retention tier but still considers them for deletion.
 
 ### Stream Storage Usage
 
@@ -315,7 +320,7 @@ WHERE stream_name = ?
 }
 ```
 
-`-1` inherits the live global setting, `0` means unlimited retention, and a
+`-1` inherits the live global setting, `0` disables age-based expiry, and a
 positive number sets a per-stream day limit. New streams default to `-1`.
 
 ## Error Codes

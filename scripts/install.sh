@@ -423,7 +423,7 @@ Wants=network-online.target
 
 [Service]
 Type=forking
-PIDFile=/var/run/lightnvr/lightnvr.pid
+PIDFile=/var/run/lightnvr.pid
 User=root
 Group=root
 # Set environment variables for proper operation

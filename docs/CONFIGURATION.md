@@ -324,13 +324,6 @@ login_rate_limit_enabled = true
 login_rate_limit_max_attempts = 5
 login_rate_limit_window_seconds = 300
 web_compression_enabled = true
-web_use_minified_assets = true
-web_cache_max_age_html = 3600
-web_cache_max_age_css = 604800
-web_cache_max_age_js = 604800
-web_cache_max_age_images = 2592000
-web_cache_max_age_fonts = 2592000
-web_cache_max_age_default = 86400
 web_thread_pool_size = 8
 ```
 
@@ -341,7 +334,7 @@ web_thread_pool_size = 8
 - `ssl_cert_path`: PEM certificate file, leaf certificate first, followed by any intermediates
 - `ssl_key_path`: PEM private key for that certificate (unencrypted). If either file is missing, unreadable or does not match the other, LightNVR does not start the web server; it never falls back to plain HTTP.
 - `auth_enabled`: Whether to enable authentication for the web interface
-- `username`: Username for web interface authentication
+- `username`: Legacy setting. The initial database account is always named `admin`. Manage user accounts on the **Users** page.
 - `password`: Password used **only** when the admin account is first created. If unset, the account is created as `admin` / `admin` — see the warning below. Once the account exists this setting is ignored; passwords live in the database and are changed from the **Users** page.
 - `auth_timeout_hours`: Session timeout in hours (default: 24)
 - `audio_disabled`: Instance-wide compliance policy (default: false). When true,
@@ -369,8 +362,10 @@ web_thread_pool_size = 8
 - `auto_disabled`: Hide the **Auto** view and use the first enabled transport instead (default: false).
 - `default_playback_transport`: Transport profile given to new streams: `auto` (default), `webrtc_only`, `mse_only`, `hls_only`, `webrtc_then_mse`, or `mse_then_hls`. Unknown values fall back to `auto`.
 - `web_compression_enabled`: Compress compressible web responses (default: true).
-- `web_use_minified_assets`: Serve minified web assets when the build provides them (default: true).
-- `web_cache_max_age_html`, `web_cache_max_age_css`, `web_cache_max_age_js`, `web_cache_max_age_images`, `web_cache_max_age_fonts`, `web_cache_max_age_default`: Static asset cache lifetimes in seconds (defaults: 3600 for HTML, 604800 for CSS/JS, 2592000 for images/fonts, 86400 for other assets). Negative values clamp to 0.
+- The INI parser accepts and saves the legacy `web_use_minified_assets` and
+  `web_cache_max_age_*` keys. The libuv server ignores them when serving files.
+  The frontend build determines minification. Configure static asset cache
+  lifetimes at the reverse proxy if needed.
 - `demo_mode`: Give unauthenticated visitors **viewer** access (default: false). Intended for public demonstration instances; never enable it on a recorder with private cameras.
 
 Slow-request logs distinguish `HTTP worker queue wait`, `handler execution`,

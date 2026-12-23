@@ -436,7 +436,7 @@ the variable is ignored (the log says so at debug level). Booleans accept
 | `LIGHTNVR_WEB_BIND_IP` | `[web] bind_ip` |
 | `LIGHTNVR_WEB_SSL_ENABLED`, `LIGHTNVR_WEB_SSL_CERT_PATH`, `LIGHTNVR_WEB_SSL_KEY_PATH` | `[web] ssl_enabled`, `ssl_cert_path`, `ssl_key_path` |
 | `LIGHTNVR_WEB_AUTH_ENABLED` | `[web] auth_enabled` |
-| `LIGHTNVR_WEB_USERNAME` | `[web] username` |
+| `LIGHTNVR_WEB_USERNAME` | Legacy `[web] username` setting. The initial database account is always `admin`. |
 | `LIGHTNVR_WEB_TRUSTED_PROXY_CIDRS` | `[web] trusted_proxy_cidrs` |
 | `LIGHTNVR_DEMO_MODE` | `[web] demo_mode` — grants unauthenticated viewer access |
 | `LIGHTNVR_AUDIO_DISABLED` | `[web] audio_disabled` |
