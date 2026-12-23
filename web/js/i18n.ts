@@ -114,7 +114,9 @@ export function getBrowserPreferredLocale() {
 function getStoredLocalePreference() {
   try {
     const stored = localStorage.getItem(LOCALE_STORAGE_KEY);
-    return stored ? resolveSupportedLocale(stored) : null;
+    const normalized = normalizeLocaleCode(stored).toLowerCase();
+    if (!normalized || normalized === AUTO_LOCALE) return null;
+    return resolveSupportedLocale(stored);
   } catch {
     return null;
   }
@@ -153,7 +155,13 @@ async function fetchTranslations(locale: string) {
 
   const request = fetch(getLocalesUrl(`${locale}.json`), { cache: 'no-cache' })
     .then((response) => response.ok ? response.json() : null)
-    .catch(() => null);
+    .catch(() => null)
+    .then((data) => {
+      if (!data && translationsCache.get(locale) === request) {
+        translationsCache.delete(locale);
+      }
+      return data;
+    });
 
   translationsCache.set(locale, request);
   return request;
@@ -248,7 +256,10 @@ export async function initI18n() {
 
 export async function setLocalePreference(preference?: string | null): Promise<string> {
   await loadManifest();
-  localePreference = preference ? resolveSupportedLocale(preference) : null;
+  const normalizedPreference = normalizeLocaleCode(preference).toLowerCase();
+  localePreference = normalizedPreference && normalizedPreference !== AUTO_LOCALE
+    ? resolveSupportedLocale(preference)
+    : null;
   persistLocalePreference(localePreference);
   return applyLocale(localePreference || getBrowserPreferredLocale());
 }
@@ -279,7 +290,10 @@ export function t(key: string, params?: TranslationParams): string;
 /** @deprecated t() has no fallback argument. A string here is not used as the text; see StreamsView.tsx. */
 export function t(key: string, ignored: string): string;
 export function t(key: string, params: TranslationParams | string = {}): string {
-  const template = translations[key] || key;
+  const rawTemplate = Object.prototype.hasOwnProperty.call(translations, key)
+    ? translations[key]
+    : undefined;
+  const template = typeof rawTemplate === 'string' ? rawTemplate : key;
   return template.replace(/\{([^}]+)\}/g, (_, name: string) => {
     const value = (params as TranslationParams)[name.trim()];
     return value === undefined || value === null ? '' : String(value);
