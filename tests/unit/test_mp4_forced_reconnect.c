@@ -69,7 +69,6 @@ int __wrap_record_segment(const char *url, const char *path, int duration, int a
         segment->pending_video_keyframe = av_packet_alloc();
         TEST_ASSERT_NOT_NULL(segment->pending_video_keyframe);
         TEST_ASSERT_EQUAL_INT(0, av_new_packet(segment->pending_video_keyframe, 16));
-        reader.retry_count = 4;
         reader.video_params_detected = true;
         prime_flushed_encoder(writer.stream_name);
         if (toggle_audio) {
@@ -147,12 +146,14 @@ void tearDown(void) {
 }
 
 static void test_reconnect_discards_old_session_and_resumes_audio(void) {
+    reader.retry_count = 4;
     mp4_writer_rtsp_thread(&reader);
     TEST_ASSERT_EQUAL_INT(2, segment_calls);
     TEST_ASSERT_EQUAL_INT(6, reconnect_waits);
 }
 
 static void test_reconnect_without_demuxer_still_resets_flushed_audio(void) {
+    reader.retry_count = 4;
     start_without_input = true;
     prime_flushed_encoder(writer.stream_name);
     atomic_store(&reader.force_reconnect, 1);
