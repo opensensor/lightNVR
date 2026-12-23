@@ -2,14 +2,15 @@
  * useVideoZoom — digital (client-side) zoom for a video surface.
  *
  * Adds scroll-wheel zoom on desktop and pinch-to-zoom on touch, with
- * drag-to-pan once zoomed in (#465, #453). Purely client-side CSS on the video
+ * drag-to-pan once zoomed in (#465, #453). Client-side zoom on the video
  * element: no extra bandwidth, no server round-trip, and it works the same for
  * WebRTC live view and recorded timeline playback.
  *
  * Usage:
  *   const zoom = useVideoZoom();
  *   <div ref={zoom.containerRef} style={{ position: 'relative', overflow: 'hidden' }}>
- *     <video style={{ objectViewBox: zoom.objectViewBox, transform: zoom.transform, transformOrigin: 'center center' }} />
+ *     <video style={{ transform: zoom.transform, transformOrigin: 'center center' }} />
+ *     {zoom.canvasRef && <canvas className="fullscreen-zoom" ref={zoom.canvasRef} aria-hidden="true" />}
  *   </div>
  *
  * The hook owns no DOM of its own — the caller decides where the transform and
@@ -18,7 +19,7 @@
 
 import { useCallback, useEffect, useLayoutEffect, useRef, useState } from 'preact/hooks';
 import type { RefObject } from 'preact';
-import { PSEUDO_FULLSCREEN_EVENT } from './fullscreenApi.ts';
+import { getNativeFullscreenElement, PSEUDO_FULLSCREEN_EVENT } from './fullscreenApi.ts';
 
 export const MIN_ZOOM_SCALE = 1;
 export const MAX_ZOOM_SCALE = 8;
@@ -60,7 +61,7 @@ export interface VideoZoom {
   offset: ZoomPoint;
   isZoomed: boolean;
   transform: string;
-  objectViewBox: string;
+  canvasRef: RefObject<HTMLCanvasElement | null> | null;
   touchAction: 'none' | 'pan-y';
   reset: () => void;
   zoomBy: (factor: number) => void;
@@ -110,6 +111,14 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
 
   const isZoomed = scale > MIN_ZOOM_SCALE + ZOOM_EPSILON;
 
+  const [fullscreen, setFullscreen] = useState(false);
+  const syncFullscreen = useCallback(() => {
+    const container = containerRef.current;
+    setFullscreen(Boolean(container && (
+      getNativeFullscreenElement()?.contains(container) || container.closest('#live-page.fullscreen-mode')
+    )));
+  }, []);
+
   const reset = useCallback(() => {
     setScale(MIN_ZOOM_SCALE);
     setOffset({ x: 0, y: 0 });
@@ -146,9 +155,11 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
       y: cursorY - (cursorY - current.y) * ratio,
     };
 
+    // Avoid even one render at a large CSS scale on the first wheel event.
+    if (currentScale <= MIN_ZOOM_SCALE + ZOOM_EPSILON) syncFullscreen();
     setScale(nextScale);
     setOffset(clampOffset(next, nextScale, rect));
-  }, [maxScale]);
+  }, [maxScale, syncFullscreen]);
 
   const zoomBy = useCallback((factor: number) => {
     const container = containerRef.current;
@@ -319,55 +330,77 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
     if (!enabled && scaleRef.current !== MIN_ZOOM_SCALE) reset();
   }, [enabled, reset]);
 
-  // At 8× a transformed fullscreen 4K video spans 30720 CSS pixels.
-  // Crop the source frame instead so the compositor only needs a viewport-sized
-  // video layer (#1876). Keep the transform for ordinary tiles and older browsers.
-  const [frame, setFrame] = useState<{ width: number; height: number; fitWidth: number; fitHeight: number } | null>(null);
+  // A CSS crop can still be composited as a scaled hardware video surface
+  // (#1876). Keep the decoder layer at 1x and draw only the visible source
+  // rectangle into a viewport-sized canvas while fullscreen zoom is active.
+  const canvasRef = useRef<HTMLCanvasElement>(null);
+  const redrawRef = useRef<(() => void) | null>(null);
   useLayoutEffect(() => {
     const container = containerRef.current;
-    const video = container?.querySelector('video');
-    if (!isZoomed || !container || !video || typeof CSS === 'undefined' ||
-        !CSS.supports('object-view-box', 'inset(25%)')) return;
-
-    const measure = () => {
-      const { videoWidth, videoHeight, clientWidth: width, clientHeight: height } = video;
-      if (!container.matches(':fullscreen, .pseudo-native-fullscreen') ||
-          !videoWidth || !videoHeight || !width || !height) {
-        setFrame(null);
-        return;
-      }
-      // Single-camera fullscreen uses object-fit: contain. Include the bars
-      // in the viewport so the point under the pointer stays fixed.
-      const fit = Math.min(width / videoWidth, height / videoHeight);
-      setFrame({ width, height, fitWidth: videoWidth * fit, fitHeight: videoHeight * fit });
-    };
-    measure();
-    const observer = new ResizeObserver(measure);
-    observer.observe(video);
-    video.addEventListener('resize', measure);
-    document.addEventListener('fullscreenchange', measure);
-    document.addEventListener(PSEUDO_FULLSCREEN_EVENT, measure);
+    if (!isZoomed || !container) return;
+    const page = container.closest('#live-page');
+    const events = ['fullscreenchange', 'webkitfullscreenchange', PSEUDO_FULLSCREEN_EVENT];
+    events.forEach(event => document.addEventListener(event, syncFullscreen));
+    const observer = new MutationObserver(syncFullscreen);
+    if (page) observer.observe(page, { attributes: true, attributeFilter: ['class'] });
     return () => {
       observer.disconnect();
-      video.removeEventListener('resize', measure);
-      document.removeEventListener('fullscreenchange', measure);
-      document.removeEventListener(PSEUDO_FULLSCREEN_EVENT, measure);
-      setFrame(null);
+      events.forEach(event => document.removeEventListener(event, syncFullscreen));
     };
-  }, [isZoomed]);
+  }, [isZoomed, syncFullscreen]);
 
-  let objectViewBox = '';
-  if (isZoomed && frame) {
-    const x = scale * frame.fitWidth;
-    const y = scale * frame.fitHeight;
-    const left = 50 - (frame.width / 2 + offset.x) * 100 / x;
-    const right = 50 - (frame.width / 2 - offset.x) * 100 / x;
-    const top = 50 - (frame.height / 2 + offset.y) * 100 / y;
-    const bottom = 50 - (frame.height / 2 - offset.y) * 100 / y;
-    objectViewBox = `inset(${top}% ${right}% ${bottom}% ${left}%)`;
-  }
+  const crop = isZoomed && fullscreen;
+  useLayoutEffect(() => {
+    const video = containerRef.current?.querySelector('video');
+    const canvas = canvasRef.current;
+    if (!crop || !video || !canvas) return;
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
 
-  const transform = isZoomed && !objectViewBox
+    const draw = () => {
+      const { videoWidth: vw, videoHeight: vh, clientWidth: w, clientHeight: h } = video;
+      if (video.readyState < 2 || !vw || !vh || !w || !h) {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        return;
+      }
+      if (canvas.width !== w) canvas.width = w;
+      if (canvas.height !== h) canvas.height = h;
+      // Match the grid's Fit/Fill setting. Out-of-frame coordinates are
+      // clipped proportionally, leaving the original letterboxing black.
+      const fitRatio = getComputedStyle(video).objectFit === 'cover' ? Math.max : Math.min;
+      const fit = fitRatio(w / vw, h / vh) * scaleRef.current;
+      const sx = vw / 2 - (w / 2 + offsetRef.current.x) / fit;
+      const sy = vh / 2 - (h / 2 + offsetRef.current.y) / fit;
+      ctx.fillStyle = 'black';
+      ctx.fillRect(0, 0, w, h);
+      ctx.drawImage(video, sx, sy, w / fit, h / fit, 0, 0, w, h);
+    };
+
+    // Also redraw a paused frame when panning or resizing.
+    const observer = new ResizeObserver(draw);
+    observer.observe(video);
+    video.addEventListener('emptied', draw);
+    const onFrame = () => {
+      draw();
+      id = schedule(onFrame);
+    };
+    const schedule = video.requestVideoFrameCallback?.bind(video) ?? requestAnimationFrame;
+    let id = schedule(onFrame);
+    redrawRef.current = draw;
+    return () => {
+      redrawRef.current = null;
+      if (video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(id);
+      else cancelAnimationFrame(id);
+      observer.disconnect();
+      video.removeEventListener('emptied', draw);
+    };
+  }, [crop]);
+
+  useLayoutEffect(() => {
+    redrawRef.current?.();
+  }, [crop, scale, offset]);
+
+  const transform = isZoomed && !crop
     ? `translate(${offset.x}px, ${offset.y}px) scale(${scale})`
     : '';
 
@@ -377,7 +410,7 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
     offset,
     isZoomed,
     transform,
-    objectViewBox,
+    canvasRef: crop ? canvasRef : null,
     touchAction: isZoomed ? 'none' : 'pan-y',
     reset,
     zoomBy,
