@@ -87,6 +87,7 @@ static void call_detection_results(const char *query, int status) {
 static void test_detection_range_decodes_names_and_ignores_other_fields(void) {
     call_detection_results("other&st%61rt=10&end=11", 200);
     call_detection_results("other&end=11&start=10", 200);
+    call_detection_results("other&st%61rt=12&end=11", 400);
 }
 
 static void test_detection_range_rejects_missing_recognized_values(void) {
