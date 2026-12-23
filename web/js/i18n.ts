@@ -58,7 +58,7 @@ let currentLocale: string = DEFAULT_LOCALE;
 let localePreference: string | null = null;
 const RTL_LANGUAGES = new Set(['ar', 'he', 'fa', 'ur']);
 let translations: TranslationTable = {};
-let languageChangeListenerRegistered = false;
+let languageChangeTarget: Window | null = null;
 let translationsCache = new Map<string, Promise<TranslationTable | null>>();
 
 const listeners = new Set<() => void>();
@@ -246,12 +246,12 @@ function handleLanguageChange() {
 }
 
 function ensureLanguageChangeListener() {
-  if (languageChangeListenerRegistered || typeof window === 'undefined') {
+  if (languageChangeTarget || typeof window === 'undefined') {
     return;
   }
 
   window.addEventListener('languagechange', handleLanguageChange);
-  languageChangeListenerRegistered = true;
+  languageChangeTarget = window;
 }
 
 export async function initI18n() {
@@ -384,7 +384,8 @@ export function __resetI18nStateForTests() {
   currentLocale = DEFAULT_LOCALE;
   localePreference = null;
   translations = {};
-  languageChangeListenerRegistered = false;
+  languageChangeTarget?.removeEventListener('languagechange', handleLanguageChange);
+  languageChangeTarget = null;
   translationsCache = new Map();
   listeners.clear();
 }
