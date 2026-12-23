@@ -350,7 +350,9 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                 size_t video_qmark_len = strlen(video_qmark);
                 size_t video_amp_len = strlen(video_amp);
 
+                const char *query_start = strchr(thread_ctx->rtsp_url, '?');
                 bool ends_with_video_qmark = (url_len >= video_qmark_len &&
+                    query_start == thread_ctx->rtsp_url + url_len - video_qmark_len &&
                     strcmp(thread_ctx->rtsp_url + url_len - video_qmark_len, video_qmark) == 0);
                 bool ends_with_video_amp = (url_len >= video_amp_len &&
                     strcmp(thread_ctx->rtsp_url + url_len - video_amp_len, video_amp) == 0);

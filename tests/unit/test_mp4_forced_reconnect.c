@@ -10,6 +10,7 @@ static AVPacket *pcm, *aac;
 static int segment_calls, reconnect_waits;
 static bool start_without_input;
 static bool toggle_audio;
+static char last_recorded_url[256];
 
 static void prime_flushed_encoder(const char *name) {
     TEST_ASSERT_EQUAL_INT(0, transcode_audio_packet(name, pcm, aac, audio_input->streams[0]));
@@ -58,8 +59,9 @@ int __wrap_record_segment(const char *url, const char *path, int duration, int a
     AVFormatContext **input, segment_info_t *segment,
     record_segment_started_cb started, record_segment_activity_cb activity,
     void *opaque, atomic_int *shutdown_flag) {
-    (void)url; (void)path; (void)duration; (void)started;
+    (void)path; (void)duration; (void)started;
     (void)activity; (void)opaque; (void)shutdown_flag;
+    safe_strcpy(last_recorded_url, url, sizeof(last_recorded_url), 0);
     segment_calls++;
     TEST_ASSERT_LESS_OR_EQUAL_INT(2, segment_calls);
     if (segment_calls == 1 && !start_without_input) {
@@ -129,6 +131,7 @@ void setUp(void) {
     memset(pcm->data, 0xd5, pcm->size);
     pcm->pts = pcm->dts = 0;
     segment_calls = reconnect_waits = 0;
+    last_recorded_url[0] = '\0';
     start_without_input = false;
     toggle_audio = false;
     prime_flushed_encoder("other-camera");
@@ -162,6 +165,36 @@ static void test_reconnect_without_demuxer_still_resets_flushed_audio(void) {
     TEST_ASSERT_EQUAL_INT(6, reconnect_waits);
 }
 
+static void test_audio_disable_appends_video_to_existing_query(void) {
+    toggle_audio = true;
+    strcpy(reader.rtsp_url, "rtsp://localhost:8554/test?foo=bar");
+    mp4_writer_rtsp_thread(&reader);
+    TEST_ASSERT_EQUAL_INT(2, segment_calls);
+    TEST_ASSERT_EQUAL_STRING("rtsp://localhost:8554/test?foo=bar&video", last_recorded_url);
+}
+
+static void test_audio_enable_strips_amp_video_selector(void) {
+    toggle_audio = true;
+    start_without_input = true;
+    writer.has_audio = 0;
+    strcpy(reader.rtsp_url, "rtsp://localhost:8554/test?foo=bar&video");
+    prime_flushed_encoder(writer.stream_name);
+    mp4_writer_rtsp_thread(&reader);
+    TEST_ASSERT_EQUAL_INT(1, segment_calls);
+    TEST_ASSERT_EQUAL_STRING("rtsp://localhost:8554/test?foo=bar", last_recorded_url);
+}
+
+static void test_audio_enable_preserves_embedded_video_text(void) {
+    toggle_audio = true;
+    start_without_input = true;
+    writer.has_audio = 0;
+    strcpy(reader.rtsp_url, "rtsp://localhost:8554/test?next=?video");
+    prime_flushed_encoder(writer.stream_name);
+    mp4_writer_rtsp_thread(&reader);
+    TEST_ASSERT_EQUAL_INT(1, segment_calls);
+    TEST_ASSERT_EQUAL_STRING("rtsp://localhost:8554/test?next=?video", last_recorded_url);
+}
+
 static void test_audio_toggle_resets_encoder_and_restages_voice_preference(void) {
     toggle_audio = true;
     mp4_writer_rtsp_thread(&reader);
@@ -180,6 +213,9 @@ static void test_enabling_audio_without_input_resets_flushed_encoder(void) {
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_enabling_audio_without_input_resets_flushed_encoder);
+    RUN_TEST(test_audio_disable_appends_video_to_existing_query);
+    RUN_TEST(test_audio_enable_strips_amp_video_selector);
+    RUN_TEST(test_audio_enable_preserves_embedded_video_text);
     RUN_TEST(test_audio_toggle_resets_encoder_and_restages_voice_preference);
     RUN_TEST(test_reconnect_discards_old_session_and_resumes_audio);
     RUN_TEST(test_reconnect_without_demuxer_still_resets_flushed_audio);
