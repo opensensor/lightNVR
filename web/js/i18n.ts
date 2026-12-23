@@ -101,24 +101,17 @@ export function resolveSupportedLocale(candidates: string | readonly string[] | 
     // Preserve Chinese script preferences before generic base-language fallback.
     // Example: zh-Hant / zh-Hant-TW should prefer Traditional Chinese locales.
     if (candidateLanguage === 'zh') {
-      const nonLanguageParts = candidateParts.slice(1);
-      const scriptPart = nonLanguageParts.find((part) => /^[A-Za-z]{4}$/.test(part));
-      const script = scriptPart?.toLowerCase();
-      const regionPart = nonLanguageParts.find((part) => /^[A-Za-z]{2}$/.test(part) || /^\d{3}$/.test(part));
-      const region = regionPart?.toLowerCase();
-
-      const preferredChineseLocale =
-        script === 'hant'
-          ? supportedLower.get('zh-tw') || supportedLower.get('zh-hant')
-          : script === 'hans'
-            ? supportedLower.get('zh-cn') || supportedLower.get('zh-hans') ||
-              supportedLower.get('zh')
-            : region === 'tw' || region === 'hk' || region === 'mo'
-              ? supportedLower.get('zh-tw') || supportedLower.get('zh-hant')
-              : region === 'cn' || region === 'sg'
-                ? supportedLower.get('zh-cn') || supportedLower.get('zh-hans') ||
-                  supportedLower.get('zh')
-                : undefined;
+      // Read only the script and region positions, ignoring extension values.
+      const first = candidateParts[1]?.toLowerCase();
+      const script = first && /^[a-z]{4}$/.test(first) ? first : undefined;
+      const region = candidateParts[script ? 2 : 1]?.toLowerCase();
+      let preferredChineseLocale: string | undefined;
+      if (script === 'hant' || (script !== 'hans' && (region === 'tw' || region === 'hk' || region === 'mo'))) {
+        preferredChineseLocale = supportedLower.get('zh-tw') || supportedLower.get('zh-hant');
+      } else if (script === 'hans' || region === 'cn' || region === 'sg') {
+        preferredChineseLocale = supportedLower.get('zh-cn') || supportedLower.get('zh-hans') ||
+          supportedLower.get('zh');
+      }
       if (preferredChineseLocale) {
         return preferredChineseLocale;
       }
