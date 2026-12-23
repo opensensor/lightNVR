@@ -344,7 +344,10 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
     const events = ['fullscreenchange', 'webkitfullscreenchange', PSEUDO_FULLSCREEN_EVENT];
     events.forEach(event => document.addEventListener(event, syncFullscreen));
     const observer = new MutationObserver(syncFullscreen);
-    if (page) observer.observe(page, { attributes: true, attributeFilter: ['class'] });
+    // The fallback class can change without a native fullscreen event.
+    const options = { attributes: true, attributeFilter: ['class'] };
+    observer.observe(container, options);
+    if (page) observer.observe(page, options);
     return () => {
       observer.disconnect();
       events.forEach(event => document.removeEventListener(event, syncFullscreen));
