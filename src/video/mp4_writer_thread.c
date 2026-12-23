@@ -351,34 +351,84 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                 size_t video_amp_len = strlen(video_amp);
 
                 const char *query_start = strchr(thread_ctx->rtsp_url, '?');
-                bool ends_with_video_qmark = (url_len >= video_qmark_len &&
-                    query_start == thread_ctx->rtsp_url + url_len - video_qmark_len &&
-                    strcmp(thread_ctx->rtsp_url + url_len - video_qmark_len, video_qmark) == 0);
-                bool ends_with_video_amp = (query_start != NULL &&
-                    url_len >= video_amp_len &&
-                    strcmp(thread_ctx->rtsp_url + url_len - video_amp_len, video_amp) == 0);
-                bool ends_with_video = (ends_with_video_qmark || ends_with_video_amp);
+                bool has_video_token = false;
 
-                if (has_audio && ends_with_video && is_go2rtc_url) {
-                    // Audio enabled: strip trailing video selector so go2rtc delivers audio+video.
-                    if (ends_with_video_qmark) {
-                        thread_ctx->rtsp_url[url_len - video_qmark_len] = '\0';
-                    } else {
-                        thread_ctx->rtsp_url[url_len - video_amp_len] = '\0';
-                    }
-                    log_info("Removed video selector suffix from RTSP URL for stream %s (audio now enabled)",
-                             stream_name);
-                } else if (!has_audio && !ends_with_video && is_go2rtc_url) {
-                    // Audio disabled on a go2rtc URL: append video selector as a query token,
-                    // preserving existing query parameters.
-                    const char *video_token = (strchr(thread_ctx->rtsp_url, '?') == NULL) ? "?video" : "&video";
-                    size_t token_len = strlen(video_token);
+                if (is_go2rtc_url) {
+                    if (query_start != NULL) {
+                        char rebuilt_url[sizeof(thread_ctx->rtsp_url)];
+                        char query_buf[sizeof(thread_ctx->rtsp_url)];
+                        size_t base_len = (size_t)(query_start - thread_ctx->rtsp_url);
+                        bool changed = false;
 
-                    if (url_len + token_len < sizeof(thread_ctx->rtsp_url)) {
-                        safe_strcat(thread_ctx->rtsp_url, video_token,
-                                sizeof(thread_ctx->rtsp_url));
-                        log_info("Appended video selector suffix to RTSP URL for stream %s (audio now disabled)",
-                                 stream_name);
+                        if (base_len < sizeof(rebuilt_url)) {
+                            memcpy(rebuilt_url, thread_ctx->rtsp_url, base_len);
+                            rebuilt_url[base_len] = '\0';
+
+                            safe_strcpy(query_buf, query_start + 1, sizeof(query_buf), 0);
+
+                            char *saveptr = NULL;
+                            char *token = strtok_r(query_buf, "&", &saveptr);
+                            bool first_out = true;
+
+                            while (token != NULL) {
+                                bool is_video_token = (strcmp(token, "video") == 0);
+                                if (is_video_token) {
+                                    has_video_token = true;
+                                }
+
+                                if (!(has_audio && is_video_token)) {
+                                    if (first_out) {
+                                        if (strlen(rebuilt_url) + 1 < sizeof(rebuilt_url)) {
+                                            safe_strcat(rebuilt_url, "?", sizeof(rebuilt_url));
+                                        }
+                                        first_out = false;
+                                    } else {
+                                        if (strlen(rebuilt_url) + 1 < sizeof(rebuilt_url)) {
+                                            safe_strcat(rebuilt_url, "&", sizeof(rebuilt_url));
+                                        }
+                                    }
+
+                                    if (strlen(rebuilt_url) + strlen(token) < sizeof(rebuilt_url)) {
+                                        safe_strcat(rebuilt_url, token, sizeof(rebuilt_url));
+                                    }
+                                } else {
+                                    changed = true;
+                                }
+
+                                token = strtok_r(NULL, "&", &saveptr);
+                            }
+
+                            if (!has_audio && !has_video_token) {
+                                if (first_out) {
+                                    if (strlen(rebuilt_url) + strlen("?video") < sizeof(rebuilt_url)) {
+                                        safe_strcat(rebuilt_url, "?video", sizeof(rebuilt_url));
+                                        changed = true;
+                                    }
+                                } else {
+                                    if (strlen(rebuilt_url) + strlen("&video") < sizeof(rebuilt_url)) {
+                                        safe_strcat(rebuilt_url, "&video", sizeof(rebuilt_url));
+                                        changed = true;
+                                    }
+                                }
+                            }
+
+                            if (changed) {
+                                safe_strcpy(thread_ctx->rtsp_url, rebuilt_url, sizeof(thread_ctx->rtsp_url), 0);
+                                if (has_audio) {
+                                    log_info("Removed video selector token from RTSP URL for stream %s (audio now enabled)",
+                                             stream_name);
+                                } else {
+                                    log_info("Appended video selector token to RTSP URL for stream %s (audio now disabled)",
+                                             stream_name);
+                                }
+                            }
+                        }
+                    } else if (!has_audio) {
+                        if (url_len + strlen("?video") < sizeof(thread_ctx->rtsp_url)) {
+                            safe_strcat(thread_ctx->rtsp_url, "?video", sizeof(thread_ctx->rtsp_url));
+                            log_info("Appended video selector token to RTSP URL for stream %s (audio now disabled)",
+                                     stream_name);
+                        }
                     }
                 }
 
