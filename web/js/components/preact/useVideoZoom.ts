@@ -381,9 +381,18 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
       ctx.drawImage(video, sx, sy, w / fit, h / fit, 0, 0, w, h);
     };
 
-    // Also redraw a paused frame when panning or resizing.
+    // Also redraw a paused frame when panning/resizing or when fit mode changes.
     const observer = new ResizeObserver(draw);
     observer.observe(video);
+    const fitObserver = new MutationObserver((mutations) => {
+      for (const mutation of mutations) {
+        if (mutation.type === 'attributes' && (mutation.attributeName === 'style' || mutation.attributeName === 'class')) {
+          draw();
+          break;
+        }
+      }
+    });
+    fitObserver.observe(video, { attributes: true, attributeFilter: ['style', 'class'] });
     video.addEventListener('emptied', draw);
     const onFrame = () => {
       draw();
@@ -397,6 +406,7 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
       if (video.cancelVideoFrameCallback) video.cancelVideoFrameCallback(id);
       else cancelAnimationFrame(id);
       observer.disconnect();
+      fitObserver.disconnect();
       video.removeEventListener('emptied', draw);
     };
   }, [crop]);
