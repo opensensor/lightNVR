@@ -153,7 +153,13 @@ async function fetchTranslations(locale: string) {
 
   const request = fetch(getLocalesUrl(`${locale}.json`), { cache: 'no-cache' })
     .then((response) => response.ok ? response.json() : null)
-    .catch(() => null);
+    .catch(() => null)
+    .then((data) => {
+      if (!data) {
+        translationsCache.delete(locale);
+      }
+      return data;
+    });
 
   translationsCache.set(locale, request);
   return request;
