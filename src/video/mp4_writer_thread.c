@@ -341,26 +341,42 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                 // "127.0.0.1") the URL has "?video" appended when audio is
                 // disabled to request a video-only RTSP track.  We must
                 // add/remove that suffix whenever the audio setting changes.
-                const char *video_suffix = "?video";
                 size_t url_len = strlen(thread_ctx->rtsp_url);
-                size_t suffix_len = strlen(video_suffix);
-                bool ends_with_video = (url_len > suffix_len &&
-                    strcmp(thread_ctx->rtsp_url + url_len - suffix_len, video_suffix) == 0);
                 bool is_go2rtc_url = (strstr(thread_ctx->rtsp_url, "localhost") != NULL ||
                                       strstr(thread_ctx->rtsp_url, "127.0.0.1") != NULL);
 
+                const char *video_qmark = "?video";
+                const char *video_amp = "&video";
+                size_t video_qmark_len = strlen(video_qmark);
+                size_t video_amp_len = strlen(video_amp);
+
+                const char *query_start = strchr(thread_ctx->rtsp_url, '?');
+                bool ends_with_video_qmark = (url_len >= video_qmark_len &&
+                    query_start == thread_ctx->rtsp_url + url_len - video_qmark_len &&
+                    strcmp(thread_ctx->rtsp_url + url_len - video_qmark_len, video_qmark) == 0);
+                bool ends_with_video_amp = (url_len >= video_amp_len &&
+                    strcmp(thread_ctx->rtsp_url + url_len - video_amp_len, video_amp) == 0);
+                bool ends_with_video = (ends_with_video_qmark || ends_with_video_amp);
+
                 if (has_audio && ends_with_video && is_go2rtc_url) {
-                    // Audio enabled: strip ?video so go2rtc delivers audio+video
-                    thread_ctx->rtsp_url[url_len - suffix_len] = '\0';
-                    log_info("Removed ?video suffix from RTSP URL for stream %s (audio now enabled)",
+                    // Audio enabled: strip trailing video selector so go2rtc delivers audio+video.
+                    if (ends_with_video_qmark) {
+                        thread_ctx->rtsp_url[url_len - video_qmark_len] = '\0';
+                    } else {
+                        thread_ctx->rtsp_url[url_len - video_amp_len] = '\0';
+                    }
+                    log_info("Removed video selector suffix from RTSP URL for stream %s (audio now enabled)",
                              stream_name);
                 } else if (!has_audio && !ends_with_video && is_go2rtc_url) {
-                    // Audio disabled on a go2rtc URL: append ?video to request
-                    // video-only and avoid phantom audio track issues.
-                    if (url_len + suffix_len < sizeof(thread_ctx->rtsp_url)) {
-                        safe_strcat(thread_ctx->rtsp_url, video_suffix,
+                    // Audio disabled on a go2rtc URL: append video selector as a query token,
+                    // preserving existing query parameters.
+                    const char *video_token = (strchr(thread_ctx->rtsp_url, '?') == NULL) ? "?video" : "&video";
+                    size_t token_len = strlen(video_token);
+
+                    if (url_len + token_len < sizeof(thread_ctx->rtsp_url)) {
+                        safe_strcat(thread_ctx->rtsp_url, video_token,
                                 sizeof(thread_ctx->rtsp_url));
-                        log_info("Appended ?video suffix to RTSP URL for stream %s (audio now disabled)",
+                        log_info("Appended video selector suffix to RTSP URL for stream %s (audio now disabled)",
                                  stream_name);
                     }
                 }
@@ -601,6 +617,9 @@ static void *mp4_writer_rtsp_thread(void *arg) {
             thread_ctx->video_params_detected = false;
             memset(&thread_ctx->segment_info.fps_measurement, 0,
                    sizeof(thread_ctx->segment_info.fps_measurement));
+            // Reset connection-scoped audio transcoder state as well so retries
+            // do not reuse encoder/session state from the failed connection.
+            cleanup_audio_transcoder(stream_name);
 
             // "404 Not Found" from rtsp://localhost:<port>/<stream> means go2rtc
             // cannot produce media for this stream right now (missing entry or
