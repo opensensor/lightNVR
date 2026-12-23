@@ -96,7 +96,7 @@ export function resolveSupportedLocale(candidates: string | readonly string[] | 
     }
 
     const candidateParts = candidate.split('-').filter(Boolean);
-    const candidateLanguage = candidateParts[0]!.toLowerCase();
+    const candidateLanguage = (candidateParts[0] ?? '').toLowerCase();
 
     // Preserve Chinese script preferences before generic base-language fallback.
     // Example: zh-Hant / zh-Hant-TW should prefer Traditional Chinese locales.
@@ -105,9 +105,10 @@ export function resolveSupportedLocale(candidates: string | readonly string[] | 
       const script = scriptPart?.toLowerCase();
       const preferredChineseLocale =
         script === 'hant'
-          ? supportedLower.get('zh-tw')
+          ? supportedLower.get('zh-tw') || supportedLower.get('zh-hant')
           : script === 'hans'
-            ? supportedLower.get('zh-cn')
+            ? supportedLower.get('zh-cn') || supportedLower.get('zh-hans') ||
+              supportedLower.get('zh')
             : undefined;
       if (preferredChineseLocale) {
         return preferredChineseLocale;
