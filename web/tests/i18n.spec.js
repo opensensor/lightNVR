@@ -42,6 +42,7 @@ test('Filipino is selectable and has a flag and valid translation placeholders',
     path.resolve(__dirname, '../public/locales/en.json'), 'utf8',
   ));
   const placeholders = (value) => (value.match(/\{[^}]+\}/g) || []).sort();
+  expect(Object.keys(filCatalog).sort()).toEqual(Object.keys(englishCatalog).sort());
   for (const [key, value] of Object.entries(filCatalog)) {
     expect(englishCatalog).toHaveProperty([key]);
     expect(typeof value).toBe('string');
