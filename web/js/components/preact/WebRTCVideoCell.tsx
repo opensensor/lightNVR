@@ -1560,7 +1560,7 @@ export function WebRTCVideoCell({
           aria-label={t('live.resetZoom')}
           style={{
             position: 'absolute',
-            bottom: '10px',
+            top: '10px',
             insetInlineEnd: '10px',
             padding: '4px 8px',
             backgroundColor: 'rgba(0, 0, 0, 0.6)',
