@@ -12,10 +12,28 @@
 #include "database/db_core.h"
 #include "database/db_streams.h"
 #include "utils/strings.h"
+#include "web/api_handlers.h"
 #include "web/api_handlers_detection_engines.h"
+#include "web/httpd_utils.h"
 #include "web/request_response.h"
 
 #define TEST_DB_PATH "/tmp/lightnvr_unit_api_detection_engines.db"
+
+int __wrap_httpd_authorize_stream_action_with_context(
+    const http_request_t *req, http_response_t *res,
+    authorization_action_t action, const char *stream_name, user_t *user,
+    fleet_camera_t *camera, authorization_evaluation_t *evaluation) {
+    (void)req;
+    (void)res;
+    (void)action;
+    (void)stream_name;
+    memset(user, 0, sizeof(*user));
+    memset(camera, 0, sizeof(*camera));
+    memset(evaluation, 0, sizeof(*evaluation));
+    safe_strcpy(camera->camera_uuid, "00000000-0000-0000-0000-000000000000",
+                sizeof(camera->camera_uuid), 0);
+    return 1;
+}
 
 void setUp(void) {
     g_config.web_auth_enabled = false;
@@ -47,6 +65,34 @@ static cJSON *call(void (*handler)(const http_request_t *, http_response_t *),
     TEST_ASSERT_NOT_NULL(json);
     http_response_free(&response);
     return json;
+}
+
+static void call_detection_results(const char *query, int status) {
+    http_request_t request;
+    http_response_t response;
+    http_request_init(&request);
+    http_response_init(&response);
+    request.method = HTTP_METHOD_GET;
+    safe_strcpy(request.method_str, "GET", sizeof(request.method_str), 0);
+    safe_strcpy(request.path, "/api/detection/results/Gate",
+                sizeof(request.path), 0);
+    safe_strcpy(request.uri, request.path, sizeof(request.uri), 0);
+    safe_strcpy(request.query_string, query, sizeof(request.query_string), 0);
+    safe_strcpy(request.client_ip, "127.0.0.1", sizeof(request.client_ip), 0);
+    handle_get_detection_results(&request, &response);
+    TEST_ASSERT_EQUAL_INT(status, response.status_code);
+    http_response_free(&response);
+}
+
+static void test_detection_range_decodes_names_and_ignores_other_fields(void) {
+    call_detection_results("other&st%61rt=10&end=11", 200);
+    call_detection_results("other&end=11&start=10", 200);
+}
+
+static void test_detection_range_rejects_missing_recognized_values(void) {
+    call_detection_results("other&end", 400);
+    call_detection_results("other&start=", 400);
+    call_detection_results("start=10&st%61rt=11", 400);
 }
 
 static void test_get_and_replace_motion_plus_object_configuration(void) {
@@ -86,6 +132,8 @@ int main(void) {
     if (init_database(TEST_DB_PATH) != 0) return 1;
     UNITY_BEGIN();
     RUN_TEST(test_get_and_replace_motion_plus_object_configuration);
+    RUN_TEST(test_detection_range_decodes_names_and_ignores_other_fields);
+    RUN_TEST(test_detection_range_rejects_missing_recognized_values);
     int result = UNITY_END();
     shutdown_database();
     unlink(TEST_DB_PATH);

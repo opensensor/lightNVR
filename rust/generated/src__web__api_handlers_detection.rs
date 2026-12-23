@@ -805,11 +805,27 @@ unsafe extern "C" fn parse_detection_range(
             &raw mut field,
             b"=\0".as_ptr() as *const ::core::ffi::c_char,
         );
-        let mut is_start: bool = strcmp(name, b"start\0".as_ptr() as *const ::core::ffi::c_char)
-            == 0 as ::core::ffi::c_int;
+        if name.is_null() {
+            return r#false != 0;
+        }
+        let mut decoded_name: [::core::ffi::c_char; 1024] = [0; 1024];
+        if url_decode(
+            name,
+            &raw mut decoded_name as *mut ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 1024]>(),
+        ) != 0 as ::core::ffi::c_int
+        {
+            return r#false != 0;
+        }
+        let mut is_start: bool = strcmp(
+            &raw mut decoded_name as *mut ::core::ffi::c_char,
+            b"start\0".as_ptr() as *const ::core::ffi::c_char,
+        ) == 0 as ::core::ffi::c_int;
         if !is_start
-            && strcmp(name, b"end\0".as_ptr() as *const ::core::ffi::c_char)
-                != 0 as ::core::ffi::c_int
+            && strcmp(
+                &raw mut decoded_name as *mut ::core::ffi::c_char,
+                b"end\0".as_ptr() as *const ::core::ffi::c_char,
+            ) != 0 as ::core::ffi::c_int
         {
             continue;
         }
