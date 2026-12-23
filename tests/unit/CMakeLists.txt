@@ -534,6 +534,8 @@ add_layer3_test(test_faac_encoder CI_UNIT CI_SANITIZER)
 add_layer3_test(test_audio_transcoder CI_UNIT CI_SANITIZER)
 add_layer3_test(test_mp4_forced_reconnect CI_UNIT)
 target_link_options(test_mp4_forced_reconnect PRIVATE
+    "-Wl,--wrap=go2rtc_integration_is_using_go2rtc_for_recording"
+    "-Wl,--wrap=trigger_storage_cleanup"
     "-Wl,--wrap=record_segment" "-Wl,--wrap=av_usleep"
     "-Wl,--wrap=get_stream_config_by_name" "-Wl,--wrap=storage_should_pause_recording"
     "-Wl,--wrap=prepare_placed_mp4_recording_path")
