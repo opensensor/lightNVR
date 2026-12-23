@@ -366,7 +366,7 @@ export function MSEVideoCell({
       sb.mode = 'segments';
       sourceBufferRef.current = sb;
 
-      const buf = new Uint8Array(2 * 1024 * 1024);
+      let buf = new Uint8Array(2 * 1024 * 1024);
       let bufLen = 0;
       bufferRef.current = buf;
       bufferLenRef.current = 0;
@@ -406,6 +406,26 @@ export function MSEVideoCell({
       dataHandlerRef.current = (data: ArrayBuffer) => {
         if (sb.updating || bufLen > 0) {
           const b = new Uint8Array(data);
+          const requiredLen = bufLen + b.byteLength;
+          if (requiredLen > buf.length) {
+            let nextLen = buf.length;
+            while (nextLen < requiredLen) {
+              nextLen *= 2;
+            }
+            try {
+              const nextBuf = new Uint8Array(nextLen);
+              nextBuf.set(buf.subarray(0, bufLen), 0);
+              buf = nextBuf;
+              bufferRef.current = buf;
+            } catch (err) {
+              setError(t('live.failedToCreateMediaBuffer'));
+              setIsLoading(false);
+              const gateErr: HandledGateError = new Error('Queue growth error');
+              gateErr.handled = true;
+              settleGate(gateErr);
+              return;
+            }
+          }
           buf.set(b, bufLen);
           bufLen += b.byteLength;
           bufferLenRef.current = bufLen;
