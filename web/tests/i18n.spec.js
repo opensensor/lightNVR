@@ -480,6 +480,10 @@ describe('i18n locale selection', () => {
 
   test.each(['auto', 'AUTO', ' auto '])('treats %s as browser default', async (preference) => {
     await initI18n();
+    await setLocalePreference('en');
+    expect(getLocalePreference()).toBe('en');
+    expect(getLocale()).toBe('en');
+
     await setLocalePreference(preference);
 
     expect(getLocalePreference()).toBeNull();
