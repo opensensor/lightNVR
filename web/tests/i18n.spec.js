@@ -110,8 +110,8 @@ test('the footer keeps the LightNVR brand out of localization', () => {
     'utf8',
   );
 
-  expect(footerSource).toContain('LightNVR © {year}');
-  expect(footerSource).not.toContain("t('footer.tagline')");
+  expect(footerSource).toMatch(/LightNVR\s*©\s*\{year\}/);
+  expect(footerSource).not.toMatch(/\bt\s*\(\s*['"]footer\.tagline['"]\s*\)/);
 });
 
 function createJsonResponse(payload) {
