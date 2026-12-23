@@ -366,6 +366,7 @@ export function useI18n() {
 }
 
 export function __resetI18nStateForTests() {
+  // Invalidate any in-flight async initialization/apply paths.
   localeApplyGeneration += 1;
   manifest = FALLBACK_MANIFEST;
   manifestPromise = null;
