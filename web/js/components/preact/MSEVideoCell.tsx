@@ -248,15 +248,6 @@ export function MSEVideoCell({
         const wsUrl = new URL(playback.url.toString().replace(/^http/, 'ws'));
         if (playback.lease) wsUrl.searchParams.set('lease', playback.lease);
         signal.throwIfAborted();
-        // Settled by handleMessage (first media = resolve), handleWsError /
-        // handleClose (reject), or the abort listener below.
-        const connected = new Promise<void>((resolve, reject) => {
-          gateSettleRef.current = { resolve, reject };
-        });
-
-        signal.addEventListener('abort', () => {
-          settleGate(new DOMException('Connection attempt aborted', 'AbortError'));
-        }, { once: true });
 
         // Create WebSocket connection
         const ws = new WebSocket(wsUrl.toString());
@@ -290,7 +281,8 @@ export function MSEVideoCell({
           videoRef.current!.srcObject = ms;
         } else {
           ms.addEventListener('sourceopen', () => {
-            URL.revokeObjectURL(videoRef.current!.src);
+            if (mediaSourceRef.current !== ms || !videoRef.current) return;
+            URL.revokeObjectURL(videoRef.current.src);
             sendCodecs();
           }, { once: true });
           videoRef.current!.src = URL.createObjectURL(ms);
@@ -322,13 +314,20 @@ export function MSEVideoCell({
         ws.addEventListener('close', () => { if (wsRef.current === ws) handleClose(); });
         ws.addEventListener('error', () => { if (wsRef.current === ws) handleWsError(); });
 
-        return connected;
+        // Only create a pending gate promise after synchronous setup succeeds.
+        // Otherwise cleanup would reject a promise no caller ever received.
+        return new Promise<void>((resolve, reject) => {
+          gateSettleRef.current = { resolve, reject };
+          signal.addEventListener('abort', () => {
+            reject(new DOMException('Connection attempt aborted', 'AbortError'));
+          }, { once: true });
+        });
       }, {
         priority: priorityForStreamStatus(stream.status),
         signal: cellSignal
       });
     } catch (err) {
-      if (isGateAbort(err) || (err as HandledGateError | null)?.handled) {
+      if (cellSignal.aborted || isGateAbort(err) || (err as HandledGateError | null)?.handled) {
         // Unmounted/superseded, or already surfaced by a WS handler
         return;
       }
@@ -341,6 +340,7 @@ export function MSEVideoCell({
         setIsLoading(false);
         return;
       }
+      cleanup();
       console.error(`[MSE ${stream.name}] Init error:`, err);
       setError((err as Error).message || t('live.failedToInitializeMseStream'));
       setIsLoading(false);
@@ -379,32 +379,32 @@ export function MSEVideoCell({
         cleanup();
       };
 
+      let trimming = false;
       sb.addEventListener('updateend', () => {
-        if (sourceBufferRef.current !== sb) return;
+        if (sourceBufferRef.current !== sb || sb.updating) return;
         try {
+          // Alternate eviction and append even if keyframe rounding leaves
+          // the buffered start slightly earlier than the requested cutoff.
+          if (!trimming && sb.buffered.length) {
+            const end = sb.buffered.end(sb.buffered.length - 1);
+            const start = end - 5;
+            const start0 = sb.buffered.start(0);
+            if (videoRef.current) {
+              const video = videoRef.current;
+              if (video.currentTime < start) video.currentTime = start;
+              video.playbackRate = Math.max(0.1, end - video.currentTime);
+            }
+            if (start > start0) {
+              trimming = true;
+              sb.remove(start0, start);
+              ms.setLiveSeekableRange?.(start, end);
+              return;
+            }
+          }
+          trimming = false;
           queue.flush();
         } catch {
           failBuffer();
-          return;
-        }
-
-        if (!sb.updating && sb.buffered && sb.buffered.length) {
-          const end = sb.buffered.end(sb.buffered.length - 1);
-          const start = end - 5;
-          const start0 = sb.buffered.start(0);
-          if (start > start0) {
-            sb.remove(start0, start);
-            if (ms.setLiveSeekableRange) {
-              ms.setLiveSeekableRange(start, end);
-            }
-          }
-          if (videoRef.current && videoRef.current.currentTime < start) {
-            videoRef.current.currentTime = start;
-          }
-          if (videoRef.current) {
-            const gap = end - videoRef.current.currentTime;
-            videoRef.current.playbackRate = gap > 0.1 ? gap : 0.1;
-          }
         }
       });
 
