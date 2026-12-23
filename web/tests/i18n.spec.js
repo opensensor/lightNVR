@@ -370,6 +370,30 @@ describe('i18n locale selection', () => {
     expect(getTextDirection(locale)).toBe(direction);
   });
 
+  test('an old manifest cannot restart initialization or persist a preference after reset', async () => {
+    let finishManifest;
+    const pending = new Promise(resolve => { finishManifest = resolve; });
+    global.fetch.mockReturnValueOnce(pending);
+    const oldInit = initI18n();
+    const oldSelection = setLocalePreference('es');
+
+    __resetI18nStateForTests();
+    await initI18n();
+    expect(getLocale()).toBe('pt-BR');
+    document.dispatchEvent.mockClear();
+    localStorage.setItem.mockClear();
+
+    finishManifest(createJsonResponse({ locales: [{ code: 'es', nativeName: 'Español' }] }));
+    await Promise.all([oldInit, oldSelection]);
+
+    expect(resolveSupportedLocale('sv')).toBe('sv');
+    expect(getLocale()).toBe('pt-BR');
+    expect(getLocalePreference()).toBeNull();
+    expect(t('nav.settings')).toBe('Configurações');
+    expect(localStorage.setItem).not.toHaveBeenCalled();
+    expect(document.dispatchEvent).not.toHaveBeenCalled();
+  });
+
   test('reset invalidates an in-flight locale change', async () => {
     await initI18n();
     let finishSpanish;
