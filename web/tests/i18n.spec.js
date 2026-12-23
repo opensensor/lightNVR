@@ -122,7 +122,14 @@ function createJsonResponse(payload) {
 }
 
 describe('i18n locale selection', () => {
+  const managedGlobalKeys = ['CustomEvent', 'window', 'document', 'navigator', 'localStorage', 'fetch'];
+  let originalGlobalDescriptors;
+
   beforeEach(() => {
+    originalGlobalDescriptors = {};
+    managedGlobalKeys.forEach((key) => {
+      originalGlobalDescriptors[key] = Object.getOwnPropertyDescriptor(global, key);
+    });
     __resetI18nStateForTests();
 
     global.CustomEvent = class CustomEvent {
@@ -202,12 +209,14 @@ describe('i18n locale selection', () => {
   });
 
   afterEach(() => {
-    delete global.CustomEvent;
-    delete global.window;
-    delete global.document;
-    delete global.navigator;
-    delete global.localStorage;
-    delete global.fetch;
+    managedGlobalKeys.forEach((key) => {
+      const descriptor = originalGlobalDescriptors[key];
+      if (descriptor) {
+        Object.defineProperty(global, key, descriptor);
+      } else {
+        delete global[key];
+      }
+    });
   });
 
   test('matches supported locales exactly and by base language', () => {
