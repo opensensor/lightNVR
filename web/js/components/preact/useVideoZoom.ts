@@ -223,13 +223,13 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
       }
 
       pointers.set(event.pointerId, { x: event.clientX, y: event.clientY });
-      try {
-        container.setPointerCapture(event.pointerId);
-      } catch {
-        // Pointer capture is unavailable on a few older embedded browsers.
-      }
 
       if (pointers.size === 2) {
+        try {
+          container.setPointerCapture(event.pointerId);
+        } catch {
+          // Pointer capture is unavailable on a few older embedded browsers.
+        }
         panStateRef.current = null;
         pinchStateRef.current = {
           startDistance: pinchDistance(),
@@ -242,6 +242,11 @@ export function useVideoZoom({ enabled = true, maxScale = MAX_ZOOM_SCALE }: UseV
       // nothing to pan, and swallowing the gesture would break click-to-play,
       // the native controls, and the timeline's keyboard-nav mode switching.
       if (pointers.size === 1 && scaleRef.current > MIN_ZOOM_SCALE + ZOOM_EPSILON) {
+        try {
+          container.setPointerCapture(event.pointerId);
+        } catch {
+          // Pointer capture is unavailable on a few older embedded browsers.
+        }
         panStateRef.current = {
           pointerId: event.pointerId,
           startX: event.clientX,
