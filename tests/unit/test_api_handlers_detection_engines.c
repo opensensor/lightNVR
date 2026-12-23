@@ -1,10 +1,13 @@
 #define _POSIX_C_SOURCE 200809L
+#define _XOPEN_SOURCE 700
 
 #include "unity.h"
 
 #include <cjson/cJSON.h>
+#include <ftw.h>
 #include <sqlite3.h>
 #include <stdio.h>
+#include <stdlib.h>
 #include <string.h>
 #include <unistd.h>
 
@@ -16,8 +19,6 @@
 #include "web/api_handlers_detection_engines.h"
 #include "web/httpd_utils.h"
 #include "web/request_response.h"
-
-#define TEST_DB_PATH "/tmp/lightnvr_unit_api_detection_engines.db"
 
 int __wrap_httpd_authorize_stream_action_with_context(
     const http_request_t *req, http_response_t *res,
@@ -171,16 +172,34 @@ static void test_get_and_replace_motion_plus_object_configuration(void) {
     cJSON_Delete(json);
 }
 
+static int remove_test_path(const char *path, const struct stat *status,
+                            int type, struct FTW *walk) {
+    (void)status; (void)type; (void)walk;
+    return remove(path);
+}
+
 int main(void) {
-    unlink(TEST_DB_PATH);
+    char directory[] = "/tmp/lightnvr_unit_api_detection_engines.XXXXXX";
+    char db_path[sizeof(directory) + sizeof("/test.db")];
+    if (!mkdtemp(directory)) {
+        perror("mkdtemp");
+        return 1;
+    }
+    snprintf(db_path, sizeof(db_path), "%s/test.db", directory);
+    int result = 1;
     setenv("LIGHTNVR_MIGRATIONS_DIR", "./db/migrations", 1);
-    if (init_database(TEST_DB_PATH) != 0) return 1;
+    if (init_database(db_path) != 0) goto cleanup;
     UNITY_BEGIN();
     RUN_TEST(test_get_and_replace_motion_plus_object_configuration);
     RUN_TEST(test_detection_range_decodes_names_and_ignores_other_fields);
     RUN_TEST(test_detection_range_rejects_missing_recognized_values);
-    int result = UNITY_END();
+    result = UNITY_END();
     shutdown_database();
-    unlink(TEST_DB_PATH);
+cleanup:
+    // Include SQLite sidecars and the backup directory, without following links.
+    if (nftw(directory, remove_test_path, 16, FTW_DEPTH | FTW_PHYS) != 0) {
+        perror("remove detection engine test directory");
+        return 1;
+    }
     return result;
 }
