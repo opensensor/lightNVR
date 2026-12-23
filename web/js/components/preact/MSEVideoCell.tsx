@@ -103,6 +103,10 @@ export function MSEVideoCell({
   const [isTogglingEnabled, setIsTogglingEnabled] = useState(false);
   const canControlPrivacy = stream.can_control_privacy !== false;
 
+  useEffect(() => {
+    setPrivacyActive(!!stream.privacy_mode);
+  }, [streamId, stream.privacy_mode]);
+
   // Detection overlay visibility state (per-camera toggle, constrained by global toggle)
   const [localShowDetections, setLocalShowDetections] = useState(true);
   const showDetections = globalShowDetections && localShowDetections;
