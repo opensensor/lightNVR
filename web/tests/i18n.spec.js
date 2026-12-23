@@ -380,4 +380,61 @@ describe('i18n locale selection', () => {
     expect(document.documentElement.lang).toBe('es');
     expect(t('nav.settings')).toBe('nav.settings');
   });
+
+  test('retries a failed catalog instead of caching the failure', async () => {
+    navigator.languages = ['es'];
+    const originalFetch = global.fetch;
+    let spanishAttempts = 0;
+    global.fetch = jest.fn((url, options) => {
+      if (url.endsWith('/locales/es.json')) {
+        spanishAttempts += 1;
+        return spanishAttempts === 1
+          ? Promise.resolve({ ok: false })
+          : Promise.resolve(createJsonResponse({ 'nav.settings': 'Configuración' }));
+      }
+      return originalFetch(url, options);
+    });
+
+    await initI18n();
+    expect(t('nav.settings')).toBe('Settings');
+    await setLocalePreference('es');
+    expect(t('nav.settings')).toBe('Configuración');
+    expect(spanishAttempts).toBe(2);
+  });
+
+  test.each(['auto', 'AUTO', ' auto '])('treats %s as browser default', async (preference) => {
+    await initI18n();
+    await setLocalePreference(preference);
+
+    expect(getLocalePreference()).toBeNull();
+    expect(getLocale()).toBe('pt-BR');
+    expect(localStorage.removeItem).toHaveBeenCalledWith('lightnvr-locale-preference');
+  });
+
+  test('ignores a stored automatic locale preference', async () => {
+    localStorage.setItem('lightnvr-locale-preference', 'auto');
+    await initI18n();
+
+    expect(getLocalePreference()).toBeNull();
+    expect(getLocale()).toBe('pt-BR');
+  });
+
+  test('honors empty strings and ignores inherited translation properties', async () => {
+    navigator.languages = ['en'];
+    const originalFetch = global.fetch;
+    global.fetch = jest.fn((url, options) => {
+      if (url.endsWith('/locales/en.json')) {
+        return Promise.resolve(createJsonResponse({
+          'nav.settings': '',
+          'not-a-string': 42,
+        }));
+      }
+      return originalFetch(url, options);
+    });
+
+    await initI18n();
+    expect(t('nav.settings')).toBe('');
+    expect(t('not-a-string')).toBe('not-a-string');
+    expect(t('toString')).toBe('toString');
+  });
 });

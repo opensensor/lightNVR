@@ -114,7 +114,9 @@ export function getBrowserPreferredLocale() {
 function getStoredLocalePreference() {
   try {
     const stored = localStorage.getItem(LOCALE_STORAGE_KEY);
-    return stored ? resolveSupportedLocale(stored) : null;
+    const normalized = normalizeLocaleCode(stored).toLowerCase();
+    if (!normalized || normalized === AUTO_LOCALE) return null;
+    return resolveSupportedLocale(stored);
   } catch {
     return null;
   }
@@ -155,7 +157,7 @@ async function fetchTranslations(locale: string) {
     .then((response) => response.ok ? response.json() : null)
     .catch(() => null)
     .then((data) => {
-      if (!data) {
+      if (!data && translationsCache.get(locale) === request) {
         translationsCache.delete(locale);
       }
       return data;
@@ -254,7 +256,8 @@ export async function initI18n() {
 
 export async function setLocalePreference(preference?: string | null): Promise<string> {
   await loadManifest();
-  localePreference = preference && preference !== AUTO_LOCALE
+  const normalizedPreference = normalizeLocaleCode(preference).toLowerCase();
+  localePreference = normalizedPreference && normalizedPreference !== AUTO_LOCALE
     ? resolveSupportedLocale(preference)
     : null;
   persistLocalePreference(localePreference);
