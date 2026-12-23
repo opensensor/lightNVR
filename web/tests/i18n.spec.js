@@ -267,13 +267,16 @@ describe('i18n locale selection', () => {
     const englishCatalog = JSON.parse(fs.readFileSync(
       path.resolve(__dirname, '../public/locales/en.json'), 'utf8',
     ));
-    const missingKey = Object.keys(englishCatalog).find((key) => !(key in filCatalog));
-    expect(missingKey).toBeDefined();
+    const missingKey = Object.keys(englishCatalog)[0];
+    const incompleteFilCatalog = { ...filCatalog };
+    delete incompleteFilCatalog[missingKey];
 
     const originalFetch = global.fetch;
     global.fetch = jest.fn((url, options) => url.endsWith('/locales/en.json')
       ? Promise.resolve(createJsonResponse(englishCatalog))
-      : originalFetch(url, options));
+      : url.endsWith('/locales/fil.json')
+        ? Promise.resolve(createJsonResponse(incompleteFilCatalog))
+        : originalFetch(url, options));
     navigator.languages = ['fil'];
     await initI18n();
 
