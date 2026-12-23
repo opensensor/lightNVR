@@ -381,12 +381,6 @@ export function MSEVideoCell({
 
       sb.addEventListener('updateend', () => {
         if (sourceBufferRef.current !== sb) return;
-        try {
-          queue.flush();
-        } catch {
-          failBuffer();
-          return;
-        }
 
         if (!sb.updating && sb.buffered && sb.buffered.length) {
           const end = sb.buffered.end(sb.buffered.length - 1);
@@ -397,6 +391,9 @@ export function MSEVideoCell({
             if (ms.setLiveSeekableRange) {
               ms.setLiveSeekableRange(start, end);
             }
+            // remove() starts a new SourceBuffer update; flush queued appends
+            // after that update completes (next updateend).
+            return;
           }
           if (videoRef.current && videoRef.current.currentTime < start) {
             videoRef.current.currentTime = start;
@@ -405,6 +402,12 @@ export function MSEVideoCell({
             const gap = end - videoRef.current.currentTime;
             videoRef.current.playbackRate = gap > 0.1 ? gap : 0.1;
           }
+        }
+
+        try {
+          queue.flush();
+        } catch {
+          failBuffer();
         }
       });
 
