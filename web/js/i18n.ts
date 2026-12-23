@@ -49,6 +49,8 @@ const FALLBACK_MANIFEST: LocaleManifest = {
   ],
 };
 
+// A reset also invalidates callers still waiting to start applyLocale.
+let resetGeneration = 0;
 let manifest = FALLBACK_MANIFEST;
 let manifestPromise: Promise<LocaleManifest> | null = null;
 let initPromise: Promise<string> | null = null;
@@ -157,11 +159,14 @@ function persistLocalePreference(preference: string | null): void {
 
 async function loadManifest() {
   if (!manifestPromise) {
+    const generation = resetGeneration;
     manifestPromise = fetch(getLocalesUrl('manifest.json'), { cache: 'no-cache' })
       .then((response) => response.ok ? response.json() : FALLBACK_MANIFEST)
       .catch(() => FALLBACK_MANIFEST)
       .then((data: LocaleManifest | null) => {
-        manifest = data?.locales?.length ? data : FALLBACK_MANIFEST;
+        if (generation === resetGeneration) {
+          manifest = data?.locales?.length ? data : FALLBACK_MANIFEST;
+        }
         return manifest;
       });
   }
@@ -260,14 +265,17 @@ export async function initI18n() {
       installReduceMotionMediaListener();
     } catch (_err) { /* boot must not fail on preference plumbing */ }
 
+    const generation = resetGeneration;
     initPromise = (async () => {
       await loadManifest();
+      if (generation !== resetGeneration) return currentLocale;
       ensureLanguageChangeListener();
       localePreference = getStoredLocalePreference();
       const initialLocale = localePreference || getBrowserPreferredLocale();
       await applyLocale(initialLocale);
       return currentLocale;
     })().catch(async () => {
+      if (generation !== resetGeneration) return currentLocale;
       manifest = FALLBACK_MANIFEST;
       await applyLocale(DEFAULT_LOCALE);
       return currentLocale;
@@ -278,7 +286,9 @@ export async function initI18n() {
 }
 
 export async function setLocalePreference(preference?: string | null): Promise<string> {
+  const generation = resetGeneration;
   await loadManifest();
+  if (generation !== resetGeneration) return currentLocale;
   const normalizedPreference = normalizeLocaleCode(preference).toLowerCase();
   localePreference = normalizedPreference && normalizedPreference !== AUTO_LOCALE
     ? resolveSupportedLocale(preference)
@@ -366,7 +376,7 @@ export function useI18n() {
 }
 
 export function __resetI18nStateForTests() {
-  // Invalidate any in-flight async initialization/apply paths.
+  resetGeneration += 1;
   localeApplyGeneration += 1;
   manifest = FALLBACK_MANIFEST;
   manifestPromise = null;
