@@ -72,6 +72,15 @@ test('fullscreen zoom crops live video at the pointer without growing the layer'
     await page.evaluate(() => document.exitFullscreen());
     await page.waitForFunction(() => document.querySelector('video').style.transform.includes('scale(8)'));
     expect(await page.locator('.fullscreen-zoom').count()).toBe(0);
+    // A class-only pseudo-fullscreen transition must also switch the active zoom.
+    const tile = page.locator('.video-cell');
+    await tile.evaluate(el => el.classList.add('pseudo-native-fullscreen'));
+    await page.waitForSelector('.fullscreen-zoom');
+    expect(await video.evaluate(el => el.style.transform)).toBe('');
+    await tile.evaluate(el => el.classList.remove('pseudo-native-fullscreen'));
+    await page.waitForFunction(() => document.querySelector('video').style.transform.includes('scale(8)'));
+    expect(await page.locator('.fullscreen-zoom').count()).toBe(0);
+
     // The grid toolbar toggles a page class without a native fullscreen event.
     await page.evaluate(() => document.querySelector('#live-page').classList.add('fullscreen-mode'));
     await page.waitForSelector('.fullscreen-zoom');
