@@ -18,22 +18,6 @@
 #include "web/httpd_utils.h"
 #include "web/request_response.h"
 
-static char g_test_db_path[] =
-    "/tmp/lightnvr_unit_api_detection_engines.XXXXXX";
-static int g_test_db_path_initialized = 0;
-
-static const char *get_test_db_path(void) {
-    if (!g_test_db_path_initialized) {
-        int fd = mkstemp(g_test_db_path);
-        if (fd < 0) {
-            TEST_FAIL_MESSAGE("mkstemp failed for test database path");
-        }
-        close(fd);
-        g_test_db_path_initialized = 1;
-    }
-    return g_test_db_path;
-}
-
 int __wrap_httpd_authorize_stream_action_with_context(
     const http_request_t *req, http_response_t *res,
     authorization_action_t action, const char *stream_name, user_t *user,
@@ -187,15 +171,24 @@ static void test_get_and_replace_motion_plus_object_configuration(void) {
 }
 
 int main(void) {
-    unlink(TEST_DB_PATH);
+    char db_path[] = "/tmp/lightnvr_unit_api_detection_engines.XXXXXX";
+    int fd = mkstemp(db_path);
+    if (fd < 0) {
+        perror("mkstemp");
+        return 1;
+    }
+    close(fd);
     setenv("LIGHTNVR_MIGRATIONS_DIR", "./db/migrations", 1);
-    if (init_database(TEST_DB_PATH) != 0) return 1;
+    if (init_database(db_path) != 0) {
+        unlink(db_path);
+        return 1;
+    }
     UNITY_BEGIN();
     RUN_TEST(test_get_and_replace_motion_plus_object_configuration);
     RUN_TEST(test_detection_range_decodes_names_and_ignores_other_fields);
     RUN_TEST(test_detection_range_rejects_missing_recognized_values);
     int result = UNITY_END();
     shutdown_database();
-    unlink(TEST_DB_PATH);
+    unlink(db_path);
     return result;
 }
