@@ -364,6 +364,7 @@ export function useI18n() {
 }
 
 export function __resetI18nStateForTests() {
+  localeApplyGeneration += 1;
   manifest = FALLBACK_MANIFEST;
   manifestPromise = null;
   initPromise = null;
