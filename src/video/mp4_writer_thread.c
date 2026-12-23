@@ -376,11 +376,8 @@ static void *mp4_writer_rtsp_thread(void *arg) {
                     // Reset connection-derived video detection state so the next
                     // RTSP connection is fully re-probed.
                     thread_ctx->video_params_detected = false;
-                    thread_ctx->segment_info.fps_measurement.started = false;
-                    thread_ctx->segment_info.fps_measurement.complete = false;
-                    thread_ctx->segment_info.fps_measurement.frame_count = 0;
-                    thread_ctx->segment_info.fps_measurement.start_time = 0;
-                    thread_ctx->segment_info.fps_measurement.fps = 0.0;
+                    memset(&thread_ctx->segment_info.fps_measurement, 0,
+                           sizeof(thread_ctx->segment_info.fps_measurement));
 
                     log_info("Closed RTSP connection for stream %s to apply audio setting change on next segment",
                              stream_name);
