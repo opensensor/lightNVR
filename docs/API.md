@@ -5,11 +5,11 @@ This document describes the REST API endpoints provided by LightNVR.
 ## Machine-readable contracts and API explorer
 
 The [canonical OpenAPI 3.1.1 document](api/openapi.json) is the complete endpoint
-reference: 232 operations across 168 paths, covering authentication and administration,
+reference: 240 operations across 176 paths, covering authentication and administration,
 fleet and workspaces, streams and devices, recordings and investigations, storage,
-events, system settings and setup. The only routes outside it are the media-protocol
-surfaces (HLS, WebRTC/MSE signalling through the go2rtc proxy) and the internal
-media-lease callback; the [route coverage map](api/contracts/coverage.json) lists them.
+events, system settings and setup. The only routes outside it are the nine media-protocol
+surfaces (HLS and the go2rtc proxy/API routes) and the internal media-lease callback; the
+[route coverage map](api/contracts/coverage.json) lists them.
 This page is the narrative guide; where the two differ, the OpenAPI document and the
 code are authoritative.
 
@@ -200,8 +200,8 @@ the evaluated policy version, and a concise explanation. Global actions such as
 ```
 GET    /api/authorization/roles
 POST   /api/authorization/roles
-PUT    /api/authorization/roles/{role_uuid}
-DELETE /api/authorization/roles/{role_uuid}
+PUT    /api/authorization/roles/{uuid}
+DELETE /api/authorization/roles/{uuid}
 ```
 
 Administrator-only. The list response includes the current `policy_version` and
@@ -227,8 +227,8 @@ deleted while a grant references it.
 #### Manage a user's authorization policy
 
 ```
-GET /api/authorization/users/{user_id}
-PUT /api/authorization/users/{user_id}
+GET /api/authorization/users/{id}
+PUT /api/authorization/users/{id}
 ```
 
 Administrator-only. `GET` returns the user's mode, complete grants, and a policy
@@ -813,7 +813,7 @@ ignored.
 24/7 stream that is the segment the event falls inside. With detection-based
 recording no segment is open at the instant the trigger arrives, so the tags are
 not applied and `tags_applied` comes back `0` — tag those recordings via
-[`PUT /api/recordings/{id}/tags`](#recordings) once the recording exists.
+[`PUT /api/recordings/{recording_id}/tags`](#recordings) once the recording exists.
 
 **Actions:**
 
@@ -939,7 +939,7 @@ the requested window.
 #### Get Recording
 
 ```
-GET /api/recordings/{id}
+GET /api/recordings/{recording_id}
 ```
 
 Returns information about a specific recording.
@@ -947,7 +947,7 @@ Returns information about a specific recording.
 #### Delete Recording
 
 ```
-DELETE /api/recordings/{id}
+DELETE /api/recordings/{recording_id}
 ```
 
 Deletes a recording.
@@ -955,7 +955,7 @@ Deletes a recording.
 #### Play Recording
 
 ```
-GET /api/recordings/play/{id}
+GET /api/recordings/play/{recording_id}
 ```
 
 Streams the original recording immediately with byte-range support. Normal
@@ -963,9 +963,9 @@ playback does not probe or convert the video, including HEVC recordings.
 
 If a browser rejects the original with a decode or unsupported-format error,
 it can request a compatible H.264 copy by polling
-`GET /api/recordings/play/{id}?prepare=1`:
+`GET /api/recordings/play/{recording_id}?prepare=1`:
 
-- `200` with `{"status":"ready"}`: load `/api/recordings/play/{id}?transcode=1`.
+- `200` with `{"status":"ready"}`: load `/api/recordings/play/{recording_id}?transcode=1`.
 - `202` with `{"status":"preparing"}`: wait for the `Retry-After` interval and poll again.
 - `500`: preparation failed; the JSON `error` explains the failure. The original
   recording remains available from the download endpoint.
@@ -980,7 +980,7 @@ and should not request conversion for a network error or aborted media load.
 #### Download Recording
 
 ```
-GET /api/recordings/download/{id}
+GET /api/recordings/download/{recording_id}
 ```
 
 Downloads a recording file.
@@ -988,7 +988,7 @@ Downloads a recording file.
 #### Protect Recording
 
 ```
-PUT /api/recordings/{id}/protect
+PUT /api/recordings/{recording_id}/protect
 ```
 
 Toggles protection status on a recording (protected recordings are exempt from auto-deletion).
@@ -996,7 +996,7 @@ Toggles protection status on a recording (protected recordings are exempt from a
 #### Set Recording Retention
 
 ```
-PUT /api/recordings/{id}/retention
+PUT /api/recordings/{recording_id}/retention
 ```
 
 Sets a per-recording retention override.
@@ -1025,13 +1025,17 @@ POST /api/recordings/batch-protect
 
 Protects or unprotects multiple recordings at once.
 
-#### Get Protected Recordings
+#### Count Protected Recordings
 
 ```
-GET /api/recordings/protected
+GET /api/recordings/protected?stream={name}
 ```
 
-Returns all protected recordings.
+Returns `{"protected_count": N}` for recordings visible to the caller's replay
+scope. With `stream`, the count is scoped to that camera and the response also
+includes `stream_name`; without it, counts across all replay-authorized
+cameras. This endpoint counts protected evidence; to list protected recording
+rows, use `GET /api/recordings?protected=1&stream={name}`.
 
 #### Recording File Check
 
@@ -1218,9 +1222,9 @@ silently truncating the action set.
 ```
 GET    /api/investigation-bookmarks
 POST   /api/investigation-bookmarks
-GET    /api/investigation-bookmarks/{bookmark_uuid}
-PUT    /api/investigation-bookmarks/{bookmark_uuid}
-DELETE /api/investigation-bookmarks/{bookmark_uuid}
+GET    /api/investigation-bookmarks/{uuid}
+PUT    /api/investigation-bookmarks/{uuid}
+DELETE /api/investigation-bookmarks/{uuid}
 ```
 
 Bookmarks are private to the authenticated user and restore an investigation's
@@ -1386,9 +1390,9 @@ and `selector_redacted: true`. Creation is administrator-only.
 #### Read, Update, and Delete a Collection
 
 ```
-GET /api/camera-collections/{collection_uuid}
-PUT /api/camera-collections/{collection_uuid}
-DELETE /api/camera-collections/{collection_uuid}
+GET /api/camera-collections/{uuid}
+PUT /api/camera-collections/{uuid}
+DELETE /api/camera-collections/{uuid}
 ```
 
 Reads follow collection visibility and camera RBAC. Update and delete are
@@ -1398,8 +1402,8 @@ atomically removes obsolete static membership.
 #### Static Collection Members
 
 ```
-GET /api/camera-collections/{collection_uuid}/members
-PUT /api/camera-collections/{collection_uuid}/members
+GET /api/camera-collections/{uuid}/members
+PUT /api/camera-collections/{uuid}/members
 ```
 
 `PUT` replaces membership atomically with a `camera_uuids` array and is limited
@@ -1409,7 +1413,7 @@ collections reject explicit member operations.
 #### Preview a Collection
 
 ```
-POST /api/camera-collections/{collection_uuid}/preview
+POST /api/camera-collections/{uuid}/preview
 ```
 
 Returns the authorized `matched_count` and a sample of at most 50 camera UUIDs,
@@ -1425,8 +1429,8 @@ entries.
 
 ```
 GET /api/camera-favorites
-PUT /api/camera-favorites/{camera_uuid}
-DELETE /api/camera-favorites/{camera_uuid}
+PUT /api/camera-favorites/{uuid}
+DELETE /api/camera-favorites/{uuid}
 ```
 
 `GET` returns `favorites` (each with `camera_uuid` and `created_at`, oldest
@@ -1457,10 +1461,10 @@ revisioned recording destinations and return cached capacity/health data.
 ```
 GET    /api/storage-targets
 POST   /api/storage-targets
-GET    /api/storage-targets/{target_uuid}
-PUT    /api/storage-targets/{target_uuid}
-DELETE /api/storage-targets/{target_uuid}?revision={last_seen_revision}
-POST   /api/storage-targets/{target_uuid}/probe
+GET    /api/storage-targets/{uuid}
+PUT    /api/storage-targets/{uuid}
+DELETE /api/storage-targets/{uuid}?revision={last_seen_revision}
+POST   /api/storage-targets/{uuid}/probe
 ```
 
 An upgrade automatically creates one default target from the active recording
@@ -1522,15 +1526,15 @@ All endpoints require `storage.configure`:
 ```
 GET    /api/storage-pools
 POST   /api/storage-pools
-GET    /api/storage-pools/{pool_uuid}
-PUT    /api/storage-pools/{pool_uuid}
-DELETE /api/storage-pools/{pool_uuid}?revision={last_seen_revision}
+GET    /api/storage-pools/{uuid}
+PUT    /api/storage-pools/{uuid}
+DELETE /api/storage-pools/{uuid}?revision={last_seen_revision}
 
 GET    /api/storage-migrations
 POST   /api/storage-migrations
-GET    /api/storage-migrations/{job_uuid}
-POST   /api/storage-migrations/{job_uuid}/cancel
-POST   /api/storage-migrations/{job_uuid}/retry
+GET    /api/storage-migrations/{uuid}
+POST   /api/storage-migrations/{uuid}/cancel
+POST   /api/storage-migrations/{uuid}/retry
 
 GET    /api/storage-compliance
 ```
@@ -1559,9 +1563,9 @@ Storage placement policy endpoints also require `storage.configure`:
 GET    /api/storage-policies
 POST   /api/storage-policies
 POST   /api/storage-policies/preview
-GET    /api/storage-policies/{policy_uuid}
-PUT    /api/storage-policies/{policy_uuid}
-DELETE /api/storage-policies/{policy_uuid}?revision={last_seen_revision}
+GET    /api/storage-policies/{uuid}
+PUT    /api/storage-policies/{uuid}
+DELETE /api/storage-policies/{uuid}?revision={last_seen_revision}
 ```
 
 Policies use a Fleet selector, integer priority, primary target or pool, and an explicit
@@ -1603,9 +1607,9 @@ sensitivity, media policy, expected rate, subject kind, and default expiry.
 ```
 GET    /api/event-destinations
 POST   /api/event-destinations
-GET    /api/event-destinations/{destination_uuid}
-PUT    /api/event-destinations/{destination_uuid}
-DELETE /api/event-destinations/{destination_uuid}?revision={last_seen_revision}
+GET    /api/event-destinations/{uuid}
+PUT    /api/event-destinations/{uuid}
+DELETE /api/event-destinations/{uuid}?revision={last_seen_revision}
 ```
 
 These endpoints manage up to 64 named MQTT broker profiles. All operations
@@ -1668,7 +1672,7 @@ from the latest revision. The password remains write-only during that reload.
 ```
 GET  /api/event-routes
 POST /api/event-routes
-GET  /api/event-routes/{route_uuid}
+GET  /api/event-routes/{uuid}
 ```
 
 Create accepts a complete route definition. Only `name` and `event_types` are
@@ -1760,8 +1764,8 @@ This does not filter legacy detection or Home Assistant compatibility topics.
 #### Update and Delete a Route
 
 ```
-PUT    /api/event-routes/{route_uuid}
-DELETE /api/event-routes/{route_uuid}?revision={last_seen_revision}
+PUT    /api/event-routes/{uuid}
+DELETE /api/event-routes/{uuid}?revision={last_seen_revision}
 ```
 
 Update is a partial write but must include the last observed positive
@@ -2143,7 +2147,7 @@ Tests connectivity to an ONVIF device.
 #### Get Detection Results
 
 ```
-GET /api/detection/results/{stream_name}
+GET /api/detection/results/{name}
 ```
 
 Returns detections newest first. For playback, pass both `start` and `end`
@@ -2179,8 +2183,8 @@ Returns available detection models.
 #### Multiple Detection Engines
 
 ```
-GET /api/streams/{stream_name}/detection-engines
-PUT /api/streams/{stream_name}/detection-engines
+GET /api/streams/{name}/detection-engines
+PUT /api/streams/{name}/detection-engines
 ```
 
 Requires camera-scoped `camera.configure`. `PUT` atomically replaces custom
@@ -2223,15 +2227,22 @@ Serves HLS playlist (.m3u8) and segment (.ts) files for live streaming.
 
 ## Error Handling
 
-All API endpoints return appropriate HTTP status codes:
+All API endpoints return appropriate HTTP status codes, including:
 
-- 200: Success
-- 400: Bad Request
-- 401: Unauthorized
-- 404: Not Found
-- 500: Internal Server Error
+- `200`: Success
+- `202`: Accepted; an asynchronous job was created (poll its progress endpoint)
+- `204`: No Content; for example CORS preflight responses
+- `400`: Bad Request; malformed JSON, invalid parameters, or rejected field values
+- `401`: Unauthenticated
+- `403`: Permission or authorization-scope denied
+- `404`: Resource or owned job not found
+- `409`: Conflict; protected or pending deletion, active transfer, conflicting version, or state conflict
+- `413`: Request body or payload too large
+- `500`: Internal, database, or configuration failure
+- `502`: Upstream storage or detection service failure where applicable
+- `503`: Temporary capacity/queue or service unavailability where applicable
 
-Error responses include a JSON object with an error message:
+Most error responses include a JSON object with an error message:
 
 ```json
 {

@@ -22,9 +22,9 @@ The current execution and evidence index is
 The [expansion plan](../internal/plans/engineering-api-expansion-plan.md) records the family
 roadmap; [the original execution plan](../internal/plans/engineering-api-contracts-plan.md)
 and [identity plan](../internal/plans/engineering-identity-contracts-plan.md) retain historical
-receipts. Main accounts for all 241 registrations: 232 OpenAPI operations across
-168 paths, eight media-protocol dispositions and one internal lease callback.
-The nine explicit exclusions keep discovery's `partial=true`; they are not
+receipts. Main accounts for all 250 registrations: 240 OpenAPI operations across
+176 paths, nine media-protocol dispositions and one internal lease callback.
+The ten explicit exclusions keep discovery's `partial=true`; they are not
 unassigned JSON contract work. Main pins go2rtc `ba99c7e`, whose supporting
 [fork PR #4](https://github.com/opensensor/go2rtc/pull/4) is merged at this
 checkpoint. The compatible fork is required for media-authority enforcement;

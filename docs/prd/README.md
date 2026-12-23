@@ -4,10 +4,10 @@ This folder collects Product Requirement Documents that scope larger pieces of w
 
 Each PRD is self-contained: problem, goals, requirements, phasing, acceptance, related issues.
 
-**Status review**: Engineering and the mobile viewing follow-up reconciled against
-`main` at `aa120dde` on 2026-11-07; other entries retain their separately dated
-reviews (including the 2026-08-25 UXD baseline). “Implemented” below
-means the planned implementation slices are present; manual, beta, performance,
+**Status review**: Engineering, Storage 02, and Integration 01 were reconciled
+against current `main` on 2026-12-23; other entries retain their separately dated
+reviews (including the 2026-08-25 UXD baseline). “Implemented” below means the
+planned implementation slices are present; manual, beta, performance, provider,
 or hardware acceptance may still remain where the individual PRD says so.
 
 ## Active PRDs
@@ -16,7 +16,7 @@ or hardware acceptance may still remain where the individual PRD says so.
 
 | PRD | Topic | Current state |
 | --- | --- | --- |
-| [Engineering 01 — Hardening & Permission-Aware API Contracts](ENG_01_Safety_Contracts_TypeScript.md) | Canonical OpenAPI JSON, discovery scoped to the current user/token, API validation, and operational regressions | #835–#838 merged: 232 OpenAPI operations and nine explicit protocol/internal dispositions cover the 241-route inventory. Local recovery qualification merged in #858. Remaining F13/F14 deferred; F15 documentation reconciled, production acceptance open. C-authoritative curated Rust conversion is under discussion, not committed; encryption remains deferred |
+| [Engineering 01 — Hardening & Permission-Aware API Contracts](ENG_01_Safety_Contracts_TypeScript.md) | Canonical OpenAPI JSON, discovery scoped to the current user/token, API validation, and operational regressions | #835–#838 merged, with the inventory reconciled to current main: 240 OpenAPI operations across 176 paths and ten explicit protocol/internal dispositions cover the 250-route inventory. Local recovery qualification merged in #858. Remaining F13/F14 deferred; F15 documentation reconciled, production acceptance open. C-authoritative curated Rust conversion is under discussion, not committed; encryption remains deferred |
 
 Engineering 01 was restored from the superseded #693 PRD and rewritten against
 current `main`. Its earlier engineering-foundation task tracker is retired.
@@ -36,8 +36,8 @@ The other roadmap entries below retain their separately dated status reviews.
 | PRD | Topic |
 | --- | --- |
 | [Recording Retention Policies](PRD_Recording_Retention_Policies.md) | Per-stream retention and deletion policies (implemented — see [the summary](../internal/SUMMARY_Recording_Retention.md) and [the API quick reference](../QUICKREF_Retention_API.md)) |
-| [Storage 02 — Hot Storage & External Recording Archive](STORAGE_02_Hot_Cold_Archive.md) | Draft (2026-09-13): bounded hot PVC storage, dedicated bucket or mounted archive, protected indefinite retention, and unified playback and cleanup; extends Storage 01 |
-| [Integration 01 — Event Evidence & YA-WAMF](INT_01_Event_Enrichment_YAWAMF.md) | In progress (2026-11-08): P1 snapshot integration and P2 classification feedback implemented on unreleased branches in both repos, unit and contract tested; [deployment recipe](../integrations/YA_WAMF.md) published. Cross-repo E2E (X1, X3), saturation gate (X2) and real-camera pilot (A14) remain |
+| [Storage 02 — Hot Storage & External Recording Archive](STORAGE_02_Hot_Cold_Archive.md) | NVR implementation delivered (2026-09-13): bounded hot PVC storage, dedicated bucket or mounted archive, protected indefinite retention, unified playback and cleanup; extends Storage 01. Provider qualification and cloud control-plane rollout remain outstanding — see [Storage & Archive](../STORAGE_ARCHIVE.md) |
+| [Integration 01 — Event Evidence & YA-WAMF](INT_01_Event_Enrichment_YAWAMF.md) | In progress: P0 contract and P1/P2 lightNVR observation/evidence/classification pieces are implemented on current `main` and unit/contract tested; [deployment recipe](../integrations/YA_WAMF.md) published. Cross-repo E2E (X1, X3), saturation gate (X2) and real-camera pilot (A14) remain |
 
 ### Fleet control plane
 

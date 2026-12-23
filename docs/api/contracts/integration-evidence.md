@@ -25,10 +25,10 @@ regressions, exact behavior and limits for each family.
 
 ## Integrated inventory
 
-The registration inventory accounts for all 241 native registrations: 232
-OpenAPI operations across 168 paths, eight media-protocol dispositions and
-one internal lease callback. The inventory test verifies source digests, lines,
-handlers, unique identities and canonical method/path mappings. Those nine
+The registration inventory accounts for all 250 native registrations: 240
+OpenAPI operations across 176 paths, nine media-protocol dispositions and one
+internal lease callback. The inventory test verifies source digests, lines,
+handlers, unique identities and canonical method/path mappings. Those ten
 explicit exclusions keep the discovery document's `partial` flag true.
 
 ## Local validation

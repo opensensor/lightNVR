@@ -84,7 +84,7 @@ The integration consists of three main components:
 
 - LightNVR installed and configured
 - The OpenSensor go2rtc fork pinned by this repository. Upstream go2rtc lacks
-  the media-policy acknowledgement required for live view in LightNVR 0.48.x.
+  the media-policy acknowledgement required for live view in current LightNVR releases.
 
 ### Installing go2rtc
 
@@ -171,18 +171,22 @@ and [override behavior and external-service limits](GO2RTC_CONFIG_OVERRIDE.md).
 
 ### go2rtc Configuration
 
-The go2rtc configuration file is located at `[GO2RTC_CONFIG_DIR]/go2rtc.yaml`. While LightNVR manages the streams section automatically, you can modify other settings such as:
+LightNVR owns the generated `[GO2RTC_CONFIG_DIR]/go2rtc.yaml`. It writes the `api`,
+`rtsp`, `webrtc`, `ffmpeg`, and `streams` sections from saved Streams and
+Settings and regenerates the file on every start. **Do not edit `go2rtc.yaml`
+directly** — your changes will be overwritten at the next start.
 
-- STUN/TURN servers for WebRTC
-- Logging levels
-- API settings
+For custom settings such as STUN/TURN servers, logging levels, or API options,
+use **Settings → go2rtc Config Override** (or the `override.yaml` file managed by
+that setting). LightNVR writes `override.yaml` with mode `0600` and merges it
+over the generated configuration. `streams` entries in `override.yaml` appear
+alongside the generated cameras, and a matching stream name replaces the
+generated definition. See [go2rtc Config Override](GO2RTC_CONFIG_OVERRIDE.md) for
+merge rules, quarantine behavior, and redaction limits.
 
-Example configuration:
+Example override:
 
 ```yaml
-api:
-  listen: 127.0.0.1:1984
-
 webrtc:
   ice_servers:
     - urls: [stun:stun.l.google.com:19302]
@@ -193,18 +197,19 @@ webrtc:
 
 log:
   level: info  # debug, info, warn, error
-
-streams:
-  # Streams will be added dynamically by LightNVR
 ```
+
+The generated base configuration binds the API to `127.0.0.1:1984` with
+`base_path: /go2rtc`; an override may change `api.base_path`, and LightNVR reads
+the applied prefix for its own API calls.
 
 ### Advanced Configuration
 
 For advanced use cases, you can:
 
-1. Manually edit the go2rtc configuration file
-2. Restart the go2rtc process through LightNVR
-3. Use go2rtc's API directly for custom configurations
+1. Save a **go2rtc Config Override** in Settings (or edit the LightNVR-managed `override.yaml`)
+2. Restart LightNVR (or the container) to regenerate `go2rtc.yaml` and apply the override
+3. Use the authenticated LightNVR `/go2rtc/*` proxy routes for live media; the managed upstream API is loopback-only
 
 ## Health Monitoring
 
@@ -221,11 +226,15 @@ Key files:
 
 ## Frame Extraction for Detection
 
-LightNVR uses go2rtc's `frame.jpeg` endpoint for object detection:
+LightNVR uses go2rtc's `frame.jpeg` endpoint for object detection. The managed
+API is loopback-only and uses the configured base path (default `/go2rtc`):
 
 ```
-http://localhost:1984/api/frame.jpeg?src=[stream-name]
+http://localhost:1984/go2rtc/api/frame.jpeg?src=[stream-name]
 ```
+
+If an override changes `api.base_path`, use that configured prefix instead; the
+default base path can be restored by clearing or quarantining the override.
 
 This approach:
 - Avoids FFmpeg decoding overhead

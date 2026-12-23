@@ -261,7 +261,7 @@ Legacy detection events are published as JSON with the following structure:
   "stream": "front_door",
   "timestamp": 1706745600,
   "count": 2,
-  "snapshot_path": "/var/lib/lightnvr/recordings/snapshots/front_door/20240201_120000.jpg",
+  "snapshot_path": "/var/lib/lightnvr/data/recordings/snapshots/front_door/20240201_120000.jpg",
   "snapshot_url": "/api/snapshots/front_door/20240201_120000.jpg",
   "snapshot_topic": "lightnvr/detections/front_door/snapshot",
   "detections": [
@@ -548,7 +548,7 @@ mosquitto_sub -h localhost -t "test"
 **Check LightNVR logs:**
 ```bash
 # Look for MQTT-related messages
-tail -f /var/log/lightnvr.log | grep -i mqtt
+tail -f /var/log/lightnvr/lightnvr.log | grep -i mqtt
 ```
 
 ### Authentication Issues

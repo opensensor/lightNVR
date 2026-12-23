@@ -73,8 +73,9 @@ Please include:
 
 - The application runs as a non-root user in Docker deployments
 - SQLite databases use parameterized queries to prevent SQL injection
-- Authentication is enforced on all API endpoints
-- TLS support is available via mbedTLS, OpenSSL, or WolfSSL
+- Protected API endpoints enforce authentication and action-level authorization;
+  setup/bootstrap, demo-mode, and media-protocol routes follow their documented policies
+- HTTPS uses mbedTLS; the former OpenSSL and WolfSSL build options were removed
 - ONVIF authentication uses WS-Security with nonce and timestamp validation
 
 

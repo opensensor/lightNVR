@@ -96,8 +96,8 @@ while [[ $# -gt 0 ]]; do
             echo "  --clean            Clean build directory before building"
             echo "  --with-sod         Build with SOD support (default)"
             echo "  --without-sod      Build without SOD support"
-            echo "  --sod-dynamic      Use dynamic linking for SOD (builds libsod.so)"
-            echo "  --sod-static       Use static linking for SOD (default)"
+            echo "  --sod-dynamic      Enable SOD install RPATH and copy libsod.so into build/lib"
+            echo "  --sod-static       Use the default SOD link configuration (default)"
             echo "  --with-tests       Build test suite (default)"
             echo "  --without-tests    Build without test suite"
             echo "  --with-go2rtc      Build with go2rtc integration (default)"
@@ -159,10 +159,10 @@ SOD_OPTION=""
 if [ "$ENABLE_SOD" -eq 1 ]; then
     if [ "$SOD_DYNAMIC" -eq 1 ]; then
         SOD_OPTION="-DENABLE_SOD=ON -DSOD_DYNAMIC_LINK=ON"
-        echo "Building with SOD support as a shared library (dynamic linking)"
+        echo "Configuring SOD with installed RPATH and build/lib copy"
     else
         SOD_OPTION="-DENABLE_SOD=ON -DSOD_DYNAMIC_LINK=OFF"
-        echo "Building with SOD support as a static library (static linking)"
+        echo "Configuring SOD with the default build-tree link configuration"
     fi
 else
     SOD_OPTION="-DENABLE_SOD=OFF"

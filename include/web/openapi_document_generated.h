@@ -2833,7 +2833,7 @@ static const unsigned char lightnvr_openapi_document[] =
     " contract for the current C backend: authentication and administration, fleet and workspaces, st"
     "reams and devices, recordings and investigations, storage, events, system settings and bootstrap"
     ". The authenticated discovery endpoint projects operations and response variants for the current"
-    " principal. Eight media-protocol surfaces and one internal callback are documented separately in"
+    " principal. Nine media-protocol surfaces plus one internal callback are documented separately in"
     " the coverage inventory. Discovery is descriptive and does not grant access.\",\"title\":\"LightNVR "
     "API \342\200\224 permission-aware contracts\",\"version\":\"0.46.3-contracts.3\"},\"openapi\":\"3.1.1\",\"paths\":{\""
     "/api/audit/events\":{\"get\":{\"description\":\"Discovery is an operation-level capability. The server"
@@ -7730,8 +7730,8 @@ static const unsigned char lightnvr_openapi_document[] =
     "freshStream\",\"getStreamRecording\",\"controlStreamRecording\",\"getStreamZones\",\"saveStreamZones\",\"d"
     "eleteStreamZones\",\"getStreamRetention\",\"setStreamRetention\",\"getStreamDetectionEngines\",\"setStre"
     "amDetectionEngines\",\"getIceServers\",\"getIntegrationCapabilities\",\"listObservations\",\"getObservat"
-    "ion\",\"getObservationSnapshot\",\"putObservationClassification\"],\"description\":\"237 reviewed OpenAP"
-    "I operations; eight registered media-protocol surfaces and one internal callback have explicit i"
+    "ion\",\"getObservationSnapshot\",\"putObservationClassification\"],\"description\":\"240 checked OpenAPI"
+    " operations over 176 paths; nine media-protocol routes and one internal callback have explicit i"
     "nventory dispositions outside this document. Discovery is filtered by current authority and neve"
     "r grants access.\",\"partial\":true},\"x-lightnvr-validators\":[\"StreamSummaryPage\",\"LiveStreamSummar"
     "yPage\",\"LprStreamSummaryPage\",\"StreamCompatibilityList\",\"StreamFullResponse\",\"StreamUpdateReques"
@@ -7806,5 +7806,5 @@ static const unsigned char lightnvr_openapi_document[] =
     "ionClassification\",\"ObservationClassificationWrite\",\"ObservationClassificationResult\",\"Integrati"
     "onCapabilities\",\"ObservationError\",\"ObservationPipelineDiagnostics\"]}\012";
 static const size_t lightnvr_openapi_document_length = sizeof(lightnvr_openapi_document) - 1;
-static const char lightnvr_openapi_document_revision[] = "b026135fc36a5bc628920510c4bc3ca1f9ad35b7648a1e5d88273e69f93935a2";
+static const char lightnvr_openapi_document_revision[] = "7be1aabc366269f52946f0e8dab1c8c732f33aa686a05d0417a1557e424e6de5";
 #endif

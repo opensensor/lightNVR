@@ -19,9 +19,9 @@ extended/device qualification. They remain open production-acceptance work,
 not prerequisites for discussing a Rust experiment. F15 documentation
 reconciliation can proceed now; full production acceptance remains unclaimed.
 
-Current inventory: 241 registrations, comprising 232 OpenAPI operations across
-168 paths, eight media-protocol dispositions and one internal callback.
-Discovery remains `partial=true` for the nine explicitly excluded routes.
+Current inventory: 250 registrations, comprising 240 OpenAPI operations across
+176 paths, nine media-protocol dispositions and one internal callback.
+Discovery remains `partial=true` for the ten explicitly excluded routes.
 Historical receipts below retain their original revisions and counts. Continue
 from [the original hardening plan](engineering-api-contracts-plan.md) and
 [the PRD](../../../docs/prd/ENG_01_Safety_Contracts_TypeScript.md).
@@ -73,7 +73,7 @@ F1..F14,F16 -> F15
   207 residual registered operations (240 total); no contract expansion in F12/F16.
   The F1b follow-up raises this to 37 operations / 34 paths and 203 residual.
   Subsequent assignment/decomposition and inventory reconciliation are complete
-  in #835–#838: 241 registrations with no unassigned entries. Earlier counts
+  in #835–#838: 250 registrations with no unassigned entries. Earlier counts
   above describe their original checkpoints only.
 
 ### F1: Identity self-service and MFA

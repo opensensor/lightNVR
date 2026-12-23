@@ -1,6 +1,6 @@
 # Camera Compatibility
 
-*Verified against LightNVR 0.37.x.*
+*Reviewed for LightNVR 0.51.1 (2026-12-23).*
 
 "Will my camera work?" is the most common question about LightNVR. The short answer: if it
 speaks RTSP, yes. Everything below is about the details.

@@ -179,9 +179,10 @@ profile and `OFF` in the `embedded` profile.
 | `ENABLE_GO2RTC` | `ON` | go2rtc integration for WebRTC, MSE and HLS live view |
 | `GO2RTC_BINARY_PATH` | `/usr/local/bin/go2rtc` | Default go2rtc executable path (`[go2rtc] binary_path` overrides it at runtime) |
 | `GO2RTC_CONFIG_DIR` | `/etc/lightnvr/go2rtc` | Default go2rtc configuration directory |
+| `GO2RTC_API_PORT` | `1984` | go2rtc HTTP API port (validated integer 1–65535) |
 | `ENABLE_SSL` | `OFF` | HTTPS in the built-in web server (mbedTLS) |
 | `ENABLE_SOD` | profile | Embedded SOD motion/object detection ([SOD](SOD_INTEGRATION.md)) |
-| `SOD_DYNAMIC_LINK` | `OFF` | Link SOD as a shared library instead of statically |
+| `SOD_DYNAMIC_LINK` | `OFF` | Dynamic-library install/RPATH handling for the SOD target; current CMake builds `libsod.so` shared and copies it into `build/lib` plus installs RPATH when enabled |
 | `ENABLE_LITERT` | profile | In-process LiteRT (TFLite) detection engine (`[detection_engine]` in [Configuration](CONFIGURATION.md#in-process-litert-engine)) |
 | `LITERT_WITH_XNNPACK` | `ON` | Compile the XNNPACK CPU delegate into LiteRT |
 | `LITERT_WITH_GPU` | `OFF` | Compile the OpenCL/GLES GPU delegate into LiteRT |
@@ -264,11 +265,12 @@ After building, you can run LightNVR directly:
 ./build/Release/bin/lightnvr
 ```
 
-By default, LightNVR will look for a configuration file in the following locations:
-1. `./lightnvr.ini` (INI format in current directory)
-2. `/etc/lightnvr/lightnvr.ini` (INI format in system directory)
-3. `./lightnvr.conf` (legacy format in current directory)
-4. `/etc/lightnvr/lightnvr.conf` (legacy format in system directory)
+By default, LightNVR looks for an INI configuration file in the following locations:
+1. `./lightnvr.ini` (current directory)
+2. `/etc/lightnvr/lightnvr.ini` (system directory)
+3. `./config/lightnvr.ini` (repository layout)
+
+The former flat key-value format and `lightnvr.conf` filenames are no longer read.
 
 You can specify a different configuration file using the `-c` option:
 
@@ -340,7 +342,7 @@ See `./scripts/install.sh --help` for all available options.
 
 ## Cross-Compiling for Ingenic A1
 
-To cross-compile LightNVR for the Ingenic A1 SoC, you need to set up a cross-compilation toolchain. Detailed instructions for cross-compiling will be provided in a separate document.
+To cross-compile LightNVR for the Ingenic A1 SoC, set up the cross-compilation toolchain described in the [Ingenic A1 installation guide](INSTALLATION.md#ingenic-a1).
 
 ## Troubleshooting
 

@@ -1,6 +1,6 @@
 # Running LightNVR on Windows with Podman + WSL2
 
-*Verified against LightNVR 0.37.x.*
+*Reviewed for LightNVR 0.51.1 (2026-12-23).*
 
 LightNVR is Linux software. There is no native Windows build and none is planned — on
 Windows you run the published Linux container. This guide uses **Podman** with the
@@ -181,8 +181,8 @@ podman machine start
 
 ### Option B — NAT with port forwarding
 
-If you are on Windows 10 or mirrored mode causes trouble (it can interact badly with some
-VPN clients), stay on the default NAT mode and forward the web port from the host:
+If mirrored mode causes trouble (it can interact badly with some VPN clients), stay on
+the default NAT mode and forward the web port from the host:
 
 ```powershell
 netsh interface portproxy add v4tov4 listenport=8080 listenaddress=0.0.0.0 connectport=8080 connectaddress=127.0.0.1
@@ -359,7 +359,7 @@ podman rm lightnvr
 ```
 
 Your config and recordings are in the named volumes, so they survive. Pin a version tag
-instead of `latest` (for example `ghcr.io/opensensor/lightnvr:0.37.1`) if you would rather
+instead of `latest` (for example `ghcr.io/opensensor/lightnvr:0.51.1`) if you would rather
 choose when to move.
 
 ## Backing up

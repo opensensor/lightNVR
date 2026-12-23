@@ -10,7 +10,7 @@ This document provides solutions for common issues you might encounter when usin
 4. [Recording Problems](#recording-problems)
 5. [Web Interface Issues](#web-interface-issues)
 6. [Performance Optimization](#performance-optimization)
-7. [Memory Usage](#memory-usage)
+7. [Memory Usage on Ingenic A1](#memory-usage-on-ingenic-a1)
 8. [Log File Analysis](#log-file-analysis)
 
 ## Installation Issues
@@ -37,11 +37,20 @@ sudo apt-get install -y \
     libavformat-dev \
     libavutil-dev \
     libswscale-dev \
+    libswresample-dev \
     libavfilter-dev \
     libuv1-dev \
+    libcjson-dev \
+    zlib1g-dev \
     libcurl4-openssl-dev \
-    libssl-dev
+    libmbedtls-dev \
+    libmosquitto-dev \
+    libyaml-dev
 ```
+
+`libmbedtls-dev` is required for authentication and ONVIF; `libmosquitto-dev`
+and `libyaml-dev` are optional (without them CMake builds without MQTT or
+go2rtc override validation). FFmpeg 7.1 or newer is required.
 
 **Fedora/RHEL/CentOS:**
 ```bash
@@ -55,7 +64,11 @@ sudo dnf install -y \
     ffmpeg-devel \
     libuv-devel \
     libcurl-devel \
-    openssl-devel
+    cjson-devel \
+    zlib-devel \
+    mbedtls-devel \
+    mosquitto-devel \
+    libyaml-devel
 ```
 
 ### Build Errors
@@ -82,7 +95,7 @@ If the LightNVR service won't start:
 
 2. Check the log file for error messages:
    ```bash
-   sudo tail -f /var/log/lightnvr.log
+   sudo tail -f /var/log/lightnvr/lightnvr.log
    ```
 
 3. Verify that the configuration file exists and is valid:
@@ -102,7 +115,7 @@ If you see errors related to the PID file:
 
 1. Remove the stale PID file:
    ```bash
-   sudo rm /var/run/lightnvr.pid
+   sudo rm /var/run/lightnvr/lightnvr.pid
    ```
 
 2. Ensure the directory exists and has the correct permissions:
@@ -129,7 +142,7 @@ If LightNVR can't connect to a camera:
 
 3. Check for authentication issues in the log file:
    ```bash
-   grep "authentication" /var/log/lightnvr.log
+   grep "authentication" /var/log/lightnvr/lightnvr.log
    ```
 
 4. Verify network connectivity between the LightNVR server and the camera
@@ -145,11 +158,7 @@ If streams disconnect frequently:
 
 ### HLS Buffer Append Errors (bufferAppendError)
 
-If you see `bufferAppendError` messages in the browser console, this typically indicates that HLS segments are not properly formatted or don't start with keyframes. This has been fixed in recent versions by:
-
-1. **Forcing keyframes at segment boundaries** - The HLS writer now forces keyframes (I-frames) at the start of each segment
-2. **Increased playlist size** - The `hls_list_size` has been increased from 3 to 6 segments for better buffering
-3. **Improved error recovery** - HLS.js retry attempts have been increased
+If you see `bufferAppendError` messages in the browser console, this typically indicates that HLS segments are not properly formatted or don't start with keyframes. The HLS writer forces keyframes at segment boundaries, keeps a six-segment playlist, and the browser player retries fragment and manifest loads.
 
 If you still experience issues:
 
@@ -188,15 +197,24 @@ Environment-variable equivalents (useful for Docker): `LIGHTNVR_WEBRTC_CONNECTIO
 
 1. **Adjust HLS.js buffer settings** in `web/js/components/preact/HLSVideoCell.tsx`:
    ```javascript
-   const hls = new Hls({
-       maxBufferLength: 60,            // Increase for more buffering (default: 30)
-       maxMaxBufferLength: 120,        // Maximum buffer size in seconds (default: 60)
-       liveSyncDurationCount: 5,       // Number of segments to sync (default: 3)
-       fragLoadingTimeOut: 20000,      // Fragment loading timeout in ms (default: 8000)
-       manifestLoadingTimeOut: 15000,  // Manifest loading timeout in ms (default: 10000)
-       levelLoadingTimeOut: 15000      // Level loading timeout in ms (default: 10000)
-   });
+   const sharedMemoryConfig = {
+       maxBufferLength: 4,        // seconds of forward buffer
+       maxMaxBufferLength: 8,     // hard ceiling
+       backBufferLength: 0,       // discard played frames immediately
+       enableWorker: true,
+       lowLatencyMode: false,
+       startLevel: 0,
+       debug: false,
+   };
+
+   // go2rtc mode adds liveSyncDurationCount: 2, liveMaxLatencyDurationCount: 6.
+   // Native mode adds liveSyncDurationCount: 3, liveMaxLatencyDurationCount: 10,
+   // fragLoadingTimeOut: 20000, manifestLoadingTimeOut: 15000.
    ```
+
+   The shared values above are the current low-memory defaults; increasing
+   `maxBufferLength`/`maxMaxBufferLength` trades memory pressure across
+   concurrent tiles for more forward buffering.
 
 2. **Increase server-side timeouts** in `src/web/api_handlers_streaming.c`:
    - For manifest files: Increase the number of attempts and/or the wait time between attempts
@@ -228,14 +246,13 @@ If a live tile keeps showing old video:
 If recordings aren't being created:
 
 1. Check if the stream is properly connected
-2. Verify that recording is enabled for the stream:
-   ```bash
-   grep "record" /etc/lightnvr/lightnvr.ini
-   ```
+2. Verify that recording is enabled for the stream in the **Streams** page or by
+   reading `GET /api/streams/{name}` — stream settings live in the SQLite
+   database, not in `lightnvr.ini`.
 
 3. Check permissions on the recordings directory:
    ```bash
-   ls -la /var/lib/lightnvr/recordings
+   ls -la /var/lib/lightnvr/data/recordings
    ```
 
 4. Check available disk space:
@@ -343,13 +360,15 @@ If LightNVR is using too much CPU:
 1. Reduce the number of streams
 2. Lower the resolution and frame rate of streams
 3. Use hardware acceleration if available:
-   ```
-   hw_accel_enabled=true
-   hw_accel_device=
+   ```ini
+   [hardware]
+   hw_accel_enabled = true
+   hw_accel_device =
    ```
 4. Reduce the buffer size:
-   ```
-   buffer_size=512  # Buffer size in KB
+   ```ini
+   [memory]
+   buffer_size = 512  ; Buffer size in KB
    ```
 
 ### High Memory Usage
@@ -360,10 +379,11 @@ If LightNVR is using too much memory:
 2. Lower the resolution and frame rate of streams
 3. Reduce the buffer size
 4. Enable and configure swap:
-   ```
-   use_swap=true
-   swap_file=/var/lib/lightnvr/swap
-   swap_size=134217728  # 128MB in bytes
+   ```ini
+   [memory]
+   use_swap = true
+   swap_file = /var/lib/lightnvr/data/swap
+   swap_size = 134217728  ; 128MB in bytes
    ```
 
 ## Memory Usage on Ingenic A1
@@ -379,26 +399,20 @@ The Ingenic A1 SoC has only 256MB of RAM, so memory optimization is crucial:
 
 Example configuration for Ingenic A1:
 
-```
-# Memory Optimization for Ingenic A1
-buffer_size=512  # 512KB buffer size
-use_swap=true
-swap_file=/var/lib/lightnvr/swap
-swap_size=134217728  # 128MB in bytes
-max_streams=8
+```ini
+[memory]
+buffer_size = 512        ; 512KB buffer size
+use_swap = true
+swap_file = /var/lib/lightnvr/data/swap
+swap_size = 134217728    ; 128MB in bytes
 
-# Stream example with optimized settings
-stream.0.name=Front Door
-stream.0.url=rtsp://192.168.1.100:554/stream1
-stream.0.enabled=true
-stream.0.width=1280
-stream.0.height=720
-stream.0.fps=10
-stream.0.codec=h264
-stream.0.priority=10
-stream.0.record=true
-stream.0.segment_duration=900
+[streams]
+max_streams = 8
 ```
+
+Create camera streams through the **Streams** page or API after startup and set
+their resolution, frame rate, recording mode, and priority there. Stream
+sections such as `[stream.0]` in the INI file are ignored.
 
 ## Log File Analysis
 
@@ -406,29 +420,29 @@ The log file is your best resource for troubleshooting. Here's how to analyze it
 
 1. View the entire log file:
    ```bash
-   cat /var/log/lightnvr.log
+   cat /var/log/lightnvr/lightnvr.log
    ```
 
 2. View only error messages:
    ```bash
-   grep "ERROR" /var/log/lightnvr.log
+   grep "ERROR" /var/log/lightnvr/lightnvr.log
    ```
 
 3. View only warning messages:
    ```bash
-   grep "WARN" /var/log/lightnvr.log
+   grep "WARN" /var/log/lightnvr/lightnvr.log
    ```
 
 4. Follow the log file in real-time:
    ```bash
-   tail -f /var/log/lightnvr.log
+   tail -f /var/log/lightnvr/lightnvr.log
    ```
 
 5. Check for specific issues:
    ```bash
-   grep "stream" /var/log/lightnvr.log
-   grep "recording" /var/log/lightnvr.log
-   grep "database" /var/log/lightnvr.log
+   grep "stream" /var/log/lightnvr/lightnvr.log
+   grep "recording" /var/log/lightnvr/lightnvr.log
+   grep "database" /var/log/lightnvr/lightnvr.log
    ```
 
 ### Common Log Messages

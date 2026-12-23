@@ -98,6 +98,10 @@ with it, not later:**
 | An environment variable | `docs/DOCKER.md` environment table — including *removing* one that no longer does anything |
 | A CLI flag, or a `scripts/*.sh` option | Every code block that uses it |
 | Where images are published | `README.md`, `docs/INSTALLATION.md`, `docs/DOCKER.md` |
+| An API route, method, schema, or response shape | `docs/API.md`, `docs/QUICKREF_Retention_API.md`, OpenAPI metadata/counts, coverage notes; run `npm run contracts:check` and `node scripts/contracts/coverage.mjs --check` |
+| A config key, section, or search path | `docs/CONFIGURATION.md`, `config/lightnvr.ini`, `docker-entrypoint.sh`; confirm every key in samples is recognized by `src/core/config.c` |
+| go2rtc generated/override behavior | `docs/DOCKER.md`, `docs/GO2RTC_INTEGRATION.md`, `docs/GO2RTC_CONFIG_OVERRIDE.md` |
+| Markdown links and heading anchors | Run `python3 scripts/check_docs_links.py` on every docs change |
 
 The failure mode this exists to prevent is documentation that quietly becomes false: it
 does not break a build, no test catches it, and the first person to notice is a user who
