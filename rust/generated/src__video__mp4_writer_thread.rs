@@ -2566,7 +2566,20 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                         .offset(-(suffix_len as isize)),
                                     video_suffix,
                                 ) == 0 as ::core::ffi::c_int;
-                            if has_audio != 0 && ends_with_video as ::core::ffi::c_int != 0 {
+                            let mut is_go2rtc_url: bool = !strstr(
+                                &raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char,
+                                b"localhost\0".as_ptr() as *const ::core::ffi::c_char,
+                            )
+                            .is_null()
+                                || !strstr(
+                                    &raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char,
+                                    b"127.0.0.1\0".as_ptr() as *const ::core::ffi::c_char,
+                                )
+                                .is_null();
+                            if has_audio != 0
+                                && ends_with_video as ::core::ffi::c_int != 0
+                                && is_go2rtc_url as ::core::ffi::c_int != 0
+                            {
                                 (*thread_ctx).rtsp_url[url_len.wrapping_sub(suffix_len)] =
                                     '\0' as ::core::ffi::c_char;
                                 _log_message_ctx(
@@ -2579,16 +2592,7 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                 );
                             } else if has_audio == 0
                                 && !ends_with_video
-                                && (!strstr(
-                                    &raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char,
-                                    b"localhost\0".as_ptr() as *const ::core::ffi::c_char,
-                                )
-                                .is_null()
-                                    || !strstr(
-                                        &raw mut (*thread_ctx).rtsp_url as *mut ::core::ffi::c_char,
-                                        b"127.0.0.1\0".as_ptr() as *const ::core::ffi::c_char,
-                                    )
-                                    .is_null())
+                                && is_go2rtc_url as ::core::ffi::c_int != 0
                             {
                                 if url_len.wrapping_add(suffix_len)
                                     < ::core::mem::size_of::<[::core::ffi::c_char; 512]>()
@@ -2612,6 +2616,13 @@ unsafe extern "C" fn mp4_writer_rtsp_thread(
                                 avformat_close_input(&raw mut (*thread_ctx).input_ctx);
                                 (*thread_ctx).input_ctx =
                                     ::core::ptr::null_mut::<AVFormatContext>();
+                                (*thread_ctx).video_params_detected = r#false != 0;
+                                memset(
+                                    &raw mut (*thread_ctx).segment_info.fps_measurement
+                                        as *mut ::core::ffi::c_void,
+                                    0 as ::core::ffi::c_int,
+                                    ::core::mem::size_of::<stream_frame_rate_measurement_t>(),
+                                );
                                 _log_message_ctx(
                                     log_level_t::LOG_LEVEL_INFO,
                                     LOG_COMPONENT,
