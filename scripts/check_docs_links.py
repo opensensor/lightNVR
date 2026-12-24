@@ -150,6 +150,7 @@ def check() -> int:
                     continue  # e.g. lightnvr_<version>_<arch>.deb
 
                 file_part, anchor_part = target.split("#", 1) if "#" in target else (target, "")
+                file_part = unquote(file_part)
                 if file_part:
                     if file_part.startswith("/"):
                         resolved = REPO / file_part.lstrip("/")
