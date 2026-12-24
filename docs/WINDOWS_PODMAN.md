@@ -236,8 +236,13 @@ Then open **http://localhost:8080**.
 |---|---|---|
 | 8080 | Web UI and API | Always |
 | 1984 | Internal go2rtc API | No — use authenticated same-origin proxy routes |
-| 8554 | RTSP restream | Only if other apps pull streams from LightNVR |
+| 8554 | RTSP restream | No (managed go2rtc binds this to loopback inside the container) |
 | 8555 TCP+UDP | WebRTC | Only for low-latency live view from other devices |
+
+> Managed go2rtc binds `8554` to loopback inside the container. Publishing/mapping `8554`
+> in Podman run or Quadlet does not create an externally usable RTSP restream endpoint.
+> If you need external RTSP access, configure and use the direct-playback endpoint
+> documented in `CONFIGURATION.md`.
 
 ---
 
