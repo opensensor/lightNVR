@@ -121,7 +121,11 @@ def heading_anchors(path: Path) -> set[str]:
             continue
         base = _slugify(match.group(1))
         seen = counts.get(base, 0)
-        anchors.add(base if seen == 0 else f"{base}-{seen}")
+        candidate = base if seen == 0 else f"{base}-{seen}"
+        while candidate in anchors:
+            seen += 1
+            candidate = f"{base}-{seen}"
+        anchors.add(candidate)
         counts[base] = seen + 1
     return anchors
 
