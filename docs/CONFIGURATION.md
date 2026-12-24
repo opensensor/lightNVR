@@ -738,3 +738,4 @@ If you encounter issues with your configuration:
 4. Monitor memory usage to ensure you're not exceeding the available memory:
    ```
    top -p $(pgrep lightnvr)
+   ```
