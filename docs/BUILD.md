@@ -35,9 +35,9 @@ sudo apt-get install -y \
 
 **Notes:**
 - **FFmpeg 7.1 or newer is required** (`libavcodec` ≥ 61, `libavformat` ≥ 61, `libavutil` ≥ 59,
-  `libswscale` ≥ 8, `libswresample` ≥ 5), tested up to FFmpeg 9.0. Debian 13 and Ubuntu 24.04+
-  ship a compatible version; Debian 12 and Ubuntu 22.04 do not, so build FFmpeg from source
-  there.
+  `libswscale` ≥ 8, `libswresample` ≥ 5), tested up to FFmpeg 9.0. Debian 13 ships a compatible
+  version; Debian 12, Ubuntu 22.04, and Ubuntu 24.04 do not in standard repositories, so install
+  a newer FFmpeg (for example by building from source) there.
 - `libmbedtls-dev` is **required** for ONVIF and authentication.
 - `libmosquitto-dev` (≥ 2.0) and `libyaml-dev` are optional. Without them CMake prints a
   warning and builds without MQTT, or without go2rtc override validation.
