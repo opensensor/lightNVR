@@ -305,4 +305,4 @@ decoder diagnostics remain in the server log.
 
 - [go2rtc GitHub Repository](https://github.com/AlexxIT/go2rtc)
 - [WebRTC Documentation](https://webrtc.org/)
-- [LightNVR Documentation](https://github.com/lightnvr/lightnvr)
+- [LightNVR Documentation](https://github.com/opensensor/lightNVR)
