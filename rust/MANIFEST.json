@@ -1585,9 +1585,9 @@
     },
     {
       "c": "src/web/api_handlers_recordings_backend_agnostic.c",
-      "c_sha256": "352f9133e42f19f5a2e194aed1949c18c1d7bc0aa459004cf6390ae941ac21fa",
+      "c_sha256": "0dca5895f19c12bf925b6b056e0175f66e7c7948e58bf74c46d2eb43a330e091",
       "rust": "generated/src__web__api_handlers_recordings_backend_agnostic.rs",
-      "rust_sha256": "bed1d33a811743e9e8a17c34e8e0c3ea574ec635786730392ca49c48e5abb040",
+      "rust_sha256": "3a8dde8725bf53270c2c2ae2130b1dc369a421299d7eba608fe17899dab8320b",
       "adapted": false
     },
     {

@@ -165,7 +165,12 @@ void handle_get_recording(const http_request_t *req, http_response_t *res) {
     }
 
     // Add recording properties
-    cJSON_AddNumberToObject(recording_obj, "id", (double)recording.id);
+    char recording_id_str[32];
+    snprintf(recording_id_str, sizeof(recording_id_str), "%llu",
+             (unsigned long long)recording.id);
+    // Emit the trusted decimal integer directly to preserve the numeric API
+    // contract without rounding through a double.
+    cJSON_AddRawToObject(recording_obj, "id", recording_id_str);
     cJSON_AddStringToObject(recording_obj, "stream", recording.stream_name);
     if (recording.camera_uuid[0] != '\0') {
         cJSON_AddStringToObject(recording_obj, "camera_uuid",
@@ -408,11 +413,13 @@ static void *batch_delete_worker_thread(void *arg) {
         int success_count = 0;
         int error_count = data->preflight_error_count;
 
-        for (int i = 0; i < array_size; i++) {
-            cJSON *id_item = cJSON_GetArrayItem(ids_array, i);
+        cJSON *id_item = NULL;
+        int processed = 0;
+        cJSON_ArrayForEach(id_item, ids_array) {
+            processed++;
             uint64_t id;
             if (!recording_id_parse_json(id_item, &id)) {
-                log_warn("Invalid ID at index %d", i);
+                log_warn("Invalid ID at index %d", processed - 1);
                 error_count++;
                 continue;
             }
@@ -426,7 +433,7 @@ static void *batch_delete_worker_thread(void *arg) {
 
                 // Delete from database FIRST
                 int deletion = storage_recording_delete(id, "batch deletion", NULL);
-            if (deletion < 0) {
+                if (deletion < 0) {
                     log_error("Failed to delete recording from database: %llu", (unsigned long long)id);
                     error_count++;
                 } else {
@@ -438,16 +445,16 @@ static void *batch_delete_worker_thread(void *arg) {
                                                                  recording.size_bytes);
 
                     success_count++;
-                if (deletion == 1) pending_count++;
+                    if (deletion == 1) pending_count++;
                     log_info("Accepted recording deletion: %llu", (unsigned long long)id);
                 }
             }
 
             // Update progress every 10 recordings or on last recording
-            if ((i + 1) % 10 == 0 || (i + 1) == array_size) {
+            if (processed % 10 == 0 || processed == array_size) {
                 char status_msg[256];
-                snprintf(status_msg, sizeof(status_msg), "Deleting recordings... %d/%d", i + 1 + data->preflight_error_count, total_count);
-                batch_delete_progress_update(job_id, i + 1 + data->preflight_error_count, success_count, error_count, status_msg);
+                snprintf(status_msg, sizeof(status_msg), "Deleting recordings... %d/%d", processed + data->preflight_error_count, total_count);
+                batch_delete_progress_update(job_id, processed + data->preflight_error_count, success_count, error_count, status_msg);
             }
         }
 
@@ -536,9 +543,6 @@ static void *batch_delete_worker_thread(void *arg) {
             return NULL;
         }
 
-        // Update total count now that we know it (was 0 at job creation time)
-        batch_delete_progress_set_total(job_id, total_count);
-
         // Update progress
         batch_delete_progress_update(job_id, 0, 0, 0, "Loading recordings to delete...");
 
@@ -582,6 +586,9 @@ static void *batch_delete_worker_thread(void *arg) {
             free(data);
             return NULL;
         }
+
+        // Use the actually selected set size as total to avoid COUNT/SELECT drift.
+        batch_delete_progress_set_total(job_id, count);
 
         // Process each recording
         int success_count = 0;

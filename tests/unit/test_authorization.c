@@ -1566,6 +1566,13 @@ void test_sensitive_handlers_enforce_camera_scoped_policy(void) {
 
     snprintf(path, sizeof(path), "/api/recordings/%llu",
              (unsigned long long)allowed_id);
+    json = call_handler_path(handle_get_recording, HTTP_METHOD_GET,
+                             path, NULL, api_key, 200);
+    const cJSON *detail_id = cJSON_GetObjectItemCaseSensitive(json, "id");
+    TEST_ASSERT_TRUE(cJSON_IsNumber(detail_id));
+    TEST_ASSERT_EQUAL_UINT64(allowed_id, (uint64_t)detail_id->valuedouble);
+    cJSON_Delete(json);
+
     json = call_handler_path(handle_delete_recording, HTTP_METHOD_DELETE,
                              path, NULL, api_key, 200);
     cJSON_Delete(json);
