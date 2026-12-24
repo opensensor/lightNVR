@@ -364,10 +364,13 @@ choose when to move.
 
 ## Backing up
 
-The database and recordings both live in `lightnvr-data`. To pull a copy out to Windows:
+The database and recordings both live in `lightnvr-data`. For a **consistent SQLite backup**,
+stop LightNVR before copying the database directory, then start it again:
 
 ```powershell
+podman stop lightnvr
 podman cp lightnvr:/var/lib/lightnvr/data/database C:\lightnvr-backup\
+podman start lightnvr
 ```
 
 Or browse the volume directly in Explorer through `\\wsl.localhost\podman-machine-default\`.
