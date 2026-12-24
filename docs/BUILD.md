@@ -103,10 +103,10 @@ cd lightnvr
 # Initialize submodules (required for go2rtc)
 git submodule update --init --recursive
 
-# Build in debug mode (default)
-./scripts/build.sh
+# Build in debug mode
+./scripts/build.sh --debug
 
-# Or build in release mode
+# Build in release mode (default)
 ./scripts/build.sh --release
 
 # Clean build directory before building
