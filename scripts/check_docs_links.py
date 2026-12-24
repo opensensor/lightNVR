@@ -58,9 +58,10 @@ def report(path: str, line: int, message: str) -> None:
 
 
 def _git(*args: str) -> list[str]:
-    return subprocess.run(
-        ["git", *args], cwd=REPO, capture_output=True, text=True, check=True
-    ).stdout.split()
+    out = subprocess.run(
+        ["git", "-z", *args], cwd=REPO, capture_output=True, text=True, check=True
+    ).stdout
+    return [p for p in out.split("\0") if p]
 
 
 def markdown_files() -> list[Path]:
