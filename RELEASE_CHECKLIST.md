@@ -60,9 +60,8 @@ git push origin main
 # 6. Wait for CI on the exact final commit, including any generated Rust commit,
 #    and confirm the Rust freshness check passed.
 
-# 7. Create and push only the release tag
-git tag -a vX.Y.Z -m "Release vX.Y.Z"
-git push origin vX.Y.Z
+# 7. Publish-only: advance to and verify the exact final commit, then tag/push
+./scripts/release.sh X.Y.Z --publish-only
 ```
 
 Commit intentional dependency updates separately before synchronizing submodules.
