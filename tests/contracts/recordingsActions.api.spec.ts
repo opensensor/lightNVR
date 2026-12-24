@@ -322,6 +322,10 @@ test('batch deletion preserves adjacent large IDs through authorization and work
     database(server,`INSERT INTO recordings(id,stream_name,camera_uuid,file_path,start_time,end_time,size_bytes,is_complete)
       SELECT ?,stream_name,camera_uuid,?,start_time,end_time,size_bytes,is_complete FROM recordings WHERE id=?`,[BigInt(id),file,ids.playable]);
   }
+  // Check the wire representation before JavaScript rounds a large JSON number.
+  const detail=await server.request(`/api/recordings/${exact[1]}`,{principal:'anonymous',headers:admin.headers});
+  expect(detail.status).toBe(200);
+  expect(await detail.text()).toMatch(/"id"\s*:\s*9007199254740993(?=\s*[,}])/);
   const deleter=await actor(server,'exact_deleter',['recording.delete']);
   const denied=await wire(server,'/api/recordings/batch-delete',deleter,'POST',{ids:[exact[1],String(ids.hidden)]});
   expect(denied.response.status).toBe(403);expect(denied.body).not.toHaveProperty('job_id');

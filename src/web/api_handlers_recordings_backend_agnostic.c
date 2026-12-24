@@ -168,7 +168,9 @@ void handle_get_recording(const http_request_t *req, http_response_t *res) {
     char recording_id_str[32];
     snprintf(recording_id_str, sizeof(recording_id_str), "%llu",
              (unsigned long long)recording.id);
-    cJSON_AddStringToObject(recording_obj, "id", recording_id_str);
+    // Emit the trusted decimal integer directly to preserve the numeric API
+    // contract without rounding through a double.
+    cJSON_AddRawToObject(recording_obj, "id", recording_id_str);
     cJSON_AddStringToObject(recording_obj, "stream", recording.stream_name);
     if (recording.camera_uuid[0] != '\0') {
         cJSON_AddStringToObject(recording_obj, "camera_uuid",
@@ -412,13 +414,13 @@ static void *batch_delete_worker_thread(void *arg) {
         int error_count = data->preflight_error_count;
 
         cJSON *id_item = NULL;
-        int i = 0;
+        int processed = 0;
         cJSON_ArrayForEach(id_item, ids_array) {
+            processed++;
             uint64_t id;
             if (!recording_id_parse_json(id_item, &id)) {
-                log_warn("Invalid ID at index %d", i);
+                log_warn("Invalid ID at index %d", processed - 1);
                 error_count++;
-                i++;
                 continue;
             }
 
@@ -449,13 +451,11 @@ static void *batch_delete_worker_thread(void *arg) {
             }
 
             // Update progress every 10 recordings or on last recording
-            if ((i + 1) % 10 == 0 || (i + 1) == array_size) {
+            if (processed % 10 == 0 || processed == array_size) {
                 char status_msg[256];
-                snprintf(status_msg, sizeof(status_msg), "Deleting recordings... %d/%d", i + 1 + data->preflight_error_count, total_count);
-                batch_delete_progress_update(job_id, i + 1 + data->preflight_error_count, success_count, error_count, status_msg);
+                snprintf(status_msg, sizeof(status_msg), "Deleting recordings... %d/%d", processed + data->preflight_error_count, total_count);
+                batch_delete_progress_update(job_id, processed + data->preflight_error_count, success_count, error_count, status_msg);
             }
-
-            i++;
         }
 
         // Mark as complete
