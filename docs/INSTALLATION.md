@@ -11,7 +11,7 @@ This document provides detailed instructions for installing LightNVR on various 
    - [Pre-built Packages](#pre-built-packages)
 3. [Platform-Specific Instructions](#platform-specific-instructions)
    - [Debian/Ubuntu](#debianubuntu)
-   - [Fedora/RHEL/CentOS](#fedorarhel-centos)
+   - [Fedora/RHEL/CentOS](#fedorarhelcentos)
    - [Arch Linux](#arch-linux)
    - [Ingenic A1](#ingenic-a1)
    - [Raspberry Pi](#raspberry-pi)
@@ -72,7 +72,7 @@ cd lightnvr
 git submodule update --init --recursive
 ```
 
-LightNVR 0.48.x requires the pinned OpenSensor go2rtc fork for live view. A
+Current LightNVR releases require the pinned OpenSensor go2rtc fork for live view. A
 stock upstream go2rtc binary does not acknowledge LightNVR's media policy.
 Build the submodule with `./scripts/install_go2rtc.sh` (requires Go), or set
 `[go2rtc] binary_path` to your own build of the pinned submodule. The installer
@@ -254,9 +254,9 @@ download the package matching **both** your architecture and your Debian suite. 
 named `lightnvr_<version>_<suite>_<arch>.deb`, for example:
 
 ```
-lightnvr_0.47.2_trixie_arm64.deb    # Debian 13 / Raspberry Pi OS (trixie), 64-bit
-lightnvr_0.47.2_sid_amd64.deb       # Debian unstable, x86-64
-lightnvr_0.47.2_trixie_armhf.deb    # 32-bit ARM
+lightnvr_0.51.1_trixie_arm64.deb    # Debian 13 / Raspberry Pi OS (trixie), 64-bit
+lightnvr_0.51.1_sid_amd64.deb       # Debian unstable, x86-64
+lightnvr_0.51.1_trixie_armhf.deb    # 32-bit ARM
 ```
 
 The suite matters: the packages link against that release's system libraries, so a `sid`
@@ -270,10 +270,10 @@ one package or the other, not both.
 
 ```bash
 # Substitute the version, suite and architecture you need
-wget https://github.com/opensensor/lightNVR/releases/download/0.47.2/lightnvr_0.47.2_trixie_arm64.deb
+wget https://github.com/opensensor/lightNVR/releases/download/v0.51.1/lightnvr_0.51.1_trixie_arm64.deb
 
 # Install the package
-sudo dpkg -i lightnvr_0.47.2_trixie_arm64.deb
+sudo dpkg -i lightnvr_0.51.1_trixie_arm64.deb
 
 # Install any missing dependencies
 sudo apt-get install -f
@@ -302,10 +302,15 @@ sudo apt-get install -y \
     libavformat-dev \
     libavutil-dev \
     libswscale-dev \
+    libswresample-dev \
     libavfilter-dev \
     libuv1-dev \
+    libcjson-dev \
+    zlib1g-dev \
     libcurl4-openssl-dev \
     libmbedtls-dev \
+    libmosquitto-dev \
+    libyaml-dev \
     curl \
     wget
 ```
@@ -328,7 +333,11 @@ sudo dnf install -y \
     ffmpeg-devel \
     libuv-devel \
     libcurl-devel \
+    cjson-devel \
+    zlib-devel \
     mbedtls-devel \
+    mosquitto-devel \
+    libyaml-devel \
     curl \
     wget
 ```
@@ -349,7 +358,11 @@ sudo pacman -S \
     libuv \
     curl \
     wget \
-    mbedtls
+    mbedtls \
+    mosquitto \
+    libyaml \
+    cjson \
+    zlib
 ```
 
 **Note**: `libuv` is required for the HTTP server. `mbedtls` is **required** for ONVIF support and authentication system (cryptographic functions).
@@ -474,10 +487,15 @@ sudo apt-get install -y \
     libavformat-dev \
     libavutil-dev \
     libswscale-dev \
+    libswresample-dev \
     libavfilter-dev \
     libuv1-dev \
+    libcjson-dev \
+    zlib1g-dev \
     libcurl4-openssl-dev \
     libmbedtls-dev \
+    libmosquitto-dev \
+    libyaml-dev \
     curl \
     wget
 ```
@@ -571,9 +589,12 @@ sudo nano /etc/lightnvr/lightnvr.ini
 ```
 
 At minimum, you should:
-- Set a secure password for the web interface
+- Set `[web] password` before the first start if you do not want the fallback
+  `admin` / `admin` account to be created; this value is only read when the admin
+  account is first created
 - Configure storage paths
-- Set up your camera streams
+- Leave camera streams out of the INI file — they are stored in the SQLite
+  database and added through the web UI or API after the service starts
 
 See [CONFIGURATION.md](CONFIGURATION.md) for detailed configuration options.
 
@@ -601,7 +622,10 @@ Open a web browser and navigate to:
 http://your-device-ip:8080
 ```
 
-Log in with the username and password configured in the configuration file.
+On a fresh database, log in as `admin`. Changing `[web] username` does not
+rename this account. Use the password you set before first start. If you left
+it blank, use `admin` and replace it when prompted. Manage existing accounts
+on the **Users** page.
 
 ## Upgrading
 

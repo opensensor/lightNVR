@@ -18,8 +18,8 @@ Syslog can be enabled and configured in the `lightnvr.ini` configuration file un
 
 ```ini
 [general]
-pid_file = /var/run/lightnvr.pid
-log_file = /var/log/lightnvr.log
+pid_file = /var/run/lightnvr/lightnvr.pid
+log_file = /var/log/lightnvr/lightnvr.log
 log_level = 2  ; 0=ERROR, 1=WARN, 2=INFO, 3=DEBUG
 syslog_enabled = true  ; Enable logging to syslog
 syslog_ident = lightnvr  ; Syslog identifier (application name)

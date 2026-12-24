@@ -1,14 +1,16 @@
 # Release Checklist
 
-Quick reference for creating a new LightNVR release.
+Quick reference for creating a new LightNVR release. The detailed procedure and
+failure handling live in [docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md).
 
 ## Prerequisites
 
-- [ ] All changes committed and pushed to main branch
+- [ ] All changes committed and pushed to `main`
 - [ ] All tests passing
 - [ ] Submodules match the pinned commits (`git submodule update --init --recursive`)
 - [ ] Clean git working directory (`git status` shows no changes)
-- [ ] On the main branch
+- [ ] On the `main` branch
+- [ ] Documentation checkpoint completed for changes in this release
 
 ## Release Steps
 
@@ -20,37 +22,47 @@ Quick reference for creating a new LightNVR release.
 ```
 
 This will:
-- ✅ Bump version in all files
-- ✅ Commit changes
-- ✅ Create git tag
-- ✅ Push to GitHub
-- ✅ Trigger CI/CD builds
+- ✅ Validate the version and confirm no existing `X.Y.Z` or `vX.Y.Z` tag
+- ✅ Bump version in `CMakeLists.txt`, `web/package.json`, and `web/package-lock.json`
+- ✅ Commit and push the preparation to `main` **without creating a tag**
+- ✅ Follow generated `rust/` commits and wait for successful CI on the exact final commit
+- ✅ Verify Rust CI's “Verify checked-in Rust is current” step succeeded
+- ✅ Create annotated tag `vX.Y.Z` and push it atomically with the leased `main` ref
+- ✅ Publishing the tag starts the C and Rust release builds
+
+The tag push only starts publishers; verify their jobs finish before announcing the release.
 
 ### Option 2: Manual Steps
 
-If you need more control:
+Use the script rather than an ad-hoc bump-and-tag sequence: a version bump changes the
+generated Rust package/sources too, and the tag must point at a commit whose CI and Rust
+freshness checks passed.
 
 ```bash
 # 1. Synchronize pinned submodules before changing or staging files
 git submodule update --init --recursive
 
 # 2. Bump version
-./scripts/bump-version.sh 0.13.0
+./scripts/bump-version.sh X.Y.Z
 
 # 3. Review changes, including submodule commit summaries
 git diff --submodule=log
 
-# 4. Stage only the tracked version files and review before committing
-git add -- CMakeLists.txt web/package.json
+# 4. Stage only the version files and review before committing
+git add -- CMakeLists.txt web/package.json web/package-lock.json
 git diff --cached --submodule=log
 # Stop if the staged diff includes unexpected files or submodule changes.
-git commit -m "Bump version to 0.13.0"
+git commit -m "Bump version to X.Y.Z"
 
-# 5. Tag
-git tag -a v0.13.0 -m "Release v0.13.0"
+# 5. Push the preparation to main without tagging
+git push origin main
 
-# 6. Push
-git push && git push --tags
+# 6. Wait for CI on the exact final commit, including any generated Rust commit,
+#    and confirm the Rust freshness check passed.
+
+# 7. Create and push only the release tag
+git tag -a vX.Y.Z -m "Release vX.Y.Z"
+git push origin vX.Y.Z
 ```
 
 Commit intentional dependency updates separately before synchronizing submodules.
@@ -59,10 +71,11 @@ revert a dependency update. Generated version files are ignored by git.
 
 ## Post-Release
 
-- [ ] Verify GitHub Actions build succeeds: https://github.com/opensensor/lightNVR/actions
+- [ ] Verify GitHub Actions builds succeed: https://github.com/opensensor/lightNVR/actions
 - [ ] Check Docker images published: https://github.com/opensensor/lightNVR/pkgs/container/lightnvr
-- [ ] Test Docker image: `docker pull ghcr.io/opensensor/lightnvr:0.13.0`
-- [ ] Update release notes on GitHub (optional)
+- [ ] Test Docker image: `docker pull ghcr.io/opensensor/lightnvr:X.Y.Z`
+- [ ] Verify archive packages published, including `lightnvr-rs` where applicable
+- [ ] Update release notes on GitHub
 
 ## Common Issues
 
@@ -76,23 +89,34 @@ git diff --cached --submodule=log
 Synchronize stale submodule checkouts before staging anything, and stage and
 commit intentional changes explicitly.
 
-### "Tag already exists"
+### "Version/tag already exists"
 ```bash
-# Delete local and remote tag
-git tag -d v0.13.0
-git push origin :refs/tags/v0.13.0
+./scripts/release.sh --help
 ```
 
-### Test release locally without pushing
+Release preparation validates both `X.Y.Z` and `vX.Y.Z` tags. Never move or delete
+an already-published release tag to pick up a later commit; use the guarded release
+flow. A local tag for a preparation that has not been published can be removed with
+`git tag -d vX.Y.Z` after confirming the remote does not have it.
+
+### Test preparation locally without pushing or tagging
 ```bash
-./scripts/release.sh 0.13.0 --no-push
+./scripts/release.sh X.Y.Z --no-push
+```
+
+`--no-push` is local preparation, not a dry run: it updates version files and creates
+a commit. Later push and complete the release with `./scripts/release.sh X.Y.Z --publish-only`.
+
+### Resume after a CI failure or timeout
+```bash
+./scripts/release.sh X.Y.Z --publish-only
 ```
 
 ## Version Numbering
 
 Follow [Semantic Versioning](https://semver.org/):
 
-- **MAJOR.MINOR.PATCH** (e.g., 0.13.0)
+- **MAJOR.MINOR.PATCH** (e.g., `0.51.1`)
 - **MAJOR**: Breaking changes
 - **MINOR**: New features (backwards compatible)
 - **PATCH**: Bug fixes
@@ -100,27 +124,28 @@ Follow [Semantic Versioning](https://semver.org/):
 ## Files Updated Automatically
 
 The release scripts update:
-- `CMakeLists.txt` - Project version
+- `CMakeLists.txt` - Project version authority
 - `web/package.json` - Web interface version
-- `include/core/version.h` - C header (generated)
-- `web/js/version.js` - JavaScript version (generated)
+- `web/package-lock.json` - Matching lockfile package version metadata
+- `include/core/version.h` - C header (generated, gitignored)
+- `web/js/version.js` - JavaScript version (generated, gitignored)
+- Generated `rust/` Cargo package/source metadata - regenerated by CI when needed
 
 ## What Happens in CI/CD
 
-When you push a tag:
+When you push a release tag:
 
-1. **GitHub Actions triggers** multi-arch Docker builds
-2. **Web assets built** during Docker build (Node.js + Vite)
-3. **Docker images published** to GitHub Container Registry
-4. **Tags created**: `latest`, `0.13.0`, `0.13`, `0`
+1. **C release builds** publish multi-arch Docker images and packages
+2. **Rust release builds** publish the generated `lightnvr-rs` artifacts where applicable
+3. **Web assets built** during Docker build (Node.js + Vite)
+4. **Docker images published** to GitHub Container Registry (`latest`, `X.Y.Z`, `X.Y`, `0` tags)
 
 ## Important Notes
 
 - ⚠️ **Web assets (`web/dist/`) are NOT checked into git**
 - ⚠️ They are built automatically during CI/CD
-- ⚠️ For local development, run `npm run build` in the `web/` directory
+- ⚠️ For local development, run the web build script in the repository
 
 ## Need Help?
 
 See detailed documentation: [docs/RELEASE_PROCESS.md](docs/RELEASE_PROCESS.md)
-

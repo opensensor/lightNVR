@@ -4,17 +4,16 @@ This document explains how SOD (an embedded computer vision & machine learning l
 
 ## Overview
 
-SOD provides embedded motion and object detection that runs inside LightNVR, with no external detection service. It is built as a separate shared library (`libsod.so`) and is optional.
+SOD provides embedded motion and object detection that runs inside LightNVR, with no external detection service. It is optional, and the current CMake target builds it as a shared library (`libsod.so`).
 
 ## Building Options
 
 ### Building with SOD (Default)
 
-By default, LightNVR is built with SOD support. This means:
-
-1. SOD is compiled as a shared library (`libsod.so`)
-2. LightNVR is linked against this library
-3. The SOD code is directly accessible to LightNVR
+By default, LightNVR is built with SOD support. The CMake SOD target builds
+`libsod.so` and LightNVR links against it. `SOD_DYNAMIC_LINK=ON` also enables the
+installed RPATH and copies `libsod.so` into `build/lib`; `OFF` uses the default
+build-tree linkage. Both modes compile the same shared-library target.
 
 To build with SOD support:
 
@@ -24,6 +23,9 @@ To build with SOD support:
 
 # Or explicitly enable SOD
 ./scripts/build.sh --release --with-sod
+
+# With installed RPATH and build/lib copy
+./scripts/build.sh --release --with-sod --sod-dynamic
 
 # Or manually
 mkdir -p build
@@ -36,9 +38,13 @@ make -j$(nproc)
 
 You can also build LightNVR without SOD support. In this case:
 
-1. SOD is not compiled
+1. SOD is not compiled into LightNVR
 2. LightNVR is not linked against SOD
-3. LightNVR will attempt to dynamically load `libsod.so` at runtime if it's available
+3. CNN SOD models report that SOD support is not enabled at compile time
+
+Legacy RealNet model loading (`sod_realnet.c`) separately attempts to `dlopen("libsod.so")`;
+installing a compatible `libsod.so` can make that legacy path available, but it does
+not enable the CNN SOD detection system.
 
 To build without SOD support:
 
@@ -66,10 +72,9 @@ When LightNVR is built with SOD support:
 
 When LightNVR is built without SOD support:
 
-- The system will attempt to dynamically load `libsod.so` at runtime
-- If `libsod.so` is found, SOD functionality will be available
-- If `libsod.so` is not found, SOD functionality will be disabled, but LightNVR will still run
-- Detection models that require SOD will not be loadable if SOD is not available
+- CNN SOD detection is unavailable; models that require it cannot be loaded
+- Legacy RealNet loading still probes `libsod.so` with `dlopen` and works if a compatible library is installed
+- If `libsod.so` is missing, the legacy path is disabled but LightNVR still runs
 
 ## Installation Options
 
@@ -110,19 +115,15 @@ git clone https://github.com/opensensor/lightNVR.git
 cd lightNVR
 
 # Build just the SOD library
-mkdir -p build_sod
-cd build_sod
-cmake ../src/sod
-make -j$(nproc)
+cmake -S src/sod -B build_sod
+cmake --build build_sod -- -j$(nproc)
 
-# Install the SOD library
-sudo cp lib/libsod.so.1.1.9 /usr/local/lib/
-sudo ln -sf /usr/local/lib/libsod.so.1.1.9 /usr/local/lib/libsod.so.1
-sudo ln -sf /usr/local/lib/libsod.so.1 /usr/local/lib/libsod.so
+# Install the library and headers under /usr/local
+sudo cmake --install build_sod
 sudo ldconfig
 ```
 
-This will make SOD available to LightNVR at runtime, even if it was built without SOD support.
+Installing a compatible `libsod.so` enables the legacy RealNet `dlopen` loader for a build without SOD support. CNN `.sod` models still require `ENABLE_SOD` at compile time.
 
 ## Detection Models
 
@@ -132,7 +133,7 @@ The following detection model types are supported:
 - SOD RealNet models (`.realnet.sod` extension)
 - TensorFlow Lite models (`.tflite` extension)
 
-SOD and SOD RealNet models require SOD to be available (either built-in or dynamically loaded).
+CNN SOD models require `ENABLE_SOD` at compile time. Legacy SOD RealNet models can also load through a dynamically available `libsod.so`.
 TensorFlow Lite models run on the in-process LiteRT engine, which needs a build with `-DENABLE_LITERT=ON` and `[detection_engine] enabled = true` (see [Configuration](CONFIGURATION.md#in-process-litert-engine)). For larger models, an external detector such as light-object-detect is usually the better fit; see [Detection Engines](DETECTION_ENGINES.md).
 
 ## Unified Detection Interface

@@ -4,25 +4,25 @@ This document describes the configuration options for LightNVR.
 
 ## Configuration File
 
-LightNVR supports two configuration file formats:
+LightNVR uses **INI format only**, with sections and key-value pairs. The former
+flat key-value format and `lightnvr.conf` filenames are no longer read.
 
-1. **INI format** (recommended): A structured configuration format with sections and key-value pairs.
-2. **Legacy key-value format**: A simple key-value configuration format.
+By default, LightNVR looks for a configuration file in the following locations
+(in order):
 
-By default, LightNVR looks for a configuration file in the following locations (in order):
-
-1. `./lightnvr.ini` (INI format in current directory)
-2. `/etc/lightnvr/lightnvr.ini` (INI format in system directory)
-3. `./lightnvr.conf` (legacy format in current directory)
-4. `/etc/lightnvr/lightnvr.conf` (legacy format in system directory)
+1. `./lightnvr.ini` (current directory)
+2. `/etc/lightnvr/lightnvr.ini` (system directory)
+3. `./config/lightnvr.ini` (repository layout)
 
 You can specify a different configuration file using the `-c` option:
 
 ```bash
-./lightnvr -c /path/to/config.conf
+./lightnvr -c /path/to/config.ini
 ```
 
-When saving configuration changes through the web interface, LightNVR will prefer to use the INI format.
+Configuration changes saved through the web interface are written back as INI.
+Stream-specific sections such as `[stream.0]` are ignored; stream settings live in
+the SQLite database and are managed through the web UI or API.
 
 ## INI Format
 
@@ -32,8 +32,8 @@ The INI format is a structured configuration format that organizes settings into
 ; LightNVR Configuration File (INI format)
 
 [general]
-pid_file = /var/run/lightnvr.pid
-log_file = /var/log/lightnvr.log
+pid_file = /var/run/lightnvr/lightnvr.pid
+log_file = /var/log/lightnvr/lightnvr.log
 log_level = 2  ; 0=ERROR, 1=WARN, 2=INFO, 3=DEBUG
 syslog_enabled = false  ; Enable logging to syslog
 syslog_ident = lightnvr  ; Syslog identifier
@@ -173,8 +173,8 @@ The configuration file is divided into several sections:
 
 ```ini
 [general]
-pid_file = /var/run/lightnvr.pid
-log_file = /var/log/lightnvr.log
+pid_file = /var/run/lightnvr/lightnvr.pid
+log_file = /var/log/lightnvr/lightnvr.log
 log_level = 2  ; 0=ERROR, 1=WARN, 2=INFO, 3=DEBUG
 syslog_enabled = false  ; Enable logging to syslog
 syslog_ident = lightnvr  ; Syslog identifier (application name)
@@ -310,8 +310,20 @@ auth_enabled = true
 username = admin
 ; password = ; only read when the admin account is first created
 auth_timeout_hours = 24
+auth_absolute_timeout_hours = 168
+trusted_device_days = 30
 audio_disabled = false
+auto_disabled = false
+default_playback_transport = auto
+webrtc_disabled = false
+hls_disabled = false
+mse_disabled = false
 ; trusted_proxy_cidrs = 127.0.0.1/32,::1/128
+force_mfa_on_login = false
+login_rate_limit_enabled = true
+login_rate_limit_max_attempts = 5
+login_rate_limit_window_seconds = 300
+web_compression_enabled = true
 web_thread_pool_size = 8
 ```
 
@@ -322,7 +334,7 @@ web_thread_pool_size = 8
 - `ssl_cert_path`: PEM certificate file, leaf certificate first, followed by any intermediates
 - `ssl_key_path`: PEM private key for that certificate (unencrypted). If either file is missing, unreadable or does not match the other, LightNVR does not start the web server; it never falls back to plain HTTP.
 - `auth_enabled`: Whether to enable authentication for the web interface
-- `username`: Username for web interface authentication
+- `username`: Legacy setting. The initial database account is always named `admin`. Manage user accounts on the **Users** page.
 - `password`: Password used **only** when the admin account is first created. If unset, the account is created as `admin` / `admin` — see the warning below. Once the account exists this setting is ignored; passwords live in the database and are changed from the **Users** page.
 - `auth_timeout_hours`: Session timeout in hours (default: 24)
 - `audio_disabled`: Instance-wide compliance policy (default: false). When true,
@@ -348,7 +360,12 @@ web_thread_pool_size = 8
 - `login_rate_limit_window_seconds`: Length of the rate-limit window (default: 300, minimum 10).
 - `webrtc_disabled`, `hls_disabled`, `mse_disabled`: Hide that live-view transport on the dashboard (default: false for each).
 - `auto_disabled`: Hide the **Auto** view and use the first enabled transport instead (default: false).
-- `default_playback_transport`: Transport profile given to new streams: `auto` (default), `webrtc_only`, `mse_only` or `hls_only`.
+- `default_playback_transport`: Transport profile given to new streams: `auto` (default), `webrtc_only`, `mse_only`, `hls_only`, `webrtc_then_mse`, or `mse_then_hls`. Unknown values fall back to `auto`.
+- `web_compression_enabled`: Compress compressible web responses (default: true).
+- The INI parser accepts and saves the legacy `web_use_minified_assets` and
+  `web_cache_max_age_*` keys. The libuv server ignores them when serving files.
+  The frontend build determines minification. Configure static asset cache
+  lifetimes at the reverse proxy if needed.
 - `demo_mode`: Give unauthenticated visitors **viewer** access (default: false). Intended for public demonstration instances; never enable it on a recorder with private cameras.
 
 Slow-request logs distinguish `HTTP worker queue wait`, `handler execution`,
@@ -411,6 +428,8 @@ format = light-object-detect  ; or doods2
 backend = onnx                ; light-object-detect only
 detector_name = default       ; doods2 only
 detection_threshold = 50      ; Default confidence threshold (0-100%)
+pre_detection_buffer = 5      ; Seconds kept before detection
+post_detection_buffer = 10    ; Seconds recorded after last detection
 ```
 
 - `url`: URL of the external detection API. A stream's **Custom API Endpoint**
@@ -432,9 +451,11 @@ detection_threshold = 50      ; Default confidence threshold (0-100%)
 ```ini
 [detection]
 grace_period = 2
+playback_limit = 200
 ```
 
 - `grace_period`: Seconds after the last detection before the post-detection buffer starts counting down, so brief gaps in detections do not split one event into several (default: 2, range 0-60). Applies to every detection backend.
+- `playback_limit`: Maximum detection rows returned for a playback time range (default: 200; `0` means unlimited).
 
 ### In-process LiteRT Engine
 
@@ -525,21 +546,36 @@ hw_accel_device =
 
 ```ini
 [go2rtc]
+enabled = true
+api_port = 1984
+rtsp_port = 8554
 webrtc_enabled = true
 webrtc_listen_port = 8555
 stun_enabled = true
 stun_server = stun.l.google.com:19302
 ; external_ip =
 ; ice_servers =
-; proxy_max_inflight = 16
+force_native_hls = false
+proxy_max_inflight = 16
+; direct_playback = false
+; direct_playback_demo = false
+; playback_http_port = 1985
+; playback_rtsp_port = 8556
+; turn_enabled = false
+; turn_server_url =
+; turn_username =
+; turn_password =
 ```
 
+- `enabled`: Run LightNVR-managed go2rtc (default: true)
 - `webrtc_enabled`: Enable WebRTC streaming (default: true)
 - `webrtc_listen_port`: Port for WebRTC connections (default: 8555)
 - `stun_enabled`: Enable STUN for NAT traversal (default: true)
 - `stun_server`: Primary STUN server address
 - `external_ip`: External IP for complex NAT scenarios (leave empty for auto-detection)
 - `ice_servers`: Custom ICE servers, comma-separated (format: `stun:host:port` or `turn:host:port`)
+- `direct_playback`, `direct_playback_demo`: Enable external read-only playback endpoints; configure the HTTPS proxy route before enabling (default: false). See [Reverse Proxy & HTTPS](REVERSE_PROXY.md).
+- `playback_http_port`, `playback_rtsp_port`: Ports for direct playback HTTP (`1985`) and RTSP (`8556`) endpoints
 - `proxy_max_inflight`: Maximum concurrent HLS/snapshot proxy requests (default: 16, range: 1-128)
 - `binary_path`: go2rtc executable (default: `/usr/local/bin/go2rtc`, set at build time by `-DGO2RTC_BINARY_PATH`)
 - `config_dir`: Directory for the generated go2rtc configuration (default: `/etc/lightnvr/go2rtc`)

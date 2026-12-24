@@ -120,11 +120,11 @@ do not pass unsupported skill-template sandbox parameters.
 
 ## Integrated review inventory
 
-All 241 literal route registrations have current source lines and handlers:
-232 OpenAPI operations across 168 paths, eight media-protocol dispositions and
+All 250 literal route registrations have current source lines and handlers:
+240 OpenAPI operations across 176 paths, nine media-protocol dispositions and
 one internal lease callback. `coverage-inventory.test.mjs` checks registration,
 source digest, unique operation identity, canonical mapping and explicit exclusions.
-`partial=true` remains because those nine routes are outside projected OpenAPI.
+`partial=true` remains because those ten routes are outside projected OpenAPI.
 
 The combined run passed all 137 API cases, 44 browser contract cases, 956 web
 unit tests, 69 component browser tests, 98 Release native suites (including focused corrected projection

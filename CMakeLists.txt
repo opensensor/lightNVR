@@ -73,7 +73,7 @@ add_definitions(-DLIGHTNVR_MAX_STREAMS=${LIGHTNVR_RESOLVED_MAX_STREAMS})
 
 # Option to enable/disable SOD
 option(ENABLE_SOD "Enable SOD library for object detection" ${LIGHTNVR_OPTIONAL_FEATURE_DEFAULT})
-option(SOD_DYNAMIC_LINK "Dynamically link SOD library instead of static linking" OFF)
+option(SOD_DYNAMIC_LINK "Enable dynamic SOD install/RPATH handling" OFF)
 
 # In-process LiteRT (TFLite) detection engine. Default ON, but auto-disabled at
 # configure time if the third_party/litert submodule isn't initialized, so a
@@ -940,7 +940,7 @@ if(ENABLE_SOD)
 
 
     else()
-        message(STATUS "Using static linking for SOD library")
+        message(STATUS "Using default SOD build-tree link configuration")
     endif()
 endif()
 
@@ -1028,7 +1028,7 @@ if(ENABLE_SOD)
     if(SOD_DYNAMIC_LINK)
         message(STATUS "  - SOD linking method: Dynamic")
     else()
-        message(STATUS "  - SOD linking method: Static")
+        message(STATUS "  - SOD link configuration: Default")
     endif()
 endif()
 message(STATUS "- LiteRT (in-process TFLite engine): ${ENABLE_LITERT}")

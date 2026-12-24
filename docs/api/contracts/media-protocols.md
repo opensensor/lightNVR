@@ -1,14 +1,16 @@
 # Media protocol dispositions
 
-These eight registered routes are intentionally classified `media-protocol` in
+These nine registered routes are intentionally classified `media-protocol` in
 `coverage.json`, separate from the personalized JSON OpenAPI document. Their
-payloads include streaming transports and fork-owned diagnostic data; they are
-not empty JSON envelopes. Browser traffic uses the LightNVR origin. Managed
-upstream HTTP/RTSP is loopback-only and must use the compatible maintained fork.
+payloads include streaming transports, CORS preflight answers, and fork-owned
+diagnostic data; they are not empty JSON envelopes. Browser traffic uses the
+LightNVR origin. Managed upstream HTTP/RTSP is loopback-only and must use the
+compatible maintained fork.
 See [deployment requirements](../../CONFIGURATION.md#media-authority-deployment-requirements).
 
 | Registration | Request and authority | Successful payload |
 | --- | --- | --- |
+| `OPTIONS /go2rtc/*` | CORS preflight for a classified proxy endpoint; no credentials are required | 204 with `Allow` and `Access-Control-*` headers for that endpoint's supported methods; unknown proxy endpoints return 404. |
 | `GET /hls/#/#` | `/hls/{camera-name}/{filename}`, `live.view` on the camera; one basename, no slash, percent escape or `..` | 200 HLS playlist (`application/vnd.apple.mpegurl`) or MPEG-TS segment (`video/mp2t`). While starting, a missing playlist is an empty valid playlist; missing segments are 404. Without `audio.listen`, native MPEG-TS is remuxed to video only; unsupported or oversized video-only segments are 403. |
 | `GET /go2rtc/api/ws` | One `src` camera and WebSocket upgrade; `live.view`; per-direction audio lease | 101 upgraded transport. JSON commands negotiate WebRTC (`webrtc`, `webrtc/offer`, `webrtc/candidate`) or MSE/MP4 (`mse`, `mp4`); subsequent frames are SDP/candidates or fMP4 bytes. Other modules and publishing commands are denied. |
 | `POST /go2rtc/api/webrtc` | One `src` camera, SDP offer body; `live.view`; per-direction audio lease | 201 SDP answer for `application/sdp`, as used by the browser. Legacy raw SDP, JSON offer/answer, and form/base64 signaling variants return 200. All variants negotiate only authorized tracks; actual media travels over ICE/DTLS/SRTP. |

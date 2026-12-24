@@ -1552,7 +1552,7 @@
       "c": "src/web/api_handlers_openapi.c",
       "c_sha256": "24a7f45bda510214f89f5d12cf395fe8df2b97b28dfc920fa73705fe18d3fbe5",
       "rust": "generated/src__web__api_handlers_openapi.rs",
-      "rust_sha256": "f25edc42170fbad1a0a50bd204a135dafc21010b11e0086adf499fd949f34337",
+      "rust_sha256": "063e4f7e4191a61e064e56f6988b497e2e50de1eb8a382bc04bb90a89f027435",
       "adapted": false
     },
     {

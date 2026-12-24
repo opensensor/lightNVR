@@ -55,8 +55,8 @@ The architecture centers on **go2rtc** as the primary streaming backbone, with L
             │           │                        │                                    │
             │           ▼                        ▼                                    │
             │  ┌──────────────────────────────────────────────────────────────────┐   │
-            │  │                      Storage (/var/lib/lightnvr)                  │   │
-            │  │  recordings/mp4/  │  recordings/hls/  │  lightnvr.db              │   │
+            │  │                   Storage (/var/lib/lightnvr/data)               │   │
+            │  │ database/lightnvr.db │ recordings/mp4/ │ recordings/hls/ │ models/ │   │
             │  └──────────────────────────────────────────────────────────────────┘   │
             └─────────────────────────────────────────────────────────────────────────┘
 ```
@@ -344,7 +344,7 @@ Camera (RTSP/ONVIF)
 
 ## Database Schema
 
-LightNVR uses SQLite for data storage. The schema is managed via numbered migration files in `db/migrations/` (currently 0001 through 0094). The migration files are the source of truth for the exact current schema; the SQL excerpts below are representative for architectural context.
+LightNVR uses SQLite for data storage. The schema is managed via numbered migration files in `db/migrations/` (currently 0001 through 0103, with numbering gaps where migrations were omitted or folded into later files). The migration files are the source of truth for the exact current schema; the SQL excerpts below are representative for architectural context.
 
 ### Streams Table
 
@@ -552,32 +552,38 @@ The LightNVR API follows RESTful principles:
 - Resources are identified by URLs
 - Standard HTTP methods (GET, POST, PUT, DELETE) for CRUD operations
 - JSON for data exchange using cJSON library
-- Authentication via session tokens or HTTP Basic Auth
-- Proper status codes for success/error conditions
+- Authentication via sessions, HTTP Basic auth, legacy API keys, scoped API tokens, and TOTP/MFA login completion
+- Action-level authorization over cameras, fleet selectors, collections, and global capabilities, with audit records
+- Proper status codes for success/error conditions, including `202` for asynchronous jobs
 
 See [API.md](API.md) for detailed API documentation.
 
 ## Frontend Architecture
 
-The frontend is a single-page application (SPA) with Preact components, built with Vite, where the files under `web/js/pages/` represent route views/feature entry modules rather than separate HTML documents:
+The frontend is a multi-page application built with Preact and Vite. Each HTML entry point loads its corresponding module under `web/js/pages/`; the 12 entry points are:
+
+- `index.html` / `index-page.tsx`: Live view
+- `recordings.html` / `recordings-page.tsx`: Recording browser
+- `streams.html` / `streams-page.tsx`: Stream management
+- `settings.html` / `settings-page.tsx`: System settings
+- `system.html` / `system-page.tsx`: System information and logs
+- `users.html` / `users-page.tsx`: User management
+- `timeline.html` / `timeline-page.tsx`: Timeline playback
+- `hls.html` / `hls-page.tsx`: Direct HLS viewer
+- `login.html` / `login-page.tsx`: Authentication
+- `investigation.html` / `investigation-page.tsx`: Multi-camera investigation workspace
+- `plates.html` / `plates-page.tsx`: License-plate search
+- `api-docs.html` / `api-docs-page.ts`: OpenAPI explorer
+
+Frontend stack:
 
 - **Preact** for component-based UI development
 - **Tailwind CSS** for styling and responsive design with theme customization
-- **Vite** for build tooling and bundling
-- **WebRTC** for low-latency live viewing (via go2rtc)
+- **Vite** for build tooling and multi-entry bundling
+- **WebRTC/MSE** for low-latency live viewing (via go2rtc)
 - **HLS.js** for fallback streaming compatibility
-- **@tanstack/query** for data fetching and caching
-
-Key pages (`web/js/pages/`):
-- `index-page.tsx`: Live view entry point
-- `recordings-page.tsx`: Recording browser
-- `streams-page.tsx`: Stream management
-- `settings-page.tsx`: System settings
-- `system-page.tsx`: System information and logs
-- `users-page.tsx`: User management
-- `timeline-page.tsx`: Timeline playback
-- `hls-page.tsx`: Direct HLS viewer
-- `login-page.tsx`: Authentication
+- **@preact-signals/query** (Preact adapter over TanStack Query) for data fetching and caching
+- **i18n manifest/loader** for 19 UI locales (`web/public/locales/manifest.json`)
 
 Key components (`web/js/components/preact/`):
 - `LiveView.tsx`: Live camera grid with WebRTC/HLS/MSE
@@ -596,6 +602,12 @@ Key components (`web/js/components/preact/`):
 - `DetectionOverlay.tsx`: Detection result overlay on video
 - `PTZControls.tsx`: Pan-Tilt-Zoom camera controls
 - `ThemeCustomizer.tsx`: Theme selection and dark mode
+- `investigation/`: Multi-camera investigation components (`InvestigationView`, bookmarks, playback scrub, actions)
+- `lpr/`: License-plate search components
+- `health/`: Host, container, and hardware health dashboard components
+- `fleet/`: Fleet explorer, saved views, layouts, and collection components
+- `events/`: Event destination and routing components
+- `SetupWizard.tsx`: First-run setup wizard
 - `Toast.tsx`, `ToastContainer.tsx`: Notification system
 - `SnapshotManager.tsx`: Camera snapshot capture
 - `FullscreenManager.tsx`: Fullscreen video management
@@ -610,22 +622,27 @@ Utilities (`web/js/utils/`):
 
 ## Configuration System
 
-Configuration uses INI format files (`.ini`) with the following sections:
+Configuration uses INI format files (`.ini`) loaded from `./lightnvr.ini`,
+`/etc/lightnvr/lightnvr.ini`, or `./config/lightnvr.ini`. Flat key-value `.conf`
+files are no longer read. Recognized sections include:
 
 - **`[general]`**: PID file, log file, log level, syslog settings
-- **`[storage]`**: Recording paths, retention, MP4 direct recording options
-- **`[database]`**: SQLite database path
-- **`[web]`**: Port, web root, authentication, session timeout, thread pool
-- **`[streams]`**: Stream configuration
+- **`[health]`**: Host/container/hardware health monitoring profiles and intervals
+- **`[storage]`**: Recording paths, retention, pressure thresholds, MP4 options, thumbnails
+- **`[database]`**: SQLite path, startup check, backup interval/retention/verification
+- **`[web]`**: Port/bind/root, SSL, authentication/session/MFA/rate limits, transport selectors, compression, thread pool
+- **`[streams]`**: Runtime stream capacity (`max_streams`)
 - **`[models]`**: Detection model storage path
-- **`[api_detection]`**: External detection API URL, backend, confidence, class filter
+- **`[api_detection]`**: External detection API URL, backend, format, threshold, buffer defaults
+- **`[detection]`**: Detection grace period and playback limit
+- **`[detection_engine]`**: In-process LiteRT enablement, threads, delegate
 - **`[memory]`**: Buffer size, swap settings
 - **`[hardware]`**: Hardware acceleration
-- **`[go2rtc]`**: WebRTC settings, STUN/TURN, ICE servers, proxy limits
-- **`[mqtt]`**: MQTT broker connection, topic prefix, TLS, QoS
+- **`[go2rtc]`**: Managed go2rtc paths/ports, WebRTC, STUN/TURN, ICE servers, direct playback, proxy limits
+- **`[mqtt]`**: MQTT broker connection, topic prefix, TLS, QoS, Home Assistant discovery
 - **`[onvif]`**: ONVIF discovery settings and network
 
-Stream configurations are stored in the SQLite database and managed via the API/web UI. System settings can be updated via the API or web UI and are persisted immediately. Some settings (like go2rtc port) require a restart.
+Stream configurations are stored in the SQLite database and managed via the API/web UI; `[stream.*]` INI sections are ignored. System settings can be updated via the API or web UI and are persisted immediately as INI. Some settings (such as go2rtc ports or `max_streams`) require a restart.
 
 See [CONFIGURATION.md](CONFIGURATION.md) for detailed configuration documentation.
 
@@ -695,17 +712,20 @@ LightNVR implements several security measures:
 2. **TOTP/MFA**: Two-factor authentication support via time-based one-time passwords
 3. **Password Hashing**: Passwords are stored as salted hashes (mbedTLS)
 4. **Input Validation**: All user input is validated to prevent injection attacks
-5. **Role-based Access**: Admin, user, and viewer roles with API key support
+5. **Action-level Authorization**: Permissions over cameras, fleet selectors, collections, and global capabilities, with legacy role compatibility, scoped API tokens, and audit records
 6. **Password Lock**: Ability to lock user passwords against changes
-7. **Minimal Dependencies**: Reduces attack surface by minimizing external dependencies
+7. **Trusted Proxy Handling**: CIDR allow-list for reverse-proxy client identity headers
+8. **Loopback Media Authority**: Managed go2rtc API/RTSP listeners stay loopback-only and validate media leases against LightNVR
+9. **Minimal Dependencies**: Reduces attack surface by minimizing external dependencies
 
 ## Future Architecture Enhancements
 
-Planned architectural improvements:
+Still-planned architectural improvements:
 
 1. **go2rtc Native Recording**: Use go2rtc's built-in recording capabilities
-2. **Hardware Acceleration**: Better support for hardware-accelerated video processing
-3. **Webhooks**: HTTP webhook notifications for detection events
-4. **Multi-model Detection**: Support for multiple detection models per stream
+2. **Hardware Acceleration**: Broader hardware-accelerated video processing support
 
-**Note:** Pre-detection buffer and MQTT event streaming have been implemented.
+Webhook/event destination routes, MQTT event streaming, pre-detection buffering,
+and ordered multi-engine detection are already implemented; see
+[EVENT_CONTRACT.md](EVENT_CONTRACT.md), [MQTT_INTEGRATION.md](MQTT_INTEGRATION.md),
+[MOTION_BUFFER.md](MOTION_BUFFER.md), and [DETECTION_ENGINES.md](DETECTION_ENGINES.md).

@@ -3,7 +3,7 @@
   "source_revision": "8de25fa08522e6c4f6ce677a44940991d1855209",
   "partial": true,
   "notes": [
-    "Reconciled four-PR review stack: 248 literal native registrations, 238 OpenAPI operations, nine explicitly documented media-protocol surfaces and one internal lease callback. No unassigned residual registrations.",
+    "Reconciled current registration inventory: 250 literal native registrations, 240 OpenAPI operations across 176 paths, nine explicitly documented media-protocol surfaces and one internal lease callback. No unassigned residual registrations.",
     "OpenAPI coverage includes JSON, binary downloads and other explicitly described responses. The nine media-protocol registrations remain outside the projected OpenAPI document; partial=true preserves that distinction.",
     "Discovery is descriptive. Every request must independently satisfy current principal, token, action, resource and deployment checks. Inventory coverage never grants access.",
     "Historical slices and their counts are retained in execution receipts, not repeated as current coverage. The original baseline had 57 accepted operations out of 240 registrations.",

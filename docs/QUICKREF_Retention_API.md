@@ -1,54 +1,65 @@
 # Quick Reference: Recording Retention API
 
-## Database Functions
+This is a condensed guide to retention, protection, and batch deletion. The
+canonical request/response contract is
+[docs/api/openapi.json](api/openapi.json); [`API.md`](API.md) is the narrative
+guide.
 
-### Stream Retention Configuration
+## Database and Retention Functions
+
 ```c
-// Get retention config for a stream
-int get_stream_retention_config(const char *stream_name, 
-                                stream_retention_config_t *config);
-
-// Set retention config for a stream
-int set_stream_retention_config(const char *stream_name, 
-                                const stream_retention_config_t *config);
-
-// Get storage usage for a stream
-int get_stream_storage_usage(const char *stream_name, uint64_t *size_bytes);
-
-// Structure
+// Per-stream retention configuration (src/database/db_streams.c)
 typedef struct {
-    int retention_days;              // -1 global, 0 unlimited, >0 days
-    int detection_retention_days;    // -1 global, 0 unlimited, >0 days
-    uint64_t max_storage_mb;        // Storage quota (0 = unlimited)
+    int retention_days;              // -1 global, 0 disables age expiry, >0 days
+    int detection_retention_days;    // -1 global, 0 disables age expiry, >0 days
+    uint64_t max_storage_mb;         // Storage quota in MB (0 = unlimited)
 } stream_retention_config_t;
-```
 
-### Recording Protection
-```c
-// Mark recording as protected/unprotected
-int set_recording_protected(uint64_t recording_id, bool protected);
+int get_stream_retention_config(const char *stream_name,
+                                stream_retention_config_t *config);
+int set_stream_retention_config(const char *stream_name,
+                                const stream_retention_config_t *config);
+uint64_t get_stream_storage_usage_db(const char *stream_name);
 
-// Set custom retention override for recording
-int set_recording_retention_override(uint64_t recording_id, int days);
-
-// Get count of protected recordings for a stream
+// Recording protection and overrides (src/database/db_recordings.c)
+int set_recording_protected(uint64_t id, bool protected);
+int set_recording_retention_override(uint64_t id, int days);
 int get_protected_recordings_count(const char *stream_name);
-```
+int get_protected_recordings_count_for_cameras(const char *const *camera_uuids,
+                                               int camera_count);
 
-### Retention Policy Execution
-```c
-// Apply retention policy for all streams
+// Policy execution (src/storage/storage_manager.c)
 int apply_retention_policy(void);
-
 ```
 
 ## REST API Endpoints
 
+Retention and protection writes require camera configuration or evidence
+protection authority as documented in the OpenAPI permissions metadata.
+
 ### Stream Retention Configuration
 
-#### Update Stream Retention Settings
+#### Read Stream Retention Settings
+
 ```http
-PATCH /api/streams/:name
+GET /api/streams/{name}/retention
+```
+
+Response `200 OK`:
+
+```json
+{
+  "stream_name": "camera1",
+  "retention_days": 30,
+  "detection_retention_days": 90,
+  "max_storage_mb": 10240
+}
+```
+
+#### Update Stream Retention Settings
+
+```http
+PUT /api/streams/{name}/retention
 Content-Type: application/json
 
 {
@@ -56,136 +67,222 @@ Content-Type: application/json
   "detection_retention_days": 90,
   "max_storage_mb": 10240
 }
-
-Response: 200 OK
-{
-  "success": true,
-  "message": "Stream updated successfully"
-}
 ```
 
-#### Get Stream with Retention Settings
-```http
-GET /api/streams/:name
+Fields are optional and omitted fields keep their current value. Response
+`200 OK`:
 
-Response: 200 OK
+```json
 {
-  "name": "camera1",
-  "url": "rtsp://...",
+  "stream_name": "camera1",
   "retention_days": 30,
   "detection_retention_days": 90,
   "max_storage_mb": 10240,
-  ...
+  "message": "Retention config updated successfully"
 }
 ```
 
-### Recording Protection
+`-1` inherits the live global setting, `0` disables age-based expiry, and a
+positive number up to `365` sets a per-stream day limit. `max_storage_mb` must
+be a nonnegative integer.
 
-#### Protect/Unprotect Recording
+### Recording Protection and Retention
+
+#### Protect or Unprotect a Recording
+
 ```http
-PATCH /api/recordings/:id/protect
+PUT /api/recordings/{recording_id}/protect
 Content-Type: application/json
 
 {
+  "protected": true
+}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "id": 123,
   "protected": true,
-  "retention_override_days": 365  // Optional
-}
-
-Response: 200 OK
-{
-  "success": true,
-  "message": "Recording protection updated"
+  "message": "Recording protected"
 }
 ```
 
-#### Get Protected Recordings
+Protected recordings are exempt from ordinary retention deletion.
+
+#### Set or Clear a Recording Retention Override
+
 ```http
-GET /api/recordings?protected=true&stream_name=camera1
+PUT /api/recordings/{recording_id}/retention
+Content-Type: application/json
 
-Response: 200 OK
 {
-  "recordings": [
-    {
-      "id": 123,
-      "stream_name": "camera1",
-      "protected": true,
-      "retention_override_days": 365,
-      "trigger_type": "detection",
-      ...
-    }
-  ],
-  "total": 5
+  "retention_days": 365
 }
 ```
 
-### Enhanced Batch Delete
+Response `200 OK`:
 
-#### Batch Delete with Filters
+```json
+{
+  "id": 123,
+  "retention_days": 365,
+  "message": "Custom retention set"
+}
+```
+
+A negative `retention_days` clears the override. Set it to `0` to disable
+age-based expiry for this recording, or use a positive number of days.
+
+**Quota cleanup can still delete an unprotected recording**, even with a zero
+or unexpired override. To keep a recording through quota cleanup, set
+`protected` to `true` using the protection endpoint above.
+
+#### Count Protected Recordings
+
+```http
+GET /api/recordings/protected?stream=camera1
+```
+
+`stream` is optional; without it the count covers every camera visible to the
+caller's replay scope. Response `200 OK`:
+
+```json
+{
+  "protected_count": 5,
+  "stream_name": "camera1"
+}
+```
+
+To list protected recording rows rather than count them:
+
+```http
+GET /api/recordings?protected=1&stream=camera1&page=1&limit=20
+```
+
+Response `200 OK` has a `recordings` array and a `pagination` object
+(`page`, `pages`, `total`, `limit`).
+
+### Batch Delete
+
+#### Create a Recording Deletion Job
+
 ```http
 POST /api/recordings/batch-delete
 Content-Type: application/json
+```
 
+Either a fixed ID list or a filter is accepted:
+
+```json
+{"ids": [123, 456]}
+```
+
+```json
 {
   "filter": {
-    "stream_name": "camera1",
-    "start_time": 1234567890,
-    "end_time": 1234567999,
-    "has_detections": false,
-    "protected": false,
-    "trigger_type": "scheduled"
-  }
-}
-
-Response: 200 OK
-{
-  "success": true,
-  "deleted": 45,
-  "failed": 0,
-  "protected_excluded": 5,
-  "breakdown": {
-    "scheduled": 30,
-    "detection": 15
+    "stream": "camera1",
+    "start": "2026-01-01T00:00:00Z",
+    "end": "2026-01-02T00:00:00Z",
+    "detection": 0,
+    "protected": 0,
+    "capture_method": "scheduled"
   }
 }
 ```
+
+Filter fields include `stream_name` or `stream`, `collection_uuid`, UTC `start`
+and `end`, `detection` (`-1`, `0`, `1`), `detection_label`, `tag`,
+`capture_method`, and `protected` (`-1`, `0`, `1`). Invalid types, duplicate
+fields, or invalid date bounds return `400` before job creation. Filter jobs
+capture the caller's authorized camera scope before dispatch; fixed-ID batches
+reject forbidden members before creating a job.
+
+Response `202 Accepted`:
+
+```json
+{
+  "job_id": "…",
+  "status": "started"
+}
+```
+
+#### Read Deletion Progress
+
+```http
+GET /api/recordings/batch-delete/progress/{job_id}
+```
+
+Response `200 OK`:
+
+```json
+{
+  "job_id": "…",
+  "status": "running",
+  "total": 45,
+  "current": 12,
+  "succeeded": 9,
+  "pending_deletions": 3,
+  "failed": 0,
+  "status_message": "Deleting recordings…",
+  "complete": false
+}
+```
+
+`status` is `pending`, `running`, `complete`, `error`, or `unknown`. `complete`
+is true for both terminal `complete` and `error` states; a complete job can have
+failed members or queued deletions. An optional `error_message` is included on
+error. Job lookup requires the exact creator and, for scoped-token jobs, the
+exact token; unrelated callers receive `404`. There is no cancel endpoint.
 
 ## SQL Queries
 
-### Query Recordings for Deletion (Priority 1)
+The implementation keeps `deletion_pending` and storage policy constraints in
+its candidate queries. Representative age-retention selection:
+
 ```sql
-SELECT id, file_path, start_time, size_bytes
+SELECT id, stream_name, file_path, start_time, end_time, size_bytes
 FROM recordings
 WHERE stream_name = ?
-  AND start_time < ?
-  AND trigger_type != 'detection'
   AND protected = 0
-  AND retention_override_days IS NULL
-ORDER BY start_time ASC;
+  AND deletion_pending = 0
+  AND is_complete = 1
+  AND NOT EXISTS (
+    SELECT 1 FROM storage_recording_policies p
+    WHERE p.recording_id = recordings.id
+      AND p.minimum_retention_days > 0
+      AND start_time >= strftime('%s','now') - p.minimum_retention_days * 86400
+  )
+  AND ((trigger_type != 'detection' AND ? > 0 AND start_time < ?)
+    OR (trigger_type = 'detection' AND ? > 0 AND start_time < ?))
+  AND (retention_override_days IS NULL
+    OR retention_override_days < 0
+    OR (retention_override_days > 0
+        AND start_time < strftime('%s','now') - retention_override_days * 86400))
+ORDER BY CASE WHEN trigger_type = 'detection' THEN 1 ELSE 0 END ASC,
+         start_time ASC
+LIMIT ?;
 ```
 
-### Query Recordings for Deletion (Priority 2)
-```sql
-SELECT id, file_path, start_time, size_bytes
-FROM recordings
-WHERE stream_name = ?
-  AND start_time < ?
-  AND trigger_type = 'detection'
-  AND protected = 0
-  AND retention_override_days IS NULL
-ORDER BY start_time ASC;
-```
+This age-based query excludes protected recordings and zero-day overrides.
+For a positive override, both the stream cutoff and the override cutoff must
+have passed. Per-stream quota enforcement uses a separate query that sorts
+overrides later within a retention tier but still considers them for deletion.
 
-### Get Stream Storage Usage
+### Stream Storage Usage
+
 ```sql
-SELECT SUM(size_bytes) as total_bytes
+SELECT COALESCE(SUM(size_bytes), 0) AS total_bytes
 FROM recordings
 WHERE stream_name = ?
   AND is_complete = 1;
 ```
 
-### Get Protected Recordings Count
+### Protected Recordings Count
+
 ```sql
-SELECT COUNT(*) as protected_count
+SELECT COUNT(*) AS protected_count
 FROM recordings
 WHERE stream_name = ?
   AND protected = 1;
@@ -194,6 +291,7 @@ WHERE stream_name = ?
 ## Configuration Examples
 
 ### Example 1: High-Security Camera
+
 ```json
 {
   "retention_days": 90,
@@ -203,6 +301,7 @@ WHERE stream_name = ?
 ```
 
 ### Example 2: Low-Priority Camera
+
 ```json
 {
   "retention_days": 7,
@@ -212,6 +311,7 @@ WHERE stream_name = ?
 ```
 
 ### Example 3: Archive Camera (Unlimited)
+
 ```json
 {
   "retention_days": 0,
@@ -219,7 +319,8 @@ WHERE stream_name = ?
   "max_storage_mb": 0
 }
 ```
-`-1` inherits the live global setting, `0` means unlimited retention, and a
+
+`-1` inherits the live global setting, `0` disables age-based expiry, and a
 positive number sets a per-stream day limit. New streams default to `-1`.
 
 ## Error Codes
@@ -227,7 +328,12 @@ positive number sets a per-stream day limit. New streams default to `-1`.
 | Code | Meaning |
 |------|---------|
 | 200 | Success |
-| 400 | Invalid parameters |
-| 403 | Permission denied |
-| 404 | Recording/Stream not found |
-| 500 | Internal server error |
+| 202 | Batch deletion accepted; poll the returned job |
+| 400 | Invalid request parameters or body |
+| 401 | Unauthenticated |
+| 403 | Permission denied or authorization scope failure |
+| 404 | Recording, stream, or job not found (or job not owned by caller) |
+| 409 | Recording protected, deletion pending, active transfer, or conflicting state |
+| 500 | Internal, database, or configuration failure |
+| 502 | Upstream storage/detection service failure where applicable |
+| 503 | Temporary capacity/queue or service unavailability where applicable |
