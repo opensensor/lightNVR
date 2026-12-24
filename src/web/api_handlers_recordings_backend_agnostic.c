@@ -408,12 +408,14 @@ static void *batch_delete_worker_thread(void *arg) {
         int success_count = 0;
         int error_count = data->preflight_error_count;
 
-        for (int i = 0; i < array_size; i++) {
-            cJSON *id_item = cJSON_GetArrayItem(ids_array, i);
+        cJSON *id_item = NULL;
+        int i = 0;
+        cJSON_ArrayForEach(id_item, ids_array) {
             uint64_t id;
             if (!recording_id_parse_json(id_item, &id)) {
                 log_warn("Invalid ID at index %d", i);
                 error_count++;
+                i++;
                 continue;
             }
 
@@ -426,7 +428,7 @@ static void *batch_delete_worker_thread(void *arg) {
 
                 // Delete from database FIRST
                 int deletion = storage_recording_delete(id, "batch deletion", NULL);
-            if (deletion < 0) {
+                if (deletion < 0) {
                     log_error("Failed to delete recording from database: %llu", (unsigned long long)id);
                     error_count++;
                 } else {
@@ -438,7 +440,7 @@ static void *batch_delete_worker_thread(void *arg) {
                                                                  recording.size_bytes);
 
                     success_count++;
-                if (deletion == 1) pending_count++;
+                    if (deletion == 1) pending_count++;
                     log_info("Accepted recording deletion: %llu", (unsigned long long)id);
                 }
             }
@@ -449,6 +451,8 @@ static void *batch_delete_worker_thread(void *arg) {
                 snprintf(status_msg, sizeof(status_msg), "Deleting recordings... %d/%d", i + 1 + data->preflight_error_count, total_count);
                 batch_delete_progress_update(job_id, i + 1 + data->preflight_error_count, success_count, error_count, status_msg);
             }
+
+            i++;
         }
 
         // Mark as complete
