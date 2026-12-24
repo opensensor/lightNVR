@@ -165,7 +165,10 @@ void handle_get_recording(const http_request_t *req, http_response_t *res) {
     }
 
     // Add recording properties
-    cJSON_AddNumberToObject(recording_obj, "id", (double)recording.id);
+    char recording_id_str[32];
+    snprintf(recording_id_str, sizeof(recording_id_str), "%llu",
+             (unsigned long long)recording.id);
+    cJSON_AddStringToObject(recording_obj, "id", recording_id_str);
     cJSON_AddStringToObject(recording_obj, "stream", recording.stream_name);
     if (recording.camera_uuid[0] != '\0') {
         cJSON_AddStringToObject(recording_obj, "camera_uuid",
