@@ -2116,13 +2116,13 @@ pub unsafe extern "C" fn load_default_config(mut config: *mut config_t) {
     }
     safe_strcpy(
         &raw mut (*config).pid_file as *mut ::core::ffi::c_char,
-        b"/var/run/lightnvr.pid\0".as_ptr() as *const ::core::ffi::c_char,
+        b"/var/run/lightnvr/lightnvr.pid\0".as_ptr() as *const ::core::ffi::c_char,
         MAX_PATH_LENGTH as size_t,
         0 as size_t,
     );
     safe_strcpy(
         &raw mut (*config).log_file as *mut ::core::ffi::c_char,
-        b"/var/log/lightnvr.log\0".as_ptr() as *const ::core::ffi::c_char,
+        b"/var/log/lightnvr/lightnvr.log\0".as_ptr() as *const ::core::ffi::c_char,
         MAX_PATH_LENGTH as size_t,
         0 as size_t,
     );
