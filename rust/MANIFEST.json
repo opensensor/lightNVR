@@ -110,14 +110,14 @@
       "c": "src/core/main.c",
       "c_sha256": "ee679048560219a95d35580502fcbb49c369f1f69d3c0da6cc083af210371dbe",
       "rust": "generated/src__core__main.rs",
-      "rust_sha256": "f03615527a71ab66b2de2debd19856ada93f91c330de29f861175acdd71a2bc3",
+      "rust_sha256": "f07feb23319953453e5de40f3f83c54bccb674246508abd6584186eb1dbe3f6b",
       "adapted": true
     },
     {
       "c": "src/core/mqtt_client.c",
       "c_sha256": "f7477e6e8ff86a1c49b829d9022f563995bb83b041266233957ed946002154eb",
       "rust": "generated/src__core__mqtt_client.rs",
-      "rust_sha256": "53faa5ae1387cc2abae503bd18b15450e672ae15f05ff8e17abec25da414f65a",
+      "rust_sha256": "254dfc0c258ce3039704211774105b6e86d2842a20bab44bf9e6614e5237846c",
       "adapted": false
     },
     {
@@ -131,7 +131,7 @@
       "c": "src/core/mqtt_destination_client.c",
       "c_sha256": "9b2060609243d94f5124c2e8bc62dae63144e2b1a174c5841df24b185d6239b8",
       "rust": "generated/src__core__mqtt_destination_client.rs",
-      "rust_sha256": "9221b6bf3059ff16aea63aac21bd8daadf2b066d8a9c4745e107ac42c7f9f27a",
+      "rust_sha256": "135f57ce21b46066eea11945cf2be41d885337a8921cd5a0c2a179af15ac178d",
       "adapted": false
     },
     {
@@ -992,7 +992,7 @@
       "c": "src/video/go2rtc/go2rtc_process.c",
       "c_sha256": "62f6fb9e67e6201fac24e3a72381cb605d1a34f2e0beb32912f3f309f1c33e09",
       "rust": "generated/src__video__go2rtc__go2rtc_process.rs",
-      "rust_sha256": "27d715e7a86009c936e49da9cf36fdb46e42697716f48b8dc0ba88ce2d74693b",
+      "rust_sha256": "351e0ccbc66d8a333c20a2d922268b40490f962da6d60e6138bb3fdc591f7f99",
       "adapted": false
     },
     {
@@ -1538,7 +1538,7 @@
       "c": "src/web/api_handlers_observations.c",
       "c_sha256": "4c274aef79b6a4c73a9ad11e85c06a0e255b6608b863adc7ba39755764926d6d",
       "rust": "generated/src__web__api_handlers_observations.rs",
-      "rust_sha256": "1186aaed2924ae4a1e2766a8e62567949507685665202c532a784b9780a6a53e",
+      "rust_sha256": "5fae72f89fe4b1253f6c79efc94cbc72f4bae18c3820dab5086dc113b69f3c0f",
       "adapted": false
     },
     {
@@ -1585,9 +1585,9 @@
     },
     {
       "c": "src/web/api_handlers_recordings_backend_agnostic.c",
-      "c_sha256": "0a493c562c0a879f892029adfde79f9c6ed0219dfecde074ffb4ab438764e4eb",
+      "c_sha256": "352f9133e42f19f5a2e194aed1949c18c1d7bc0aa459004cf6390ae941ac21fa",
       "rust": "generated/src__web__api_handlers_recordings_backend_agnostic.rs",
-      "rust_sha256": "88a1182ad931429346459082f2694035cf0d77d4f0a023487c35f6af31c07238",
+      "rust_sha256": "bed1d33a811743e9e8a17c34e8e0c3ea574ec635786730392ca49c48e5abb040",
       "adapted": false
     },
     {
@@ -1734,7 +1734,7 @@
       "c": "src/web/api_handlers_system.c",
       "c_sha256": "d1ace8b40b7b50385014fd926a778c20d19a0bde2ba59ab9043712b3b2913b17",
       "rust": "generated/src__web__api_handlers_system.rs",
-      "rust_sha256": "6bc187329c8a2caa966f794ae83d9960ff34e84dd607ac6e3acdc2d9de07bc68",
+      "rust_sha256": "65dec87ea965d2fb04773747f64b9e51fa7519770c7bf9c51014e0ae729d968a",
       "adapted": true
     },
     {

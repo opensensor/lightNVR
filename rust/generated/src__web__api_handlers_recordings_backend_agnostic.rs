@@ -64,10 +64,7 @@ unsafe extern "C" {
         string: *const ::core::ffi::c_char,
         item: *mut cJSON,
     ) -> cJSON_bool;
-    unsafe fn cJSON_DeleteItemFromObjectCaseSensitive(
-        object: *mut cJSON,
-        string: *const ::core::ffi::c_char,
-    );
+    unsafe fn cJSON_DetachItemViaPointer(parent: *mut cJSON, item: *mut cJSON) -> *mut cJSON;
     unsafe fn cJSON_Duplicate(item: *const cJSON, recurse: cJSON_bool) -> *mut cJSON;
     unsafe fn cJSON_AddNullToObject(
         object: *mut cJSON,
@@ -670,7 +667,7 @@ pub struct recording_detection_summary_t {
 #[repr(C)]
 pub struct batch_delete_thread_data_t {
     pub job_id: [::core::ffi::c_char; 64],
-    pub json: *mut cJSON,
+    pub selection: *mut cJSON,
     pub preflight_error_count: ::core::ffi::c_int,
     pub start_time: time_t,
     pub end_time: time_t,
@@ -1762,7 +1759,7 @@ unsafe extern "C" fn batch_delete_worker_thread(
         ::core::ptr::null::<::core::ffi::c_char>(),
     );
     let mut job_id: *mut ::core::ffi::c_char = &raw mut (*data).job_id as *mut ::core::ffi::c_char;
-    let mut json: *mut cJSON = (*data).json;
+    let mut selection: *mut cJSON = (*data).selection;
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,
         LOG_COMPONENT.as_ptr(),
@@ -1770,12 +1767,9 @@ unsafe extern "C" fn batch_delete_worker_thread(
         b"Batch delete worker thread started for job: %s\0".as_ptr() as *const ::core::ffi::c_char,
         job_id,
     );
-    let mut ids_array: *mut cJSON =
-        cJSON_GetObjectItem(json, b"ids\0".as_ptr() as *const ::core::ffi::c_char);
-    let mut filter: *mut cJSON =
-        cJSON_GetObjectItem(json, b"filter\0".as_ptr() as *const ::core::ffi::c_char);
     let mut pending_count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    if !ids_array.is_null() && cJSON_IsArray(ids_array) != 0 {
+    if cJSON_IsArray(selection) != 0 {
+        let mut ids_array: *const cJSON = selection;
         let mut array_size: ::core::ffi::c_int = cJSON_GetArraySize(ids_array);
         let mut total_count: ::core::ffi::c_int = array_size + (*data).preflight_error_count;
         batch_delete_progress_update(
@@ -1928,7 +1922,8 @@ unsafe extern "C" fn batch_delete_worker_thread(
             success_count,
             error_count,
         );
-    } else if !filter.is_null() && cJSON_IsObject(filter) != 0 {
+    } else if cJSON_IsObject(selection) != 0 {
+        let mut filter: *const cJSON = selection;
         let mut start_time: time_t = (*data).start_time;
         let mut end_time: time_t = (*data).end_time;
         let mut has_detection: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
@@ -2945,7 +2940,7 @@ unsafe extern "C" fn batch_delete_worker_thread(
                 0 as ::core::ffi::c_int,
                 0 as ::core::ffi::c_int,
             );
-            cJSON_Delete(json);
+            cJSON_Delete(selection);
             free(data as *mut ::core::ffi::c_void);
             return NULL;
         }
@@ -2963,7 +2958,7 @@ unsafe extern "C" fn batch_delete_worker_thread(
                 0 as ::core::ffi::c_int,
                 0 as ::core::ffi::c_int,
             );
-            cJSON_Delete(json);
+            cJSON_Delete(selection);
             free(data as *mut ::core::ffi::c_void);
             return NULL;
         }
@@ -2998,7 +2993,7 @@ unsafe extern "C" fn batch_delete_worker_thread(
                 0 as ::core::ffi::c_int,
                 0 as ::core::ffi::c_int,
             );
-            cJSON_Delete(json);
+            cJSON_Delete(selection);
             free(data as *mut ::core::ffi::c_void);
             return NULL;
         }
@@ -3046,7 +3041,7 @@ unsafe extern "C" fn batch_delete_worker_thread(
                 0 as ::core::ffi::c_int,
                 0 as ::core::ffi::c_int,
             );
-            cJSON_Delete(json);
+            cJSON_Delete(selection);
             free(data as *mut ::core::ffi::c_void);
             return NULL;
         }
@@ -3065,7 +3060,7 @@ unsafe extern "C" fn batch_delete_worker_thread(
                 0 as ::core::ffi::c_int,
                 0 as ::core::ffi::c_int,
             );
-            cJSON_Delete(json);
+            cJSON_Delete(selection);
             free(data as *mut ::core::ffi::c_void);
             return NULL;
         }
@@ -3184,18 +3179,16 @@ unsafe extern "C" fn batch_delete_worker_thread(
             0 as ::core::ffi::c_int,
         );
     }
-    cJSON_Delete(json);
+    cJSON_Delete(selection);
     free(data as *mut ::core::ffi::c_void);
     return NULL;
 }
 unsafe extern "C" fn authorize_batch_delete_ids(
     mut user: *const user_t,
-    mut json: *mut cJSON,
+    mut ids: *const cJSON,
     mut failure_count: *mut ::core::ffi::c_int,
     mut res: *mut http_response_t,
-) -> ::core::ffi::c_int {
-    let mut ids: *mut cJSON =
-        cJSON_GetObjectItemCaseSensitive(json, b"ids\0".as_ptr() as *const ::core::ffi::c_char);
+) -> *mut cJSON {
     let mut authorized: *mut cJSON = cJSON_CreateArray();
     if authorized.is_null() {
         http_response_set_json_error(
@@ -3203,7 +3196,7 @@ unsafe extern "C" fn authorize_batch_delete_ids(
             500 as ::core::ffi::c_int,
             b"Failed to authorize batch\0".as_ptr() as *const ::core::ffi::c_char,
         );
-        return 0 as ::core::ffi::c_int;
+        return ::core::ptr::null_mut::<cJSON>();
     }
     *failure_count = 0 as ::core::ffi::c_int;
     let mut item: *mut cJSON = ::core::ptr::null_mut::<cJSON>();
@@ -3270,7 +3263,7 @@ unsafe extern "C" fn authorize_batch_delete_ids(
                         b"Authorization policy evaluation failed\0".as_ptr()
                             as *const ::core::ffi::c_char,
                     );
-                    return 0 as ::core::ffi::c_int;
+                    return ::core::ptr::null_mut::<cJSON>();
                 }
                 if result > 0 as ::core::ffi::c_int
                     || evaluation.decision.0 != authorization_decision_t::AUTHZ_DECISION_ALLOW.0
@@ -3281,7 +3274,7 @@ unsafe extern "C" fn authorize_batch_delete_ids(
                         403 as ::core::ffi::c_int,
                         b"Forbidden\0".as_ptr() as *const ::core::ffi::c_char,
                     );
-                    return 0 as ::core::ffi::c_int;
+                    return ::core::ptr::null_mut::<cJSON>();
                 }
                 let mut copy: *mut cJSON = cJSON_Duplicate(item, r#true);
                 if copy.is_null() || cJSON_AddItemToArray(authorized, copy) == 0 {
@@ -3292,19 +3285,13 @@ unsafe extern "C" fn authorize_batch_delete_ids(
                         500 as ::core::ffi::c_int,
                         b"Failed to authorize batch\0".as_ptr() as *const ::core::ffi::c_char,
                     );
-                    return 0 as ::core::ffi::c_int;
+                    return ::core::ptr::null_mut::<cJSON>();
                 }
             }
         }
         item = (*item).next as *mut cJSON;
     }
-    cJSON_DeleteItemFromObjectCaseSensitive(json, b"ids\0".as_ptr() as *const ::core::ffi::c_char);
-    cJSON_AddItemToObject(
-        json,
-        b"ids\0".as_ptr() as *const ::core::ffi::c_char,
-        authorized,
-    );
-    return 1 as ::core::ffi::c_int;
+    return authorized;
 }
 unsafe extern "C" fn parse_delete_time_bound(
     mut item: *const cJSON,
@@ -6172,6 +6159,7 @@ pub unsafe extern "C" fn handle_batch_delete_recordings(
         [0; 37],
     ];
     let mut camera_scope_count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    let mut selection: *mut cJSON = ::core::ptr::null_mut::<cJSON>();
     if !ids_array.is_null() && cJSON_IsArray(ids_array) != 0 {
         total_count = cJSON_GetArraySize(ids_array);
         if total_count == 0 as ::core::ffi::c_int {
@@ -6190,8 +6178,13 @@ pub unsafe extern "C" fn handle_batch_delete_recordings(
             );
             return;
         }
-        if authorize_batch_delete_ids(&raw mut user, json, &raw mut preflight_error_count, res) == 0
-        {
+        selection = authorize_batch_delete_ids(
+            &raw mut user,
+            ids_array,
+            &raw mut preflight_error_count,
+            res,
+        );
+        if selection.is_null() {
             cJSON_Delete(json);
             return;
         }
@@ -6234,6 +6227,16 @@ pub unsafe extern "C" fn handle_batch_delete_recordings(
             );
             return;
         }
+        selection = cJSON_DetachItemViaPointer(json, filter);
+        if selection.is_null() {
+            cJSON_Delete(json);
+            http_response_set_json_error(
+                res,
+                500 as ::core::ffi::c_int,
+                b"Failed to prepare deletion filter\0".as_ptr() as *const ::core::ffi::c_char,
+            );
+            return;
+        }
     } else {
         _log_message_ctx(
             log_level_t::LOG_LEVEL_ERROR,
@@ -6251,6 +6254,7 @@ pub unsafe extern "C" fn handle_batch_delete_recordings(
         );
         return;
     }
+    cJSON_Delete(json);
     let mut job_id: [::core::ffi::c_char; 64] = [0; 64];
     let mut owner_token_uuid: *const ::core::ffi::c_char =
         if user.authenticated_via_scoped_token as ::core::ffi::c_int != 0 {
@@ -6271,7 +6275,7 @@ pub unsafe extern "C" fn handle_batch_delete_recordings(
             _log_stream_name,
             b"Failed to create batch delete job\0".as_ptr() as *const ::core::ffi::c_char,
         );
-        cJSON_Delete(json);
+        cJSON_Delete(selection);
         http_response_set_json_error(
             res,
             500 as ::core::ffi::c_int,
@@ -6301,7 +6305,7 @@ pub unsafe extern "C" fn handle_batch_delete_recordings(
             &raw mut job_id as *mut ::core::ffi::c_char,
             b"Failed to allocate memory\0".as_ptr() as *const ::core::ffi::c_char,
         );
-        cJSON_Delete(json);
+        cJSON_Delete(selection);
         http_response_set_json_error(
             res,
             500 as ::core::ffi::c_int,
@@ -6320,7 +6324,7 @@ pub unsafe extern "C" fn handle_batch_delete_recordings(
         ::core::mem::size_of::<[::core::ffi::c_char; 64]>(),
         0 as size_t,
     );
-    (*thread_data).json = json;
+    (*thread_data).selection = selection;
     (*thread_data).preflight_error_count = preflight_error_count;
     (*thread_data).start_time = start_time;
     (*thread_data).end_time = end_time;
@@ -6406,7 +6410,7 @@ pub unsafe extern "C" fn handle_batch_delete_recordings(
             0 as ::core::ffi::c_int,
             preflight_error_count,
         );
-        cJSON_Delete(json);
+        cJSON_Delete(selection);
         free(thread_data as *mut ::core::ffi::c_void);
         pthread_attr_destroy(&raw mut attr);
         http_response_set_json_error(
