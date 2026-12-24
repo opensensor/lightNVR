@@ -139,6 +139,7 @@ test('single and mixed deletion preserve protection and capture identity before 
   const deleter=await actor(server,'recording_deleter',['recording.delete']);
   const protector=await actor(server,'delete_protector',['evidence.protect']);
   await deniedUnchanged(server,[ids.playable],`/api/recordings/${ids.playable}`,viewer,'DELETE');
+  await deniedUnchanged(server,[ids.playable],'/api/recordings/batch-delete',viewer,'POST',{IDS:[ids.playable]});
   await deniedUnchanged(server,[historical.hidden],`/api/recordings/${historical.hidden}`,deleter,'DELETE');
   await deniedUnchanged(server,[ids.playable,ids.hidden],'/api/recordings/batch-delete',deleter,'POST',{ids:[ids.playable,ids.hidden]});
   await jsonResult(server,`/api/recordings/${ids.playable}/protect`,protector,'PUT',{protected:true},200,'RecordingProtectionResult');

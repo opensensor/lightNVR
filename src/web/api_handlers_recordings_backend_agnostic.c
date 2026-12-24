@@ -323,7 +323,7 @@ void handle_delete_recording(const http_request_t *req, http_response_t *res) {
  */
 typedef struct {
     char job_id[64];
-    cJSON *json;  // Parsed JSON request (will be freed by thread)
+    cJSON *selection;  // Owned authorized ID array or validated filter object
     int preflight_error_count;
     time_t start_time;
     time_t end_time;
@@ -387,16 +387,15 @@ static void *batch_delete_worker_thread(void *arg) {
 
     log_set_thread_context("BatchDelete", NULL);
     char *job_id = data->job_id;
-    cJSON *json = data->json;
+    cJSON *selection = data->selection;
 
     log_info("Batch delete worker thread started for job: %s", job_id);
 
-    // Check if we're deleting by IDs or by filter
-    cJSON *ids_array = cJSON_GetObjectItem(json, "ids");
-    cJSON *filter = cJSON_GetObjectItem(json, "filter");
+    // Never resolve request keys again after authorization.
     int pending_count = 0;
 
-    if (ids_array && cJSON_IsArray(ids_array)) {
+    if (cJSON_IsArray(selection)) {
+        const cJSON *ids_array = selection;
         // Delete by IDs
         int array_size = cJSON_GetArraySize(ids_array);
         int total_count = array_size + data->preflight_error_count;
@@ -460,7 +459,8 @@ static void *batch_delete_worker_thread(void *arg) {
             success_count, error_count);
         log_info("Batch delete job completed: %s (succeeded: %d, failed: %d)", job_id, success_count, error_count);
 
-    } else if (filter && cJSON_IsObject(filter)) {
+    } else if (cJSON_IsObject(selection)) {
+        const cJSON *filter = selection;
         // Delete by filter
         time_t start_time = data->start_time;
         time_t end_time = data->end_time;
@@ -524,14 +524,14 @@ static void *batch_delete_worker_thread(void *arg) {
         if (total_count < 0) {
             batch_delete_progress_error(job_id, "Failed to count recordings");
             audit_batch_delete_job(data, "error", "query_failed", 0, 0, 0);
-            cJSON_Delete(json);
+            cJSON_Delete(selection);
             free(data);
             return NULL;
         }
         if (total_count == 0) {
             batch_delete_progress_complete(job_id, 0, 0);
             audit_batch_delete_job(data, "success", "no_matches", 0, 0, 0);
-            cJSON_Delete(json);
+            cJSON_Delete(selection);
             free(data);
             return NULL;
         }
@@ -549,7 +549,7 @@ static void *batch_delete_worker_thread(void *arg) {
             batch_delete_progress_error(job_id, "Failed to allocate memory");
             audit_batch_delete_job(data, "error", "allocation_failed",
                                    total_count, 0, 0);
-            cJSON_Delete(json);
+            cJSON_Delete(selection);
             free(data);
             return NULL;
         }
@@ -570,7 +570,7 @@ static void *batch_delete_worker_thread(void *arg) {
             free(recordings);
             batch_delete_progress_error(job_id, "Failed to load recordings");
             audit_batch_delete_job(data, "error", "query_failed", total_count, 0, 0);
-            cJSON_Delete(json);
+            cJSON_Delete(selection);
             free(data);
             return NULL;
         }
@@ -578,7 +578,7 @@ static void *batch_delete_worker_thread(void *arg) {
             free(recordings);
             batch_delete_progress_complete(job_id, 0, 0);
             audit_batch_delete_job(data, "success", "no_matches", 0, 0, 0);
-            cJSON_Delete(json);
+            cJSON_Delete(selection);
             free(data);
             return NULL;
         }
@@ -631,20 +631,18 @@ static void *batch_delete_worker_thread(void *arg) {
     }
 
     // Cleanup
-    cJSON_Delete(json);
+    cJSON_Delete(selection);
     free(data);
 
     return NULL;
 }
 
-static int authorize_batch_delete_ids(const user_t *user, cJSON *json,
-                                      int *failure_count,
-                                      http_response_t *res) {
-    cJSON *ids = cJSON_GetObjectItemCaseSensitive(json, "ids");
+static cJSON *authorize_batch_delete_ids(const user_t *user, const cJSON *ids,
+                                         int *failure_count, http_response_t *res) {
     cJSON *authorized = cJSON_CreateArray();
     if (!authorized) {
         http_response_set_json_error(res, 500, "Failed to authorize batch");
-        return 0;
+        return NULL;
     }
 
     *failure_count = 0;
@@ -667,25 +665,23 @@ static int authorize_batch_delete_ids(const user_t *user, cJSON *json,
             cJSON_Delete(authorized);
             http_response_set_json_error(
                 res, 500, "Authorization policy evaluation failed");
-            return 0;
+            return NULL;
         }
         if (result > 0 || evaluation.decision != AUTHZ_DECISION_ALLOW) {
             cJSON_Delete(authorized);
             http_response_set_json_error(res, 403, "Forbidden");
-            return 0;
+            return NULL;
         }
         cJSON *copy = cJSON_Duplicate(item, true);
         if (!copy || !cJSON_AddItemToArray(authorized, copy)) {
             cJSON_Delete(copy);
             cJSON_Delete(authorized);
             http_response_set_json_error(res, 500, "Failed to authorize batch");
-            return 0;
+            return NULL;
         }
     }
 
-    cJSON_DeleteItemFromObjectCaseSensitive(json, "ids");
-    cJSON_AddItemToObject(json, "ids", authorized);
-    return 1;
+    return authorized;
 }
 
 /* Missing bounds are unbounded. Supplied bounds must never silently become zero. */
@@ -875,6 +871,7 @@ void handle_batch_delete_recordings(const http_request_t *req, http_response_t *
     time_t start_time = 0, end_time = 0;
     char camera_scope[MAX_STREAMS][CAMERA_UUID_STRING_SIZE] = {{0}};
     int camera_scope_count = 0;
+    cJSON *selection = NULL;
     if (ids_array && cJSON_IsArray(ids_array)) {
         // Delete by IDs
         total_count = cJSON_GetArraySize(ids_array);
@@ -884,8 +881,9 @@ void handle_batch_delete_recordings(const http_request_t *req, http_response_t *
             http_response_set_json_error(res, 400, "Empty 'ids' array");
             return;
         }
-        if (!authorize_batch_delete_ids(&user, json,
-                                        &preflight_error_count, res)) {
+        selection = authorize_batch_delete_ids(&user, ids_array,
+                                               &preflight_error_count, res);
+        if (!selection) {
             cJSON_Delete(json);
             return;
         }
@@ -910,12 +908,20 @@ void handle_batch_delete_recordings(const http_request_t *req, http_response_t *
             http_response_set_json_error(res, 400, "Invalid deletion date range");
             return;
         }
+        selection = cJSON_DetachItemViaPointer(json, filter);
+        if (!selection) {
+            cJSON_Delete(json);
+            http_response_set_json_error(res, 500, "Failed to prepare deletion filter");
+            return;
+        }
     } else {
         log_error("Request must contain either 'ids' array or 'filter' object");
         cJSON_Delete(json);
         http_response_set_json_error(res, 400, "Request must contain either 'ids' array or 'filter' object");
         return;
     }
+
+    cJSON_Delete(json);
 
     // Create a batch delete job
     char job_id[64];
@@ -924,7 +930,7 @@ void handle_batch_delete_recordings(const http_request_t *req, http_response_t *
     if (batch_delete_progress_create_job_for_principal(
             total_count, user.id, owner_token_uuid, job_id) != 0) {
         log_error("Failed to create batch delete job");
-        cJSON_Delete(json);
+        cJSON_Delete(selection);
         http_response_set_json_error(res, 500, "Failed to create batch delete job");
         return;
     }
@@ -936,14 +942,14 @@ void handle_batch_delete_recordings(const http_request_t *req, http_response_t *
     if (!thread_data) {
         log_error("Failed to allocate memory for thread data");
         batch_delete_progress_error(job_id, "Failed to allocate memory");
-        cJSON_Delete(json);
+        cJSON_Delete(selection);
         http_response_set_json_error(res, 500, "Failed to allocate memory");
         return;
     }
 
     memset(thread_data, 0, sizeof(*thread_data));
     safe_strcpy(thread_data->job_id, job_id, sizeof(thread_data->job_id), 0);
-    thread_data->json = json;  // Transfer ownership to thread
+    thread_data->selection = selection;  // Transfer ownership to thread
     thread_data->preflight_error_count = preflight_error_count;
     thread_data->start_time = start_time;
     thread_data->end_time = end_time;
@@ -978,7 +984,7 @@ void handle_batch_delete_recordings(const http_request_t *req, http_response_t *
         batch_delete_progress_error(job_id, "Failed to create worker thread");
         audit_batch_delete_job(thread_data, "error", "worker_start_failed",
                                total_count, 0, preflight_error_count);
-        cJSON_Delete(json);
+        cJSON_Delete(selection);
         free(thread_data);
         pthread_attr_destroy(&attr);
         http_response_set_json_error(res, 500, "Failed to create worker thread");
