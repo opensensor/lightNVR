@@ -536,9 +536,6 @@ static void *batch_delete_worker_thread(void *arg) {
             return NULL;
         }
 
-        // Update total count now that we know it (was 0 at job creation time)
-        batch_delete_progress_set_total(job_id, total_count);
-
         // Update progress
         batch_delete_progress_update(job_id, 0, 0, 0, "Loading recordings to delete...");
 
@@ -582,6 +579,9 @@ static void *batch_delete_worker_thread(void *arg) {
             free(data);
             return NULL;
         }
+
+        // Use the actually selected set size as total to avoid COUNT/SELECT drift.
+        batch_delete_progress_set_total(job_id, count);
 
         // Process each recording
         int success_count = 0;
