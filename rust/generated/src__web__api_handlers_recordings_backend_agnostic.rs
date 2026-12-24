@@ -39,7 +39,6 @@ unsafe extern "C" {
     unsafe fn cJSON_PrintUnformatted(item: *const cJSON) -> *mut ::core::ffi::c_char;
     unsafe fn cJSON_Delete(item: *mut cJSON);
     unsafe fn cJSON_GetArraySize(array: *const cJSON) -> ::core::ffi::c_int;
-    unsafe fn cJSON_GetArrayItem(array: *const cJSON, index: ::core::ffi::c_int) -> *mut cJSON;
     unsafe fn cJSON_GetObjectItem(
         object: *const cJSON,
         string: *const ::core::ffi::c_char,
@@ -84,6 +83,11 @@ unsafe extern "C" {
         object: *mut cJSON,
         name: *const ::core::ffi::c_char,
         string: *const ::core::ffi::c_char,
+    ) -> *mut cJSON;
+    unsafe fn cJSON_AddRawToObject(
+        object: *mut cJSON,
+        name: *const ::core::ffi::c_char,
+        raw: *const ::core::ffi::c_char,
     ) -> *mut cJSON;
     unsafe fn http_request_extract_path_param(
         req: *const http_request_t,
@@ -1147,10 +1151,17 @@ pub unsafe extern "C" fn handle_get_recording(
             recording.size_bytes as ::core::ffi::c_double / (1024.0f64 * 1024.0f64 * 1024.0f64),
         );
     }
-    cJSON_AddNumberToObject(
+    let mut recording_id_str: [::core::ffi::c_char; 32] = [0; 32];
+    snprintf(
+        &raw mut recording_id_str as *mut ::core::ffi::c_char,
+        ::core::mem::size_of::<[::core::ffi::c_char; 32]>(),
+        b"%llu\0".as_ptr() as *const ::core::ffi::c_char,
+        recording.id as ::core::ffi::c_ulonglong,
+    );
+    cJSON_AddRawToObject(
         recording_obj,
         b"id\0".as_ptr() as *const ::core::ffi::c_char,
-        recording.id as ::core::ffi::c_double,
+        &raw mut recording_id_str as *mut ::core::ffi::c_char,
     );
     cJSON_AddStringToObject(
         recording_obj,
@@ -1781,9 +1792,15 @@ unsafe extern "C" fn batch_delete_worker_thread(
         );
         let mut success_count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
         let mut error_count: ::core::ffi::c_int = (*data).preflight_error_count;
-        let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-        while i < array_size {
-            let mut id_item: *mut cJSON = cJSON_GetArrayItem(ids_array, i);
+        let mut id_item: *mut cJSON = ::core::ptr::null_mut::<cJSON>();
+        let mut processed: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+        id_item = (if !ids_array.is_null() {
+            (*ids_array).child
+        } else {
+            ::core::ptr::null_mut::<cJSON>()
+        }) as *mut cJSON;
+        while !id_item.is_null() {
+            processed += 1;
             let mut id: uint64_t = 0;
             if !recording_id_parse_json(id_item, &raw mut id) {
                 _log_message_ctx(
@@ -1791,7 +1808,7 @@ unsafe extern "C" fn batch_delete_worker_thread(
                     LOG_COMPONENT.as_ptr(),
                     _log_stream_name,
                     b"Invalid ID at index %d\0".as_ptr() as *const ::core::ffi::c_char,
-                    i,
+                    processed - 1 as ::core::ffi::c_int,
                 );
                 error_count += 1;
             } else {
@@ -1867,28 +1884,27 @@ unsafe extern "C" fn batch_delete_worker_thread(
                         );
                     }
                 }
-                if (i + 1 as ::core::ffi::c_int) % 10 as ::core::ffi::c_int
-                    == 0 as ::core::ffi::c_int
-                    || i + 1 as ::core::ffi::c_int == array_size
+                if processed % 10 as ::core::ffi::c_int == 0 as ::core::ffi::c_int
+                    || processed == array_size
                 {
                     let mut status_msg: [::core::ffi::c_char; 256] = [0; 256];
                     snprintf(
                         &raw mut status_msg as *mut ::core::ffi::c_char,
                         ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
                         b"Deleting recordings... %d/%d\0".as_ptr() as *const ::core::ffi::c_char,
-                        i + 1 as ::core::ffi::c_int + (*data).preflight_error_count,
+                        processed + (*data).preflight_error_count,
                         total_count,
                     );
                     batch_delete_progress_update(
                         job_id,
-                        i + 1 as ::core::ffi::c_int + (*data).preflight_error_count,
+                        processed + (*data).preflight_error_count,
                         success_count,
                         error_count,
                         &raw mut status_msg as *mut ::core::ffi::c_char,
                     );
                 }
             }
-            i += 1;
+            id_item = (*id_item).next as *mut cJSON;
         }
         batch_delete_progress_complete_with_pending(
             job_id,
@@ -2895,12 +2911,12 @@ unsafe extern "C" fn batch_delete_worker_thread(
         }
         let mut camera_scope: [*const ::core::ffi::c_char; 1024] =
             [::core::ptr::null::<::core::ffi::c_char>(); 1024];
-        let mut i_0: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-        while i_0 < (*data).camera_scope_count {
-            camera_scope[i_0 as usize] =
+        let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+        while i < (*data).camera_scope_count {
+            camera_scope[i as usize] =
                 &raw mut *(&raw mut (*data).camera_scope as *mut [::core::ffi::c_char; 37])
-                    .offset(i_0 as isize) as *mut ::core::ffi::c_char;
-            i_0 += 1;
+                    .offset(i as isize) as *mut ::core::ffi::c_char;
+            i += 1;
         }
         let mut total_count_0: ::core::ffi::c_int = get_recording_count_for_cameras(
             start_time,
@@ -2962,7 +2978,6 @@ unsafe extern "C" fn batch_delete_worker_thread(
             free(data as *mut ::core::ffi::c_void);
             return NULL;
         }
-        batch_delete_progress_set_total(job_id, total_count_0);
         batch_delete_progress_update(
             job_id,
             0 as ::core::ffi::c_int,
@@ -3064,11 +3079,12 @@ unsafe extern "C" fn batch_delete_worker_thread(
             free(data as *mut ::core::ffi::c_void);
             return NULL;
         }
+        batch_delete_progress_set_total(job_id, count);
         let mut success_count_0: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
         let mut error_count_0: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-        let mut i_1: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-        while i_1 < count {
-            let mut id_0: uint64_t = (*recordings.offset(i_1 as isize)).id;
+        let mut i_0: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+        while i_0 < count {
+            let mut id_0: uint64_t = (*recordings.offset(i_0 as isize)).id;
             let mut deletion_0: ::core::ffi::c_int = storage_recording_delete(
                 id_0,
                 b"batch deletion\0".as_ptr() as *const ::core::ffi::c_char,
@@ -3088,9 +3104,9 @@ unsafe extern "C" fn batch_delete_worker_thread(
                 delete_recording_thumbnails(id_0);
                 if deletion_0 == 0 as ::core::ffi::c_int {
                     update_stream_storage_cache_remove_recording(
-                        &raw mut (*recordings.offset(i_1 as isize)).stream_name
+                        &raw mut (*recordings.offset(i_0 as isize)).stream_name
                             as *mut ::core::ffi::c_char,
-                        (*recordings.offset(i_1 as isize)).size_bytes,
+                        (*recordings.offset(i_0 as isize)).size_bytes,
                     );
                 }
                 success_count_0 += 1;
@@ -3105,26 +3121,26 @@ unsafe extern "C" fn batch_delete_worker_thread(
                     id_0 as ::core::ffi::c_ulonglong,
                 );
             }
-            if (i_1 + 1 as ::core::ffi::c_int) % 10 as ::core::ffi::c_int == 0 as ::core::ffi::c_int
-                || i_1 + 1 as ::core::ffi::c_int == count
+            if (i_0 + 1 as ::core::ffi::c_int) % 10 as ::core::ffi::c_int == 0 as ::core::ffi::c_int
+                || i_0 + 1 as ::core::ffi::c_int == count
             {
                 let mut status_msg_0: [::core::ffi::c_char; 256] = [0; 256];
                 snprintf(
                     &raw mut status_msg_0 as *mut ::core::ffi::c_char,
                     ::core::mem::size_of::<[::core::ffi::c_char; 256]>(),
                     b"Deleting recordings... %d/%d\0".as_ptr() as *const ::core::ffi::c_char,
-                    i_1 + 1 as ::core::ffi::c_int,
+                    i_0 + 1 as ::core::ffi::c_int,
                     count,
                 );
                 batch_delete_progress_update(
                     job_id,
-                    i_1 + 1 as ::core::ffi::c_int,
+                    i_0 + 1 as ::core::ffi::c_int,
                     success_count_0,
                     error_count_0,
                     &raw mut status_msg_0 as *mut ::core::ffi::c_char,
                 );
             }
-            i_1 += 1;
+            i_0 += 1;
         }
         free(recordings as *mut ::core::ffi::c_void);
         batch_delete_progress_complete_with_pending(
