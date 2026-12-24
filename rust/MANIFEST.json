@@ -38,9 +38,9 @@
     },
     {
       "c": "src/core/config.c",
-      "c_sha256": "c73d1d5ebf96c076f3142319e24b08bf8aae606b9e719c45f34753a1e3823006",
+      "c_sha256": "06d466cb16cef74b268c6eca6bb1f275def3a5a6871f25883316feef8075a7e0",
       "rust": "generated/src__core__config.rs",
-      "rust_sha256": "47b7e4e01518d0289a53ee1d9ca30cbe2905e5dee1a23f5f1958626a2933a1c2",
+      "rust_sha256": "337db00c0c5a9baebf901a70fef5141768821a3a0a317c62fa11daa628fd4bfd",
       "adapted": false
     },
     {
@@ -110,14 +110,14 @@
       "c": "src/core/main.c",
       "c_sha256": "ee679048560219a95d35580502fcbb49c369f1f69d3c0da6cc083af210371dbe",
       "rust": "generated/src__core__main.rs",
-      "rust_sha256": "02e251eedac9573fbf570ba1c12cb36efd8bfd3f41fec45e4c1c51cd0c4d5ab3",
+      "rust_sha256": "f07feb23319953453e5de40f3f83c54bccb674246508abd6584186eb1dbe3f6b",
       "adapted": true
     },
     {
       "c": "src/core/mqtt_client.c",
       "c_sha256": "f7477e6e8ff86a1c49b829d9022f563995bb83b041266233957ed946002154eb",
       "rust": "generated/src__core__mqtt_client.rs",
-      "rust_sha256": "d41e8598b0b7bf36a53f39197f23ada300343e39bbc9fbf27cc35a7487e673f2",
+      "rust_sha256": "254dfc0c258ce3039704211774105b6e86d2842a20bab44bf9e6614e5237846c",
       "adapted": false
     },
     {
@@ -131,7 +131,7 @@
       "c": "src/core/mqtt_destination_client.c",
       "c_sha256": "9b2060609243d94f5124c2e8bc62dae63144e2b1a174c5841df24b185d6239b8",
       "rust": "generated/src__core__mqtt_destination_client.rs",
-      "rust_sha256": "2a435d9bffdeed96cefef8df2528c3b3348560fbfba9f8aa011ad18f3ac9eb4b",
+      "rust_sha256": "135f57ce21b46066eea11945cf2be41d885337a8921cd5a0c2a179af15ac178d",
       "adapted": false
     },
     {
@@ -992,7 +992,7 @@
       "c": "src/video/go2rtc/go2rtc_process.c",
       "c_sha256": "62f6fb9e67e6201fac24e3a72381cb605d1a34f2e0beb32912f3f309f1c33e09",
       "rust": "generated/src__video__go2rtc__go2rtc_process.rs",
-      "rust_sha256": "637dbcd54df0fb8a568bbfdf2b17a087a3f0187ca718bdf87fea9b4b9a72161b",
+      "rust_sha256": "351e0ccbc66d8a333c20a2d922268b40490f962da6d60e6138bb3fdc591f7f99",
       "adapted": false
     },
     {
@@ -1538,7 +1538,7 @@
       "c": "src/web/api_handlers_observations.c",
       "c_sha256": "4c274aef79b6a4c73a9ad11e85c06a0e255b6608b863adc7ba39755764926d6d",
       "rust": "generated/src__web__api_handlers_observations.rs",
-      "rust_sha256": "108620deacc1edbded36be956c6e7fadd5401c3d8660a5ffdcd8074776abe98a",
+      "rust_sha256": "5fae72f89fe4b1253f6c79efc94cbc72f4bae18c3820dab5086dc113b69f3c0f",
       "adapted": false
     },
     {
@@ -1585,9 +1585,9 @@
     },
     {
       "c": "src/web/api_handlers_recordings_backend_agnostic.c",
-      "c_sha256": "0a493c562c0a879f892029adfde79f9c6ed0219dfecde074ffb4ab438764e4eb",
+      "c_sha256": "0dca5895f19c12bf925b6b056e0175f66e7c7948e58bf74c46d2eb43a330e091",
       "rust": "generated/src__web__api_handlers_recordings_backend_agnostic.rs",
-      "rust_sha256": "88a1182ad931429346459082f2694035cf0d77d4f0a023487c35f6af31c07238",
+      "rust_sha256": "3a8dde8725bf53270c2c2ae2130b1dc369a421299d7eba608fe17899dab8320b",
       "adapted": false
     },
     {
@@ -1734,7 +1734,7 @@
       "c": "src/web/api_handlers_system.c",
       "c_sha256": "d1ace8b40b7b50385014fd926a778c20d19a0bde2ba59ab9043712b3b2913b17",
       "rust": "generated/src__web__api_handlers_system.rs",
-      "rust_sha256": "2fd4c54e180b4b5e37ca48c0b260508fd882df1c31338874add2513ce5fbce6e",
+      "rust_sha256": "65dec87ea965d2fb04773747f64b9e51fa7519770c7bf9c51014e0ae729d968a",
       "adapted": true
     },
     {
@@ -1753,9 +1753,9 @@
     },
     {
       "c": "src/web/api_handlers_system_logs.c",
-      "c_sha256": "49c5b576170d28d0d910a01c04e67c5591183c32eb1cec4939a56bccf8399c5b",
+      "c_sha256": "9eea8c2417aa656c22b08ff618921eb43200f541224106e48911a355ac39cf1f",
       "rust": "generated/src__web__api_handlers_system_logs.rs",
-      "rust_sha256": "7252c19e8182cadc436143466c6291b5cefeae482bea87b18933e1cb5fc8f19d",
+      "rust_sha256": "fbf819599aa6c845cbeac51e6fa137e2a0c3b8280c4766582d66cf3cb350b5a7",
       "adapted": false
     },
     {

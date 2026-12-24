@@ -142,6 +142,7 @@ describe('i18n locale selection', () => {
     global.window = {
       location: { origin: 'http://localhost' },
       addEventListener: jest.fn(),
+      removeEventListener: jest.fn(),
     };
 
     global.document = {
@@ -209,6 +210,7 @@ describe('i18n locale selection', () => {
   });
 
   afterEach(() => {
+    __resetI18nStateForTests();
     managedGlobalKeys.forEach((key) => {
       const descriptor = originalGlobalDescriptors[key];
       if (descriptor) {
@@ -392,6 +394,19 @@ describe('i18n locale selection', () => {
     expect(t('nav.settings')).toBe('Configurações');
     expect(localStorage.setItem).not.toHaveBeenCalled();
     expect(document.dispatchEvent).not.toHaveBeenCalled();
+  });
+
+  test('reset detaches the language listener from the window that registered it', async () => {
+    await initI18n();
+    const original = window;
+    const registration = original.addEventListener.mock.calls.find(([type]) => type === 'languagechange');
+    expect(registration).toBeDefined();
+    global.window = { ...original, addEventListener: jest.fn(), removeEventListener: jest.fn() };
+    __resetI18nStateForTests();
+    expect(original.removeEventListener).toHaveBeenCalledWith(...registration);
+    expect(window.removeEventListener).not.toHaveBeenCalled();
+    await initI18n();
+    expect(window.addEventListener).toHaveBeenCalledWith(...registration);
   });
 
   test('reset invalidates an in-flight locale change', async () => {

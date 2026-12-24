@@ -28,7 +28,7 @@
 #include "core/logger.h"
 #include "core/config.h"
 
-static const char *DEFAULT_LOG_FILE = "/var/log/lightnvr.log";
+static const char *DEFAULT_LOG_FILE = "/var/log/lightnvr/lightnvr.log";
 static const char *FALLBACK_LOG_FILE = "./lightnvr.log";
 static const long MAX_LOG_TAIL_SIZE = 100L * 1024; // 100KB
 #define MAX_LOG_LEVEL_LENGTH 16

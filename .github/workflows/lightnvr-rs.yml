@@ -19,6 +19,7 @@ on:
       - 'tests/contracts/**'
       - 'tests/performance/**'
       - 'web/**'
+      - '.github/workflows/integration-test.yml'
       - '.github/workflows/lightnvr-rs.yml'
   push:
     branches: [main]

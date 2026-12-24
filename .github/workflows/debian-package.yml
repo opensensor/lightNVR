@@ -198,13 +198,13 @@ jobs:
           Wants=network-online.target
 
           [Service]
-          Type=forking
-          PIDFile=/var/run/lightnvr.pid
+          # Track the foreground process even when an upgrade retains a custom pid_file.
+          Type=simple
           User=root
           Group=root
           Environment="PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
           Environment="HOME=/root"
-          ExecStart=/usr/bin/lightnvr -c /etc/lightnvr/lightnvr.ini -d
+          ExecStart=/usr/bin/lightnvr -c /etc/lightnvr/lightnvr.ini
           ExecReload=/bin/kill -HUP $MAINPID
           KillMode=mixed
           KillSignal=SIGTERM

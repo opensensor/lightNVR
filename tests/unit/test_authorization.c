@@ -1566,6 +1566,13 @@ void test_sensitive_handlers_enforce_camera_scoped_policy(void) {
 
     snprintf(path, sizeof(path), "/api/recordings/%llu",
              (unsigned long long)allowed_id);
+    json = call_handler_path(handle_get_recording, HTTP_METHOD_GET,
+                             path, NULL, api_key, 200);
+    const cJSON *detail_id = cJSON_GetObjectItemCaseSensitive(json, "id");
+    TEST_ASSERT_TRUE(cJSON_IsNumber(detail_id));
+    TEST_ASSERT_EQUAL_UINT64(allowed_id, (uint64_t)detail_id->valuedouble);
+    cJSON_Delete(json);
+
     json = call_handler_path(handle_delete_recording, HTTP_METHOD_DELETE,
                              path, NULL, api_key, 200);
     cJSON_Delete(json);
@@ -1578,8 +1585,10 @@ void test_sensitive_handlers_enforce_camera_scoped_policy(void) {
                 sizeof(batch_recording.file_path), 0);
     uint64_t batch_id = add_recording_metadata(&batch_recording);
     TEST_ASSERT_NOT_EQUAL(0, batch_id);
-    snprintf(batch_body, sizeof(batch_body), "{\"ids\":[%llu]}",
-             (unsigned long long)batch_id);
+    // The worker must receive only the authorized first list.
+    snprintf(batch_body, sizeof(batch_body),
+             "{\"ids\":[%llu],\"ids\":[%llu]}",
+             (unsigned long long)batch_id, (unsigned long long)denied_id);
     json = call_handler_path(handle_batch_delete_recordings, HTTP_METHOD_POST,
                              "/api/recordings/batch-delete", batch_body,
                              api_key, 202);
@@ -1595,7 +1604,7 @@ void test_sensitive_handlers_enforce_camera_scoped_policy(void) {
     json = call_handler_path(handle_batch_delete_progress, HTTP_METHOD_GET,
                              status_path, NULL, other_api_key, 404);
     cJSON_Delete(json);
-    for (int attempt = 0; attempt < 100 && !delete_finished; attempt++) {
+    for (int attempt = 0; attempt < 1000 && !delete_finished; attempt++) {
         snprintf(status_path, sizeof(status_path),
                  "/api/recordings/batch-delete/progress/%s", delete_job_id);
         json = call_handler_path(handle_batch_delete_progress, HTTP_METHOD_GET,
@@ -1612,6 +1621,15 @@ void test_sensitive_handlers_enforce_camera_scoped_policy(void) {
     TEST_ASSERT_TRUE(delete_finished);
     TEST_ASSERT_NOT_EQUAL(
         0, get_recording_metadata_by_id(batch_id, &reloaded));
+
+    snprintf(batch_body, sizeof(batch_body), "{\"IDS\":[%llu]}",
+             (unsigned long long)denied_id);
+    json = call_handler_path(handle_batch_delete_recordings, HTTP_METHOD_POST,
+                             "/api/recordings/batch-delete", batch_body,
+                             api_key, 403);
+    cJSON_Delete(json);
+    TEST_ASSERT_EQUAL_INT(
+        0, get_recording_metadata_by_id(denied_id, &reloaded));
     TEST_ASSERT_TRUE(audit_has_operation("evidence.protect", "success",
                                          "protect"));
     TEST_ASSERT_TRUE(audit_has_operation("evidence.protect", "failure",

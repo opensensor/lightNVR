@@ -420,6 +420,12 @@ void test_default_data_paths_stay_inside_persistent_volume(void) {
     TEST_ASSERT_EQUAL_STRING("/var/lib/lightnvr/data/swap", cfg.swap_file);
 }
 
+void test_default_service_paths(void) {
+    load_default_config(&cfg);
+    TEST_ASSERT_EQUAL_STRING("/var/run/lightnvr/lightnvr.pid", cfg.pid_file);
+    TEST_ASSERT_EQUAL_STRING("/var/log/lightnvr/lightnvr.log", cfg.log_file);
+}
+
 void test_default_config_log_level(void) {
     load_default_config(&cfg);
     TEST_ASSERT_EQUAL_INT(LOG_LEVEL_INFO, cfg.log_level);
@@ -2468,6 +2474,7 @@ int main(void) {
 
     RUN_TEST(test_default_config_web_port);
     RUN_TEST(test_default_data_paths_stay_inside_persistent_volume);
+    RUN_TEST(test_default_service_paths);
     RUN_TEST(test_default_config_log_level);
     RUN_TEST(test_default_config_retention_days);
     RUN_TEST(test_default_config_mp4_faststart_on);
