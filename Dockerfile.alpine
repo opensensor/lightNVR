@@ -90,6 +90,7 @@ RUN apk update && apk add --no-cache \
     ffmpeg-libavformat \
     ffmpeg-libavcodec \
     ffmpeg-libswscale \
+    ffmpeg-libavfilter \
     libcurl \
     mbedtls \
     cjson \
