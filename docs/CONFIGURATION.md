@@ -466,7 +466,7 @@ The engine requires exactly one input and one output. Each tensor can use
 
 | Tensor | Shape | Contents |
 | --- | --- | --- |
-| Input | `[1,H,W,3]` | One RGB image in NHWC order |
+| Input | `[1,H,W,3]` | One RGB image in NHWC order; float32 expects normalized values in `[0,1]`, affine uint8/int8 is quantized from normalized `[0,1]`, and only unquantized uint8 uses raw RGB bytes (`[0,255]`) |
 | Output | `[1,N,6]` | One row per detection with `x1, y1, x2, y2, confidence, class_id` |
 
 The engine rejects incompatible tensor shapes and types at initialization.
