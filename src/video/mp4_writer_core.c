@@ -133,7 +133,13 @@ mp4_writer_t *mp4_writer_create(const char *output_path, const char *stream_name
     // Extract output directory from output path
     safe_strcpy(writer->output_dir, output_path, sizeof(writer->output_dir), 0);
     char *last_slash = strrchr(writer->output_dir, '/');
-    if (last_slash) {
+    if (!last_slash) {
+        // No directory separator: use current directory
+        safe_strcpy(writer->output_dir, ".", sizeof(writer->output_dir), 0);
+    } else if (last_slash == writer->output_dir) {
+        // Path like "/file.mp4": preserve root directory "/"
+        writer->output_dir[1] = '\0';
+    } else {
         *last_slash = '\0';  // Truncate at the last slash to get directory
     }
 
