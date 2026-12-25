@@ -123,7 +123,10 @@ public:
 };
 #endif
 
+enum class BoxCoords { Auto, Pixels, Normalized };
+
 struct engine_impl {
+    BoxCoords box_coords = BoxCoords::Auto;
 #ifdef HAVE_LITERT_GPU
     std::unique_ptr<GpuWorker> gpu_worker;
 #endif
@@ -204,7 +207,12 @@ std::vector<std::string> load_labels_sidecar(const std::string &model_path) {
         while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) {
             line.pop_back();
         }
-        if (!line.empty()) out.push_back(line);
+        if (line.find_first_not_of(" \t") != std::string::npos) {
+            out.push_back(line);
+        } else {
+            // Preserve class-id alignment: every line maps to one class slot.
+            out.push_back("class_" + std::to_string(out.size()));
+        }
     }
     log_info("LiteRT: loaded %zu labels from %s", out.size(), sidecar.c_str());
     return out;
@@ -377,6 +385,17 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
     }
     e->output_scale = out->params.scale;
     e->output_zp    = out->params.zero_point;
+
+    // Units belong to the model, which may be shared by several streams.
+    const auto coords_path = canon_path.substr(0, canon_path.find_last_of('.')) + ".coords.txt";
+    std::ifstream coords(coords_path);
+    if (coords) {
+        std::string units;
+        coords >> units;
+        if (units == "pixels") e->box_coords = BoxCoords::Pixels;
+        else if (units == "normalized") e->box_coords = BoxCoords::Normalized;
+        else log_warn("LiteRT: expected pixels or normalized in %s, using auto", coords_path.c_str());
+    }
 
     // Labels.
     e->labels = load_labels_sidecar(canon_path);
@@ -664,18 +683,21 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
                               std::chrono::steady_clock::now() - t_start).count();
     log_debug("LiteRT: inference %.1f ms (%s)", inference_ms, e->canonical_path.c_str());
 
-    // Heuristic: if any box coordinate exceeds 1.5, assume pixel-space
-    // (model_w/h). Otherwise treat as normalized 0..1 in model space.
-    // (Ultralytics TFLite exports vary; this autodetects either.)
-    float coord_max = 0.0f;
-    int n = e->output_num_rows;
-    for (int i = 0; i < n; ++i) {
-        for (int c = 0; c < 4; ++c) {
-            coord_max = std::max(coord_max, std::fabs(read_out(e, i, c)));
+    const int n = e->output_num_rows;
+    bool in_pixels = e->box_coords == BoxCoords::Pixels;
+    if (e->box_coords == BoxCoords::Auto) {
+        // Compatibility for models without a units file. Ignore padding and
+        // rejected candidates so their coordinates cannot rescale valid boxes.
+        for (int i = 0; i < n && !in_pixels; ++i) {
+            if (!(read_out(e, i, 4) >= threshold)) continue;
+            for (int c = 0; c < 4; ++c) {
+                if (std::fabs(read_out(e, i, c)) > 1.5f) {
+                    in_pixels = true;
+                    break;
+                }
+            }
         }
-        if (coord_max > 1.5f) break;  // enough evidence
     }
-    bool in_pixels = coord_max > 1.5f;
 
     int written = 0;
     for (int i = 0; i < n && written < MAX_DETECTIONS; ++i) {
@@ -683,7 +705,7 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         // Do not assume confidence-sorted output rows: some valid [1, N, 6]
         // tensors may contain low-confidence rows before higher-confidence
         // ones. Skip sub-threshold rows and keep scanning.
-        if (conf < threshold) continue;
+        if (!(conf >= threshold)) continue;
         float x1 = read_out(e, i, 0);
         float y1 = read_out(e, i, 1);
         float x2 = read_out(e, i, 2);
