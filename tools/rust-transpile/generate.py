@@ -469,7 +469,12 @@ def main():
             out.mkdir(parents=True, exist_ok=True)
             for child in out.iterdir():  # Keep cargo's target/ cache.
                 if child.name != "target":
-                    shutil.rmtree(child) if child.is_dir() else child.unlink()
+                    if child.is_symlink():
+                        child.unlink()
+                    elif child.is_dir():
+                        shutil.rmtree(child)
+                    else:
+                        child.unlink()
             shutil.copytree(staged, out, dirs_exist_ok=True)
             log(f"wrote {out} ({sum(r['main'] for r in results)} modules)")
     finally:
