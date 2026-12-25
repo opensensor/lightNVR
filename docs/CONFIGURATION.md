@@ -332,7 +332,7 @@ web_thread_pool_size = 8
 - `root`: Directory containing web interface files
 - `ssl_enabled`: Serve the web interface over HTTPS instead of HTTP on `port` (default: false). Needs a build configured with `-DENABLE_SSL=ON`; a build without it logs a warning and keeps serving HTTP. See [HTTPS without a reverse proxy](REVERSE_PROXY.md#https-without-a-reverse-proxy).
 - `ssl_cert_path`: PEM certificate file, leaf certificate first, followed by any intermediates
-- `ssl_key_path`: PEM private key for that certificate (unencrypted). If either file is missing, unreadable or does not match the other, LightNVR does not start the web server; it never falls back to plain HTTP.
+- `ssl_key_path`: PEM private key for that certificate (unencrypted). In builds with SSL support enabled (`-DENABLE_SSL=ON`), if either file is missing, unreadable or does not match the other, LightNVR does not start the web server and does not fall back to plain HTTP. For native HTTPS deployments, verify your build includes SSL support.
 - `auth_enabled`: Whether to enable authentication for the web interface
 - `username`: Legacy setting. The initial database account is always named `admin`. Manage user accounts on the **Users** page.
 - `password`: Password used **only** when the admin account is first created. If unset, the account is created as `admin` / `admin` — see the warning below. Once the account exists this setting is ignored; passwords live in the database and are changed from the **Users** page.
@@ -471,6 +471,8 @@ delegate = xnnpack
 - `enabled`: Enable the in-process engine (default: false)
 - `threads`: Interpreter threads (default: 1, range 1-16)
 - `delegate`: `xnnpack` (default), `gpu` (requires `-DLITERT_WITH_GPU=ON`) or `none`. Unknown values fall back to `xnnpack`.
+
+### API Detection Settings
 
 A stream whose only detection engine is an `api` engine may override `format`,
 `backend` and `detector_name` in that engine's `config` object via
