@@ -236,8 +236,13 @@ Then open **http://localhost:8080**.
 |---|---|---|
 | 8080 | Web UI and API | Always |
 | 1984 | Internal go2rtc API | No — use authenticated same-origin proxy routes |
-| 8554 | RTSP restream | Only if other apps pull streams from LightNVR |
+| 8554 | RTSP restream | No (managed go2rtc binds this to loopback inside the container) |
 | 8555 TCP+UDP | WebRTC | Only for low-latency live view from other devices |
+
+> Managed go2rtc binds `8554` to loopback inside the container. Publishing/mapping `8554`
+> in Podman run or Quadlet does not create an externally usable RTSP restream endpoint.
+> If you need external RTSP access, configure and use the direct-playback endpoint
+> documented in `CONFIGURATION.md`.
 
 ---
 
@@ -364,10 +369,13 @@ choose when to move.
 
 ## Backing up
 
-The database and recordings both live in `lightnvr-data`. To pull a copy out to Windows:
+The database and recordings both live in `lightnvr-data`. For a **consistent SQLite backup**,
+stop LightNVR before copying the database directory, then start it again:
 
 ```powershell
+podman stop lightnvr
 podman cp lightnvr:/var/lib/lightnvr/data/database C:\lightnvr-backup\
+podman start lightnvr
 ```
 
 Or browse the volume directly in Explorer through `\\wsl.localhost\podman-machine-default\`.
