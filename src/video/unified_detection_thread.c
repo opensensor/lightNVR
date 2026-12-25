@@ -2957,9 +2957,9 @@ static time_t detection_event_time(unified_detection_ctx_t *ctx, time_t now) {
  * pre_buffer_seconds before event_time (rounded back to a keyframe), then
  * move the recording's start_time back to the first written packet.
  */
-static void flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
-                                              time_t now, time_t event_time) {
-    if (!ctx->packet_buffer) return;
+static int flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
+                                             time_t now, time_t event_time) {
+    if (!ctx->packet_buffer) return 0;
 
     time_t cutoff = event_time - (time_t)ctx->pre_buffer_seconds;
     int trimmed = packet_buffer_trim_before(ctx->packet_buffer, cutoff,
@@ -2973,7 +2973,9 @@ static void flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
     size_t pre_mem = 0;
     packet_buffer_get_stats(ctx->packet_buffer, &pre_cnt, &pre_mem, &pre_dur);
 
-    if (flush_prebuffer_to_recording(ctx) <= 0) return;
+    int flushed = flush_prebuffer_to_recording(ctx);
+    if (flushed < 0) return -1;
+    if (flushed == 0) return 0;
 
     if (!ctx->mp4_writer->start_time_corrected && pre_dur > 0 &&
         ctx->current_recording_id > 0) {
@@ -2989,6 +2991,8 @@ static void flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
         log_info("[%s] Corrected recording start_time by -%ds (pre-buffer, event %lds before trigger)",
                  ctx->stream_name, clamped_pre, (long)(now - event_time));
     }
+
+    return 1;
 }
 
 /**
