@@ -85,7 +85,7 @@ checksum = "8cccbe505377e09edd634cc071be482879f2a2c6e8503a71693da34dba924308"
 
 [[package]]
 name = "lightnvr-rs"
-version = "0.51.3"
+version = "0.52.0"
 dependencies = [
  "c2rust-bitfields",
  "f128",
