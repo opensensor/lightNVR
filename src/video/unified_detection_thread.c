@@ -2325,30 +2325,31 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
     // a keyframe to initialise the MP4 writer.
     bool should_buffer = false;
     if (is_video && ctx->input_ctx && ctx->video_stream_idx >= 0) {
-        if (!ctx->first_video_pts_set) {
-            // First video packet — record the PTS reference used for replay
-            // lag calculations. If the stream is already known to be live,
-            // allow an initial keyframe to enter the pre-buffer immediately so
-            // we do not lose the first GOP window.
-            if (pkt->pts != AV_NOPTS_VALUE) {
-                ctx->first_video_pts = pkt->pts;
-                ctx->first_video_pts_set = true;
-            }
-            // If the stream is already known to be live, allow an initial
-            // keyframe to enter the pre-buffer immediately so we do not
-            // lose the first GOP window.
-            if (ctx->stream_is_live && is_keyframe) {
+        // Track PTS anchor availability separately from packet arrival:
+        // some sources provide AV_NOPTS_VALUE on all packets.
+        if (!ctx->first_video_pts_set && pkt->pts != AV_NOPTS_VALUE) {
+            // Record the first valid PTS reference used for replay-lag calculations.
+            ctx->first_video_pts = pkt->pts;
+            ctx->first_video_pts_set = true;
+        }
+
+        if (ctx->stream_is_live) {
+            // If the stream is already known to be live, allow buffering.
+            // Keep keyframe preference for initial GOP correctness.
+            if (!ctx->first_video_pts_set) {
+                if (is_keyframe) {
+                    should_buffer = true;
+                }
+            } else {
+                // Once the stream is live the replay-lag check is no longer meaningful:
+                // wall-clock and the camera's PTS clock can drift arbitrarily over
+                // long uptime, and gating buffering on that drift would freeze the
+                // pre-buffer with stale packets indefinitely (the !add path skips
+                // packet_buffer_add_packet, which is also where time-based eviction
+                // runs). Any real stall is handled by MAX_PACKET_TIMEOUT_SEC →
+                // reconnect, which re-anchors first_video_pts on the next session.
                 should_buffer = true;
             }
-        } else if (ctx->stream_is_live) {
-            // Once the stream is live the replay-lag check is no longer meaningful:
-            // wall-clock and the camera's PTS clock can drift arbitrarily over
-            // long uptime, and gating buffering on that drift would freeze the
-            // pre-buffer with stale packets indefinitely (the !add path skips
-            // packet_buffer_add_packet, which is also where time-based eviction
-            // runs). Any real stall is handled by MAX_PACKET_TIMEOUT_SEC →
-            // reconnect, which re-anchors first_video_pts on the next session.
-            should_buffer = true;
         } else {
             // Pre-live: gate buffering until go2rtc's replay window closes.
             // If PTS is valid use PTS-vs-wallclock for accuracy; otherwise fall
