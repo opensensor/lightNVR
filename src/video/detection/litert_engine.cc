@@ -664,19 +664,19 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
                               std::chrono::steady_clock::now() - t_start).count();
     log_debug("LiteRT: inference %.1f ms (%s)", inference_ms, e->canonical_path.c_str());
 
-    // Heuristic: if any box coordinate exceeds 1.5, assume pixel-space
-    // (model_w/h). Otherwise treat as normalized 0..1 in model space.
-    // (Ultralytics TFLite exports vary; this autodetects either.)
-    float coord_max = 0.0f;
-    int n = e->output_num_rows;
-    for (int i = 0; i < n; ++i) {
-        for (int c = 0; c < 4; ++c) {
-            coord_max = std::max(coord_max, std::fabs(read_out(e, i, c)));
-        }
-        if (coord_max > 1.5f) break;  // enough evidence
+    // Coordinate convention must be explicit and stable for a model.
+    // Do not infer units from per-frame magnitudes: normalized outputs may
+    // exceed [0,1] before clipping, and low-confidence rows can be outliers.
+    // Supported values: "pixel"/"pixels" or "normalized"/"norm".
+    bool in_pixels = false;
+    if (g_config.litert_box_coords[0] != '\0') {
+        std::string coord_mode(g_config.litert_box_coords);
+        std::transform(coord_mode.begin(), coord_mode.end(), coord_mode.begin(),
+                       [](unsigned char ch) { return static_cast<char>(std::tolower(ch)); });
+        in_pixels = (coord_mode == "pixel" || coord_mode == "pixels");
     }
-    bool in_pixels = coord_max > 1.5f;
 
+    int n = e->output_num_rows;
     int written = 0;
     for (int i = 0; i < n && written < MAX_DETECTIONS; ++i) {
         float conf = read_out(e, i, 4);
