@@ -237,10 +237,10 @@ If an override changes `api.base_path`, use that configured prefix instead; the
 default base path can be restored by clearing or quarantining the override.
 
 This approach:
-- Avoids FFmpeg decoding overhead
-- Uses go2rtc's efficient frame extraction
+- Moves frame extraction work out of LightNVR and into go2rtc
+- For H.264/HEVC sources, still requires decode + JPEG encode (often via an FFmpeg producer), so the cost is shifted rather than eliminated
 - Provides JPEG images suitable for detection models
-- Reduces memory usage compared to decoding video streams
+- Can reduce LightNVR-side CPU/memory usage; end-to-end savings depend on source format (for example, existing JPEG/MJPEG sources avoid video-to-JPEG conversion)
 
 ## Troubleshooting
 
