@@ -1144,8 +1144,9 @@ static void *detection_stream_thread_func(void *arg) {
         }
 
         // Allow main-stream detection to resume before closing the stale source.
+        // Do not clear detection_stream_result here: a positive detection may
+        // have been published and not yet consumed by process_packet().
         atomic_store(&ctx->detection_stream_connected, 0);
-        atomic_store(&ctx->detection_stream_result, 0);
         ctx->detection_io_deadline_us = av_gettime_relative() + OPEN_TIMEOUT_US;
         if (pkt)   av_packet_free(&pkt);
         if (frame) av_frame_free(&frame);
