@@ -182,9 +182,6 @@ $LightNvrScope = @{
 # Web UI and API
 New-NetFirewallHyperVRule @LightNvrScope -Name 'LightNVR-HTTP' -DisplayName 'LightNVR HTTP' -Protocol TCP -LocalPorts 8080
 
-# Optional RTSP
-New-NetFirewallHyperVRule @LightNvrScope -Name 'LightNVR-RTSP' -DisplayName 'LightNVR RTSP' -Protocol TCP -LocalPorts 8554
-
 # Optional WebRTC media
 New-NetFirewallHyperVRule @LightNvrScope -Name 'LightNVR-WebRTC-TCP' -DisplayName 'LightNVR WebRTC TCP' -Protocol TCP -LocalPorts 8555
 New-NetFirewallHyperVRule @LightNvrScope -Name 'LightNVR-WebRTC-UDP' -DisplayName 'LightNVR WebRTC UDP' -Protocol UDP -LocalPorts 8555
@@ -236,7 +233,6 @@ podman run -d `
   --name lightnvr `
   --restart always `
   -p 127.0.0.1:8080:8080 `
-  -p 8554:8554 `
   -p 8555:8555 `
   -p 8555:8555/udp `
   -v lightnvr-config:/etc/lightnvr `
@@ -259,7 +255,6 @@ podman run -d `
   --name lightnvr `
   --restart always `
   -p 8080:8080 `
-  -p 8554:8554 `
   -p 8555:8555 `
   -p 8555:8555/udp `
   -v lightnvr-config:/etc/lightnvr `
@@ -315,8 +310,10 @@ So:
 - **NAT mode** — set `LIGHTNVR_ONVIF_NETWORK` to the right subnet and discovery still
   works via the unicast sweep. If a camera does not appear, add it manually by RTSP URL.
 
-Outbound connections to cameras work in either mode. NAT only breaks *discovery*, never
-recording.
+Outbound connections to cameras work in either mode, but NAT can still affect recording
+for RTSP streams that negotiate separate inbound RTP/RTCP UDP media flows. If recording is
+unreliable through NAT, use RTSP-over-TCP (interleaved) so media stays on the RTSP control
+connection.
 
 ---
 
@@ -387,7 +384,6 @@ Image=ghcr.io/opensensor/lightnvr:latest
 ContainerName=lightnvr
 AutoUpdate=registry
 PublishPort=8080:8080
-PublishPort=8554:8554
 PublishPort=8555:8555
 PublishPort=8555:8555/udp
 Volume=lightnvr-config:/etc/lightnvr
@@ -542,7 +538,6 @@ In PowerShell **as Administrator**, follow the option you used in step 5.
 
 ```powershell
 Remove-NetFirewallHyperVRule -Name 'LightNVR-HTTP'
-Remove-NetFirewallHyperVRule -Name 'LightNVR-RTSP'
 Remove-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-TCP'
 Remove-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-UDP'
 ```
@@ -555,7 +550,6 @@ Use the same listen address you configured during setup.
 netsh interface portproxy delete v4tov4 listenport=8080 listenaddress=192.168.1.10
 
 # Remove any additional TCP proxies you added
-# netsh interface portproxy delete v4tov4 listenport=8554 listenaddress=192.168.1.10
 # netsh interface portproxy delete v4tov4 listenport=8555 listenaddress=192.168.1.10
 
 # Remove the web UI rule. Repeat with the names of any additional rules you created.
