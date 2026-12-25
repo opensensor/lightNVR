@@ -302,25 +302,31 @@ int mp4_writer_close(mp4_writer_t *writer) {
             uint64_t size_bytes = (uint64_t)st.st_size;
             time_t end_time = st.st_mtime;
             double dur = get_mp4_file_duration_seconds(writer->output_path);
-            recording_metadata_t metadata;
-            // A delayed trailer can move mtime past the last frame. Round up
-            // fractional seconds so short clips retain a nonzero interval.
-            if (dur > 0 && get_recording_metadata_by_id(writer->current_recording_id, &metadata) == 0 &&
-                metadata.start_time > 0 && ceil(dur) <= difftime(st.st_mtime, metadata.start_time)) {
-                end_time = metadata.start_time + (time_t)ceil(dur);
-            }
-
-            int metadata_ret =
-                update_recording_metadata(writer->current_recording_id, end_time, size_bytes, true);
-            if (metadata_ret == 0) {
-                log_info("Marked recording (ID: %llu) as complete (dur=%.1fs, size=%llu bytes)",
-                         (unsigned long long)writer->current_recording_id, dur >= 0 ? dur : 0.0,
-                         (unsigned long long)size_bytes);
-                update_stream_storage_cache_add_recording(writer->stream_name, size_bytes);
+            if (dur < 0) {
+                log_error("Failed to probe duration for '%s'; leaving recording (ID: %llu) incomplete",
+                          writer->output_path, (unsigned long long)writer->current_recording_id);
+                status = AVERROR_INVALIDDATA;
             } else {
-                log_error("Failed to mark recording (ID: %llu) complete; update result=%d",
-                          (unsigned long long)writer->current_recording_id, metadata_ret);
-                status = metadata_ret;
+                recording_metadata_t metadata;
+                // A delayed trailer can move mtime past the last frame. Round up
+                // fractional seconds so short clips retain a nonzero interval.
+                if (dur > 0 && get_recording_metadata_by_id(writer->current_recording_id, &metadata) == 0 &&
+                    metadata.start_time > 0 && ceil(dur) <= difftime(st.st_mtime, metadata.start_time)) {
+                    end_time = metadata.start_time + (time_t)ceil(dur);
+                }
+
+                int metadata_ret =
+                    update_recording_metadata(writer->current_recording_id, end_time, size_bytes, true);
+                if (metadata_ret == 0) {
+                    log_info("Marked recording (ID: %llu) as complete (dur=%.1fs, size=%llu bytes)",
+                             (unsigned long long)writer->current_recording_id, dur,
+                             (unsigned long long)size_bytes);
+                    update_stream_storage_cache_add_recording(writer->stream_name, size_bytes);
+                } else {
+                    log_error("Failed to mark recording (ID: %llu) complete; update result=%d",
+                              (unsigned long long)writer->current_recording_id, metadata_ret);
+                    status = metadata_ret;
+                }
             }
         }
     }
