@@ -1346,6 +1346,20 @@ impl user_role_t {
 pub const CLOCK_MONOTONIC: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const STREAM_HEALTH_FRAME_TIMEOUT_UP: ::core::ffi::c_int = 5 as ::core::ffi::c_int;
 pub const STREAM_HEALTH_FRAME_TIMEOUT_DOWN: ::core::ffi::c_int = 10 as ::core::ffi::c_int;
+#[inline]
+unsafe extern "C" fn metrics_has_recent_recording(
+    mut snapshot: *const stream_metrics_t,
+    mut now: time_t,
+) -> bool {
+    let mut last: time_t = ::core::intrinsics::atomic_load::<
+        _,
+        { ::core::intrinsics::AtomicOrdering::SeqCst },
+    >(&raw const (*snapshot).last_completed_segment_ts);
+    let mut window: ::core::ffi::c_double =
+        2.0f64 * (*snapshot).expected_segment_duration as ::core::ffi::c_double + 30.0f64;
+    return last > 0 as time_t
+        && difftime(now, last) <= if window < 90.0f64 { 90.0f64 } else { window };
+}
 pub const LOG_COMPONENT: [::core::ffi::c_char; 12] =
     unsafe { ::core::mem::transmute::<[u8; 12], [::core::ffi::c_char; 12]>(*b"HealthCheck\0") };
 pub const _log_stream_name: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
@@ -2247,28 +2261,12 @@ pub unsafe extern "C" fn handle_get_health(
             } else {
                 1e9f64
             };
-        let mut expected_segment: ::core::ffi::c_int =
-            if (*snaps.offset(i_1 as isize)).expected_segment_duration > 0 as ::core::ffi::c_int {
-                (*snaps.offset(i_1 as isize)).expected_segment_duration
-            } else {
-                30 as ::core::ffi::c_int
-            };
-        let mut recorder_window: ::core::ffi::c_int =
-            expected_segment * 2 as ::core::ffi::c_int + 30 as ::core::ffi::c_int;
-        if recorder_window < 90 as ::core::ffi::c_int {
-            recorder_window = 90 as ::core::ffi::c_int;
-        }
-        let mut segment_age: ::core::ffi::c_double =
-            if (*snaps.offset(i_1 as isize)).last_completed_segment_ts > 0 as int_fast64_t {
-                difftime(now, (*snaps.offset(i_1 as isize)).last_completed_segment_ts)
-            } else {
-                1e9f64
-            };
         let mut source_connected: bool =
             packet_age <= STREAM_HEALTH_FRAME_TIMEOUT_DOWN as ::core::ffi::c_double;
         let mut video_advancing: bool =
             frame_age <= STREAM_HEALTH_FRAME_TIMEOUT_UP as ::core::ffi::c_double;
-        let mut recorder_writing: bool = segment_age <= recorder_window as ::core::ffi::c_double;
+        let mut recorder_writing: bool =
+            metrics_has_recent_recording(snaps.offset(i_1 as isize), now);
         let mut detector_state: unified_detection_state_t = get_unified_detection_state(
             &raw mut (*snaps.offset(i_1 as isize)).stream_name as *mut ::core::ffi::c_char,
         );
@@ -2948,3 +2946,4 @@ pub unsafe extern "C" fn reset_server_restart_flag() {
     g_server_needs_restart = r#false != 0;
     g_restart_attempts = 0 as ::core::ffi::c_int;
 }
+pub const __ATOMIC_SEQ_CST: ::core::ffi::c_int = 5 as ::core::ffi::c_int;

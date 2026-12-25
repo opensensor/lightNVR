@@ -1926,7 +1926,7 @@ pub unsafe extern "C" fn get_mp4_file_duration_seconds(
     return duration;
 }
 #[unsafe(no_mangle)]
-pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) {
+pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) -> ::core::ffi::c_int {
     if writer.is_null() {
         _log_message_ctx(
             log_level_t::LOG_LEVEL_WARN,
@@ -1934,8 +1934,9 @@ pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) {
             _log_stream_name,
             b"NULL writer passed to mp4_writer_close\0".as_ptr() as *const ::core::ffi::c_char,
         );
-        return;
+        return -1 as ::core::ffi::c_int;
     }
+    let mut status: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,
         LOG_COMPONENT,
@@ -1961,6 +1962,7 @@ pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) {
             flush_writer_audio(writer);
             let mut ret: ::core::ffi::c_int = av_write_trailer((*writer).output_ctx);
             if ret < 0 as ::core::ffi::c_int {
+                status = ret;
                 recording_io_report_failure(
                     recording_io_resource_t::RECORDING_IO_RESOURCE_RECORDING,
                     recording_io_operation_t::RECORDING_IO_OPERATION_TRAILER,
@@ -2051,6 +2053,9 @@ pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) {
             let mut close_ret: ::core::ffi::c_int =
                 recording_file_close(&raw mut (*(*writer).output_ctx).pb);
             if close_ret < 0 as ::core::ffi::c_int {
+                if status == 0 as ::core::ffi::c_int {
+                    status = close_ret;
+                }
                 recording_io_report_failure(
                     recording_io_resource_t::RECORDING_IO_RESOURCE_RECORDING,
                     recording_io_operation_t::RECORDING_IO_OPERATION_CLOSE,
@@ -2077,13 +2082,17 @@ pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) {
     let mut reserved_close: ::core::ffi::c_int =
         recording_file_close(&raw mut (*writer).reserved_output);
     if reserved_close < 0 as ::core::ffi::c_int {
+        if status == 0 as ::core::ffi::c_int {
+            status = reserved_close;
+        }
         recording_io_report_failure(
             recording_io_resource_t::RECORDING_IO_RESOURCE_RECORDING,
             recording_io_operation_t::RECORDING_IO_OPERATION_CLOSE,
             reserved_close,
         );
     }
-    if (*writer).current_recording_id > 0 as uint64_t
+    if status == 0 as ::core::ffi::c_int
+        && (*writer).current_recording_id > 0 as uint64_t
         && (*writer).output_path[0usize] as ::core::ffi::c_int != '\0' as ::core::ffi::c_int
     {
         let mut st: stat = stat {
@@ -2247,6 +2256,7 @@ pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) {
         _log_stream_name,
         b"MP4 writer closed and resources freed\0".as_ptr() as *const ::core::ffi::c_char,
     );
+    return status;
 }
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const ENOMEM: ::core::ffi::c_int = 12 as ::core::ffi::c_int;

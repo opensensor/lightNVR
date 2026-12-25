@@ -305,6 +305,20 @@ pub const CAMERA_UUID_STRING_SIZE: ::core::ffi::c_int = 37 as ::core::ffi::c_int
 pub const FLEET_CAMERA_MAX_TAGS: ::core::ffi::c_int = 64 as ::core::ffi::c_int;
 pub const FLEET_CAMERA_MAX_LOCATION_DEPTH: ::core::ffi::c_int = 32 as ::core::ffi::c_int;
 pub const STREAM_HEALTH_FRAME_TIMEOUT_DOWN: ::core::ffi::c_int = 10 as ::core::ffi::c_int;
+#[inline]
+unsafe extern "C" fn metrics_has_recent_recording(
+    mut snapshot: *const stream_metrics_t,
+    mut now: time_t,
+) -> bool {
+    let mut last: time_t = ::core::intrinsics::atomic_load::<
+        _,
+        { ::core::intrinsics::AtomicOrdering::SeqCst },
+    >(&raw const (*snapshot).last_completed_segment_ts);
+    let mut window: ::core::ffi::c_double =
+        2.0f64 * (*snapshot).expected_segment_duration as ::core::ffi::c_double + 30.0f64;
+    return last > 0 as time_t
+        && difftime(now, last) <= if window < 90.0f64 { 90.0f64 } else { window };
+}
 unsafe extern "C" fn copy_column(
     mut destination: *mut ::core::ffi::c_char,
     mut destination_size: size_t,
@@ -950,13 +964,18 @@ pub unsafe extern "C" fn fleet_camera_capture_runtime_health(
     }
     let mut i_1: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     while i_1 < count {
-        if !(*cameras.offset(i_1 as isize)).enabled
-            || !(*cameras.offset(i_1 as isize)).streaming_enabled
-        {
-            (*cameras.offset(i_1 as isize)).health = fleet_health_state_t::FLEET_HEALTH_DISABLED;
-            (*cameras.offset(i_1 as isize)).availability =
-                fleet_availability_state_t::FLEET_AVAILABILITY_DISABLED;
-        } else {
+        's_143: {
+            if !(*cameras.offset(i_1 as isize)).enabled
+                || !(*cameras.offset(i_1 as isize)).streaming_enabled
+            {
+                (*cameras.offset(i_1 as isize)).health =
+                    fleet_health_state_t::FLEET_HEALTH_DISABLED;
+                (*cameras.offset(i_1 as isize)).availability =
+                    fleet_availability_state_t::FLEET_AVAILABILITY_DISABLED;
+                if !(*cameras.offset(i_1 as isize)).enabled {
+                    break 's_143;
+                }
+            }
             let mut hash_0: uint64_t = 1469598103934665603 as uint64_t;
             let mut p_0: *const ::core::ffi::c_uchar = &raw mut (*cameras.offset(i_1 as isize)).name
                 as *mut ::core::ffi::c_char
@@ -983,6 +1002,11 @@ pub unsafe extern "C" fn fleet_camera_capture_runtime_health(
                         slot_0.wrapping_add(1 as size_t) & table_size.wrapping_sub(1 as size_t);
                     probes = probes.wrapping_add(1);
                 } else {
+                    (*cameras.offset(i_1 as isize)).recording_active =
+                        metrics_has_recent_recording(metrics.offset(j as isize), now);
+                    if !(*cameras.offset(i_1 as isize)).streaming_enabled {
+                        break;
+                    }
                     match stream_health_status_t(
                         (*metrics.offset(j as isize)).health_status as ::core::ffi::c_uint,
                     ) {
@@ -1014,23 +1038,6 @@ pub unsafe extern "C" fn fleet_camera_capture_runtime_health(
                         (*metrics.offset(j as isize)).health_changed_at as int64_t;
                     (*cameras.offset(i_1 as isize)).current_fps =
                         (*metrics.offset(j as isize)).current_fps;
-                    let mut expected_segment: ::core::ffi::c_int = if (*metrics.offset(j as isize))
-                        .expected_segment_duration
-                        > 0 as ::core::ffi::c_int
-                    {
-                        (*metrics.offset(j as isize)).expected_segment_duration
-                    } else {
-                        30 as ::core::ffi::c_int
-                    };
-                    let mut recorder_window: ::core::ffi::c_int =
-                        expected_segment * 2 as ::core::ffi::c_int + 30 as ::core::ffi::c_int;
-                    if recorder_window < 90 as ::core::ffi::c_int {
-                        recorder_window = 90 as ::core::ffi::c_int;
-                    }
-                    let mut last_segment: time_t =
-                        (*metrics.offset(j as isize)).last_completed_segment_ts;
-                    (*cameras.offset(i_1 as isize)).recording_active = last_segment > 0 as time_t
-                        && difftime(now, last_segment) <= recorder_window as ::core::ffi::c_double;
                     if runtime_last_frame > 0 as int64_t
                         && difftime(now, runtime_last_frame as time_t)
                             <= STREAM_HEALTH_FRAME_TIMEOUT_DOWN as ::core::ffi::c_double
@@ -1068,3 +1075,4 @@ pub unsafe extern "C" fn fleet_camera_enrich_runtime_health(
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+pub const __ATOMIC_SEQ_CST: ::core::ffi::c_int = 5 as ::core::ffi::c_int;
