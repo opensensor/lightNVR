@@ -147,16 +147,32 @@ static void record_and_check_boundary(int expected_camera_seconds,
     TEST_ASSERT_EQUAL_INT(0, avformat_open_input(
         &recorded, output_path, NULL, NULL));
     int video_packets = 0;
+    int64_t first_video_dts = AV_NOPTS_VALUE;
+    int64_t last_video_dts = AV_NOPTS_VALUE;
+    int64_t prev_video_dts = AV_NOPTS_VALUE;
+    int64_t frame_step = av_rescale_q(1, (AVRational){1, 24},
+                                      recorded->streams[0]->time_base);
     while (av_read_frame(recorded, packet) >= 0) {
         if (packet->stream_index == 0) {
-            if (video_packets == 0)
+            if (video_packets == 0) {
                 TEST_ASSERT_TRUE(packet->flags & AV_PKT_FLAG_KEY);
+                first_video_dts = packet->dts;
+            } else {
+                TEST_ASSERT_EQUAL_INT64(prev_video_dts + frame_step, packet->dts);
+            }
+            prev_video_dts = packet->dts;
+            last_video_dts = packet->dts;
             ++video_packets;
         }
         av_packet_unref(packet);
     }
     /* Both files include the boundary keyframe; no intermediate frames vanish. */
     TEST_ASSERT_EQUAL_INT(expected_segment_seconds * 24 + 1, video_packets);
+    TEST_ASSERT_EQUAL_INT64(av_rescale_q(
+        0, (AVRational){1, 1}, recorded->streams[0]->time_base), first_video_dts);
+    TEST_ASSERT_EQUAL_INT64(av_rescale_q(
+        expected_segment_seconds * 24, (AVRational){1, 24},
+        recorded->streams[0]->time_base), last_video_dts);
     av_packet_free(&packet);
     avformat_close_input(&recorded);
 }
