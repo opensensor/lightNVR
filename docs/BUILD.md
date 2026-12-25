@@ -170,7 +170,9 @@ linked libraries that nothing used.
 
 ### Build options
 
-Pass these to CMake as `-D<OPTION>=ON|OFF`. "Profile" means `ON` in the default `full`
+Pass these to CMake as `-D<OPTION>=<VALUE>`. Use `ON`/`OFF` only for boolean options;
+for others, use the value type shown in the table (for example `full|embedded`,
+integer ports, or filesystem paths). "Profile" means `ON` in the default `full`
 profile and `OFF` in the `embedded` profile.
 
 | Option | Default | What it controls |
@@ -188,7 +190,7 @@ profile and `OFF` in the `embedded` profile.
 | `LITERT_WITH_GPU` | `OFF` | Compile the OpenCL/GLES GPU delegate into LiteRT |
 | `ENABLE_MQTT` | profile | MQTT event publishing and Home Assistant discovery (needs libmosquitto) |
 | `ENABLE_S3_ARCHIVE` | `ON` | S3 archive targets (needs libcurl 7.75+; see [Storage & Archive](STORAGE_ARCHIVE.md)) |
-| `ENABLE_AUDIO_FILTERS` | `ON` | libavfilter voice enhancement (below) |
+| `ENABLE_AUDIO_FILTERS` | `ON` | libavfilter voice enhancement ([Voice enhancement (libavfilter)](#voice-enhancement-libavfilter)) |
 | `ENABLE_AUDIO_DENOISE` | profile | The afftdn denoiser within voice enhancement |
 | `ENABLE_SENTRY` | `OFF` | Optional Sentry native crash reporting |
 | `BUILD_TESTS` | `OFF` | Build the C unit and integration tests |
