@@ -184,6 +184,8 @@ podman machine start
 If mirrored mode causes trouble (it can interact badly with some VPN clients), stay on
 the default NAT mode and forward the web port from the host:
 
+Open **PowerShell as Administrator** for this step.
+
 ```powershell
 netsh interface portproxy add v4tov4 listenport=8080 listenaddress=0.0.0.0 connectport=8080 connectaddress=127.0.0.1
 New-NetFirewallRule -DisplayName "LightNVR Web UI" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow
