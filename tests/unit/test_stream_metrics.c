@@ -4,6 +4,7 @@
 #include <stdatomic.h>
 #include <string.h>
 #include <time.h>
+#include <unistd.h>
 
 void setUp(void) {}
 void tearDown(void) { metrics_shutdown(); }
@@ -95,10 +96,11 @@ void test_audio_packets_do_not_make_frozen_video_healthy(void) {
     int64_t frame_ts_after_video = atomic_load(&snapshot[0].last_frame_ts);
     int64_t packet_ts_after_video = atomic_load(&snapshot[0].last_packet_ts);
 
+    sleep(1);
     metrics_record_frame("audio-only", 256, false);
     memset(snapshot, 0, sizeof(snapshot));
     TEST_ASSERT_EQUAL_INT(1, metrics_snapshot_all(snapshot, 2));
-    TEST_ASSERT_GREATER_OR_EQUAL_INT64(
+    TEST_ASSERT_GREATER_THAN_INT64(
         packet_ts_after_video, atomic_load(&snapshot[0].last_packet_ts));
     TEST_ASSERT_EQUAL_INT64(
         frame_ts_after_video, atomic_load(&snapshot[0].last_frame_ts));
