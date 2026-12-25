@@ -49,7 +49,7 @@ static bool is_web_server_thread_running(void);
 static bool restart_web_server(void);
 
 // Global variables for health check
-static time_t g_last_health_check = 0;
+static atomic_long g_last_health_check = 0;
 static atomic_bool g_is_healthy = true;
 static atomic_int g_failed_health_checks = 0;
 static atomic_int g_total_requests = 0;
@@ -261,7 +261,7 @@ void handle_get_health(const http_request_t *req, http_response_t *res) {
     log_info("Handling GET /api/health request");
 
     // Update last health check time
-    g_last_health_check = time(NULL);
+    atomic_store(&g_last_health_check, (long)time(NULL));
 
     // Check for ?sparklines=true query parameter
     char sparklines_param[8] = {0};
