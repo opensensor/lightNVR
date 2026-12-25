@@ -226,6 +226,26 @@ podman run -d `
 (Those are PowerShell backticks for line continuation, not quotes. In CMD, use `^`, or
 just put it all on one line.)
 
+The `-p 127.0.0.1:8080:8080` mapping keeps the web UI local-only for first start. After
+you change the default password, recreate the container with a non-loopback bind if you
+want LAN access:
+
+```powershell
+podman rm -f lightnvr
+podman run -d `
+  --name lightnvr `
+  --restart always `
+  -p 8080:8080 `
+  -p 8554:8554 `
+  -p 8555:8555 `
+  -p 8555:8555/udp `
+  -v lightnvr-config:/etc/lightnvr `
+  -v lightnvr-data:/var/lib/lightnvr/data `
+  -e TZ=America/New_York `
+  -e LIGHTNVR_ONVIF_NETWORK=192.168.1.0/24 `
+  ghcr.io/opensensor/lightnvr:latest
+```
+
 Watch it come up:
 
 ```powershell
