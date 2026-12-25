@@ -349,6 +349,11 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
                   in->dims->data[3]);
         return nullptr;
     }
+    if (in->dims->data[1] <= 0 || in->dims->data[2] <= 0) {
+        log_error("LiteRT: invalid nonpositive input spatial dims H=%d W=%d (expected > 0)",
+                  in->dims->data[1], in->dims->data[2]);
+        return nullptr;
+    }
     e->input_h = in->dims->data[1];
     e->input_w = in->dims->data[2];
     e->input_type = in->type;
