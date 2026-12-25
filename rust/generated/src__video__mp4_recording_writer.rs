@@ -25,7 +25,7 @@ unsafe extern "C" {
         src_size: size_t,
     ) -> ::core::ffi::c_int;
     static mut g_config: config_t;
-    unsafe fn mp4_writer_close(writer: *mut mp4_writer_t);
+    unsafe fn mp4_writer_close(writer: *mut mp4_writer_t) -> ::core::ffi::c_int;
     static mut recording_contexts: [*mut mp4_recording_ctx_t; 1024];
     unsafe fn add_event(
         r#type: event_type_t,

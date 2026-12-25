@@ -1385,6 +1385,18 @@ unsafe extern "C" fn update_recording_metadata_with_issue(
         pthread_mutex_unlock(db_mutex);
         return -1 as ::core::ffi::c_int;
     }
+    if sqlite3_changes(db) == 0 as ::core::ffi::c_int {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_WARN,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"No recording metadata updated for ID %llu\0".as_ptr() as *const ::core::ffi::c_char,
+            id as ::core::ffi::c_ulonglong,
+        );
+        sqlite3_finalize(stmt);
+        pthread_mutex_unlock(db_mutex);
+        return -1 as ::core::ffi::c_int;
+    }
     sqlite3_finalize(stmt);
     bump_recordings_generation();
     if is_complete as ::core::ffi::c_int != 0 && end_time > 0 as time_t {
