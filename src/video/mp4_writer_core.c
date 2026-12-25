@@ -276,7 +276,10 @@ int mp4_writer_close(mp4_writer_t *writer) {
      * 4-6. Now that the file is closed: stat size, read actual duration, *
      *      then update the database with accurate values.                *
      * ------------------------------------------------------------------ */
-    if (status == 0 && writer->current_recording_id > 0 && writer->output_path[0] != '\0') {
+    if (status == 0 &&
+        writer->muxer_initialized &&
+        writer->current_recording_id > 0 &&
+        writer->output_path[0] != '\0') {
         struct stat st;
         uint64_t size_bytes = 0;
         bool stat_ok = (stat(writer->output_path, &st) == 0);
