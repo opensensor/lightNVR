@@ -1388,6 +1388,7 @@ int start_unified_detection_thread(const char *stream_name, const char *model_pa
     atomic_store(&ctx->running, 1);
     atomic_store(&ctx->state, UDT_STATE_INITIALIZING);
     atomic_store(&ctx->last_packet_time, (int_fast64_t)time(NULL));
+    atomic_init(&ctx->reconnect_attempt, 0);
     atomic_store(&ctx->consecutive_failures, 0);
 
     // Initialize ONVIF async detection thread atomics (zero from calloc, but be explicit)
@@ -1582,7 +1583,7 @@ stream_status_t get_unified_detection_effective_status(const char *stream_name) 
     }
 
     unified_detection_state_t udt_state = atomic_load(&ctx->state);
-    int reconnect_attempt = ctx->reconnect_attempt;
+    int reconnect_attempt = atomic_load(&ctx->reconnect_attempt);
 
     pthread_mutex_unlock(&contexts_mutex);
 
@@ -1622,7 +1623,7 @@ int get_unified_detection_reconnect_attempts(const char *stream_name) {
     pthread_mutex_lock(&contexts_mutex);
 
     unified_detection_ctx_t *ctx = find_context_by_name(stream_name);
-    int attempts = ctx ? ctx->reconnect_attempt : 0;
+    int attempts = ctx ? atomic_load(&ctx->reconnect_attempt) : 0;
 
     pthread_mutex_unlock(&contexts_mutex);
 
@@ -2230,6 +2231,7 @@ typedef struct {
     int packets_written;
     bool found_keyframe;
     bool writer_initialized;
+    bool failed;  // packet_buffer_flush only counts successful callbacks
 } flush_callback_ctx_t;
 
 /**
@@ -2269,6 +2271,7 @@ static int flush_packet_callback(const AVPacket *packet, void *user_data) {
                     int init_ret = mp4_writer_initialize(ctx->mp4_writer, packet, input_stream);
                     if (init_ret < 0) {
                         log_error("[%s] Failed to initialize MP4 writer", ctx->stream_name);
+                        flush_ctx->failed = true;
                         return -1;
                     }
                     flush_ctx->writer_initialized = true;
@@ -2282,6 +2285,9 @@ static int flush_packet_callback(const AVPacket *packet, void *user_data) {
             int ret = mp4_writer_write_packet(ctx->mp4_writer, packet, input_stream);
             if (ret == 0) {
                 flush_ctx->packets_written++;
+            } else if (ret < 0) {
+                flush_ctx->failed = true;
+                return ret;
             }
         }
     }
@@ -2920,14 +2926,13 @@ static int flush_prebuffer_to_recording(unified_detection_ctx_t *ctx) {
     // Flush all packets from buffer to MP4 writer
     int flushed = packet_buffer_flush(ctx->packet_buffer, flush_packet_callback, &flush_ctx);
 
-    if (flushed >= 0) {
-        log_info("[%s] Flushed %d packets to recording (%d written starting from keyframe)",
-                 ctx->stream_name, flushed, flush_ctx.packets_written);
-        return 0;
-    } else {
+    if (flushed < 0 || flush_ctx.failed) {
         log_warn("[%s] Failed to flush pre-buffer", ctx->stream_name);
-        return flushed;
+        return flushed < 0 ? flushed : -1;
     }
+    log_info("[%s] Flushed %d packets to recording (%d written starting from keyframe)",
+             ctx->stream_name, flushed, flush_ctx.packets_written);
+    return flush_ctx.packets_written;
 }
 
 /**
@@ -2968,7 +2973,7 @@ static void flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
     size_t pre_mem = 0;
     packet_buffer_get_stats(ctx->packet_buffer, &pre_cnt, &pre_mem, &pre_dur);
 
-    flush_prebuffer_to_recording(ctx);
+    if (flush_prebuffer_to_recording(ctx) <= 0) return;
 
     if (!ctx->mp4_writer->start_time_corrected && pre_dur > 0 &&
         ctx->current_recording_id > 0) {
@@ -3260,6 +3265,7 @@ static void append_engine_result(unified_detection_ctx_t *ctx,
 static bool detect_with_runtime_engines(unified_detection_ctx_t *ctx,
                                         AVFrame *frame, time_t now,
                                         detection_result_t *combined) {
+    bool frame_due[MAX_DETECTION_ENGINES_PER_STREAM] = {false};
     bool any_due_frame_engine = false;
     bool onvif_triggered = false;
     for (int i = 0; i < ctx->engine_count; ++i) {
@@ -3272,6 +3278,7 @@ static bool detect_with_runtime_engines(unified_detection_ctx_t *ctx,
              now - ctx->engine_last_run[i] < effective_interval)) continue;
         if (strcmp(engine->engine_type, "motion") == 0 ||
             strcmp(engine->engine_type, "object") == 0) {
+            frame_due[i] = true;
             any_due_frame_engine = true;
         } else if (strcmp(engine->engine_type, "onvif") == 0) {
             ctx->engine_last_run[i] = now;
@@ -3296,9 +3303,7 @@ static bool detect_with_runtime_engines(unified_detection_ctx_t *ctx,
 
     for (int i = 0; i < ctx->engine_count; ++i) {
         stream_detection_engine_t *engine = &ctx->engines[i];
-        if (!engine->enabled ||
-            (ctx->engine_last_run[i] > 0 &&
-             now - ctx->engine_last_run[i] < engine->interval_seconds)) continue;
+        if (!frame_due[i]) continue;
         detection_result_t candidate;
         memset(&candidate, 0, sizeof(candidate));
         int result = -1;
