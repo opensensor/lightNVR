@@ -364,8 +364,40 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
                   tflite_type_name(e->input_type));
         return nullptr;
     }
-    e->input_scale = in->params.scale;
-    e->input_zp    = in->params.zero_point;
+
+    // Validate and capture input quantization parameters.
+    // Preprocessing supports only per-tensor affine quantization (single scale/zp).
+    const TfLiteAffineQuantization *aq = nullptr;
+    if (in->quantization.type == kTfLiteAffineQuantization) {
+        aq = static_cast<const TfLiteAffineQuantization *>(in->quantization.params);
+    }
+
+    if (e->input_type == kTfLiteUInt8 || e->input_type == kTfLiteInt8) {
+        if (aq) {
+            if (!aq->scale || !aq->zero_point || aq->scale->size != 1 || aq->zero_point->size != 1) {
+                log_error("LiteRT: input tensor uses unsupported quantization layout (expected single-scale affine)");
+                return nullptr;
+            }
+            const float q_scale = aq->scale->data[0];
+            if (!(q_scale > 0.0f) || !std::isfinite(q_scale)) {
+                log_error("LiteRT: invalid input quantization scale %g (expected finite > 0)", q_scale);
+                return nullptr;
+            }
+            e->input_scale = q_scale;
+            e->input_zp    = aq->zero_point->data[0];
+        } else if (e->input_type == kTfLiteUInt8) {
+            // Explicitly unquantized uint8 input: preserve raw-byte handling.
+            e->input_scale = 0.0f;
+            e->input_zp    = 0;
+        } else {
+            log_error("LiteRT: int8 input requires affine quantization parameters");
+            return nullptr;
+        }
+    } else {
+        // Float input path unchanged.
+        e->input_scale = in->params.scale;
+        e->input_zp    = in->params.zero_point;
+    }
 
     // Inspect output tensor.
     if (e->interpreter->outputs().size() != 1) {
