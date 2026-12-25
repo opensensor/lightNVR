@@ -3165,7 +3165,7 @@ pub struct unified_detection_ctx_t {
     pub observation_labels: [::core::ffi::c_char; 512],
     pub last_packet_time: atomic_int_fast64_t,
     pub consecutive_failures: atomic_int,
-    pub reconnect_attempt: ::core::ffi::c_int,
+    pub reconnect_attempt: atomic_int,
     pub record_audio: bool,
     pub audio_voice_enhancement: bool,
     pub external_motion_trigger: atomic_int,
@@ -3230,6 +3230,15 @@ pub struct recording_metadata_t {
     pub retention_tier: ::core::ffi::c_int,
     pub disk_pressure_eligible: bool,
     pub schedule_restricted: ::core::ffi::c_int,
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct flush_callback_ctx_t {
+    pub ctx: *mut unified_detection_ctx_t,
+    pub packets_written: ::core::ffi::c_int,
+    pub found_keyframe: bool,
+    pub writer_initialized: bool,
+    pub write_error: ::core::ffi::c_int,
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
@@ -3364,14 +3373,6 @@ pub struct api_detection_options_t {
     pub backend: [::core::ffi::c_char; 32],
     pub detector_name: [::core::ffi::c_char; 64],
 }
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct flush_callback_ctx_t {
-    pub ctx: *mut unified_detection_ctx_t,
-    pub packets_written: ::core::ffi::c_int,
-    pub found_keyframe: bool,
-    pub writer_initialized: bool,
-}
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct metrics_frame_source_t(pub ::core::ffi::c_uint);
@@ -3386,6 +3387,12 @@ pub const AV_LOG_QUIET: ::core::ffi::c_int = -8 as ::core::ffi::c_int;
 pub const CLOCK_MONOTONIC: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const AV_NOPTS_VALUE: int64_t = 0x8000000000000000 as ::core::ffi::c_ulong as int64_t;
 pub const AV_TIME_BASE: ::core::ffi::c_int = 1000000 as ::core::ffi::c_int;
+pub const AVERROR_EOF: ::core::ffi::c_int = -((('E' as ::core::ffi::c_int
+    | ('O' as ::core::ffi::c_int) << 8 as ::core::ffi::c_int
+    | ('F' as ::core::ffi::c_int) << 16 as ::core::ffi::c_int)
+    as ::core::ffi::c_uint
+    | (' ' as ::core::ffi::c_int as ::core::ffi::c_uint) << 24 as ::core::ffi::c_int)
+    as ::core::ffi::c_int);
 #[inline]
 unsafe extern "C" fn av_make_error_string(
     mut errbuf: *mut ::core::ffi::c_char,
@@ -4468,6 +4475,13 @@ static mut contexts_mutex: pthread_mutex_t = pthread_mutex_t {
     },
 };
 static mut system_initialized: bool = r#false != 0;
+static mut shutdown_pending: bool = r#false != 0;
+static mut pool_cleanup_deferred: bool = r#false != 0;
+unsafe extern "C" fn udt_stop_recording(
+    mut ctx: *mut unified_detection_ctx_t,
+) -> ::core::ffi::c_int {
+    return udt_finish_recording(ctx, 0 as ::core::ffi::c_int);
+}
 unsafe extern "C" fn get_actual_api_url(
     mut stream_name: *const ::core::ffi::c_char,
     mut model_path: *const ::core::ffi::c_char,
@@ -4688,6 +4702,15 @@ unsafe extern "C" fn is_api_detection(mut model_path: *const ::core::ffi::c_char
     }
     return r#false != 0;
 }
+unsafe extern "C" fn model_for_logging(
+    mut model_path: *const ::core::ffi::c_char,
+) -> *const ::core::ffi::c_char {
+    return if !strstr(model_path, b"://\0".as_ptr() as *const ::core::ffi::c_char).is_null() {
+        b"api-detection\0".as_ptr() as *const ::core::ffi::c_char
+    } else {
+        model_path
+    };
+}
 unsafe extern "C" fn is_motion_detection_model(mut model_path: *const ::core::ffi::c_char) -> bool {
     if model_path.is_null()
         || *model_path.offset(0isize) as ::core::ffi::c_int == '\0' as ::core::ffi::c_int
@@ -4864,7 +4887,7 @@ unsafe extern "C" fn load_runtime_engine_config(
         }
         i_0 += 1;
     }
-    if (*ctx).engine_count == 0 as ::core::ffi::c_int
+    if count <= 0 as ::core::ffi::c_int
         && !legacy_model.is_null()
         && *legacy_model.offset(0isize) as ::core::ffi::c_int != 0
     {
@@ -4945,6 +4968,8 @@ unsafe extern "C" fn load_runtime_engine_config(
             0 as size_t,
         );
         (*ctx).detection_threshold = (*ctx).engines[0usize].threshold;
+    } else if (*ctx).engine_count == 0 as ::core::ffi::c_int {
+        (*ctx).model_path[0usize] = '\0' as ::core::ffi::c_char;
     }
 }
 unsafe extern "C" fn extract_onvif_base_url(
@@ -4967,17 +4992,16 @@ unsafe extern "C" fn extract_onvif_base_url(
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn init_unified_detection_system() -> ::core::ffi::c_int {
-    if system_initialized {
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_WARN,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"Unified detection system already initialized\0".as_ptr()
-                as *const ::core::ffi::c_char,
-        );
-        return 0 as ::core::ffi::c_int;
-    }
     pthread_mutex_lock(&raw mut contexts_mutex);
+    if system_initialized {
+        let mut result: ::core::ffi::c_int = if shutdown_pending as ::core::ffi::c_int != 0 {
+            -1 as ::core::ffi::c_int
+        } else {
+            0 as ::core::ffi::c_int
+        };
+        pthread_mutex_unlock(&raw mut contexts_mutex);
+        return result;
+    }
     memset(
         &raw mut detection_contexts as *mut *mut unified_detection_ctx_t
             as *mut ::core::ffi::c_void,
@@ -5007,7 +5031,9 @@ pub unsafe extern "C" fn init_unified_detection_system() -> ::core::ffi::c_int {
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn shutdown_unified_detection_system() {
-    if !system_initialized {
+    pthread_mutex_lock(&raw mut contexts_mutex);
+    if !system_initialized || shutdown_pending as ::core::ffi::c_int != 0 {
+        pthread_mutex_unlock(&raw mut contexts_mutex);
         return;
     }
     _log_message_ctx(
@@ -5018,7 +5044,7 @@ pub unsafe extern "C" fn shutdown_unified_detection_system() {
     );
     let mut already_stopped_count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     let mut threads_to_stop: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    pthread_mutex_lock(&raw mut contexts_mutex);
+    shutdown_pending = r#true != 0;
     let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     while i < MAX_UNIFIED_DETECTION_THREADS {
         if !detection_contexts[i as usize].is_null() {
@@ -5133,65 +5159,69 @@ pub unsafe extern "C" fn shutdown_unified_detection_system() {
     while i_1 < MAX_UNIFIED_DETECTION_THREADS {
         if !detection_contexts[i_1 as usize].is_null() {
             let mut ctx_0: *mut unified_detection_ctx_t = detection_contexts[i_1 as usize];
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_INFO,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"Cleaning up unified detection context for %s\0".as_ptr()
-                    as *const ::core::ffi::c_char,
-                &raw mut (*ctx_0).stream_name as *mut ::core::ffi::c_char,
-            );
-            if (*ctx_0).has_onvif_engine {
-                stop_onvif_detection_thread(ctx_0);
-            }
-            stop_detection_stream_thread(ctx_0);
-            if !(*ctx_0).packet_buffer.is_null() {
-                destroy_packet_buffer((*ctx_0).packet_buffer);
-                (*ctx_0).packet_buffer = ::core::ptr::null_mut::<packet_buffer_t>();
-            }
-            if !(*ctx_0).mp4_writer.is_null() {
-                _log_message_ctx(
-                    log_level_t::LOG_LEVEL_WARN,
-                    LOG_COMPONENT,
-                    _log_stream_name,
-                    b"MP4 writer still active during shutdown cleanup for %s - closing without database update\0"
-                        .as_ptr() as *const ::core::ffi::c_char,
-                    &raw mut (*ctx_0).stream_name as *mut ::core::ffi::c_char,
-                );
-                mp4_writer_close((*ctx_0).mp4_writer);
-                (*ctx_0).mp4_writer = ::core::ptr::null_mut::<mp4_writer_t>();
-            }
-            unload_runtime_models(ctx_0);
             if ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
                 &raw mut (*ctx_0).state,
-            ) == unified_detection_state_t::UDT_STATE_STOPPED.0 as ::core::ffi::c_int
+            ) != unified_detection_state_t::UDT_STATE_STOPPED.0 as ::core::ffi::c_int
             {
-                pthread_mutex_destroy(&raw mut (*ctx_0).mutex);
-                pthread_mutex_destroy(&raw mut (*ctx_0).detection_stream_result_mutex);
-            } else {
+                pool_cleanup_deferred = r#true != 0;
                 _log_message_ctx(
                     log_level_t::LOG_LEVEL_WARN,
                     LOG_COMPONENT,
                     _log_stream_name,
-                    b"Skipping mutex destroy for %s - thread may still be running\0".as_ptr()
+                    b"Deferring cleanup until %s exits\0".as_ptr() as *const ::core::ffi::c_char,
+                    &raw mut (*ctx_0).stream_name as *mut ::core::ffi::c_char,
+                );
+            } else {
+                _log_message_ctx(
+                    log_level_t::LOG_LEVEL_INFO,
+                    LOG_COMPONENT,
+                    _log_stream_name,
+                    b"Cleaning up unified detection context for %s\0".as_ptr()
                         as *const ::core::ffi::c_char,
                     &raw mut (*ctx_0).stream_name as *mut ::core::ffi::c_char,
                 );
+                if (*ctx_0).has_onvif_engine {
+                    stop_onvif_detection_thread(ctx_0);
+                }
+                stop_detection_stream_thread(ctx_0);
+                if !(*ctx_0).packet_buffer.is_null() {
+                    destroy_packet_buffer((*ctx_0).packet_buffer);
+                    (*ctx_0).packet_buffer = ::core::ptr::null_mut::<packet_buffer_t>();
+                }
+                if !(*ctx_0).mp4_writer.is_null() {
+                    _log_message_ctx(
+                        log_level_t::LOG_LEVEL_WARN,
+                        LOG_COMPONENT,
+                        _log_stream_name,
+                        b"MP4 writer still active during shutdown cleanup for %s - closing without database update\0"
+                            .as_ptr() as *const ::core::ffi::c_char,
+                        &raw mut (*ctx_0).stream_name as *mut ::core::ffi::c_char,
+                    );
+                    mp4_writer_close((*ctx_0).mp4_writer);
+                    (*ctx_0).mp4_writer = ::core::ptr::null_mut::<mp4_writer_t>();
+                }
+                unload_runtime_models(ctx_0);
+                pthread_mutex_destroy(&raw mut (*ctx_0).mutex);
+                pthread_mutex_destroy(&raw mut (*ctx_0).detection_stream_result_mutex);
+                free(ctx_0 as *mut ::core::ffi::c_void);
+                detection_contexts[i_1 as usize] =
+                    ::core::ptr::null_mut::<unified_detection_ctx_t>();
             }
-            free(ctx_0 as *mut ::core::ffi::c_void);
-            detection_contexts[i_1 as usize] = ::core::ptr::null_mut::<unified_detection_ctx_t>();
         }
         i_1 += 1;
     }
-    cleanup_packet_buffer_pool();
-    system_initialized = r#false != 0;
+    if !pool_cleanup_deferred {
+        cleanup_packet_buffer_pool();
+        system_initialized = r#false != 0;
+        shutdown_pending = r#false != 0;
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_INFO,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Unified detection system shutdown complete\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+    }
     pthread_mutex_unlock(&raw mut contexts_mutex);
-    _log_message_ctx(
-        log_level_t::LOG_LEVEL_INFO,
-        LOG_COMPONENT,
-        _log_stream_name,
-        b"Unified detection system shutdown complete\0".as_ptr() as *const ::core::ffi::c_char,
-    );
 }
 unsafe extern "C" fn state_to_string(
     mut state: unified_detection_state_t,
@@ -5833,6 +5863,9 @@ unsafe extern "C" fn detection_stream_thread_func(
                                     && (*codec_desc).props & AV_CODEC_PROP_INTRA_ONLY
                                         != 0 as ::core::ffi::c_int;
                                 if stream_ok {
+                                    pthread_mutex_lock(
+                                        &raw mut (*ctx).detection_stream_result_mutex,
+                                    );
                                     ::core::intrinsics::atomic_store::<
                                         _,
                                         { ::core::intrinsics::AtomicOrdering::SeqCst },
@@ -5840,7 +5873,9 @@ unsafe extern "C" fn detection_stream_thread_func(
                                         &raw mut (*ctx).detection_stream_connected,
                                         1 as ::core::ffi::c_int,
                                     );
-                                    reconnect_delay_ms = BASE_RECONNECT_DELAY_MS;
+                                    pthread_mutex_unlock(
+                                        &raw mut (*ctx).detection_stream_result_mutex,
+                                    );
                                     _log_message_ctx(
                                         log_level_t::LOG_LEVEL_INFO,
                                         LOG_COMPONENT,
@@ -5859,6 +5894,8 @@ unsafe extern "C" fn detection_stream_thread_func(
                                         &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
                                     );
                                 }
+                                let mut video_deadline_us: int64_t = 0 as int64_t;
+                                let mut skipped_reads: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
                                 while ::core::intrinsics::atomic_load::<
                                     _,
                                     { ::core::intrinsics::AtomicOrdering::SeqCst },
@@ -5867,11 +5904,13 @@ unsafe extern "C" fn detection_stream_thread_func(
                                 ) != 0
                                     && stream_ok as ::core::ffi::c_int != 0
                                 {
-                                    (*ctx).detection_io_deadline_us =
-                                        av_gettime_relative() + READ_TIMEOUT_US;
+                                    if video_deadline_us == 0 {
+                                        video_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
+                                    }
+                                    (*ctx).detection_io_deadline_us = video_deadline_us;
                                     let mut rd: ::core::ffi::c_int = av_read_frame(fmt_ctx, pkt);
                                     let mut timed_out: bool =
-                                        av_gettime_relative() >= (*ctx).detection_io_deadline_us;
+                                        av_gettime_relative() >= video_deadline_us;
                                     (*ctx).detection_io_deadline_us = 0 as int64_t;
                                     if rd < 0 as ::core::ffi::c_int
                                         || timed_out as ::core::ffi::c_int != 0
@@ -5885,7 +5924,7 @@ unsafe extern "C" fn detection_stream_thread_func(
                                                 as *const ::core::ffi::c_char,
                                             &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
                                             if timed_out as ::core::ffi::c_int != 0 {
-                                                b"I/O deadline exceeded\0".as_ptr()
+                                                b"video decode timeout\0".as_ptr()
                                                     as *const ::core::ffi::c_char
                                             } else {
                                                 b"read error\0".as_ptr()
@@ -5894,9 +5933,27 @@ unsafe extern "C" fn detection_stream_thread_func(
                                         );
                                         stream_ok = r#false != 0;
                                         break;
-                                    } else if (*pkt).stream_index != video_idx {
+                                    } else if (*pkt).stream_index != video_idx
+                                        || (*pkt).data.is_null()
+                                        || (*pkt).size <= 0 as ::core::ffi::c_int
+                                    {
                                         av_packet_unref(pkt);
+                                        skipped_reads += 1;
+                                        if skipped_reads == 3 as ::core::ffi::c_int {
+                                            skipped_reads = 0 as ::core::ffi::c_int;
+                                            if ::core::intrinsics::atomic_load::<
+                                                _,
+                                                { ::core::intrinsics::AtomicOrdering::SeqCst },
+                                            >(
+                                                &raw mut (*ctx).detection_stream_thread_running
+                                            ) != 0
+                                                && !is_shutdown_initiated()
+                                            {
+                                                av_usleep(10000 as ::core::ffi::c_uint);
+                                            }
+                                        }
                                     } else {
+                                        skipped_reads = 0 as ::core::ffi::c_int;
                                         let mut now: time_t =
                                             time(::core::ptr::null_mut::<time_t>());
                                         let mut interval_elapsed: bool =
@@ -5904,65 +5961,85 @@ unsafe extern "C" fn detection_stream_thread_func(
                                         if is_intra_only as ::core::ffi::c_int != 0
                                             && !interval_elapsed
                                         {
-                                            av_packet_unref(pkt);
-                                        } else if avcodec_send_packet(dec_ctx, pkt)
-                                            < 0 as ::core::ffi::c_int
-                                        {
+                                            video_deadline_us = 0 as int64_t;
                                             av_packet_unref(pkt);
                                         } else {
+                                            let mut send_err: ::core::ffi::c_int =
+                                                avcodec_send_packet(dec_ctx, pkt);
                                             av_packet_unref(pkt);
-                                            while avcodec_receive_frame(dec_ctx, frame)
-                                                == 0 as ::core::ffi::c_int
-                                            {
-                                                now = time(::core::ptr::null_mut::<time_t>());
-                                                if now - last_check
-                                                    >= (*ctx).detection_interval as time_t
-                                                {
-                                                    last_check = now;
-                                                    let mut result: detection_result_t =
-                                                        detection_result_t {
-                                                            count: 0,
-                                                            detections: [detection_t {
-                                                                label: [0; 32],
-                                                                confidence: 0.,
-                                                                x: 0.,
-                                                                y: 0.,
-                                                                width: 0.,
-                                                                height: 0.,
-                                                                track_id: 0,
-                                                                zone_id: [0; 32],
-                                                            };
-                                                                20],
-                                                        };
-                                                    let mut hit: bool = detect_on_decoded_frame(
-                                                        ctx,
-                                                        frame,
-                                                        now,
-                                                        &raw mut result,
-                                                    );
-                                                    if hit {
-                                                        pthread_mutex_lock(
-                                                            &raw mut (*ctx)
-                                                                .detection_stream_result_mutex,
-                                                        );
-                                                        (*ctx).detection_stream_pending = result;
-                                                        (*ctx).detection_stream_pending_ts = now;
-                                                        pthread_mutex_unlock(
-                                                            &raw mut (*ctx)
-                                                                .detection_stream_result_mutex,
-                                                        );
-                                                        ::core::intrinsics::atomic_store::<
-                                                            _,
-                                                            {
-                                                                ::core::intrinsics::AtomicOrdering::SeqCst
-                                                            },
-                                                        >(
-                                                            &raw mut (*ctx).detection_stream_result,
-                                                            1 as ::core::ffi::c_int,
-                                                        );
-                                                    }
+                                            if send_err == AVERROR_EOF {
+                                                _log_message_ctx(
+                                                    log_level_t::LOG_LEVEL_WARN,
+                                                    LOG_COMPONENT,
+                                                    _log_stream_name,
+                                                    b"[%s] Detection stream thread: decoder drained, reconnecting\0"
+                                                        .as_ptr() as *const ::core::ffi::c_char,
+                                                    &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+                                                );
+                                                stream_ok = r#false != 0;
+                                                break;
+                                            } else {
+                                                if send_err < 0 as ::core::ffi::c_int {
+                                                    continue;
                                                 }
-                                                av_frame_unref(frame);
+                                                while avcodec_receive_frame(dec_ctx, frame)
+                                                    == 0 as ::core::ffi::c_int
+                                                {
+                                                    video_deadline_us = 0 as int64_t;
+                                                    reconnect_delay_ms = BASE_RECONNECT_DELAY_MS;
+                                                    now = time(::core::ptr::null_mut::<time_t>());
+                                                    if now - last_check
+                                                        >= (*ctx).detection_interval as time_t
+                                                    {
+                                                        last_check = now;
+                                                        let mut result: detection_result_t =
+                                                            detection_result_t {
+                                                                count: 0,
+                                                                detections: [detection_t {
+                                                                    label: [0; 32],
+                                                                    confidence: 0.,
+                                                                    x: 0.,
+                                                                    y: 0.,
+                                                                    width: 0.,
+                                                                    height: 0.,
+                                                                    track_id: 0,
+                                                                    zone_id: [0; 32],
+                                                                };
+                                                                    20],
+                                                            };
+                                                        let mut hit: bool = detect_on_decoded_frame(
+                                                            ctx,
+                                                            frame,
+                                                            now,
+                                                            &raw mut result,
+                                                        );
+                                                        if hit {
+                                                            pthread_mutex_lock(
+                                                                &raw mut (*ctx)
+                                                                    .detection_stream_result_mutex,
+                                                            );
+                                                            (*ctx).detection_stream_pending =
+                                                                result;
+                                                            (*ctx).detection_stream_pending_ts =
+                                                                now;
+                                                            ::core::intrinsics::atomic_store::<
+                                                                _,
+                                                                {
+                                                                    ::core::intrinsics::AtomicOrdering::SeqCst
+                                                                },
+                                                            >(
+                                                                &raw mut (*ctx)
+                                                                    .detection_stream_result,
+                                                                1 as ::core::ffi::c_int,
+                                                            );
+                                                            pthread_mutex_unlock(
+                                                                &raw mut (*ctx)
+                                                                    .detection_stream_result_mutex,
+                                                            );
+                                                        }
+                                                    }
+                                                    av_frame_unref(frame);
+                                                }
                                             }
                                         }
                                     }
@@ -5972,13 +6049,6 @@ unsafe extern "C" fn detection_stream_thread_func(
                                     { ::core::intrinsics::AtomicOrdering::SeqCst },
                                 >(
                                     &raw mut (*ctx).detection_stream_connected,
-                                    0 as ::core::ffi::c_int,
-                                );
-                                ::core::intrinsics::atomic_store::<
-                                    _,
-                                    { ::core::intrinsics::AtomicOrdering::SeqCst },
-                                >(
-                                    &raw mut (*ctx).detection_stream_result,
                                     0 as ::core::ffi::c_int,
                                 );
                                 (*ctx).detection_io_deadline_us = (av_gettime_relative()
@@ -6126,6 +6196,40 @@ unsafe extern "C" fn stop_detection_stream_thread(mut ctx: *mut unified_detectio
         &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
     );
 }
+unsafe extern "C" fn retire_detection_context(mut ctx: *mut unified_detection_ctx_t) {
+    pthread_mutex_lock(&raw mut contexts_mutex);
+    ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+        &raw mut (*ctx).state,
+        unified_detection_state_t::UDT_STATE_STOPPED.0 as ::core::ffi::c_int,
+    );
+    if detection_contexts[(*ctx).slot_idx as usize] == ctx {
+        detection_contexts[(*ctx).slot_idx as usize] =
+            ::core::ptr::null_mut::<unified_detection_ctx_t>();
+        if !(*ctx).packet_buffer.is_null() {
+            destroy_packet_buffer((*ctx).packet_buffer);
+        }
+        pthread_mutex_destroy(&raw mut (*ctx).detection_stream_result_mutex);
+        pthread_mutex_destroy(&raw mut (*ctx).mutex);
+        free(ctx as *mut ::core::ffi::c_void);
+    }
+    if pool_cleanup_deferred {
+        let mut last: bool = r#true != 0;
+        let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+        while i < MAX_UNIFIED_DETECTION_THREADS {
+            if !detection_contexts[i as usize].is_null() {
+                last = r#false != 0;
+            }
+            i += 1;
+        }
+        if last {
+            cleanup_packet_buffer_pool();
+            pool_cleanup_deferred = r#false != 0;
+            shutdown_pending = r#false != 0;
+            system_initialized = r#false != 0;
+        }
+    }
+    pthread_mutex_unlock(&raw mut contexts_mutex);
+}
 unsafe extern "C" fn detection_should_record_audio(
     mut config: *const stream_config_t,
     mut global_cfg: *const config_t,
@@ -6193,16 +6297,17 @@ pub unsafe extern "C" fn start_unified_detection_thread(
         );
         return -1 as ::core::ffi::c_int;
     }
-    if !system_initialized {
+    pthread_mutex_lock(&raw mut contexts_mutex);
+    if !system_initialized || shutdown_pending as ::core::ffi::c_int != 0 {
+        pthread_mutex_unlock(&raw mut contexts_mutex);
         _log_message_ctx(
             log_level_t::LOG_LEVEL_ERROR,
             LOG_COMPONENT,
             _log_stream_name,
-            b"Unified detection system not initialized\0".as_ptr() as *const ::core::ffi::c_char,
+            b"Unified detection system unavailable\0".as_ptr() as *const ::core::ffi::c_char,
         );
         return -1 as ::core::ffi::c_int;
     }
-    pthread_mutex_lock(&raw mut contexts_mutex);
     let mut existing: *mut unified_detection_ctx_t = find_context_by_name(stream_name);
     if !existing.is_null()
         && ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
@@ -6219,6 +6324,18 @@ pub unsafe extern "C" fn start_unified_detection_thread(
         );
         pthread_mutex_unlock(&raw mut contexts_mutex);
         return 0 as ::core::ffi::c_int;
+    }
+    if !existing.is_null() {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_WARN,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Unified detection context for stream %s is still retiring; restart deferred\0"
+                .as_ptr() as *const ::core::ffi::c_char,
+            stream_name,
+        );
+        pthread_mutex_unlock(&raw mut contexts_mutex);
+        return -1 as ::core::ffi::c_int;
     }
     let mut slot: ::core::ffi::c_int = find_empty_slot();
     if slot < 0 as ::core::ffi::c_int {
@@ -6511,6 +6628,7 @@ pub unsafe extern "C" fn start_unified_detection_thread(
         &raw mut (*ctx).last_packet_time,
         time(::core::ptr::null_mut::<time_t>()),
     );
+    *&raw mut (*ctx).reconnect_attempt = 0 as ::core::ffi::c_int;
     ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
         &raw mut (*ctx).consecutive_failures,
         0 as ::core::ffi::c_int,
@@ -6588,7 +6706,11 @@ pub unsafe extern "C" fn start_unified_detection_thread(
             );
         }
     }
-    if config.detection_url[0usize] as ::core::ffi::c_int != '\0' as ::core::ffi::c_int {
+    if config.detection_url[0usize] as ::core::ffi::c_int != 0
+        && (*ctx).engine_count > 0 as ::core::ffi::c_int
+        && !((*ctx).engine_count == 1 as ::core::ffi::c_int
+            && (*ctx).has_onvif_engine as ::core::ffi::c_int != 0)
+    {
         safe_strcpy(
             &raw mut (*ctx).detection_stream_url as *mut ::core::ffi::c_char,
             &raw mut config.detection_url as *mut ::core::ffi::c_char,
@@ -6658,17 +6780,21 @@ pub unsafe extern "C" fn start_unified_detection_thread(
             stream_name,
             strerror(result),
         );
+        ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+            &raw mut (*ctx).running,
+            0 as ::core::ffi::c_int,
+        );
+        ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+            &raw mut (*ctx).state,
+            unified_detection_state_t::UDT_STATE_STOPPING.0 as ::core::ffi::c_int,
+        );
+        pthread_mutex_unlock(&raw mut contexts_mutex);
         stop_onvif_detection_thread(ctx);
         stop_detection_stream_thread(ctx);
-        destroy_packet_buffer((*ctx).packet_buffer);
-        pthread_mutex_destroy(&raw mut (*ctx).detection_stream_result_mutex);
-        pthread_mutex_destroy(&raw mut (*ctx).mutex);
-        free(ctx as *mut ::core::ffi::c_void);
-        detection_contexts[slot as usize] = ::core::ptr::null_mut::<unified_detection_ctx_t>();
-        pthread_mutex_unlock(&raw mut contexts_mutex);
+        unload_runtime_models(ctx);
+        retire_detection_context(ctx);
         return -1 as ::core::ffi::c_int;
     }
-    pthread_mutex_unlock(&raw mut contexts_mutex);
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,
         LOG_COMPONENT,
@@ -6676,13 +6802,14 @@ pub unsafe extern "C" fn start_unified_detection_thread(
         b"Started unified detection thread for stream %s (model=%s, threshold=%.2f, interval=%d, pre-buffer=%ds, post-buffer=%ds, segment=%ds)\0"
             .as_ptr() as *const ::core::ffi::c_char,
         stream_name,
-        &raw mut (*ctx).model_path as *mut ::core::ffi::c_char,
+        model_for_logging(&raw mut (*ctx).model_path as *mut ::core::ffi::c_char),
         (*ctx).detection_threshold as ::core::ffi::c_double,
         (*ctx).detection_interval,
         (*ctx).pre_buffer_seconds,
         (*ctx).post_buffer_seconds,
         (*ctx).segment_duration,
     );
+    pthread_mutex_unlock(&raw mut contexts_mutex);
     return 0 as ::core::ffi::c_int;
 }
 #[unsafe(no_mangle)]
@@ -6799,7 +6926,10 @@ pub unsafe extern "C" fn get_unified_detection_effective_status(
             _,
             { ::core::intrinsics::AtomicOrdering::SeqCst },
         >(&raw mut (*ctx).state) as ::core::ffi::c_uint);
-    let mut reconnect_attempt: ::core::ffi::c_int = (*ctx).reconnect_attempt;
+    let mut reconnect_attempt: ::core::ffi::c_int = ::core::intrinsics::atomic_load::<
+        _,
+        { ::core::intrinsics::AtomicOrdering::SeqCst },
+    >(&raw mut (*ctx).reconnect_attempt);
     pthread_mutex_unlock(&raw mut contexts_mutex);
     match udt_state {
         unified_detection_state_t::UDT_STATE_INITIALIZING => {
@@ -6840,7 +6970,9 @@ pub unsafe extern "C" fn get_unified_detection_reconnect_attempts(
     pthread_mutex_lock(&raw mut contexts_mutex);
     let mut ctx: *mut unified_detection_ctx_t = find_context_by_name(stream_name);
     let mut attempts: ::core::ffi::c_int = if !ctx.is_null() {
-        (*ctx).reconnect_attempt
+        ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+            &raw mut (*ctx).reconnect_attempt,
+        )
     } else {
         0 as ::core::ffi::c_int
     };
@@ -7503,7 +7635,8 @@ unsafe extern "C" fn unified_detection_thread_func(
     av_log_set_level(AV_LOG_QUIET);
     let mut state: unified_detection_state_t = unified_detection_state_t::UDT_STATE_INITIALIZING;
     let mut reconnect_delay_ms: ::core::ffi::c_int = BASE_RECONNECT_DELAY_MS;
-    let mut saw_real_packets: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    let mut saw_video: bool = r#false != 0;
+    let mut video_deadline_us: int64_t = 0 as int64_t;
     let mut pkt: *mut AVPacket = av_packet_alloc();
     let mut frame: *mut AVFrame = av_frame_alloc();
     if pkt.is_null() || frame.is_null() {
@@ -7514,17 +7647,10 @@ unsafe extern "C" fn unified_detection_thread_func(
             b"[%s] Failed to allocate packet/frame\0".as_ptr() as *const ::core::ffi::c_char,
             &raw mut stream_name as *mut ::core::ffi::c_char,
         );
-        if !pkt.is_null() {
-            av_packet_free(&raw mut pkt);
-        }
-        if !frame.is_null() {
-            av_frame_free(&raw mut frame);
-        }
         ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
-            &raw mut (*ctx).state,
-            unified_detection_state_t::UDT_STATE_STOPPED.0 as ::core::ffi::c_int,
+            &raw mut (*ctx).running,
+            0 as ::core::ffi::c_int,
         );
-        return NULL;
     }
     while ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
         &raw mut (*ctx).running,
@@ -7555,11 +7681,20 @@ unsafe extern "C" fn unified_detection_thread_func(
                     _log_stream_name,
                     b"[%s] State: CONNECTING (attempt %d)\0".as_ptr() as *const ::core::ffi::c_char,
                     &raw mut stream_name as *mut ::core::ffi::c_char,
-                    (*ctx).reconnect_attempt + 1 as ::core::ffi::c_int,
+                    ::core::intrinsics::atomic_load::<
+                        _,
+                        { ::core::intrinsics::AtomicOrdering::SeqCst },
+                    >(&raw mut (*ctx).reconnect_attempt)
+                        + 1 as ::core::ffi::c_int,
                 );
                 if connect_to_stream(ctx) == 0 as ::core::ffi::c_int {
                     state = unified_detection_state_t::UDT_STATE_BUFFERING;
-                    (*ctx).reconnect_attempt = 0 as ::core::ffi::c_int;
+                    ::core::intrinsics::atomic_store::<
+                        _,
+                        { ::core::intrinsics::AtomicOrdering::SeqCst },
+                    >(
+                        &raw mut (*ctx).reconnect_attempt, 0 as ::core::ffi::c_int
+                    );
                     ::core::intrinsics::atomic_store::<
                         _,
                         { ::core::intrinsics::AtomicOrdering::SeqCst },
@@ -7567,7 +7702,8 @@ unsafe extern "C" fn unified_detection_thread_func(
                         &raw mut (*ctx).last_packet_time,
                         time(::core::ptr::null_mut::<time_t>()),
                     );
-                    saw_real_packets = 0 as ::core::ffi::c_int;
+                    saw_video = r#false != 0;
+                    video_deadline_us = 0 as int64_t;
                     pthread_mutex_lock(&raw mut (*ctx).mutex);
                     (*ctx).total_packets_processed = 0 as uint64_t;
                     (*ctx).total_detections = 0 as uint64_t;
@@ -7584,7 +7720,13 @@ unsafe extern "C" fn unified_detection_thread_func(
                     (*ctx).first_video_pts = AV_NOPTS_VALUE;
                     (*ctx).stream_is_live = r#false != 0;
                 } else {
-                    (*ctx).reconnect_attempt += 1;
+                    ::core::intrinsics::atomic_xadd::<
+                        _,
+                        _,
+                        { ::core::intrinsics::AtomicOrdering::SeqCst },
+                    >(
+                        &raw mut (*ctx).reconnect_attempt, 1 as ::core::ffi::c_int
+                    );
                     ::core::intrinsics::atomic_xadd::<
                         _,
                         _,
@@ -7643,21 +7785,32 @@ unsafe extern "C" fn unified_detection_thread_func(
                             as ::core::ffi::c_long,
                     );
                 }
-                (*ctx).input_io_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
+                if video_deadline_us == 0 {
+                    video_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
+                }
+                (*ctx).input_io_deadline_us = video_deadline_us;
                 read_ret = av_read_frame((*ctx).input_ctx, pkt);
                 read_timed_out = av_gettime_relative() >= (*ctx).input_io_deadline_us;
                 (*ctx).input_io_deadline_us = 0 as int64_t;
-                if read_ret >= 0 as ::core::ffi::c_int && !read_timed_out {
-                    if (*pkt).size > 0 as ::core::ffi::c_int {
-                        ::core::intrinsics::atomic_store::<
-                            _,
-                            { ::core::intrinsics::AtomicOrdering::SeqCst },
-                        >(
-                            &raw mut (*ctx).last_packet_time,
-                            time(::core::ptr::null_mut::<time_t>()),
-                        );
-                        if saw_real_packets == 0 {
-                            saw_real_packets = 1 as ::core::ffi::c_int;
+                if read_ret >= 0 as ::core::ffi::c_int
+                    && !read_timed_out
+                    && !(*pkt).data.is_null()
+                    && (*pkt).size > 0 as ::core::ffi::c_int
+                    && ((*pkt).stream_index == (*ctx).video_stream_idx
+                        || (*ctx).audio_stream_idx >= 0 as ::core::ffi::c_int
+                            && (*pkt).stream_index == (*ctx).audio_stream_idx)
+                {
+                    ::core::intrinsics::atomic_store::<
+                        _,
+                        { ::core::intrinsics::AtomicOrdering::SeqCst },
+                    >(
+                        &raw mut (*ctx).last_packet_time,
+                        time(::core::ptr::null_mut::<time_t>()),
+                    );
+                    if (*pkt).stream_index == (*ctx).video_stream_idx {
+                        video_deadline_us = 0 as int64_t;
+                        if !saw_video {
+                            saw_video = r#true != 0;
                             reconnect_delay_ms = BASE_RECONNECT_DELAY_MS;
                             ::core::intrinsics::atomic_store::<
                                 _,
@@ -7674,75 +7827,61 @@ unsafe extern "C" fn unified_detection_thread_func(
                         { ::core::intrinsics::AtomicOrdering::SeqCst },
                     >(&raw mut (*ctx).state)
                         as ::core::ffi::c_uint);
-                } else {
-                    let mut now_0: time_t = time(::core::ptr::null_mut::<time_t>());
-                    let mut last: time_t = ::core::intrinsics::atomic_load::<
-                        _,
-                        { ::core::intrinsics::AtomicOrdering::SeqCst },
-                    >(&raw mut (*ctx).last_packet_time);
-                    if read_timed_out as ::core::ffi::c_int != 0
-                        || now_0 - last > MAX_PACKET_TIMEOUT_SEC as time_t
-                    {
-                        if saw_real_packets == 0 {
-                            _log_message_ctx(
-                                log_level_t::LOG_LEVEL_WARN,
-                                LOG_COMPONENT,
-                                _log_stream_name,
-                                b"[%s] Packet timeout with no media received; backing off %d ms before reconnect\0"
-                                    .as_ptr() as *const ::core::ffi::c_char,
-                                &raw mut stream_name as *mut ::core::ffi::c_char,
-                                reconnect_delay_ms,
-                            );
-                            ::core::intrinsics::atomic_xadd::<
-                                _,
+                } else if read_timed_out {
+                    if !saw_video {
+                        _log_message_ctx(
+                            log_level_t::LOG_LEVEL_WARN,
+                            LOG_COMPONENT,
+                            _log_stream_name,
+                            b"[%s] Packet timeout with no video received; backing off %d ms before reconnect\0"
+                                .as_ptr() as *const ::core::ffi::c_char,
+                            &raw mut stream_name as *mut ::core::ffi::c_char,
+                            reconnect_delay_ms,
+                        );
+                        ::core::intrinsics::atomic_xadd::<
+                            _,
+                            _,
+                            { ::core::intrinsics::AtomicOrdering::SeqCst },
+                        >(
+                            &raw mut (*ctx).consecutive_failures,
+                            1 as ::core::ffi::c_int,
+                        );
+                        let mut remaining_ms_0: ::core::ffi::c_int = reconnect_delay_ms;
+                        while remaining_ms_0 > 0 as ::core::ffi::c_int
+                            && ::core::intrinsics::atomic_load::<
                                 _,
                                 { ::core::intrinsics::AtomicOrdering::SeqCst },
-                            >(
-                                &raw mut (*ctx).consecutive_failures,
-                                1 as ::core::ffi::c_int,
-                            );
-                            let mut remaining_ms_0: ::core::ffi::c_int = reconnect_delay_ms;
-                            while remaining_ms_0 > 0 as ::core::ffi::c_int
-                                && ::core::intrinsics::atomic_load::<
-                                    _,
-                                    { ::core::intrinsics::AtomicOrdering::SeqCst },
-                                >(&raw mut (*ctx).running)
-                                    != 0
-                                && !is_shutdown_initiated()
-                            {
-                                let mut sleep_ms_0: ::core::ffi::c_int =
-                                    if remaining_ms_0 > 500 as ::core::ffi::c_int {
-                                        500 as ::core::ffi::c_int
-                                    } else {
-                                        remaining_ms_0
-                                    };
-                                usleep((sleep_ms_0 * 1000 as ::core::ffi::c_int) as __useconds_t);
-                                remaining_ms_0 -= sleep_ms_0;
-                            }
-                            reconnect_delay_ms = reconnect_delay_ms * 2 as ::core::ffi::c_int;
-                            if reconnect_delay_ms > MAX_RECONNECT_DELAY_MS {
-                                reconnect_delay_ms = MAX_RECONNECT_DELAY_MS;
-                            }
-                        } else {
-                            _log_message_ctx(
-                                log_level_t::LOG_LEVEL_WARN,
-                                LOG_COMPONENT,
-                                _log_stream_name,
-                                b"[%s] %s, reconnecting\0".as_ptr() as *const ::core::ffi::c_char,
-                                &raw mut stream_name as *mut ::core::ffi::c_char,
-                                if read_timed_out as ::core::ffi::c_int != 0 {
-                                    b"I/O deadline exceeded\0".as_ptr()
-                                        as *const ::core::ffi::c_char
+                            >(&raw mut (*ctx).running)
+                                != 0
+                            && !is_shutdown_initiated()
+                        {
+                            let mut sleep_ms_0: ::core::ffi::c_int =
+                                if remaining_ms_0 > 500 as ::core::ffi::c_int {
+                                    500 as ::core::ffi::c_int
                                 } else {
-                                    b"Packet timeout\0".as_ptr() as *const ::core::ffi::c_char
-                                },
-                            );
+                                    remaining_ms_0
+                                };
+                            usleep((sleep_ms_0 * 1000 as ::core::ffi::c_int) as __useconds_t);
+                            remaining_ms_0 -= sleep_ms_0;
                         }
-                        disconnect_from_stream(ctx);
-                        state = unified_detection_state_t::UDT_STATE_RECONNECTING;
+                        reconnect_delay_ms = reconnect_delay_ms * 2 as ::core::ffi::c_int;
+                        if reconnect_delay_ms > MAX_RECONNECT_DELAY_MS {
+                            reconnect_delay_ms = MAX_RECONNECT_DELAY_MS;
+                        }
                     } else {
-                        av_usleep(10000 as ::core::ffi::c_uint);
+                        _log_message_ctx(
+                            log_level_t::LOG_LEVEL_WARN,
+                            LOG_COMPONENT,
+                            _log_stream_name,
+                            b"[%s] Video deadline exceeded, reconnecting\0".as_ptr()
+                                as *const ::core::ffi::c_char,
+                            &raw mut stream_name as *mut ::core::ffi::c_char,
+                        );
                     }
+                    disconnect_from_stream(ctx);
+                    state = unified_detection_state_t::UDT_STATE_RECONNECTING;
+                } else {
+                    av_usleep(10000 as ::core::ffi::c_uint);
                 }
                 av_packet_unref(pkt);
             }
@@ -7768,11 +7907,10 @@ unsafe extern "C" fn unified_detection_thread_func(
                     b"[%s] State: STOPPING\0".as_ptr() as *const ::core::ffi::c_char,
                     &raw mut stream_name as *mut ::core::ffi::c_char,
                 );
-                if !(*ctx).mp4_writer.is_null() {
-                    udt_stop_recording(ctx);
-                }
-                disconnect_from_stream(ctx);
-                state = unified_detection_state_t::UDT_STATE_STOPPED;
+                ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+                    &raw mut (*ctx).running,
+                    0 as ::core::ffi::c_int,
+                );
             }
             unified_detection_state_t::UDT_STATE_STOPPED => {
                 ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
@@ -7807,10 +7945,7 @@ unsafe extern "C" fn unified_detection_thread_func(
     av_packet_free(&raw mut pkt);
     av_frame_free(&raw mut frame);
     unload_runtime_models(ctx);
-    ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
-        &raw mut (*ctx).state,
-        unified_detection_state_t::UDT_STATE_STOPPED.0 as ::core::ffi::c_int,
-    );
+    retire_detection_context(ctx);
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,
         LOG_COMPONENT,
@@ -7818,25 +7953,6 @@ unsafe extern "C" fn unified_detection_thread_func(
         b"[%s] Unified detection thread exiting\0".as_ptr() as *const ::core::ffi::c_char,
         &raw mut stream_name as *mut ::core::ffi::c_char,
     );
-    if !is_shutdown_initiated() {
-        pthread_mutex_lock(&raw mut contexts_mutex);
-        let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-        while i < MAX_UNIFIED_DETECTION_THREADS {
-            if detection_contexts[i as usize] == ctx {
-                if !(*ctx).packet_buffer.is_null() {
-                    destroy_packet_buffer((*ctx).packet_buffer);
-                }
-                pthread_mutex_destroy(&raw mut (*ctx).detection_stream_result_mutex);
-                pthread_mutex_destroy(&raw mut (*ctx).mutex);
-                free(ctx as *mut ::core::ffi::c_void);
-                detection_contexts[i as usize] = ::core::ptr::null_mut::<unified_detection_ctx_t>();
-                break;
-            } else {
-                i += 1;
-            }
-        }
-        pthread_mutex_unlock(&raw mut contexts_mutex);
-    }
     return NULL;
 }
 unsafe extern "C" fn flush_packet_callback(
@@ -7846,6 +7962,9 @@ unsafe extern "C" fn flush_packet_callback(
     let mut flush_ctx: *mut flush_callback_ctx_t = user_data as *mut flush_callback_ctx_t;
     if flush_ctx.is_null() || (*flush_ctx).ctx.is_null() || packet.is_null() {
         return -1 as ::core::ffi::c_int;
+    }
+    if (*flush_ctx).write_error < 0 as ::core::ffi::c_int {
+        return (*flush_ctx).write_error;
     }
     let mut ctx: *mut unified_detection_ctx_t = (*flush_ctx).ctx;
     if !(*flush_ctx).found_keyframe {
@@ -7888,7 +8007,8 @@ unsafe extern "C" fn flush_packet_callback(
                                 as *const ::core::ffi::c_char,
                             &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
                         );
-                        return -1 as ::core::ffi::c_int;
+                        (*flush_ctx).write_error = init_ret;
+                        return init_ret;
                     }
                     (*flush_ctx).writer_initialized = r#true != 0;
                     _log_message_ctx(
@@ -7907,8 +8027,92 @@ unsafe extern "C" fn flush_packet_callback(
                 mp4_writer_write_packet((*ctx).mp4_writer, packet, input_stream);
             if ret == 0 as ::core::ffi::c_int {
                 (*flush_ctx).packets_written += 1;
+            } else if ret < 0 as ::core::ffi::c_int {
+                (*flush_ctx).write_error = ret;
+                return ret;
             }
         }
+    }
+    return 0 as ::core::ffi::c_int;
+}
+unsafe extern "C" fn abort_detection_recording(
+    mut ctx: *mut unified_detection_ctx_t,
+    mut error: ::core::ffi::c_int,
+) -> ::core::ffi::c_int {
+    udt_finish_recording(ctx, error);
+    ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+        &raw mut (*ctx).state,
+        unified_detection_state_t::UDT_STATE_BUFFERING.0 as ::core::ffi::c_int,
+    );
+    return error;
+}
+unsafe extern "C" fn run_main_stream_detection(
+    mut ctx: *mut unified_detection_ctx_t,
+    mut pkt: *mut AVPacket,
+    mut now: time_t,
+    mut current_state: unified_detection_state_t,
+) -> ::core::ffi::c_int {
+    let mut time_since_last_check: time_t = now
+        - ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+            &raw mut (*ctx).last_detection_check_time,
+        ) as time_t;
+    if time_since_last_check > 0 as time_t
+        && ::core::intrinsics::atomic_xadd::<_, _, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+            &raw mut (*ctx).log_counter,
+            1 as ::core::ffi::c_int,
+        ) % 10 as ::core::ffi::c_int
+            == 0 as ::core::ffi::c_int
+    {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_DEBUG,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"[%s] Time since last detection check: %ld/%d seconds, model=%s, state=%d\0".as_ptr()
+                as *const ::core::ffi::c_char,
+            &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+            time_since_last_check,
+            (*ctx).detection_interval,
+            model_for_logging(&raw mut (*ctx).model_path as *mut ::core::ffi::c_char),
+            current_state.0,
+        );
+    }
+    let mut onvif_onset: ::core::ffi::c_longlong = ::core::intrinsics::atomic_load::<
+        _,
+        { ::core::intrinsics::AtomicOrdering::SeqCst },
+    >(&raw mut (*ctx).onvif_motion_onset);
+    if current_state.0 == unified_detection_state_t::UDT_STATE_BUFFERING.0
+        && (*ctx).engine_count <= 1 as ::core::ffi::c_int
+        && is_onvif_detection_model(&raw mut (*ctx).model_path as *mut ::core::ffi::c_char)
+            as ::core::ffi::c_int
+            != 0
+        && ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+            &raw mut (*ctx).onvif_motion_detected,
+        ) != 0
+        && onvif_onset != (*ctx).onvif_onset_handled
+        && time_since_last_check < (*ctx).detection_interval as time_t
+    {
+        (*ctx).onvif_onset_handled = onvif_onset;
+        let mut detected: bool = run_detection_on_frame(ctx, pkt, now);
+        return handle_recording_state(ctx, detected, now);
+    } else if time_since_last_check >= (*ctx).detection_interval as time_t {
+        (*ctx).onvif_onset_handled = onvif_onset;
+        ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+            &raw mut (*ctx).last_detection_check_time,
+            now as ::core::ffi::c_longlong,
+        );
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_INFO,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"[%s] Running detection (interval=%ds, elapsed=%lds, model=%s)\0".as_ptr()
+                as *const ::core::ffi::c_char,
+            &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+            (*ctx).detection_interval,
+            time_since_last_check,
+            model_for_logging(&raw mut (*ctx).model_path as *mut ::core::ffi::c_char),
+        );
+        let mut detected_0: bool = run_detection_on_frame(ctx, pkt, now);
+        return handle_recording_state(ctx, detected_0, now);
     }
     return 0 as ::core::ffi::c_int;
 }
@@ -7928,6 +8132,12 @@ unsafe extern "C" fn process_packet(
     let mut is_video: bool = (*pkt).stream_index == (*ctx).video_stream_idx;
     let mut is_keyframe: bool =
         is_video as ::core::ffi::c_int != 0 && (*pkt).flags & AV_PKT_FLAG_KEY != 0;
+    if !is_video
+        && ((*ctx).audio_stream_idx < 0 as ::core::ffi::c_int
+            || (*pkt).stream_index != (*ctx).audio_stream_idx)
+    {
+        return 0 as ::core::ffi::c_int;
+    }
     pthread_mutex_lock(&raw mut (*ctx).mutex);
     (*ctx).total_packets_processed = (*ctx).total_packets_processed.wrapping_add(1);
     let mut measured_fps: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
@@ -7973,21 +8183,17 @@ unsafe extern "C" fn process_packet(
         && !(*ctx).input_ctx.is_null()
         && (*ctx).video_stream_idx >= 0 as ::core::ffi::c_int
     {
-        if !(*ctx).first_video_pts_set {
-            if (*pkt).pts != AV_NOPTS_VALUE {
-                (*ctx).first_video_pts = (*pkt).pts;
-                (*ctx).first_video_pts_set = r#true != 0;
-            }
-            if (*ctx).stream_is_live as ::core::ffi::c_int != 0
-                && is_keyframe as ::core::ffi::c_int != 0
-            {
-                should_buffer = r#true != 0;
-            }
-        } else if (*ctx).stream_is_live {
+        let mut first_pts: bool = !(*ctx).first_video_pts_set && (*pkt).pts != AV_NOPTS_VALUE;
+        if first_pts {
+            (*ctx).first_video_pts = (*pkt).pts;
+            (*ctx).first_video_pts_set = r#true != 0;
+        }
+        if (*ctx).stream_is_live {
             should_buffer = r#true != 0;
-        } else {
+        } else if !first_pts {
             let mut wall_elapsed: ::core::ffi::c_double = difftime(now, (*ctx).stream_connect_time);
             let mut replay_lag: ::core::ffi::c_double = 0.;
+            let mut ready: bool = false;
             if (*pkt).pts != AV_NOPTS_VALUE && (*ctx).first_video_pts != AV_NOPTS_VALUE {
                 let mut tb: AVRational = (**(*(*ctx).input_ctx)
                     .streams
@@ -7996,16 +8202,18 @@ unsafe extern "C" fn process_packet(
                 let mut pts_elapsed: ::core::ffi::c_double =
                     ((*pkt).pts - (*ctx).first_video_pts) as ::core::ffi::c_double * av_q2d(tb);
                 replay_lag = wall_elapsed - pts_elapsed;
+                ready = replay_lag <= (*ctx).pre_buffer_seconds as ::core::ffi::c_double;
             } else {
                 let mut warmup: ::core::ffi::c_double =
-                    ((*ctx).pre_buffer_seconds * 2 as ::core::ffi::c_int) as ::core::ffi::c_double;
+                    2.0f64 * (*ctx).pre_buffer_seconds as ::core::ffi::c_double;
+                ready = wall_elapsed >= warmup;
                 replay_lag = if wall_elapsed < warmup {
                     warmup - wall_elapsed
                 } else {
                     0.0f64
                 };
             }
-            if replay_lag <= (*ctx).pre_buffer_seconds as ::core::ffi::c_double {
+            if ready {
                 if is_keyframe {
                     packet_buffer_clear((*ctx).packet_buffer);
                     (*ctx).stream_is_live = r#true != 0;
@@ -8035,43 +8243,46 @@ unsafe extern "C" fn process_packet(
     } else if !is_video && (*ctx).stream_is_live as ::core::ffi::c_int != 0 {
         should_buffer = r#true != 0;
     }
-    if should_buffer {
-        packet_buffer_add_packet((*ctx).packet_buffer, pkt, now);
-    }
+    let mut buffered: bool = should_buffer as ::core::ffi::c_int != 0
+        && packet_buffer_add_packet((*ctx).packet_buffer, pkt, now) == 0 as ::core::ffi::c_int;
     metrics_record_frame_from_source(
         &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
         (*pkt).size,
         is_video,
         metrics_frame_source_t::METRICS_SOURCE_DETECTION,
     );
+    let mut replayed: bool = r#false != 0;
+    let mut consumed_hit: bool = r#false != 0;
     if ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
         &raw mut (*ctx).detection_stream_connected,
     ) != 0
-    {
-        let mut detected: bool = r#false != 0;
-        if ::core::intrinsics::atomic_xchg::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+        || ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
             &raw mut (*ctx).detection_stream_result,
-            0 as ::core::ffi::c_int,
         ) != 0
-        {
-            let mut result: detection_result_t = detection_result_t {
-                count: 0,
-                detections: [detection_t {
-                    label: [0; 32],
-                    confidence: 0.,
-                    x: 0.,
-                    y: 0.,
-                    width: 0.,
-                    height: 0.,
-                    track_id: 0,
-                    zone_id: [0; 32],
-                }; 20],
-            };
-            let mut result_ts: time_t = 0;
-            pthread_mutex_lock(&raw mut (*ctx).detection_stream_result_mutex);
+    {
+        let mut result: detection_result_t = detection_result_t {
+            count: 0,
+            detections: [detection_t {
+                label: [0; 32],
+                confidence: 0.,
+                x: 0.,
+                y: 0.,
+                width: 0.,
+                height: 0.,
+                track_id: 0,
+                zone_id: [0; 32],
+            }; 20],
+        };
+        let mut result_ts: time_t = 0 as time_t;
+        pthread_mutex_lock(&raw mut (*ctx).detection_stream_result_mutex);
+        if (*ctx).detection_stream_result != 0 {
             result = (*ctx).detection_stream_pending;
             result_ts = (*ctx).detection_stream_pending_ts;
-            pthread_mutex_unlock(&raw mut (*ctx).detection_stream_result_mutex);
+            (*ctx).detection_stream_result = 0 as ::core::ffi::c_int;
+            consumed_hit = r#true != 0;
+        }
+        pthread_mutex_unlock(&raw mut (*ctx).detection_stream_result_mutex);
+        if consumed_hit {
             _log_message_ctx(
                 log_level_t::LOG_LEVEL_INFO,
                 LOG_COMPONENT,
@@ -8090,18 +8301,54 @@ unsafe extern "C" fn process_packet(
                     now
                 },
             );
-            detected = r#true != 0;
         }
-        handle_recording_state(ctx, detected, now);
+        let mut start_rc: ::core::ffi::c_int = handle_recording_state(ctx, consumed_hit, now);
+        if start_rc < 0 as ::core::ffi::c_int {
+            return start_rc;
+        }
+        let mut was_buffering: bool =
+            current_state.0 == unified_detection_state_t::UDT_STATE_BUFFERING.0;
         current_state = unified_detection_state_t(::core::intrinsics::atomic_load::<
             _,
             { ::core::intrinsics::AtomicOrdering::SeqCst },
         >(&raw mut (*ctx).state)
             as ::core::ffi::c_uint);
+        replayed = was_buffering as ::core::ffi::c_int != 0
+            && current_state.0 == unified_detection_state_t::UDT_STATE_RECORDING.0
+            && buffered as ::core::ffi::c_int != 0
+            && !(*ctx).mp4_writer.is_null()
+            && (*(*ctx).mp4_writer).is_initialized != 0;
     }
-    if current_state.0 == unified_detection_state_t::UDT_STATE_RECORDING.0
-        || current_state.0 == unified_detection_state_t::UDT_STATE_POST_BUFFER.0
+    if !replayed
+        && (current_state.0 == unified_detection_state_t::UDT_STATE_RECORDING.0
+            || current_state.0 == unified_detection_state_t::UDT_STATE_POST_BUFFER.0)
     {
+        if current_state.0 == unified_detection_state_t::UDT_STATE_RECORDING.0
+            && is_keyframe as ::core::ffi::c_int != 0
+            && !(*ctx).mp4_writer.is_null()
+            && (*(*ctx).mp4_writer).is_initialized != 0
+            && (*ctx).segment_duration > 0 as ::core::ffi::c_int
+            && difftime(now, (*(*ctx).mp4_writer).creation_time)
+                >= (*ctx).segment_duration as ::core::ffi::c_double
+        {
+            if udt_stop_recording(ctx) < 0 as ::core::ffi::c_int {
+                _log_message_ctx(
+                    log_level_t::LOG_LEVEL_WARN,
+                    LOG_COMPONENT,
+                    _log_stream_name,
+                    b"[%s] Previous detection segment failed to finalize\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+                );
+            }
+            if udt_start_recording(ctx) < 0 as ::core::ffi::c_int {
+                ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+                    &raw mut (*ctx).state,
+                    unified_detection_state_t::UDT_STATE_BUFFERING.0 as ::core::ffi::c_int,
+                );
+                return -1 as ::core::ffi::c_int;
+            }
+        }
         if !(*ctx).mp4_writer.is_null() && !(*ctx).input_ctx.is_null() {
             let mut input_stream: *const AVStream = ::core::ptr::null::<AVStream>();
             if is_video as ::core::ffi::c_int != 0
@@ -8143,33 +8390,17 @@ unsafe extern "C" fn process_packet(
                     }
                 }
                 if (*(*ctx).mp4_writer).is_initialized != 0 {
-                    mp4_writer_write_packet((*ctx).mp4_writer, pkt, input_stream);
+                    let mut write_ret: ::core::ffi::c_int =
+                        mp4_writer_write_packet((*ctx).mp4_writer, pkt, input_stream);
+                    if write_ret < 0 as ::core::ffi::c_int {
+                        return abort_detection_recording(ctx, write_ret);
+                    }
                 }
             }
         }
-        if current_state.0 == unified_detection_state_t::UDT_STATE_POST_BUFFER.0 {
-            if now
-                >= ::core::intrinsics::atomic_load::<
-                    _,
-                    { ::core::intrinsics::AtomicOrdering::SeqCst },
-                >(&raw mut (*ctx).post_buffer_end_time) as time_t
-            {
-                _log_message_ctx(
-                    log_level_t::LOG_LEVEL_INFO,
-                    LOG_COMPONENT,
-                    _log_stream_name,
-                    b"[%s] Post-buffer complete, stopping recording\0".as_ptr()
-                        as *const ::core::ffi::c_char,
-                    &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-                );
-                udt_stop_recording(ctx);
-                ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
-                    &raw mut (*ctx).state,
-                    unified_detection_state_t::UDT_STATE_BUFFERING.0 as ::core::ffi::c_int,
-                );
-            }
-        }
     }
+    let mut waiting_for_trigger: bool =
+        current_state.0 == unified_detection_state_t::UDT_STATE_BUFFERING.0;
     if is_keyframe {
         let mut ext_trigger: ::core::ffi::c_int =
             ::core::intrinsics::atomic_xchg::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
@@ -8209,7 +8440,11 @@ unsafe extern "C" fn process_packet(
                         &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
                     );
                     if udt_start_recording(ctx) == 0 as ::core::ffi::c_int {
-                        flush_prebuffer_and_correct_start(ctx, now, now);
+                        let mut rc: ::core::ffi::c_int =
+                            flush_prebuffer_and_correct_start(ctx, now, now);
+                        if rc < 0 as ::core::ffi::c_int {
+                            return abort_detection_recording(ctx, rc);
+                        }
                         ::core::intrinsics::atomic_store::<
                             _,
                             { ::core::intrinsics::AtomicOrdering::SeqCst },
@@ -8220,11 +8455,7 @@ unsafe extern "C" fn process_packet(
                     }
                 }
             } else if current_state.0 == unified_detection_state_t::UDT_STATE_POST_BUFFER.0
-                && ::core::intrinsics::atomic_load::<
-                    _,
-                    { ::core::intrinsics::AtomicOrdering::SeqCst },
-                >(&raw mut (*ctx).current_recording_id)
-                    != 0 as uint64_t
+                && !(*ctx).mp4_writer.is_null()
             {
                 _log_message_ctx(
                     log_level_t::LOG_LEVEL_INFO,
@@ -8248,9 +8479,7 @@ unsafe extern "C" fn process_packet(
                     as *const ::core::ffi::c_char,
                 &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
             );
-            if ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
-                &raw mut (*ctx).current_recording_id,
-            ) != 0 as uint64_t
+            if !(*ctx).mp4_writer.is_null()
                 && current_state.0 == unified_detection_state_t::UDT_STATE_RECORDING.0
             {
                 _log_message_ctx(
@@ -8278,74 +8507,77 @@ unsafe extern "C" fn process_packet(
         >(&raw mut (*ctx).state)
             as ::core::ffi::c_uint);
     }
-    if is_keyframe as ::core::ffi::c_int != 0
-        && current_state.0 != unified_detection_state_t::UDT_STATE_POST_BUFFER.0
+    if !consumed_hit
+        && is_keyframe as ::core::ffi::c_int != 0
+        && ((*ctx).engine_count > 0 as ::core::ffi::c_int
+            || (*ctx).model_path[0usize] as ::core::ffi::c_int != 0)
         && ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
             &raw mut (*ctx).detection_stream_connected,
         ) == 0
     {
-        let mut time_since_last_check: time_t = now
-            - ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
-                &raw mut (*ctx).last_detection_check_time,
-            ) as time_t;
-        if time_since_last_check > 0 as time_t
-            && ::core::intrinsics::atomic_xadd::<_, _, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
-                &raw mut (*ctx).log_counter,
-                1 as ::core::ffi::c_int,
-            ) % 10 as ::core::ffi::c_int
-                == 0 as ::core::ffi::c_int
+        let mut rc_0: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+        pthread_mutex_lock(&raw mut (*ctx).detection_stream_result_mutex);
+        if ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+            &raw mut (*ctx).detection_stream_connected,
+        ) == 0
         {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_DEBUG,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"[%s] Time since last detection check: %ld/%d seconds, model=%s, state=%d\0"
-                    .as_ptr() as *const ::core::ffi::c_char,
-                &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-                time_since_last_check,
-                (*ctx).detection_interval,
-                &raw mut (*ctx).model_path as *mut ::core::ffi::c_char,
-                current_state.0,
-            );
+            rc_0 = run_main_stream_detection(ctx, pkt, now, current_state);
         }
-        let mut onvif_onset: ::core::ffi::c_longlong = ::core::intrinsics::atomic_load::<
-            _,
-            { ::core::intrinsics::AtomicOrdering::SeqCst },
-        >(&raw mut (*ctx).onvif_motion_onset);
-        if current_state.0 == unified_detection_state_t::UDT_STATE_BUFFERING.0
-            && (*ctx).engine_count <= 1 as ::core::ffi::c_int
-            && is_onvif_detection_model(&raw mut (*ctx).model_path as *mut ::core::ffi::c_char)
-                as ::core::ffi::c_int
-                != 0
-            && ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
-                &raw mut (*ctx).onvif_motion_detected,
-            ) != 0
-            && onvif_onset != (*ctx).onvif_onset_handled
-            && time_since_last_check < (*ctx).detection_interval as time_t
-        {
-            (*ctx).onvif_onset_handled = onvif_onset;
-            let mut detected_0: bool = run_detection_on_frame(ctx, pkt, now);
-            handle_recording_state(ctx, detected_0, now);
-        } else if time_since_last_check >= (*ctx).detection_interval as time_t {
-            (*ctx).onvif_onset_handled = onvif_onset;
-            ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
-                &raw mut (*ctx).last_detection_check_time,
-                now as ::core::ffi::c_longlong,
-            );
+        pthread_mutex_unlock(&raw mut (*ctx).detection_stream_result_mutex);
+        if rc_0 < 0 as ::core::ffi::c_int {
+            return rc_0;
+        }
+    }
+    if waiting_for_trigger as ::core::ffi::c_int != 0
+        && is_keyframe as ::core::ffi::c_int != 0
+        && ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+            &raw mut (*ctx).state,
+        ) == unified_detection_state_t::UDT_STATE_RECORDING.0 as ::core::ffi::c_int
+        && !(*ctx).mp4_writer.is_null()
+        && (!buffered || (*(*ctx).mp4_writer).is_initialized == 0)
+    {
+        let mut trigger: flush_callback_ctx_t = flush_callback_ctx_t {
+            ctx: ctx,
+            packets_written: 0,
+            found_keyframe: false,
+            writer_initialized: false,
+            write_error: 0,
+        };
+        let mut rc_1: ::core::ffi::c_int =
+            flush_packet_callback(pkt, &raw mut trigger as *mut ::core::ffi::c_void);
+        if rc_1 < 0 as ::core::ffi::c_int {
             _log_message_ctx(
-                log_level_t::LOG_LEVEL_INFO,
+                log_level_t::LOG_LEVEL_WARN,
                 LOG_COMPONENT,
                 _log_stream_name,
-                b"[%s] Running detection (interval=%ds, elapsed=%lds, model=%s)\0".as_ptr()
+                b"[%s] Failed to write triggering keyframe\0".as_ptr()
                     as *const ::core::ffi::c_char,
                 &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-                (*ctx).detection_interval,
-                time_since_last_check,
-                &raw mut (*ctx).model_path as *mut ::core::ffi::c_char,
             );
-            let mut detected_1: bool = run_detection_on_frame(ctx, pkt, now);
-            handle_recording_state(ctx, detected_1, now);
+            return abort_detection_recording(ctx, rc_1);
         }
+    }
+    if ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+        &raw mut (*ctx).state,
+    ) == unified_detection_state_t::UDT_STATE_POST_BUFFER.0 as ::core::ffi::c_int
+        && now
+            >= ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+                &raw mut (*ctx).post_buffer_end_time,
+            ) as time_t
+    {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_INFO,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"[%s] Post-buffer complete, stopping recording\0".as_ptr()
+                as *const ::core::ffi::c_char,
+            &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+        );
+        udt_stop_recording(ctx);
+        ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+            &raw mut (*ctx).state,
+            unified_detection_state_t::UDT_STATE_BUFFERING.0 as ::core::ffi::c_int,
+        );
     }
     return 0 as ::core::ffi::c_int;
 }
@@ -8908,8 +9140,9 @@ unsafe extern "C" fn udt_start_recording(
     );
     return 0 as ::core::ffi::c_int;
 }
-unsafe extern "C" fn udt_stop_recording(
+unsafe extern "C" fn udt_finish_recording(
     mut ctx: *mut unified_detection_ctx_t,
+    mut write_status: ::core::ffi::c_int,
 ) -> ::core::ffi::c_int {
     let mut file_size: int64_t = 0;
     if ctx.is_null() {
@@ -8942,6 +9175,9 @@ unsafe extern "C" fn udt_stop_recording(
         r#false != 0,
     );
     let mut status: ::core::ffi::c_int = mp4_writer_close((*ctx).mp4_writer);
+    if write_status < 0 as ::core::ffi::c_int {
+        status = write_status;
+    }
     (*ctx).mp4_writer = ::core::ptr::null_mut::<mp4_writer_t>();
     let mut st: stat = stat {
         st_dev: 0,
@@ -9169,6 +9405,8 @@ unsafe extern "C" fn udt_stop_recording(
             metadata.end_time = end_time;
             metadata.size_bytes = file_size as uint64_t;
             metadata.is_complete = r#true != 0;
+            metadata.retention_tier = RETENTION_TIER_IMPORTANT;
+            metadata.disk_pressure_eligible = r#true != 0;
             metadata.schedule_restricted = schedule_restricted;
             safe_strcpy(
                 &raw mut metadata.trigger_type as *mut ::core::ffi::c_char,
@@ -9265,6 +9503,7 @@ unsafe extern "C" fn flush_prebuffer_to_recording(
         packets_written: 0 as ::core::ffi::c_int,
         found_keyframe: r#false != 0,
         writer_initialized: r#false != 0,
+        write_error: 0,
     };
     let mut flushed: ::core::ffi::c_int = packet_buffer_flush(
         (*ctx).packet_buffer,
@@ -9277,18 +9516,7 @@ unsafe extern "C" fn flush_prebuffer_to_recording(
         ),
         &raw mut flush_ctx as *mut ::core::ffi::c_void,
     );
-    if flushed >= 0 as ::core::ffi::c_int {
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"[%s] Flushed %d packets to recording (%d written starting from keyframe)\0".as_ptr()
-                as *const ::core::ffi::c_char,
-            &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-            flushed,
-            flush_ctx.packets_written,
-        );
-    } else {
+    if flushed < 0 as ::core::ffi::c_int || flush_ctx.write_error < 0 as ::core::ffi::c_int {
         _log_message_ctx(
             log_level_t::LOG_LEVEL_WARN,
             LOG_COMPONENT,
@@ -9296,8 +9524,23 @@ unsafe extern "C" fn flush_prebuffer_to_recording(
             b"[%s] Failed to flush pre-buffer\0".as_ptr() as *const ::core::ffi::c_char,
             &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
         );
+        return if flush_ctx.write_error < 0 as ::core::ffi::c_int {
+            flush_ctx.write_error
+        } else {
+            flushed
+        };
     }
-    return 0 as ::core::ffi::c_int;
+    _log_message_ctx(
+        log_level_t::LOG_LEVEL_INFO,
+        LOG_COMPONENT,
+        _log_stream_name,
+        b"[%s] Flushed %d packets to recording (%d written starting from keyframe)\0".as_ptr()
+            as *const ::core::ffi::c_char,
+        &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+        flushed,
+        flush_ctx.packets_written,
+    );
+    return flush_ctx.packets_written;
 }
 unsafe extern "C" fn detection_event_time(
     mut ctx: *mut unified_detection_ctx_t,
@@ -9321,9 +9564,9 @@ unsafe extern "C" fn flush_prebuffer_and_correct_start(
     mut ctx: *mut unified_detection_ctx_t,
     mut now: time_t,
     mut event_time: time_t,
-) {
-    if (*ctx).packet_buffer.is_null() {
-        return;
+) -> ::core::ffi::c_int {
+    if (*ctx).packet_buffer.is_null() || !(*(*ctx).packet_buffer).active {
+        return 0 as ::core::ffi::c_int;
     }
     let mut cutoff: time_t = event_time - (*ctx).pre_buffer_seconds as time_t;
     let mut trimmed: ::core::ffi::c_int =
@@ -9348,7 +9591,10 @@ unsafe extern "C" fn flush_prebuffer_and_correct_start(
         &raw mut pre_mem,
         &raw mut pre_dur,
     );
-    flush_prebuffer_to_recording(ctx);
+    let mut written: ::core::ffi::c_int = flush_prebuffer_to_recording(ctx);
+    if written <= 0 as ::core::ffi::c_int {
+        return written;
+    }
     if !(*(*ctx).mp4_writer).start_time_corrected
         && pre_dur > 0 as ::core::ffi::c_int
         && (*ctx).current_recording_id > 0 as uint64_t
@@ -9371,6 +9617,7 @@ unsafe extern "C" fn flush_prebuffer_and_correct_start(
             now - event_time,
         );
     }
+    return 0 as ::core::ffi::c_int;
 }
 unsafe extern "C" fn run_detection_on_frame(
     mut ctx: *mut unified_detection_ctx_t,
@@ -9694,6 +9941,41 @@ unsafe extern "C" fn udt_record_onvif_observations(
         );
     }
 }
+unsafe extern "C" fn log_if_all_below_threshold(
+    mut stream_name: *const ::core::ffi::c_char,
+    mut result: *const detection_result_t,
+    mut threshold: ::core::ffi::c_float,
+) {
+    if (*result).count <= 0 as ::core::ffi::c_int {
+        return;
+    }
+    let mut best: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    while i < (*result).count {
+        if (*result).detections[i as usize].confidence >= threshold {
+            return;
+        }
+        if (*result).detections[i as usize].confidence
+            > (*result).detections[best as usize].confidence
+        {
+            best = i;
+        }
+        i += 1;
+    }
+    _log_message_ctx(
+        log_level_t::LOG_LEVEL_INFO,
+        LOG_COMPONENT,
+        _log_stream_name,
+        b"[%s] All %d detections below threshold: best %s (%.1f%% < %.1f%%)\0".as_ptr()
+            as *const ::core::ffi::c_char,
+        stream_name,
+        (*result).count,
+        &raw const (*(&raw const (*result).detections as *const detection_t).offset(best as isize))
+            .label as *const ::core::ffi::c_char,
+        ((*result).detections[best as usize].confidence * 100.0f32) as ::core::ffi::c_double,
+        (threshold * 100.0f32) as ::core::ffi::c_double,
+    );
+}
 unsafe extern "C" fn append_engine_result(
     mut ctx: *mut unified_detection_ctx_t,
     mut engine: *const stream_detection_engine_t,
@@ -9710,6 +9992,11 @@ unsafe extern "C" fn append_engine_result(
     filter_detections_by_stream_objects(
         &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
         candidate,
+    );
+    log_if_all_below_threshold(
+        &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+        candidate,
+        (*engine).threshold,
     );
     let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     while i < (*candidate).count && (*combined).count < MAX_DETECTIONS {
@@ -9740,15 +10027,31 @@ unsafe extern "C" fn detect_with_runtime_engines(
     mut now: time_t,
     mut combined: *mut detection_result_t,
 ) -> bool {
+    let mut frame_due: [bool; 8] = [
+        r#false != 0,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+        false,
+    ];
     let mut any_due_frame_engine: bool = r#false != 0;
     let mut onvif_triggered: bool = r#false != 0;
     let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     while i < (*ctx).engine_count {
         let mut engine: *mut stream_detection_engine_t =
             (&raw mut (*ctx).engines as *mut stream_detection_engine_t).offset(i as isize);
+        let mut effective_interval: ::core::ffi::c_int =
+            if (*engine).interval_seconds > 0 as ::core::ffi::c_int {
+                (*engine).interval_seconds
+            } else {
+                DEFAULT_DETECTION_INTERVAL
+            };
         if !(!(*engine).enabled
             || (*ctx).engine_last_run[i as usize] > 0 as time_t
-                && now - (*ctx).engine_last_run[i as usize] < (*engine).interval_seconds as time_t)
+                && now - (*ctx).engine_last_run[i as usize] < effective_interval as time_t)
         {
             if strcmp(
                 &raw mut (*engine).engine_type as *mut ::core::ffi::c_char,
@@ -9759,6 +10062,7 @@ unsafe extern "C" fn detect_with_runtime_engines(
                     b"object\0".as_ptr() as *const ::core::ffi::c_char,
                 ) == 0 as ::core::ffi::c_int
             {
+                frame_due[i as usize] = r#true != 0;
                 any_due_frame_engine = r#true != 0;
             } else if strcmp(
                 &raw mut (*engine).engine_type as *mut ::core::ffi::c_char,
@@ -9806,16 +10110,32 @@ unsafe extern "C" fn detect_with_runtime_engines(
     }
     let mut slice_start: [::core::ffi::c_int; 8] = [0 as ::core::ffi::c_int; 8];
     let mut slice_count: [::core::ffi::c_int; 8] = [0 as ::core::ffi::c_int; 8];
+    let mut motion_result: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
+    let mut motion_computed: bool = r#false != 0;
+    let mut motion_candidate: detection_result_t = detection_result_t {
+        count: 0,
+        detections: [detection_t {
+            label: [0; 32],
+            confidence: 0.,
+            x: 0.,
+            y: 0.,
+            width: 0.,
+            height: 0.,
+            track_id: 0,
+            zone_id: [0; 32],
+        }; 20],
+    };
+    memset(
+        &raw mut motion_candidate as *mut ::core::ffi::c_void,
+        0 as ::core::ffi::c_int,
+        ::core::mem::size_of::<detection_result_t>(),
+    );
     let mut i_0: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     while i_0 < (*ctx).engine_count {
         let mut engine_0: *mut stream_detection_engine_t =
             (&raw mut (*ctx).engines as *mut stream_detection_engine_t).offset(i_0 as isize);
-        's_102: {
-            if !(!(*engine_0).enabled
-                || (*ctx).engine_last_run[i_0 as usize] > 0 as time_t
-                    && now - (*ctx).engine_last_run[i_0 as usize]
-                        < (*engine_0).interval_seconds as time_t)
-            {
+        's_118: {
+            if frame_due[i_0 as usize] {
                 let mut candidate: detection_result_t = detection_result_t {
                     count: 0,
                     detections: [detection_t {
@@ -9840,15 +10160,22 @@ unsafe extern "C" fn detect_with_runtime_engines(
                     b"motion\0".as_ptr() as *const ::core::ffi::c_char,
                 ) == 0 as ::core::ffi::c_int
                 {
-                    result = detect_motion(
-                        &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-                        rgb as *const ::core::ffi::c_uchar,
-                        (*frame).width,
-                        (*frame).height,
-                        3 as ::core::ffi::c_int,
-                        now,
-                        &raw mut candidate,
-                    );
+                    if !motion_computed {
+                        motion_result = detect_motion(
+                            &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+                            rgb as *const ::core::ffi::c_uchar,
+                            (*frame).width,
+                            (*frame).height,
+                            3 as ::core::ffi::c_int,
+                            now,
+                            &raw mut motion_candidate,
+                        );
+                        motion_computed = r#true != 0;
+                    }
+                    result = motion_result;
+                    if result == 0 as ::core::ffi::c_int {
+                        candidate = motion_candidate;
+                    }
                 } else if strcmp(
                     &raw mut (*engine_0).engine_type as *mut ::core::ffi::c_char,
                     b"object\0".as_ptr() as *const ::core::ffi::c_char,
@@ -9885,7 +10212,7 @@ unsafe extern "C" fn detect_with_runtime_engines(
                         );
                     }
                 } else {
-                    break 's_102;
+                    break 's_118;
                 }
                 (*ctx).engine_last_run[i_0 as usize] = now;
                 if result == 0 as ::core::ffi::c_int {
@@ -9938,14 +10265,14 @@ unsafe extern "C" fn detect_with_runtime_engines(
     while w < wanted_count {
         let mut i_2: ::core::ffi::c_int = wanted[w as usize];
         let mut owned: *mut uint8_t = rgb;
-        's_260: {
+        's_303: {
             if (w + 1 as ::core::ffi::c_int) < wanted_count {
                 let mut size: size_t = ((*frame).width as size_t)
                     .wrapping_mul((*frame).height as size_t)
                     .wrapping_mul(3 as size_t);
                 owned = malloc(size.wrapping_add(RGB24_SWS_TAIL_PADDING as size_t)) as *mut uint8_t;
                 if owned.is_null() {
-                    break 's_260;
+                    break 's_303;
                 } else {
                     memcpy(
                         owned as *mut ::core::ffi::c_void,
@@ -10115,7 +10442,7 @@ unsafe extern "C" fn detect_on_decoded_frame(
                     ::core::mem::size_of::<[::core::ffi::c_char; 545]>(),
                     b"%s%s\0".as_ptr() as *const ::core::ffi::c_char,
                     &raw const kPrefix as *const ::core::ffi::c_char,
-                    &raw mut (*ctx).model_path as *mut ::core::ffi::c_char,
+                    model_for_logging(&raw mut (*ctx).model_path as *mut ::core::ffi::c_char),
                 );
                 _log_message_ctx(
                     log_level_t::LOG_LEVEL_ERROR,
@@ -10144,7 +10471,7 @@ unsafe extern "C" fn detect_on_decoded_frame(
                 _log_stream_name,
                 b"[%s] Loaded detection model: %s\0".as_ptr() as *const ::core::ffi::c_char,
                 &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-                &raw mut (*ctx).model_path as *mut ::core::ffi::c_char,
+                model_for_logging(&raw mut (*ctx).model_path as *mut ::core::ffi::c_char),
             );
         }
         let mut rgb_buf_1: *mut uint8_t = frame_to_rgb24(frame);
@@ -10200,6 +10527,11 @@ unsafe extern "C" fn detect_on_decoded_frame(
     filter_detections_by_stream_objects(
         &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
         result,
+    );
+    log_if_all_below_threshold(
+        &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+        result,
+        (*ctx).detection_threshold,
     );
     let mut kept: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
@@ -10585,9 +10917,9 @@ unsafe extern "C" fn handle_recording_state(
     mut ctx: *mut unified_detection_ctx_t,
     mut detected: bool,
     mut now: time_t,
-) {
+) -> ::core::ffi::c_int {
     if ctx.is_null() {
-        return;
+        return -1 as ::core::ffi::c_int;
     }
     let mut current_state: unified_detection_state_t =
         unified_detection_state_t(::core::intrinsics::atomic_load::<
@@ -10602,7 +10934,7 @@ unsafe extern "C" fn handle_recording_state(
         if current_state.0 == unified_detection_state_t::UDT_STATE_BUFFERING.0
             && should_annotate_continuous(ctx) as ::core::ffi::c_int != 0
         {
-            return;
+            return 0 as ::core::ffi::c_int;
         }
         if current_state.0 == unified_detection_state_t::UDT_STATE_BUFFERING.0 {
             _log_message_ctx(
@@ -10614,7 +10946,11 @@ unsafe extern "C" fn handle_recording_state(
                 &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
             );
             if udt_start_recording(ctx) == 0 as ::core::ffi::c_int {
-                flush_prebuffer_and_correct_start(ctx, now, detection_event_time(ctx, now));
+                let mut rc: ::core::ffi::c_int =
+                    flush_prebuffer_and_correct_start(ctx, now, detection_event_time(ctx, now));
+                if rc < 0 as ::core::ffi::c_int {
+                    return abort_detection_recording(ctx, rc);
+                }
                 ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
                     &raw mut (*ctx).state,
                     unified_detection_state_t::UDT_STATE_RECORDING.0 as ::core::ffi::c_int,
@@ -10653,11 +10989,7 @@ unsafe extern "C" fn handle_recording_state(
                 unified_detection_state_t::UDT_STATE_RECORDING.0 as ::core::ffi::c_int,
             );
         }
-    } else if ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
-        &raw mut (*ctx).current_recording_id,
-    ) != 0 as uint64_t
-        && current_state.0 == unified_detection_state_t::UDT_STATE_RECORDING.0
-    {
+    } else if current_state.0 == unified_detection_state_t::UDT_STATE_RECORDING.0 {
         let mut since_last: time_t = now
             - ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
                 &raw mut (*ctx).last_detection_time,
@@ -10685,6 +11017,7 @@ unsafe extern "C" fn handle_recording_state(
             );
         }
     }
+    return 0 as ::core::ffi::c_int;
 }
 pub const ONVIF_PULL_DROP_RETRY_DELAY_MS: ::core::ffi::c_int = 250 as ::core::ffi::c_int;
 pub const ONVIF_DETECT_RETRY: ::core::ffi::c_int = -2 as ::core::ffi::c_int;

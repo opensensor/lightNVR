@@ -138,11 +138,6 @@ unsafe extern "C" {
         __src: *const ::core::ffi::c_void,
         __n: size_t,
     ) -> *mut ::core::ffi::c_void;
-    unsafe fn memset(
-        __s: *mut ::core::ffi::c_void,
-        __c: ::core::ffi::c_int,
-        __n: size_t,
-    ) -> *mut ::core::ffi::c_void;
     unsafe fn strcmp(
         __s1: *const ::core::ffi::c_char,
         __s2: *const ::core::ffi::c_char,
@@ -152,6 +147,12 @@ unsafe extern "C" {
     unsafe fn calloc(__nmemb: size_t, __size: size_t) -> *mut ::core::ffi::c_void;
     unsafe fn realloc(__ptr: *mut ::core::ffi::c_void, __size: size_t) -> *mut ::core::ffi::c_void;
     unsafe fn free(__ptr: *mut ::core::ffi::c_void);
+    unsafe fn qsort(
+        __base: *mut ::core::ffi::c_void,
+        __nmemb: size_t,
+        __size: size_t,
+        __compar: __compar_fn_t,
+    );
 }
 pub type size_t = usize;
 pub type __time_t = ::core::ffi::c_long;
@@ -253,6 +254,12 @@ pub union pthread_rwlock_t {
     pub __size: [::core::ffi::c_char; 56],
     pub __align: ::core::ffi::c_long,
 }
+pub type __compar_fn_t = Option<
+    unsafe extern "C" fn(
+        *const ::core::ffi::c_void,
+        *const ::core::ffi::c_void,
+    ) -> ::core::ffi::c_int,
+>;
 #[derive(Copy, Clone)]
 #[repr(C)]
 pub struct tm {
@@ -1256,6 +1263,37 @@ impl disk_pressure_level_t {
 }
 #[derive(Copy, Clone)]
 #[repr(C)]
+pub struct user_t {
+    pub id: int64_t,
+    pub username: [::core::ffi::c_char; 64],
+    pub email: [::core::ffi::c_char; 128],
+    pub role: user_role_t,
+    pub api_key: [::core::ffi::c_char; 64],
+    pub created_at: int64_t,
+    pub updated_at: int64_t,
+    pub last_login: int64_t,
+    pub is_active: bool,
+    pub password_change_locked: bool,
+    pub must_change_password: bool,
+    pub totp_enabled: bool,
+    pub allowed_login_cidrs: [::core::ffi::c_char; 1024],
+    pub has_login_cidr_restriction: bool,
+    pub authorization_mode: [::core::ffi::c_char; 16],
+    pub authenticated_via_scoped_token: bool,
+    pub api_token_uuid: [::core::ffi::c_char; 37],
+    pub authentication_method: [::core::ffi::c_char; 24],
+}
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct user_role_t(pub ::core::ffi::c_uint);
+impl user_role_t {
+    pub const USER_ROLE_ADMIN: Self = Self(0);
+    pub const USER_ROLE_USER: Self = Self(1);
+    pub const USER_ROLE_VIEWER: Self = Self(2);
+    pub const USER_ROLE_API: Self = Self(3);
+}
+#[derive(Copy, Clone)]
+#[repr(C)]
 pub struct fleet_camera_t {
     pub camera_uuid: [::core::ffi::c_char; 37],
     pub name: [::core::ffi::c_char; 256],
@@ -1312,37 +1350,6 @@ pub struct fleet_camera_tag_t {
     pub uuid: [::core::ffi::c_char; 37],
     pub label: [::core::ffi::c_char; 256],
 }
-#[derive(Copy, Clone)]
-#[repr(C)]
-pub struct user_t {
-    pub id: int64_t,
-    pub username: [::core::ffi::c_char; 64],
-    pub email: [::core::ffi::c_char; 128],
-    pub role: user_role_t,
-    pub api_key: [::core::ffi::c_char; 64],
-    pub created_at: int64_t,
-    pub updated_at: int64_t,
-    pub last_login: int64_t,
-    pub is_active: bool,
-    pub password_change_locked: bool,
-    pub must_change_password: bool,
-    pub totp_enabled: bool,
-    pub allowed_login_cidrs: [::core::ffi::c_char; 1024],
-    pub has_login_cidr_restriction: bool,
-    pub authorization_mode: [::core::ffi::c_char; 16],
-    pub authenticated_via_scoped_token: bool,
-    pub api_token_uuid: [::core::ffi::c_char; 37],
-    pub authentication_method: [::core::ffi::c_char; 24],
-}
-#[derive(Clone, Copy, PartialEq, Eq)]
-#[repr(transparent)]
-pub struct user_role_t(pub ::core::ffi::c_uint);
-impl user_role_t {
-    pub const USER_ROLE_ADMIN: Self = Self(0);
-    pub const USER_ROLE_USER: Self = Self(1);
-    pub const USER_ROLE_VIEWER: Self = Self(2);
-    pub const USER_ROLE_API: Self = Self(3);
-}
 pub const CLOCK_MONOTONIC: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const STREAM_HEALTH_FRAME_TIMEOUT_UP: ::core::ffi::c_int = 5 as ::core::ffi::c_int;
 pub const STREAM_HEALTH_FRAME_TIMEOUT_DOWN: ::core::ffi::c_int = 10 as ::core::ffi::c_int;
@@ -1362,7 +1369,7 @@ unsafe extern "C" fn metrics_has_recent_recording(
 }
 pub const LOG_COMPONENT: [::core::ffi::c_char; 12] =
     unsafe { ::core::mem::transmute::<[u8; 12], [::core::ffi::c_char; 12]>(*b"HealthCheck\0") };
-pub const _log_stream_name: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
+pub const _log_stream_name: *const ::core::ffi::c_char = NULL_0 as *const ::core::ffi::c_char;
 #[inline]
 unsafe extern "C" fn api_phase_begin(
     mut request: *const http_request_t,
@@ -1425,14 +1432,18 @@ unsafe extern "C" fn api_phase_end(mut timer: *const api_phase_timer_t) {
     }
 }
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
+pub const NULL_0: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-static mut g_last_health_check: time_t = 0 as time_t;
 static mut g_is_healthy: atomic_bool = r#true != 0;
 static mut g_failed_health_checks: atomic_int = 0 as ::core::ffi::c_int;
 static mut g_total_requests: atomic_int = 0 as ::core::ffi::c_int;
 static mut g_failed_requests: atomic_int = 0 as ::core::ffi::c_int;
-static mut g_start_time: time_t = 0 as time_t;
+static mut g_start_time_monotonic: timespec = timespec {
+    tv_sec: 0 as __time_t,
+    tv_nsec: 0 as __syscall_slong_t,
+};
+static mut g_start_time_monotonic_initialized: atomic_int = 0 as ::core::ffi::c_int;
 static mut g_server_needs_restart: atomic_bool = r#false != 0;
 static mut g_last_restart_attempt: time_t = 0 as time_t;
 static mut g_restart_attempts: atomic_int = 0 as ::core::ffi::c_int;
@@ -1443,6 +1454,21 @@ static mut g_health_thread_running: atomic_bool = r#false != 0;
 static mut g_health_thread_exited: atomic_bool = r#true != 0;
 static mut g_health_thread_stopping: atomic_bool = r#false != 0;
 static mut g_health_lifecycle_mutex: pthread_mutex_t = pthread_mutex_t {
+    __data: __pthread_mutex_s {
+        __lock: 0 as ::core::ffi::c_int,
+        __count: 0 as ::core::ffi::c_uint,
+        __owner: 0 as ::core::ffi::c_int,
+        __nusers: 0 as ::core::ffi::c_uint,
+        __kind: C2Rust_Unnamed_0::PTHREAD_MUTEX_TIMED_NP.0 as ::core::ffi::c_int,
+        __spins: 0 as ::core::ffi::c_short,
+        __glibc_reserved: 0 as ::core::ffi::c_short,
+        __list: __pthread_internal_list {
+            __prev: ::core::ptr::null_mut::<__pthread_internal_list>(),
+            __next: ::core::ptr::null_mut::<__pthread_internal_list>(),
+        },
+    },
+};
+static mut g_restart_mutex: pthread_mutex_t = pthread_mutex_t {
     __data: __pthread_mutex_s {
         __lock: 0 as ::core::ffi::c_int,
         __count: 0 as ::core::ffi::c_uint,
@@ -1520,11 +1546,20 @@ static mut g_web_server_thread_mutex: pthread_mutex_t = pthread_mutex_t {
 };
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn get_process_uptime_seconds() -> ::core::ffi::c_double {
-    if g_start_time <= 0 as time_t {
+    let mut now: timespec = timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    if ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+        &raw mut g_start_time_monotonic_initialized,
+    ) == 0
+        || clock_gettime(CLOCK_MONOTONIC, &raw mut now) != 0 as ::core::ffi::c_int
+    {
         return 0 as ::core::ffi::c_int as ::core::ffi::c_double;
     }
-    let mut uptime: ::core::ffi::c_double =
-        difftime(time(::core::ptr::null_mut::<time_t>()), g_start_time);
+    let mut uptime: ::core::ffi::c_double = (now.tv_sec - g_start_time_monotonic.tv_sec)
+        as ::core::ffi::c_double
+        + (now.tv_nsec - g_start_time_monotonic.tv_nsec) as ::core::ffi::c_double / 1000000000.0f64;
     return if uptime > 0 as ::core::ffi::c_int as ::core::ffi::c_double {
         uptime
     } else {
@@ -1579,6 +1614,8 @@ unsafe extern "C" fn perform_health_check() -> bool {
             b"Failed to allocate initial buffer for health check response\0".as_ptr()
                 as *const ::core::ffi::c_char,
         );
+        g_failed_health_checks += 1;
+        g_is_healthy = r#false != 0;
         return r#false != 0;
     }
     *chunk.memory.offset(0isize) = '\0' as ::core::ffi::c_char;
@@ -1591,6 +1628,8 @@ unsafe extern "C" fn perform_health_check() -> bool {
             _log_stream_name,
             b"Failed to initialize curl for health check\0".as_ptr() as *const ::core::ffi::c_char,
         );
+        g_failed_health_checks += 1;
+        g_is_healthy = r#false != 0;
         free(chunk.memory as *mut ::core::ffi::c_void);
         return r#false != 0;
     }
@@ -1598,6 +1637,11 @@ unsafe extern "C" fn perform_health_check() -> bool {
         curl,
         CURLoption::CURLOPT_URL,
         &raw mut g_health_check_url as *mut ::core::ffi::c_char,
+    );
+    curl_easy_setopt(
+        curl,
+        CURLoption::CURLOPT_NOPROXY,
+        b"*\0".as_ptr() as *const ::core::ffi::c_char,
     );
     curl_easy_setopt(
         curl,
@@ -1664,7 +1708,6 @@ unsafe extern "C" fn perform_health_check() -> bool {
                 chunk.memory,
             );
             success = r#true != 0;
-            g_last_health_check = time(::core::ptr::null_mut::<time_t>());
             g_is_healthy = r#true != 0;
             g_failed_health_checks = 0 as ::core::ffi::c_int;
         } else {
@@ -1684,45 +1727,29 @@ unsafe extern "C" fn perform_health_check() -> bool {
     free(chunk.memory as *mut ::core::ffi::c_void);
     return success;
 }
+unsafe extern "C" fn compare_camera_name_ptrs(
+    mut a: *const ::core::ffi::c_void,
+    mut b: *const ::core::ffi::c_void,
+) -> ::core::ffi::c_int {
+    let mut lhs: *const *const ::core::ffi::c_char = a as *const *const ::core::ffi::c_char;
+    let mut rhs: *const *const ::core::ffi::c_char = b as *const *const ::core::ffi::c_char;
+    return strcmp(*lhs, *rhs);
+}
+unsafe extern "C" fn compare_snapshot_name_to_camera_name(
+    mut key: *const ::core::ffi::c_void,
+    mut elem: *const ::core::ffi::c_void,
+) -> ::core::ffi::c_int {
+    let mut snapshot_name: *const ::core::ffi::c_char = key as *const ::core::ffi::c_char;
+    let mut camera_name: *const *const ::core::ffi::c_char =
+        elem as *const *const ::core::ffi::c_char;
+    return strcmp(snapshot_name, *camera_name);
+}
 unsafe extern "C" fn filter_authorized_stream_metrics(
-    mut req: *const http_request_t,
+    mut user: *const user_t,
     mut snapshots: *mut stream_metrics_t,
     mut count: *mut ::core::ffi::c_int,
 ) -> ::core::ffi::c_int {
-    if req.is_null()
-        || count.is_null()
-        || *count <= 0 as ::core::ffi::c_int
-        || !g_config.web_auth_enabled
-    {
-        return 0 as ::core::ffi::c_int;
-    }
-    let mut user: user_t = user_t {
-        id: 0,
-        username: [0; 64],
-        email: [0; 128],
-        role: user_role_t::USER_ROLE_ADMIN,
-        api_key: [0; 64],
-        created_at: 0,
-        updated_at: 0,
-        last_login: 0,
-        is_active: false,
-        password_change_locked: false,
-        must_change_password: false,
-        totp_enabled: false,
-        allowed_login_cidrs: [0; 1024],
-        has_login_cidr_restriction: false,
-        authorization_mode: [0; 16],
-        authenticated_via_scoped_token: false,
-        api_token_uuid: [0; 37],
-        authentication_method: [0; 24],
-    };
-    memset(
-        &raw mut user as *mut ::core::ffi::c_void,
-        0 as ::core::ffi::c_int,
-        ::core::mem::size_of::<user_t>(),
-    );
-    if httpd_check_action_access(req, &raw mut user) == 0 {
-        *count = 0 as ::core::ffi::c_int;
+    if user.is_null() || *count <= 0 as ::core::ffi::c_int {
         return 0 as ::core::ffi::c_int;
     }
     let mut cameras: *mut fleet_camera_t = ::core::ptr::null_mut::<fleet_camera_t>();
@@ -1730,29 +1757,62 @@ unsafe extern "C" fn filter_authorized_stream_metrics(
     if db_fleet_camera_load(&raw mut cameras, &raw mut camera_count) != 0 as ::core::ffi::c_int {
         return -1 as ::core::ffi::c_int;
     }
-    if authorization_filter_visible_cameras(&raw mut user, cameras, &raw mut camera_count)
+    if authorization_filter_visible_cameras(user, cameras, &raw mut camera_count)
         != 0 as ::core::ffi::c_int
     {
         free(cameras as *mut ::core::ffi::c_void);
         return -1 as ::core::ffi::c_int;
     }
+    let mut authorized_names: *mut *const ::core::ffi::c_char =
+        ::core::ptr::null_mut::<*const ::core::ffi::c_char>();
+    if camera_count > 0 as ::core::ffi::c_int {
+        authorized_names = malloc(
+            (camera_count as size_t)
+                .wrapping_mul(::core::mem::size_of::<*const ::core::ffi::c_char>()),
+        ) as *mut *const ::core::ffi::c_char;
+        if authorized_names.is_null() {
+            free(cameras as *mut ::core::ffi::c_void);
+            return -1 as ::core::ffi::c_int;
+        }
+        let mut camera_index: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+        while camera_index < camera_count {
+            *authorized_names.offset(camera_index as isize) =
+                &raw mut (*cameras.offset(camera_index as isize)).name as *mut ::core::ffi::c_char;
+            camera_index += 1;
+        }
+        qsort(
+            authorized_names as *mut ::core::ffi::c_void,
+            camera_count as size_t,
+            ::core::mem::size_of::<*const ::core::ffi::c_char>(),
+            Some(
+                compare_camera_name_ptrs
+                    as unsafe extern "C" fn(
+                        *const ::core::ffi::c_void,
+                        *const ::core::ffi::c_void,
+                    ) -> ::core::ffi::c_int,
+            ),
+        );
+    }
     let mut visible_count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     let mut snapshot_index: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     while snapshot_index < *count {
         let mut visible: bool = r#false != 0;
-        let mut camera_index: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-        while camera_index < camera_count {
-            if strcmp(
+        if camera_count > 0 as ::core::ffi::c_int {
+            visible = !bsearch(
                 &raw mut (*snapshots.offset(snapshot_index as isize)).stream_name
-                    as *mut ::core::ffi::c_char,
-                &raw mut (*cameras.offset(camera_index as isize)).name as *mut ::core::ffi::c_char,
-            ) == 0 as ::core::ffi::c_int
-            {
-                visible = r#true != 0;
-                break;
-            } else {
-                camera_index += 1;
-            }
+                    as *mut ::core::ffi::c_char as *const ::core::ffi::c_void,
+                authorized_names as *const ::core::ffi::c_void,
+                camera_count as size_t,
+                ::core::mem::size_of::<*const ::core::ffi::c_char>(),
+                Some(
+                    compare_snapshot_name_to_camera_name
+                        as unsafe extern "C" fn(
+                            *const ::core::ffi::c_void,
+                            *const ::core::ffi::c_void,
+                        ) -> ::core::ffi::c_int,
+                ),
+            )
+            .is_null();
         }
         if visible {
             if visible_count != snapshot_index {
@@ -1763,6 +1823,7 @@ unsafe extern "C" fn filter_authorized_stream_metrics(
         }
         snapshot_index += 1;
     }
+    free(authorized_names as *mut ::core::ffi::c_void);
     free(cameras as *mut ::core::ffi::c_void);
     *count = visible_count;
     return 0 as ::core::ffi::c_int;
@@ -1778,7 +1839,6 @@ pub unsafe extern "C" fn handle_get_health(
         _log_stream_name,
         b"Handling GET /api/health request\0".as_ptr() as *const ::core::ffi::c_char,
     );
-    g_last_health_check = time(::core::ptr::null_mut::<time_t>());
     let mut sparklines_param: [::core::ffi::c_char; 8] =
         [0 as ::core::ffi::c_char, 0, 0, 0, 0, 0, 0, 0];
     let mut include_sparklines: bool = r#false != 0;
@@ -1926,7 +1986,34 @@ pub unsafe extern "C" fn handle_get_health(
         req,
         b"runtime metrics snapshot\0".as_ptr() as *const ::core::ffi::c_char,
     );
-    let mut max_streams: ::core::ffi::c_int = metrics_get_max_streams();
+    let mut user: user_t = user_t {
+        id: 0 as int64_t,
+        username: [0; 64],
+        email: [0; 128],
+        role: user_role_t::USER_ROLE_ADMIN,
+        api_key: [0; 64],
+        created_at: 0,
+        updated_at: 0,
+        last_login: 0,
+        is_active: false,
+        password_change_locked: false,
+        must_change_password: false,
+        totp_enabled: false,
+        allowed_login_cidrs: [0; 1024],
+        has_login_cidr_restriction: false,
+        authorization_mode: [0; 16],
+        authenticated_via_scoped_token: false,
+        api_token_uuid: [0; 37],
+        authentication_method: [0; 24],
+    };
+    let mut auth_enabled: bool = g_config.web_auth_enabled;
+    let mut can_read_metrics: bool =
+        !auth_enabled || !req.is_null() && httpd_check_action_access(req, &raw mut user) != 0;
+    let mut max_streams: ::core::ffi::c_int = if can_read_metrics as ::core::ffi::c_int != 0 {
+        metrics_get_max_streams()
+    } else {
+        0 as ::core::ffi::c_int
+    };
     let mut snaps: *mut stream_metrics_t = ::core::ptr::null_mut::<stream_metrics_t>();
     let mut count: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     if max_streams > 0 as ::core::ffi::c_int {
@@ -1934,17 +2021,33 @@ pub unsafe extern "C" fn handle_get_health(
             max_streams as size_t,
             ::core::mem::size_of::<stream_metrics_t>(),
         ) as *mut stream_metrics_t;
-        if !snaps.is_null() {
-            count = metrics_snapshot_all(snaps, max_streams);
+        if snaps.is_null() {
+            api_phase_end(&raw mut phase);
+            cJSON_Delete(health);
+            http_response_set_json_error(
+                res,
+                500 as ::core::ffi::c_int,
+                b"Failed to allocate runtime metrics snapshot\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+            );
+            return;
         }
+        count = metrics_snapshot_all(snaps, max_streams);
     }
     api_phase_end(&raw mut phase);
     phase = api_phase_begin(
         req,
         b"camera inventory authorization\0".as_ptr() as *const ::core::ffi::c_char,
     );
-    let mut authorization_result: ::core::ffi::c_int =
-        filter_authorized_stream_metrics(req, snaps, &raw mut count);
+    let mut authorization_result: ::core::ffi::c_int = filter_authorized_stream_metrics(
+        if auth_enabled as ::core::ffi::c_int != 0 {
+            &raw mut user
+        } else {
+            ::core::ptr::null_mut::<user_t>()
+        },
+        snaps,
+        &raw mut count,
+    );
     api_phase_end(&raw mut phase);
     if authorization_result != 0 as ::core::ffi::c_int {
         free(snaps as *mut ::core::ffi::c_void);
@@ -2525,16 +2628,6 @@ unsafe extern "C" fn restart_web_server() -> bool {
     unsafe extern "C" {
         static mut http_server: http_server_handle_t;
     }
-    if http_server.is_null() {
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_ERROR,
-            LOG_COMPONENT.as_ptr(),
-            _log_stream_name,
-            b"Cannot restart web server: no server handle available\0".as_ptr()
-                as *const ::core::ffi::c_char,
-        );
-        return r#false != 0;
-    }
     let mut now: time_t = time(::core::ptr::null_mut::<time_t>());
     if now - g_last_restart_attempt < RESTART_COOLDOWN_SECONDS as time_t {
         _log_message_ctx(
@@ -2557,6 +2650,16 @@ unsafe extern "C" fn restart_web_server() -> bool {
         );
         return r#false != 0;
     }
+    pthread_mutex_lock(&raw mut g_restart_mutex);
+    if !g_health_thread_running
+        || is_shutdown_initiated() as ::core::ffi::c_int != 0
+        || !g_server_needs_restart
+        || http_server.is_null()
+        || is_web_server_thread_running() as ::core::ffi::c_int != 0
+    {
+        pthread_mutex_unlock(&raw mut g_restart_mutex);
+        return r#false != 0;
+    }
     g_last_restart_attempt = now;
     g_restart_attempts += 1;
     _log_message_ctx(
@@ -2575,8 +2678,29 @@ unsafe extern "C" fn restart_web_server() -> bool {
         b"Stopping web server before restart...\0".as_ptr() as *const ::core::ffi::c_char,
     );
     http_server_stop(http_server);
+    pthread_mutex_unlock(&raw mut g_restart_mutex);
     usleep(500000 as ::core::ffi::c_int as __useconds_t);
-    if http_server_start(http_server) != 0 as ::core::ffi::c_int {
+    pthread_mutex_lock(&raw mut g_restart_mutex);
+    if !g_health_thread_running
+        || is_shutdown_initiated() as ::core::ffi::c_int != 0
+        || !g_server_needs_restart
+    {
+        pthread_mutex_unlock(&raw mut g_restart_mutex);
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_WARN,
+            LOG_COMPONENT.as_ptr(),
+            _log_stream_name,
+            b"Aborting web server restart: shutdown/stop requested during restart delay\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        return r#false != 0;
+    }
+    let mut result: ::core::ffi::c_int = http_server_start(http_server);
+    if result == 0 as ::core::ffi::c_int {
+        g_server_needs_restart = r#false != 0;
+    }
+    pthread_mutex_unlock(&raw mut g_restart_mutex);
+    if result != 0 as ::core::ffi::c_int {
         _log_message_ctx(
             log_level_t::LOG_LEVEL_ERROR,
             LOG_COMPONENT.as_ptr(),
@@ -2591,9 +2715,6 @@ unsafe extern "C" fn restart_web_server() -> bool {
         _log_stream_name,
         b"Web server restarted successfully\0".as_ptr() as *const ::core::ffi::c_char,
     );
-    g_restart_attempts = 0 as ::core::ffi::c_int;
-    g_is_healthy = r#true != 0;
-    g_failed_health_checks = 0 as ::core::ffi::c_int;
     return r#true != 0;
 }
 unsafe extern "C" fn health_check_thread_func(
@@ -2661,7 +2782,26 @@ unsafe extern "C" fn health_check_thread_func(
                     );
                     g_server_needs_restart = r#true != 0;
                 }
-                if g_server_needs_restart {
+                let mut needs_restart: bool = g_server_needs_restart;
+                if event_loop_running {
+                    if needs_restart {
+                        _log_message_ctx(
+                            log_level_t::LOG_LEVEL_WARN,
+                            LOG_COMPONENT.as_ptr(),
+                            _log_stream_name,
+                            b"Restart requested but web event loop is still running; skipping in-process restart to avoid stopping a live listener\0"
+                                .as_ptr() as *const ::core::ffi::c_char,
+                        );
+                    } else if g_failed_health_checks >= 2 as ::core::ffi::c_int {
+                        _log_message_ctx(
+                            log_level_t::LOG_LEVEL_WARN,
+                            LOG_COMPONENT.as_ptr(),
+                            _log_stream_name,
+                            b"Health endpoint remains slow but the web event loop is alive; leaving the listener intact and retrying without an in-process restart\0"
+                                .as_ptr() as *const ::core::ffi::c_char,
+                        );
+                    }
+                } else if needs_restart {
                     _log_message_ctx(
                         log_level_t::LOG_LEVEL_WARN,
                         LOG_COMPONENT.as_ptr(),
@@ -2677,7 +2817,6 @@ unsafe extern "C" fn health_check_thread_func(
                             b"Web server restart succeeded\0".as_ptr()
                                 as *const ::core::ffi::c_char,
                         );
-                        g_server_needs_restart = r#false != 0;
                     } else {
                         _log_message_ctx(
                             log_level_t::LOG_LEVEL_ERROR,
@@ -2686,14 +2825,6 @@ unsafe extern "C" fn health_check_thread_func(
                             b"Web server restart failed\0".as_ptr() as *const ::core::ffi::c_char,
                         );
                     }
-                } else if g_failed_health_checks >= 2 as ::core::ffi::c_int {
-                    _log_message_ctx(
-                        log_level_t::LOG_LEVEL_WARN,
-                        LOG_COMPONENT.as_ptr(),
-                        _log_stream_name,
-                        b"Health endpoint remains slow but the web event loop is alive; leaving the listener intact and retrying without an in-process restart\0"
-                            .as_ptr() as *const ::core::ffi::c_char,
-                    );
                 }
             } else if g_restart_attempts > 0 as ::core::ffi::c_int {
                 _log_message_ctx(
@@ -2715,7 +2846,7 @@ unsafe extern "C" fn health_check_thread_func(
     );
     g_health_thread_running = r#false != 0;
     g_health_thread_exited = r#true != 0;
-    return NULL;
+    return NULL_0;
 }
 unsafe extern "C" fn reap_health_thread_locked() -> bool {
     if !g_health_thread_created {
@@ -2756,8 +2887,17 @@ pub unsafe extern "C" fn init_health_check_system() {
         pthread_mutex_unlock(&raw mut g_health_lifecycle_mutex);
         return;
     }
-    g_start_time = time(::core::ptr::null_mut::<time_t>());
-    g_last_health_check = g_start_time;
+    if ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+        &raw mut g_start_time_monotonic_initialized,
+    ) == 0
+        && clock_gettime(CLOCK_MONOTONIC, &raw mut g_start_time_monotonic)
+            == 0 as ::core::ffi::c_int
+    {
+        ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+            &raw mut g_start_time_monotonic_initialized,
+            1 as ::core::ffi::c_int,
+        );
+    }
     g_is_healthy = r#true != 0;
     g_failed_health_checks = 0 as ::core::ffi::c_int;
     g_total_requests = 0 as ::core::ffi::c_int;
@@ -2819,7 +2959,7 @@ pub unsafe extern "C" fn start_health_check_thread() {
             health_check_thread_func
                 as unsafe extern "C" fn(*mut ::core::ffi::c_void) -> *mut ::core::ffi::c_void,
         ),
-        NULL,
+        NULL_0,
     ) != 0 as ::core::ffi::c_int
     {
         _log_message_ctx(
@@ -2855,13 +2995,30 @@ unsafe extern "C" fn stop_health_thread_locked() {
     }
     let timeout_ms: ::core::ffi::c_int = 5000 as ::core::ffi::c_int;
     let poll_interval_ms: ::core::ffi::c_int = 50 as ::core::ffi::c_int;
-    let mut elapsed_ms: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while elapsed_ms < timeout_ms {
+    let mut start: timespec = timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    let mut now: timespec = timespec {
+        tv_sec: 0,
+        tv_nsec: 0,
+    };
+    let mut timed: bool = clock_gettime(CLOCK_MONOTONIC, &raw mut start) == 0 as ::core::ffi::c_int;
+    let mut waited: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    while waited < timeout_ms {
         if reap_health_thread_locked() {
             return;
         }
+        if timed as ::core::ffi::c_int != 0
+            && clock_gettime(CLOCK_MONOTONIC, &raw mut now) == 0 as ::core::ffi::c_int
+            && (now.tv_sec - start.tv_sec) * 1000 as __syscall_slong_t
+                + (now.tv_nsec - start.tv_nsec) / 1000000 as __syscall_slong_t
+                >= timeout_ms as ::core::ffi::c_long
+        {
+            break;
+        }
         usleep((poll_interval_ms * 1000 as ::core::ffi::c_int) as __useconds_t);
-        elapsed_ms += poll_interval_ms;
+        waited += poll_interval_ms;
     }
     if !reap_health_thread_locked() {
         _log_message_ctx(
@@ -2884,7 +3041,10 @@ pub unsafe extern "C" fn stop_health_check_thread() {
 pub unsafe extern "C" fn cleanup_health_check_system() {
     pthread_mutex_lock(&raw mut g_health_lifecycle_mutex);
     stop_health_thread_locked();
-    if !g_health_thread_created {
+    if g_health_thread_created {
+        pthread_mutex_lock(&raw mut g_restart_mutex);
+        pthread_mutex_unlock(&raw mut g_restart_mutex);
+    } else {
         g_is_healthy = r#false != 0;
         g_failed_health_checks = 0 as ::core::ffi::c_int;
         g_server_needs_restart = r#false != 0;
@@ -2933,7 +3093,9 @@ pub unsafe extern "C" fn check_server_restart_needed() -> bool {
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mark_server_for_restart() {
+    pthread_mutex_lock(&raw mut g_restart_mutex);
     g_server_needs_restart = r#true != 0;
+    pthread_mutex_unlock(&raw mut g_restart_mutex);
     _log_message_ctx(
         log_level_t::LOG_LEVEL_WARN,
         LOG_COMPONENT.as_ptr(),
@@ -2943,7 +3105,37 @@ pub unsafe extern "C" fn mark_server_for_restart() {
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn reset_server_restart_flag() {
+    pthread_mutex_lock(&raw mut g_restart_mutex);
     g_server_needs_restart = r#false != 0;
     g_restart_attempts = 0 as ::core::ffi::c_int;
+    pthread_mutex_unlock(&raw mut g_restart_mutex);
+}
+#[inline]
+unsafe extern "C" fn bsearch(
+    mut __key: *const ::core::ffi::c_void,
+    mut __base: *const ::core::ffi::c_void,
+    mut __nmemb: size_t,
+    mut __size: size_t,
+    mut __compar: __compar_fn_t,
+) -> *mut ::core::ffi::c_void {
+    let mut __p: *const ::core::ffi::c_void = ::core::ptr::null::<::core::ffi::c_void>();
+    let mut __comparison: ::core::ffi::c_int = 0;
+    while __nmemb != 0 {
+        __p = (__base as *const ::core::ffi::c_char)
+            .offset((__nmemb >> 1 as ::core::ffi::c_int).wrapping_mul(__size) as isize)
+            as *const ::core::ffi::c_void;
+        __comparison = Some(__compar.expect("non-null function pointer"))
+            .expect("non-null function pointer")(__key, __p);
+        if __comparison == 0 as ::core::ffi::c_int {
+            return __p as *mut ::core::ffi::c_void;
+        }
+        if __comparison > 0 as ::core::ffi::c_int {
+            __base = (__p as *const ::core::ffi::c_char).offset(__size as isize)
+                as *const ::core::ffi::c_void;
+            __nmemb = __nmemb.wrapping_sub(1);
+        }
+        __nmemb >>= 1 as ::core::ffi::c_int;
+    }
+    return NULL;
 }
 pub const __ATOMIC_SEQ_CST: ::core::ffi::c_int = 5 as ::core::ffi::c_int;

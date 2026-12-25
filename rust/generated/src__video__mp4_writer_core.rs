@@ -9,6 +9,7 @@ unsafe extern "C" {
     unsafe fn time(__timer: *mut time_t) -> time_t;
     unsafe fn stat(__file: *const ::core::ffi::c_char, __buf: *mut stat) -> ::core::ffi::c_int;
     unsafe fn __errno_location() -> *mut ::core::ffi::c_int;
+    unsafe fn ceil(__x: ::core::ffi::c_double) -> ::core::ffi::c_double;
     unsafe fn av_strerror(
         errnum: ::core::ffi::c_int,
         errbuf: *mut ::core::ffi::c_char,
@@ -47,6 +48,10 @@ unsafe extern "C" {
         end_time: time_t,
         size_bytes: uint64_t,
         is_complete: bool,
+    ) -> ::core::ffi::c_int;
+    unsafe fn get_recording_metadata_by_id(
+        id: uint64_t,
+        metadata: *mut recording_metadata_t,
     ) -> ::core::ffi::c_int;
     unsafe fn _log_message_ctx(
         level: log_level_t,
@@ -1550,6 +1555,33 @@ pub struct AVInputFormat {
     pub priv_class: *const AVClass,
     pub mime_type: *const ::core::ffi::c_char,
 }
+#[derive(Copy, Clone)]
+#[repr(C)]
+pub struct recording_metadata_t {
+    pub id: uint64_t,
+    pub stream_name: [::core::ffi::c_char; 64],
+    pub camera_uuid: [::core::ffi::c_char; 37],
+    pub file_path: [::core::ffi::c_char; 512],
+    pub storage_target_uuid: [::core::ffi::c_char; 37],
+    pub object_key: [::core::ffi::c_char; 512],
+    pub placement_reason: [::core::ffi::c_char; 64],
+    pub storage_policy_version: int64_t,
+    pub start_time: time_t,
+    pub end_time: time_t,
+    pub size_bytes: uint64_t,
+    pub width: ::core::ffi::c_int,
+    pub height: ::core::ffi::c_int,
+    pub fps: ::core::ffi::c_int,
+    pub codec: [::core::ffi::c_char; 16],
+    pub is_complete: bool,
+    pub playback_issue: [::core::ffi::c_char; 32],
+    pub trigger_type: [::core::ffi::c_char; 16],
+    pub protected: bool,
+    pub retention_override_days: ::core::ffi::c_int,
+    pub retention_tier: ::core::ffi::c_int,
+    pub disk_pressure_eligible: bool,
+    pub schedule_restricted: ::core::ffi::c_int,
+}
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
 pub struct log_level_t(pub ::core::ffi::c_uint);
@@ -1696,16 +1728,24 @@ impl recording_io_resource_t {
     pub const RECORDING_IO_RESOURCE_HLS: Self = Self(1);
     pub const RECORDING_IO_RESOURCE_COUNT: Self = Self(2);
 }
+pub const INT32_MAX: ::core::ffi::c_int = 2147483647 as ::core::ffi::c_int;
+pub const INT64_MAX: ::core::ffi::c_long = 9223372036854775807 as ::core::ffi::c_long;
 pub const AV_NOPTS_VALUE: int64_t = 0x8000000000000000 as ::core::ffi::c_ulong as int64_t;
 pub const AV_TIME_BASE: ::core::ffi::c_int = 1000000 as ::core::ffi::c_int;
+pub const AVERROR_INVALIDDATA: ::core::ffi::c_int = -((('I' as ::core::ffi::c_int
+    | ('N' as ::core::ffi::c_int) << 8 as ::core::ffi::c_int
+    | ('D' as ::core::ffi::c_int) << 16 as ::core::ffi::c_int)
+    as ::core::ffi::c_uint
+    | ('A' as ::core::ffi::c_int as ::core::ffi::c_uint) << 24 as ::core::ffi::c_int)
+    as ::core::ffi::c_int);
 pub const AV_ERROR_MAX_STRING_SIZE: ::core::ffi::c_int = 64 as ::core::ffi::c_int;
 pub const LOG_COMPONENT: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
 pub const _log_stream_name: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
-unsafe extern "C" fn flush_writer_audio(mut writer: *mut mp4_writer_t) {
+unsafe extern "C" fn flush_writer_audio(mut writer: *mut mp4_writer_t) -> ::core::ffi::c_int {
     if (*writer).audio.stream_idx < 0 as ::core::ffi::c_int
         || (*writer).audio.stream_idx as ::core::ffi::c_uint >= (*(*writer).output_ctx).nb_streams
     {
-        return;
+        return 0 as ::core::ffi::c_int;
     }
     let mut stream: *mut AVStream = *(*(*writer).output_ctx)
         .streams
@@ -1720,12 +1760,15 @@ unsafe extern "C" fn flush_writer_audio(mut writer: *mut mp4_writer_t) {
         while i < count {
             let mut packet: *mut AVPacket = *packets.offset(i as isize);
             (*packet).stream_index = (*stream).index;
-            if i == count - 1 as ::core::ffi::c_int
-                && padding > 0 as ::core::ffi::c_int
-                && (padding as int64_t) < (*packet).duration
-            {
-                (*packet).duration -= padding as int64_t;
-                (*(*stream).codecpar).trailing_padding = padding;
+            if i == count - 1 as ::core::ffi::c_int && padding > 0 as ::core::ffi::c_int {
+                let mut effective_padding: ::core::ffi::c_int = padding;
+                if effective_padding as int64_t > (*packet).duration {
+                    effective_padding = (*packet).duration as ::core::ffi::c_int;
+                }
+                if effective_padding > 0 as ::core::ffi::c_int {
+                    (*packet).duration -= effective_padding as int64_t;
+                    (*(*stream).codecpar).trailing_padding = effective_padding;
+                }
             }
             av_packet_rescale_ts(packet, (*packet).time_base, (*stream).time_base);
             ret = av_interleaved_write_frame((*writer).output_ctx, packet);
@@ -1756,6 +1799,7 @@ unsafe extern "C" fn flush_writer_audio(mut writer: *mut mp4_writer_t) {
             ret,
         );
     }
+    return ret;
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn mp4_writer_create(
@@ -1833,7 +1877,16 @@ pub unsafe extern "C" fn mp4_writer_create(
         &raw mut (*writer).output_dir as *mut ::core::ffi::c_char,
         '/' as ::core::ffi::c_int,
     );
-    if !last_slash.is_null() {
+    if last_slash.is_null() {
+        safe_strcpy(
+            &raw mut (*writer).output_dir as *mut ::core::ffi::c_char,
+            b".\0".as_ptr() as *const ::core::ffi::c_char,
+            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+            0 as size_t,
+        );
+    } else if last_slash == &raw mut (*writer).output_dir as *mut ::core::ffi::c_char {
+        (*writer).output_dir[1usize] = '\0' as ::core::ffi::c_char;
+    } else {
         *last_slash = '\0' as ::core::ffi::c_char;
     }
     pthread_mutex_init(
@@ -1959,7 +2012,10 @@ pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) -> ::co
     mp4_writer_stop_recording_thread(writer);
     if !(*writer).output_ctx.is_null() {
         if (*writer).is_initialized != 0 && !(*(*writer).output_ctx).pb.is_null() {
-            flush_writer_audio(writer);
+            let mut flush_ret: ::core::ffi::c_int = flush_writer_audio(writer);
+            if flush_ret < 0 as ::core::ffi::c_int && status == 0 as ::core::ffi::c_int {
+                status = flush_ret;
+            }
             let mut ret: ::core::ffi::c_int = av_write_trailer((*writer).output_ctx);
             if ret < 0 as ::core::ffi::c_int {
                 status = ret;
@@ -2079,6 +2135,20 @@ pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) -> ::co
         avformat_free_context((*writer).output_ctx);
         (*writer).output_ctx = ::core::ptr::null_mut::<AVFormatContext>();
     }
+    if !(*writer).reserved_output.is_null()
+        && (*writer).is_initialized == 0
+        && status == 0 as ::core::ffi::c_int
+    {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_WARN,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Recording stopped before muxer initialization: %s\0".as_ptr()
+                as *const ::core::ffi::c_char,
+            &raw mut (*writer).output_path as *mut ::core::ffi::c_char,
+        );
+        status = AVERROR_INVALIDDATA;
+    }
     let mut reserved_close: ::core::ffi::c_int =
         recording_file_close(&raw mut (*writer).reserved_output);
     if reserved_close < 0 as ::core::ffi::c_int {
@@ -2121,22 +2191,11 @@ pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) -> ::co
             },
             __glibc_reserved: [0; 3],
         };
-        let mut size_bytes: uint64_t = 0 as uint64_t;
-        let mut stat_ok: bool = stat(
+        if stat(
             &raw mut (*writer).output_path as *mut ::core::ffi::c_char,
             &raw mut st,
-        ) == 0 as ::core::ffi::c_int;
-        if stat_ok {
-            size_bytes = st.st_size as uint64_t;
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_INFO,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"Final file size for %s: %llu bytes\0".as_ptr() as *const ::core::ffi::c_char,
-                &raw mut (*writer).output_path as *mut ::core::ffi::c_char,
-                size_bytes as ::core::ffi::c_ulonglong,
-            );
-        } else {
+        ) != 0 as ::core::ffi::c_int
+        {
             let mut stat_error: ::core::ffi::c_int = *__errno_location();
             recording_io_report_failure(
                 recording_io_resource_t::RECORDING_IO_RESOURCE_RECORDING,
@@ -2151,66 +2210,111 @@ pub unsafe extern "C" fn mp4_writer_close(mut writer: *mut mp4_writer_t) -> ::co
                 &raw mut (*writer).output_path as *mut ::core::ffi::c_char,
                 strerror(stat_error),
             );
-        }
-        let mut end_time: time_t = if stat_ok as ::core::ffi::c_int != 0 {
-            st.st_mtim.tv_sec
-        } else {
-            time(::core::ptr::null_mut::<time_t>())
-        };
-        let mut dur: ::core::ffi::c_double = get_mp4_file_duration_seconds(
-            &raw mut (*writer).output_path as *mut ::core::ffi::c_char,
-        );
-        if dur >= 0.0f64 {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_INFO,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"Actual MP4 duration for %s: %.1f s; end_time=%ld (from st.st_mtime)\0".as_ptr()
-                    as *const ::core::ffi::c_char,
-                &raw mut (*writer).output_path as *mut ::core::ffi::c_char,
-                dur,
-                end_time,
-            );
-        } else {
+            status = -stat_error;
+        } else if st.st_size <= 0 as __off_t {
             _log_message_ctx(
                 log_level_t::LOG_LEVEL_WARN,
                 LOG_COMPONENT,
                 _log_stream_name,
-                b"Could not read duration from '%s'; using %s end_time=%ld\0".as_ptr()
-                    as *const ::core::ffi::c_char,
+                b"Leaving empty recording incomplete: %s\0".as_ptr() as *const ::core::ffi::c_char,
                 &raw mut (*writer).output_path as *mut ::core::ffi::c_char,
-                if stat_ok as ::core::ffi::c_int != 0 {
-                    b"st.st_mtime\0".as_ptr() as *const ::core::ffi::c_char
-                } else {
-                    b"wall-clock\0".as_ptr() as *const ::core::ffi::c_char
-                },
-                end_time,
             );
-        }
-        update_recording_metadata(
-            (*writer).current_recording_id,
-            end_time,
-            size_bytes,
-            r#true != 0,
-        );
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"Marked recording (ID: %llu) as complete (dur=%.1fs, size=%llu bytes)\0".as_ptr()
-                as *const ::core::ffi::c_char,
-            (*writer).current_recording_id as ::core::ffi::c_ulonglong,
-            if dur >= 0 as ::core::ffi::c_int as ::core::ffi::c_double {
-                dur
+            status = AVERROR_INVALIDDATA;
+        } else {
+            let mut size_bytes: uint64_t = st.st_size as uint64_t;
+            let mut end_time: time_t = st.st_mtim.tv_sec;
+            let mut dur: ::core::ffi::c_double = get_mp4_file_duration_seconds(
+                &raw mut (*writer).output_path as *mut ::core::ffi::c_char,
+            );
+            if dur < 0 as ::core::ffi::c_int as ::core::ffi::c_double {
+                _log_message_ctx(
+                    log_level_t::LOG_LEVEL_ERROR,
+                    LOG_COMPONENT,
+                    _log_stream_name,
+                    b"Failed to probe duration for '%s'; leaving recording (ID: %llu) incomplete\0"
+                        .as_ptr() as *const ::core::ffi::c_char,
+                    &raw mut (*writer).output_path as *mut ::core::ffi::c_char,
+                    (*writer).current_recording_id as ::core::ffi::c_ulonglong,
+                );
+                status = AVERROR_INVALIDDATA;
             } else {
-                0.0f64
-            },
-            size_bytes as ::core::ffi::c_ulonglong,
-        );
-        update_stream_storage_cache_add_recording(
-            &raw mut (*writer).stream_name as *mut ::core::ffi::c_char,
-            size_bytes,
-        );
+                let mut metadata: recording_metadata_t = recording_metadata_t {
+                    id: 0,
+                    stream_name: [0; 64],
+                    camera_uuid: [0; 37],
+                    file_path: [0; 512],
+                    storage_target_uuid: [0; 37],
+                    object_key: [0; 512],
+                    placement_reason: [0; 64],
+                    storage_policy_version: 0,
+                    start_time: 0,
+                    end_time: 0,
+                    size_bytes: 0,
+                    width: 0,
+                    height: 0,
+                    fps: 0,
+                    codec: [0; 16],
+                    is_complete: false,
+                    playback_issue: [0; 32],
+                    trigger_type: [0; 16],
+                    protected: false,
+                    retention_override_days: 0,
+                    retention_tier: 0,
+                    disk_pressure_eligible: false,
+                    schedule_restricted: 0,
+                };
+                if dur > 0 as ::core::ffi::c_int as ::core::ffi::c_double
+                    && get_recording_metadata_by_id(
+                        (*writer).current_recording_id,
+                        &raw mut metadata,
+                    ) == 0 as ::core::ffi::c_int
+                    && metadata.start_time > 0 as time_t
+                {
+                    let mut seconds: int64_t = ceil(dur) as int64_t;
+                    let mut max_time: int64_t = if ::core::mem::size_of::<time_t>() == 4usize {
+                        INT32_MAX as int64_t
+                    } else {
+                        INT64_MAX as int64_t
+                    };
+                    if seconds <= max_time - metadata.start_time as int64_t {
+                        end_time = metadata.start_time + seconds as time_t;
+                    }
+                }
+                let mut metadata_ret: ::core::ffi::c_int = update_recording_metadata(
+                    (*writer).current_recording_id,
+                    end_time,
+                    size_bytes,
+                    r#true != 0,
+                );
+                if metadata_ret == 0 as ::core::ffi::c_int {
+                    _log_message_ctx(
+                        log_level_t::LOG_LEVEL_INFO,
+                        LOG_COMPONENT,
+                        _log_stream_name,
+                        b"Marked recording (ID: %llu) as complete (dur=%.1fs, size=%llu bytes)\0"
+                            .as_ptr() as *const ::core::ffi::c_char,
+                        (*writer).current_recording_id as ::core::ffi::c_ulonglong,
+                        dur,
+                        size_bytes as ::core::ffi::c_ulonglong,
+                    );
+                    update_stream_storage_cache_add_recording(
+                        &raw mut (*writer).stream_name as *mut ::core::ffi::c_char,
+                        size_bytes,
+                    );
+                } else {
+                    _log_message_ctx(
+                        log_level_t::LOG_LEVEL_ERROR,
+                        LOG_COMPONENT,
+                        _log_stream_name,
+                        b"Failed to mark recording (ID: %llu) complete; update result=%d\0".as_ptr()
+                            as *const ::core::ffi::c_char,
+                        (*writer).current_recording_id as ::core::ffi::c_ulonglong,
+                        metadata_ret,
+                    );
+                    status = metadata_ret;
+                }
+            }
+        }
     }
     if (*writer).is_rotating != 0 {
         _log_message_ctx(
