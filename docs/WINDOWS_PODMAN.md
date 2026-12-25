@@ -34,7 +34,7 @@ covers what to change.
 Open PowerShell **as Administrator**:
 
 ```powershell
-wsl --install
+wsl --install --no-distribution
 wsl --update
 ```
 
@@ -165,11 +165,15 @@ processors=4
 networkingMode=mirrored
 ```
 
-Then allow inbound connections through the Hyper-V firewall, in PowerShell **as
-Administrator**:
+Keep Hyper-V's default inbound policy restrictive, and add only the inbound rules
+LightNVR needs, in PowerShell **as Administrator**:
 
 ```powershell
-Set-NetFirewallHyperVVMSetting -Name '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -DefaultInboundAction Allow
+# Allow LightNVR Web UI/API
+New-NetFirewallHyperVRule -Name 'LightNVR-HTTP' -DisplayName 'LightNVR HTTP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8080
+
+# If you expose RTSP from LightNVR, allow that too
+New-NetFirewallHyperVRule -Name 'LightNVR-RTSP' -DisplayName 'LightNVR RTSP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8554
 ```
 
 Restart WSL for both to take effect:
@@ -184,12 +188,17 @@ podman machine start
 If mirrored mode causes trouble (it can interact badly with some VPN clients), stay on
 the default NAT mode and forward the web port from the host:
 
+Open **PowerShell as Administrator** for this step.
+
 ```powershell
 netsh interface portproxy add v4tov4 listenport=8080 listenaddress=0.0.0.0 connectport=8080 connectaddress=127.0.0.1
 New-NetFirewallRule -DisplayName "LightNVR Web UI" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow
 ```
 
-Repeat for any other port you need to expose (8554 RTSP, 8555 WebRTC).
+Repeat `netsh interface portproxy` only for other **TCP** ports you need (for example,
+RTSP on 8554 and TCP 8555). `portproxy` does **not** forward UDP, so it will not expose
+WebRTC UDP on 8555. If you need UDP/WebRTC reachability, use **Option A (mirrored
+networking)** instead (or another UDP-capable forwarding solution).
 With NAT, **ONVIF auto-discovery by multicast will not work** — see
 [Adding cameras](#7-adding-cameras).
 
@@ -203,7 +212,7 @@ Replace `192.168.1.0/24` with your actual camera network and set your timezone:
 podman run -d `
   --name lightnvr `
   --restart always `
-  -p 8080:8080 `
+  -p 127.0.0.1:8080:8080 `
   -p 8554:8554 `
   -p 8555:8555 `
   -p 8555:8555/udp `
@@ -226,9 +235,9 @@ podman logs -f lightnvr
 Then open **http://localhost:8080**.
 
 > **Change the password immediately.** The container ships with `admin` / `admin` and the
-> web server binds to `0.0.0.0`. Once you expose port 8080 to your LAN, those credentials
-> are all that stands in front of your cameras. LightNVR makes you replace it
-> on first login; do that before exposing the port.
+> web server binds to `0.0.0.0`. Keep the initial mapping on `127.0.0.1` only, complete
+> first login, and verify the password change before exposing port 8080 to your LAN.
+> Those credentials are all that stands in front of your cameras until you replace them.
 
 ### Ports, and which ones you actually need
 
