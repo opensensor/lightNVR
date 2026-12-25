@@ -459,7 +459,7 @@ playback_limit = 200
 
 ### In-process LiteRT Engine
 
-Available in builds configured with `-DENABLE_LITERT=ON` (see [BUILD.md](BUILD.md)). Streams whose model path ends in `.tflite` run through this engine instead of an external API. Labels are read from a `<model>.labels.txt` file next to the model. Each line corresponds to a class ID, starting at zero. Blank lines keep their position and use `class_<id>`.
+Available in builds configured with `-DENABLE_LITERT=ON` (see [BUILD.md](BUILD.md)). Streams whose model path ends in `.tflite` are candidates for this engine instead of an external API, but the model must match the engine contract: exactly one NHWC input tensor shaped `[1,H,W,3]` and exactly one end-to-end output tensor shaped `[1,N,6]` containing `(x1,y1,x2,y2,confidence,class_id)`. Supported tensor types are `float32`, `uint8`, or `int8` for input/output. A `.tflite` extension alone is not sufficient; incompatible models (including raw YOLO exports that do not provide this output layout) are rejected at initialization. Labels are read from a `<model>.labels.txt` file next to the model. Each line corresponds to a class ID, starting at zero. Blank lines keep their position and use `class_<id>`.
 
 To specify bounding box units for a model such as `camera.tflite`, put the single word
 `normalized` (fractions of the input dimensions) or `pixels` (model input pixels)
