@@ -1484,8 +1484,16 @@ int start_unified_detection_thread(const char *stream_name, const char *model_pa
         return -1;
     }
 
+    const char *safe_model_path = ctx->model_path;
+    char redacted_model_path[1024];
+    if (safe_model_path && is_http_url(safe_model_path)) {
+        if (redact_url_for_logging(safe_model_path, redacted_model_path, sizeof(redacted_model_path)) == 0) {
+            safe_model_path = redacted_model_path;
+        }
+    }
+
     log_info("Started unified detection thread for stream %s (model=%s, threshold=%.2f, interval=%d, pre-buffer=%ds, post-buffer=%ds, segment=%ds)",
-             stream_name, ctx->model_path, ctx->detection_threshold, ctx->detection_interval,
+             stream_name, safe_model_path ? safe_model_path : "(null)", ctx->detection_threshold, ctx->detection_interval,
              ctx->pre_buffer_seconds, ctx->post_buffer_seconds, ctx->segment_duration);
     pthread_mutex_unlock(&contexts_mutex);
 
