@@ -525,6 +525,28 @@ static void test_writer_close_uses_catalog_start_and_media_duration(void) {
                             scalar("SELECT end_time FROM recordings WHERE id=?", id));
 }
 
+static bool fail_next_write;
+int __real_mp4_writer_write_packet(mp4_writer_t *, const AVPacket *, const AVStream *);
+int __wrap_mp4_writer_write_packet(mp4_writer_t *writer, const AVPacket *pkt,
+                                   const AVStream *stream) {
+    if (fail_next_write) {
+        fail_next_write = false;
+        return AVERROR(ENOSPC);
+    }
+    return __real_mp4_writer_write_packet(writer, pkt, stream);
+}
+
+static void test_live_write_failure_returns_to_buffering(void) {
+    uint64_t id = start_test_clip();
+    fail_next_write = true;
+    int ret = process_packet(ctx, video_packets[cursor]);
+    TEST_ASSERT_LESS_THAN_INT(0, ret);
+    TEST_ASSERT_EQUAL_INT(UDT_STATE_BUFFERING, state());
+    TEST_ASSERT_NULL(ctx->mp4_writer);
+    TEST_ASSERT_EQUAL_UINT64(0, ctx->current_recording_id);
+    assert_no_completion(id);
+}
+
 static void test_failed_output_is_not_complete(void) {
     uint64_t id = start_test_clip();
     /* AVIO retains the first write error through trailer and close. */
@@ -1213,6 +1235,7 @@ int main(void) {
     RUN_TEST(test_main_detection_revives_post_buffer);
     RUN_TEST(test_completed_size_includes_muxer_flush);
     RUN_TEST(test_writer_close_uses_catalog_start_and_media_duration);
+    RUN_TEST(test_live_write_failure_returns_to_buffering);
     RUN_TEST(test_failed_output_is_not_complete);
     RUN_TEST(test_failed_catalog_update_keeps_media_without_completion);
     RUN_TEST(test_ignored_catalog_update_is_not_complete);

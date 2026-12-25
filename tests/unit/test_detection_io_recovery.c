@@ -10,7 +10,7 @@
  * pulled in: these definitions satisfy its public symbols too. */
 #include "../../src/video/unified_detection_thread.c"
 
-typedef enum { STALL_OPEN, STALL_PROBE, STALL_READ, EMPTY_READ, REPEATED_EOF, EMPTY_VIDEO, AUDIO_ONLY, NO_FRAME, DECODER_EOF, REAL_IO } stall_stage_t;
+typedef enum { STALL_OPEN, STALL_PROBE, STALL_READ, EMPTY_READ, REPEATED_EOF, EMPTY_VIDEO, EMPTY_BURST, AUDIO_ONLY, NO_FRAME, DECODER_EOF, REAL_IO } stall_stage_t;
 static stall_stage_t stage;
 static unified_detection_ctx_t *test_ctx;
 static int opens, reads, interrupted;
@@ -109,6 +109,12 @@ int __wrap_avformat_find_stream_info(AVFormatContext *input, AVDictionary **opts
 int __wrap_av_read_frame(AVFormatContext *input, AVPacket *pkt) {
     ++reads;
     if (stage == REPEATED_EOF) return AVERROR_EOF;
+    if (stage == EMPTY_BURST) {
+        if (reads > 5) stop_readers();
+        clock_offset += 2LL * AV_TIME_BASE;
+        pkt->size = 0;
+        return 0;
+    }
     if (stage == EMPTY_VIDEO || stage == AUDIO_ONLY || stage == NO_FRAME || stage == DECODER_EOF) {
         if (reads > 2) stop_readers();
         clock_offset += 6LL * AV_TIME_BASE;
@@ -137,7 +143,7 @@ int __wrap_avcodec_send_packet(AVCodecContext *decoder, const AVPacket *pkt) {
 
 int __real_av_usleep(unsigned usec);
 int __wrap_av_usleep(unsigned usec) {
-    if (stage != REPEATED_EOF) return __real_av_usleep(usec);
+    if (stage != REPEATED_EOF && stage != EMPTY_BURST) return __real_av_usleep(usec);
     backoff_us += usec;
     return 0;
 }
@@ -200,6 +206,12 @@ static void check_secondary_reconnect(stall_stage_t scenario, int expected_reads
     TEST_ASSERT_EQUAL_INT(expected_reads, reads);
     TEST_ASSERT_EQUAL_INT(2, opens);
     TEST_ASSERT_EQUAL_INT(0, atomic_load(&test_ctx->detection_stream_connected));
+}
+
+static void test_secondary_empty_burst_yields_without_resetting_deadline(void) {
+    backoff_us = 0;
+    check_secondary_reconnect(EMPTY_BURST, 5);
+    TEST_ASSERT_EQUAL_UINT(BASE_RECONNECT_DELAY_MS * 1000 + 10000, backoff_us);
 }
 
 static void test_secondary_empty_video(void) { check_secondary_reconnect(EMPTY_VIDEO, 2); }
@@ -338,6 +350,7 @@ int main(void) {
     RUN_TEST(test_secondary_probe_reconnects);
     RUN_TEST(test_secondary_read_reconnects);
     RUN_TEST(test_secondary_backoff_survives_empty_connections);
+    RUN_TEST(test_secondary_empty_burst_yields_without_resetting_deadline);
     RUN_TEST(test_secondary_empty_video);
     RUN_TEST(test_secondary_audio_only);
     RUN_TEST(test_secondary_no_decoded_frames);

@@ -134,7 +134,10 @@ static int connect_to_stream(unified_detection_ctx_t *ctx);
 static void disconnect_from_stream(unified_detection_ctx_t *ctx);
 static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt);
 static int udt_start_recording(unified_detection_ctx_t *ctx);
-static int udt_stop_recording(unified_detection_ctx_t *ctx);
+static int udt_finish_recording(unified_detection_ctx_t *ctx, int write_status);
+static int udt_stop_recording(unified_detection_ctx_t *ctx) {
+    return udt_finish_recording(ctx, 0);
+}
 static int flush_prebuffer_to_recording(unified_detection_ctx_t *ctx);
 static uint64_t detection_link_recording_id(unified_detection_ctx_t *ctx);
 static bool should_annotate_continuous(unified_detection_ctx_t *ctx);
@@ -1088,6 +1091,7 @@ static void *detection_stream_thread_func(void *arg) {
         // Require decoded video progress, even when the demuxer keeps
         // returning corrupt packets. Arm the next window after inference.
         int64_t video_deadline_us = 0;
+        int skipped_reads = 0;
         while (atomic_load(&ctx->detection_stream_thread_running) && stream_ok) {
             if (!video_deadline_us) video_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
             ctx->detection_io_deadline_us = video_deadline_us;
@@ -1104,8 +1108,16 @@ static void *detection_stream_thread_func(void *arg) {
             // Sending an empty packet to FFmpeg can drain the decoder.
             if (pkt->stream_index != video_idx || !pkt->data || pkt->size <= 0) {
                 av_packet_unref(pkt);
+                // Bound tight loops without delaying every interleaved audio
+                // packet or extending the deadline for video progress.
+                if (++skipped_reads == 3) {
+                    skipped_reads = 0;
+                    if (atomic_load(&ctx->detection_stream_thread_running) &&
+                        !is_shutdown_initiated()) av_usleep(10000);
+                }
                 continue;
             }
+            skipped_reads = 0;
 
             time_t now = time(NULL);
             bool interval_elapsed = (now - last_check >= (time_t)ctx->detection_interval);
@@ -2533,7 +2545,13 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
 
                 // Only write if initialized
                 if (ctx->mp4_writer->is_initialized) {
-                    mp4_writer_write_packet(ctx->mp4_writer, pkt, input_stream);
+                    int write_ret = mp4_writer_write_packet(ctx->mp4_writer, pkt, input_stream);
+                    if (write_ret < 0) {
+                        // A clean trailer cannot undo a failed packet write.
+                        udt_finish_recording(ctx, write_ret);
+                        atomic_store(&ctx->state, UDT_STATE_BUFFERING);
+                        return -1;
+                    }
                 }
             }
         }
@@ -2832,7 +2850,7 @@ static int udt_start_recording(unified_detection_ctx_t *ctx) {
  * Stop recording - close MP4 writer and update database
  * No-op when no separate detection MP4 was created.
  */
-static int udt_stop_recording(unified_detection_ctx_t *ctx) {
+static int udt_finish_recording(unified_detection_ctx_t *ctx, int write_status) {
     if (!ctx) return -1;
 
     if (!ctx->mp4_writer) {
@@ -2850,6 +2868,7 @@ static int udt_stop_recording(unified_detection_ctx_t *ctx) {
     metrics_set_recording_active(ctx->stream_name, false);
     // The muxer can still append bytes or report a buffered write error on close.
     int status = mp4_writer_close(ctx->mp4_writer);
+    if (write_status < 0) status = write_status;
     ctx->mp4_writer = NULL;
     struct stat st;
     if (status < 0 || stat(ctx->current_recording_path, &st) != 0) {
