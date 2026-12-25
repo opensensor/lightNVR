@@ -1090,6 +1090,7 @@ static void *detection_stream_thread_func(void *arg) {
         int64_t video_deadline_us = 0;
         while (atomic_load(&ctx->detection_stream_thread_running) && stream_ok) {
             if (!video_deadline_us) video_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
+            if (!decode_deadline_us) decode_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
             ctx->detection_io_deadline_us = video_deadline_us;
             int rd = av_read_frame(fmt_ctx, pkt);
             bool timed_out = av_gettime_relative() >= video_deadline_us;
@@ -1106,7 +1107,6 @@ static void *detection_stream_thread_func(void *arg) {
                 av_packet_unref(pkt);
                 continue;
             }
-            video_deadline_us = 0;
 
             time_t now = time(NULL);
             bool interval_elapsed = (now - last_check >= (time_t)ctx->detection_interval);
@@ -1129,7 +1129,11 @@ static void *detection_stream_thread_func(void *arg) {
             }
             if (send_err < 0) continue;
 
+            bool got_decoded_frame = false;
             while (avcodec_receive_frame(dec_ctx, frame) == 0) {
+                got_decoded_frame = true;
+                video_deadline_us = 0;
+                decode_deadline_us = 0;
                 // A successful handshake alone does not prove the source works.
                 reconnect_delay_ms = BASE_RECONNECT_DELAY_MS;
                 now = time(NULL);
@@ -1138,7 +1142,12 @@ static void *detection_stream_thread_func(void *arg) {
 
                     /* Pure detection — no DB writes, no state changes here. */
                     detection_result_t result;
+                    int64_t detect_start_us = av_gettime_relative();
                     bool hit = detect_on_decoded_frame(ctx, frame, now, &result);
+                    int64_t detect_elapsed_us = av_gettime_relative() - detect_start_us;
+                    if (detect_elapsed_us > 0 && decode_deadline_us) {
+                        decode_deadline_us += detect_elapsed_us;
+                    }
 
                     if (hit) {
                         /* Write result + its frame time to the shared slot, then
@@ -1156,6 +1165,13 @@ static void *detection_stream_thread_func(void *arg) {
                     }
                 }
                 av_frame_unref(frame);
+            }
+
+            if (!got_decoded_frame && decode_deadline_us && av_gettime_relative() >= decode_deadline_us) {
+                log_warn("[%s] Detection stream thread: decode watchdog timeout, reconnecting",
+                         ctx->stream_name);
+                stream_ok = false;
+                break;
             }
         }
 
