@@ -784,15 +784,13 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         return true;
     };
 
-    bool in_pixels = e->box_coords == BoxCoords::Pixels;
     if (e->box_coords == BoxCoords::Auto) {
-        for (int i = 0; i < n && !in_pixels; ++i) {
-            Row row;
-            if (!read_candidate(i, row)) continue;
-            in_pixels = std::max({std::fabs(row.x1), std::fabs(row.y1),
-                                  std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f;
-        }
+        log_error("LiteRT: box coordinate units are ambiguous for %s; "
+                  "set model box coordinates explicitly (pixels or normalized)",
+                  e->canonical_path.c_str());
+        return -1;
     }
+    const bool in_pixels = (e->box_coords == BoxCoords::Pixels);
 
     int written = 0;
     for (int i = 0; i < n && written < MAX_DETECTIONS; ++i) {
