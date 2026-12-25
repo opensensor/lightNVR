@@ -1086,22 +1086,28 @@ static void *detection_stream_thread_func(void *arg) {
                      ctx->stream_name);
         }
 
+        // Keep one deadline across empty and non-video reads. Start a fresh
+        // window after processing video so inference time does not count as I/O.
+        int64_t video_deadline_us = 0;
         while (atomic_load(&ctx->detection_stream_thread_running) && stream_ok) {
-            ctx->detection_io_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
+            if (!video_deadline_us) video_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
+            ctx->detection_io_deadline_us = video_deadline_us;
             int rd = av_read_frame(fmt_ctx, pkt);
-            bool timed_out = av_gettime_relative() >= ctx->detection_io_deadline_us;
+            bool timed_out = av_gettime_relative() >= video_deadline_us;
             ctx->detection_io_deadline_us = 0;
             if (rd < 0 || timed_out) {
                 log_warn("[%s] Detection stream thread: %s, reconnecting",
-                         ctx->stream_name, timed_out ? "I/O deadline exceeded" : "read error");
+                         ctx->stream_name, timed_out ? "video read timeout" : "read error");
                 stream_ok = false;
                 break;
             }
 
-            if (pkt->stream_index != video_idx) {
+            // Sending an empty packet to FFmpeg can drain the decoder.
+            if (pkt->stream_index != video_idx || !pkt->data || pkt->size <= 0) {
                 av_packet_unref(pkt);
                 continue;
             }
+            video_deadline_us = 0;
 
             time_t now = time(NULL);
             bool interval_elapsed = (now - last_check >= (time_t)ctx->detection_interval);
@@ -1114,11 +1120,15 @@ static void *detection_stream_thread_func(void *arg) {
                 continue;
             }
 
-            if (avcodec_send_packet(dec_ctx, pkt) < 0) {
-                av_packet_unref(pkt);
-                continue;
-            }
+            int send_err = avcodec_send_packet(dec_ctx, pkt);
             av_packet_unref(pkt);
+            if (send_err == AVERROR_EOF) {
+                log_warn("[%s] Detection stream thread: decoder drained, reconnecting",
+                         ctx->stream_name);
+                stream_ok = false;
+                break;
+            }
+            if (send_err < 0) continue;
 
             while (avcodec_receive_frame(dec_ctx, frame) == 0) {
                 now = time(NULL);

@@ -10,7 +10,7 @@
  * pulled in: these definitions satisfy its public symbols too. */
 #include "../../src/video/unified_detection_thread.c"
 
-typedef enum { STALL_OPEN, STALL_PROBE, STALL_READ, EMPTY_READ, REAL_IO } stall_stage_t;
+typedef enum { STALL_OPEN, STALL_PROBE, STALL_READ, EMPTY_READ, EMPTY_VIDEO, AUDIO_ONLY, DECODER_EOF, REAL_IO } stall_stage_t;
 static stall_stage_t stage;
 static unified_detection_ctx_t *test_ctx;
 static int opens, reads, interrupted;
@@ -100,8 +100,14 @@ int __wrap_avformat_find_stream_info(AVFormatContext *input, AVDictionary **opts
 }
 
 int __wrap_av_read_frame(AVFormatContext *input, AVPacket *pkt) {
-    (void)pkt;
     ++reads;
+    if (stage == EMPTY_VIDEO || stage == AUDIO_ONLY || stage == DECODER_EOF) {
+        if (reads > 2) stop_readers();
+        clock_offset += 6LL * AV_TIME_BASE;
+        if (stage != EMPTY_VIDEO && av_new_packet(pkt, 1) < 0) return AVERROR(ENOMEM);
+        pkt->stream_index = stage == AUDIO_ONLY ? 1 : 0;
+        return 0;
+    }
     if (reads > 1) stop_readers();
     if (stage == EMPTY_READ) {
         atomic_store(&test_ctx->last_packet_time, time(NULL) - MAX_PACKET_TIMEOUT_SEC);
@@ -109,6 +115,12 @@ int __wrap_av_read_frame(AVFormatContext *input, AVPacket *pkt) {
         return 0;
     }
     return stall(input);
+}
+
+int __real_avcodec_send_packet(AVCodecContext *decoder, const AVPacket *pkt);
+int __wrap_avcodec_send_packet(AVCodecContext *decoder, const AVPacket *pkt) {
+    if (stage == DECODER_EOF) return AVERROR_EOF;
+    return __real_avcodec_send_packet(decoder, pkt);
 }
 
 void setUp(void) {
@@ -162,6 +174,18 @@ static void assert_recovers(stall_stage_t stalled_stage, bool secondary) {
         TEST_ASSERT_NULL(strstr(probe_error, "rtsp://"));
     }
 }
+
+static void check_secondary_reconnect(stall_stage_t scenario, int expected_reads) {
+    stage = scenario;
+    detection_stream_thread_func(test_ctx);
+    TEST_ASSERT_EQUAL_INT(expected_reads, reads);
+    TEST_ASSERT_EQUAL_INT(2, opens);
+    TEST_ASSERT_EQUAL_INT(0, atomic_load(&test_ctx->detection_stream_connected));
+}
+
+static void test_secondary_empty_video(void) { check_secondary_reconnect(EMPTY_VIDEO, 2); }
+static void test_secondary_audio_only(void) { check_secondary_reconnect(AUDIO_ONLY, 2); }
+static void test_secondary_decoder_eof(void) { check_secondary_reconnect(DECODER_EOF, 1); }
 
 static void test_empty_packets_trigger_reconnect(void) {
     stage = EMPTY_READ;
@@ -275,6 +299,9 @@ int main(void) {
     RUN_TEST(test_secondary_open_reconnects);
     RUN_TEST(test_secondary_probe_reconnects);
     RUN_TEST(test_secondary_read_reconnects);
+    RUN_TEST(test_secondary_empty_video);
+    RUN_TEST(test_secondary_audio_only);
+    RUN_TEST(test_secondary_decoder_eof);
     RUN_TEST(test_probe_cancellation_is_not_reported_as_success);
     RUN_TEST(test_clock_fps_is_replaced_in_health_metrics);
     RUN_TEST(test_proxy_nominal_fps_is_refined_in_health_metrics);
