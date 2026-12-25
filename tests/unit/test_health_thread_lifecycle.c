@@ -8,7 +8,6 @@ static pthread_mutex_t probe_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t probe_cond = PTHREAD_COND_INITIALIZER;
 static bool probe_entered, release_probe, interval_entered;
 static bool restart_delay_entered, release_restart, listener_started, restart_interval_entered;
-static bool sleep_wait_call_started;
 static bool fail_create, fast_stop;
 static unsigned creates, joins;
 static atomic_int server_restarts;
@@ -60,18 +59,24 @@ int __wrap_usleep(useconds_t duration) {
 void __real_interruptible_sleep_wait(interruptible_sleep_t *sleep, int seconds);
 void __wrap_interruptible_sleep_wait(interruptible_sleep_t *sleep, int seconds) {
     pthread_mutex_lock(&probe_mutex);
-    if (listener_started) {
-        seconds = 3600;
-        restart_interval_entered = true;
-    }
-    sleep_wait_call_started = true;
-    pthread_cond_broadcast(&probe_cond);
+    if (listener_started) seconds = 3600;
     pthread_mutex_unlock(&probe_mutex);
     __real_interruptible_sleep_wait(sleep, seconds);
-    pthread_mutex_lock(&probe_mutex);
-    interval_entered = true;
-    pthread_cond_broadcast(&probe_cond);
-    pthread_mutex_unlock(&probe_mutex);
+}
+
+// Signal while the worker holds the sleep mutex. The stop path must acquire
+// that mutex, so it cannot wake the worker before the timed wait releases it.
+int __real_pthread_cond_timedwait(pthread_cond_t *, pthread_mutex_t *, const struct timespec *);
+int __wrap_pthread_cond_timedwait(pthread_cond_t *cond, pthread_mutex_t *mutex,
+                                  const struct timespec *deadline) {
+    if (cond == &g_health_wake.cond) {
+        pthread_mutex_lock(&probe_mutex);
+        interval_entered = true;
+        if (listener_started) restart_interval_entered = true;
+        pthread_cond_broadcast(&probe_cond);
+        pthread_mutex_unlock(&probe_mutex);
+    }
+    return __real_pthread_cond_timedwait(cond, mutex, deadline);
 }
 CURLcode __wrap_curl_easy_perform(CURL *curl) {
     (void)curl;
