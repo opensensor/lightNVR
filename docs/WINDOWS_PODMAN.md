@@ -174,6 +174,10 @@ New-NetFirewallHyperVRule -Name 'LightNVR-HTTP' -DisplayName 'LightNVR HTTP' -Di
 
 # If you expose RTSP from LightNVR, allow that too
 New-NetFirewallHyperVRule -Name 'LightNVR-RTSP' -DisplayName 'LightNVR RTSP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8554
+
+# If you use WebRTC from LightNVR, allow signaling/media on 8555 (TCP + UDP)
+New-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-TCP' -DisplayName 'LightNVR WebRTC TCP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8555
+New-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-UDP' -DisplayName 'LightNVR WebRTC UDP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol UDP -LocalPorts 8555
 ```
 
 Restart WSL for both to take effect:
@@ -188,11 +192,19 @@ podman machine start
 If mirrored mode causes trouble (it can interact badly with some VPN clients), stay on
 the default NAT mode and forward the web port from the host:
 
-Open **PowerShell as Administrator** for this step.
+Do **not** enable external forwarding yet. First complete [6. Run LightNVR](#6-run-lightnvr),
+sign in on `http://127.0.0.1:8080`, and change the default `admin/admin` credentials.
+
+After the password is changed, open **PowerShell as Administrator** and add a scoped
+port proxy + firewall rule for your trusted LAN only:
 
 ```powershell
-netsh interface portproxy add v4tov4 listenport=8080 listenaddress=0.0.0.0 connectport=8080 connectaddress=127.0.0.1
-New-NetFirewallRule -DisplayName "LightNVR Web UI" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow
+# Replace these with values for your environment
+$ListenAddress = "192.168.1.10"      # Host interface IP to expose (not 0.0.0.0)
+$TrustedSubnet = "192.168.1.0/24"    # Only clients from this subnet can connect
+
+netsh interface portproxy add v4tov4 listenport=8080 listenaddress=$ListenAddress connectport=8080 connectaddress=127.0.0.1
+New-NetFirewallRule -DisplayName "LightNVR Web UI (Private LAN)" -Direction Inbound -Protocol TCP -LocalPort 8080 -Profile Private -RemoteAddress $TrustedSubnet -Action Allow
 ```
 
 Repeat `netsh interface portproxy` only for other **TCP** ports you need (for example,
@@ -225,6 +237,26 @@ podman run -d `
 
 (Those are PowerShell backticks for line continuation, not quotes. In CMD, use `^`, or
 just put it all on one line.)
+
+The `-p 127.0.0.1:8080:8080` mapping keeps the web UI local-only for first start. After
+you change the default password, recreate the container with a non-loopback bind if you
+want LAN access:
+
+```powershell
+podman rm -f lightnvr
+podman run -d `
+  --name lightnvr `
+  --restart always `
+  -p 8080:8080 `
+  -p 8554:8554 `
+  -p 8555:8555 `
+  -p 8555:8555/udp `
+  -v lightnvr-config:/etc/lightnvr `
+  -v lightnvr-data:/var/lib/lightnvr/data `
+  -e TZ=America/New_York `
+  -e LIGHTNVR_ONVIF_NETWORK=192.168.1.0/24 `
+  ghcr.io/opensensor/lightnvr:latest
+```
 
 Watch it come up:
 
@@ -259,12 +291,16 @@ Then open **http://localhost:8080**.
 
 `LIGHTNVR_ONVIF_NETWORK` is what makes discovery work from inside a container. LightNVR
 sweeps that CIDR range with unicast probes, which crosses NAT fine — this is why it is set
-in the run command above. It falls back to multicast WS-Discovery, and *that* part only
-works in mirrored networking mode.
+in the run command above, and why it should be set correctly in both NAT and mirrored mode.
+LightNVR can also use multicast WS-Discovery, but mirrored WSL networking alone does not
+make multicast discovery work through Podman's default isolated container network.
+Multicast discovery requires an additional multicast-capable container networking setup.
 
 So:
 
-- **Mirrored mode** — discovery works both ways. Use **Settings → ONVIF Discovery**.
+- **Mirrored mode** — keep `LIGHTNVR_ONVIF_NETWORK` set and use **Settings → ONVIF Discovery**.
+  Unicast sweep remains the reliable path unless you also configure multicast-capable
+  container networking.
 - **NAT mode** — set `LIGHTNVR_ONVIF_NETWORK` to the right subnet and discovery still
   works via the unicast sweep. If a camera does not appear, add it manually by RTSP URL.
 
@@ -337,6 +373,7 @@ Description=LightNVR
 
 [Container]
 Image=ghcr.io/opensensor/lightnvr:latest
+ContainerName=lightnvr
 AutoUpdate=registry
 PublishPort=8080:8080
 PublishPort=8554:8554
