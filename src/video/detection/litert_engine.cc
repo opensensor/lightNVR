@@ -815,19 +815,31 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         return true;
     };
 
+    // Frame dimensions describe the resize, not the model's output units.
+    // Use the same size test during inference and emission.
+    auto pixel_sized = [](const Row &row) {
+        return std::max({std::fabs(row.x1), std::fabs(row.y1),
+                         std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f;
+    };
     bool in_pixels = e->box_coords == BoxCoords::Pixels;
     if (e->box_coords == BoxCoords::Auto) {
-        // Resolve units without per-frame candidate heuristics.
-        // If model input matches frame size exactly, treat coordinates as pixels.
-        // Otherwise, unit inference is ambiguous and must be configured explicitly.
-        if (e->input_w == w && e->input_h == h) {
-            in_pixels = true;
-        } else {
-            log_error("LiteRT: ambiguous box coordinate units in Auto mode (input=%dx%d, frame=%dx%d); "
-                      "set explicit box coordinate units in config/metadata",
-                      e->input_w, e->input_h, w, h);
-            return -1;
+        bool saw_large_box = false;
+        bool saw_normalized_candidate = false;
+        for (int i = 0; i < n && !in_pixels; ++i) {
+            Row row;
+            if (!read_candidate(i, row)) continue;
+            // A row wholly in padding or outside the image cannot establish
+            // pixel units for the other rows. Explicit sidecars bypass this guess.
+            if (pixel_sized(row)) {
+                saw_large_box = true;
+                in_pixels = map_to_frame(row.x1, row.y1, row.x2, row.y2);
+            } else {
+                saw_normalized_candidate = true;
+            }
         }
+        // If every candidate is pixel-sized, keep pixel units even when all
+        // boxes lie in padding. Scaling them again can invent visible boxes.
+        if (saw_large_box && !saw_normalized_candidate) in_pixels = true;
     }
 
     int written = 0;
@@ -838,6 +850,10 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         int cls = static_cast<int>(std::lround(clsf));
 
         if (!in_pixels) {
+            // In Auto, a large row here already failed pixel mapping. Scaling
+            // that padding-only outlier again can turn it into a full-frame hit.
+            // Explicit normalized models may intentionally extend off-image.
+            if (e->box_coords == BoxCoords::Auto && pixel_sized(row)) continue;
             x1 *= e->input_w; y1 *= e->input_h;
             x2 *= e->input_w; y2 *= e->input_h;
         }
