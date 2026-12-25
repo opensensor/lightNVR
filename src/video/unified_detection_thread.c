@@ -3264,9 +3264,12 @@ static bool detect_with_runtime_engines(unified_detection_ctx_t *ctx,
     bool onvif_triggered = false;
     for (int i = 0; i < ctx->engine_count; ++i) {
         stream_detection_engine_t *engine = &ctx->engines[i];
+        int effective_interval = (engine->interval_seconds > 0)
+                                 ? engine->interval_seconds
+                                 : DEFAULT_DETECTION_INTERVAL;
         if (!engine->enabled ||
             (ctx->engine_last_run[i] > 0 &&
-             now - ctx->engine_last_run[i] < engine->interval_seconds)) continue;
+             now - ctx->engine_last_run[i] < effective_interval)) continue;
         if (strcmp(engine->engine_type, "motion") == 0 ||
             strcmp(engine->engine_type, "object") == 0) {
             any_due_frame_engine = true;
