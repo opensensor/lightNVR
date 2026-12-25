@@ -7,7 +7,7 @@ ARG SQLITE_TGZ_SHA256=1d9c4569215c99f8e8e1c4a8aa405a89105de45bb1ce010a6bfba9dfa7
 ARG LIBUV_TGZ_SHA256=279f3f67a24bb9921fe999ca6cd5e332fade8d515873ef9ba054b70e70a31d9e
 ARG LLHTTP_TGZ_SHA256=956d68fbe263eecd774aadc4e8880fdb380526f712745ab4ee1402d251a3b362
 
-FROM alpine:3.24 AS builder
+FROM alpine:3.25 AS builder
 
 ARG SQLITE_YEAR
 ARG SQLITE_AUTOCONF_VERSION
@@ -19,7 +19,7 @@ ARG LLHTTP_TGZ_SHA256
 
 RUN apk add --no-cache \
     git cmake build-base pkgconfig \
-    ffmpeg-dev \
+    "ffmpeg-dev~9" \
     curl-dev \
     mbedtls-dev \
     cjson-dev \
@@ -83,14 +83,11 @@ RUN mkdir -p /etc/lightnvr /var/lib/lightnvr/data /var/log/lightnvr /var/run/lig
     ./scripts/install.sh --prefix=/ --without-systemd --without-ldconfig
 
 # Stage 2: Minimal runtime image
-FROM alpine:3.24 AS final
+FROM alpine:3.25 AS final
 
 # Install runtime dependencies
 RUN apk add --no-cache \
-    ffmpeg-libavformat \
-    ffmpeg-libavcodec \
-    ffmpeg-libswscale \
-    ffmpeg-libavfilter \
+    "ffmpeg~9" \
     libcurl \
     mbedtls \
     cjson \

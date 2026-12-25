@@ -34,10 +34,11 @@ sudo apt-get install -y \
 ```
 
 **Notes:**
-- **FFmpeg 7.1 or newer is required** (`libavcodec` ≥ 61, `libavformat` ≥ 61, `libavutil` ≥ 59,
-  `libswscale` ≥ 8, `libswresample` ≥ 5), tested up to FFmpeg 9.0. Debian 13 ships a compatible
-  version; Debian 12, Ubuntu 22.04, and Ubuntu 24.04 do not in standard repositories, so install
-  a newer FFmpeg (for example by building from source) there.
+- **FFmpeg 9.x is required**. The library ABI majors are 63 for `libavcodec` and
+  `libavformat`, 61 for `libavutil`, 10 for `libswscale`, 7 for `libswresample` and
+  12 for optional `libavfilter`. Debian sid supplies these packages. On Debian 13
+  and other systems with older libraries, use the [container](DOCKER.md) or install
+  FFmpeg 9.x separately. Keep headers, pkg-config files and runtime libraries together.
 - `libmbedtls-dev` is **required** for ONVIF and authentication.
 - `libmosquitto-dev` (≥ 2.0) and `libyaml-dev` are optional. Without them CMake prints a
   warning and builds without MQTT, or without go2rtc override validation.
@@ -83,7 +84,7 @@ sudo dnf install -y \
 ```
 
 **Notes:**
-- **FFmpeg 7.1 or newer is required**. If your Fedora/RHEL/CentOS repositories provide an older version, use a newer distribution/repository set or build FFmpeg from source, then ensure CMake can find matching `libav*` development headers/libraries.
+- **FFmpeg 9.x is required**. If your Fedora/RHEL/CentOS repositories lack 9.x, use a newer distribution/repository set or build FFmpeg from source, then ensure CMake can find matching `libav*` development headers/libraries.
 - `ffmpeg-devel` comes from RPM Fusion Free on Fedora-family systems.
 - `mbedtls-devel` is **required** for ONVIF support and authentication system (cryptographic functions).
 

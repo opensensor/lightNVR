@@ -50,7 +50,7 @@ sudo apt-get install -y \
 
 `libmbedtls-dev` is required for authentication and ONVIF; `libmosquitto-dev`
 and `libyaml-dev` are optional (without them CMake builds without MQTT or
-go2rtc override validation). FFmpeg 7.1 or newer is required.
+go2rtc override validation). FFmpeg 9.x is required.
 
 **Fedora/RHEL/CentOS:**
 ```bash

@@ -71,7 +71,7 @@ COPY --from=target-sysroot /opt/sysroot-export/ /opt/target-sysroot/
 # Install build dependencies including Node.js and target FFmpeg dev libraries.
 # Node.js comes from NodeSource so every Debian suite uses the Node 26 LTS
 # baseline used by the web toolchain.
-# sid ships Go 1.26+/FFmpeg 9.x; trixie ships Go 1.24+/FFmpeg 7.x.
+# The builder and runtime both require FFmpeg 9.x.
 #
 # ARMv7 is cross-compiled on the x86_64 runner. Compiling LiteRT/XNNPACK under
 # QEMU accounted for nearly three hours of each release; the target sysroot
@@ -414,13 +414,12 @@ ARG SQLITE_AUTOCONF_VERSION
 ENV DEBIAN_FRONTEND=noninteractive
 
 # Install only necessary runtime dependencies
-# ffmpeg pulls the correct versioned libavcodec/libavformat/libavutil/libswscale
-# for the target suite (e.g. libavcodec63 on sid, libavcodec61 on trixie)
 RUN apt-get update && apt-get install -y --no-install-recommends \
     ffmpeg \
     libcurl4t64 libmbedtls21 libmbedcrypto16 procps curl ca-certificates \
     libmosquitto1 \
     libyaml-0-2 tzdata sqlite3 && \
+    ffmpeg -version | grep -E '^ffmpeg version 9[.]' && \
     rm -rf /var/lib/apt/lists/*
 
 # Create directory structure

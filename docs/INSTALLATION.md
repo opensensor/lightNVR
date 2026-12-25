@@ -250,17 +250,10 @@ Pre-built packages are available from GitHub Releases.
 #### Downloading from GitHub Releases
 
 Visit the [LightNVR Releases page](https://github.com/opensensor/lightNVR/releases) and
-download the package matching **both** your architecture and your Debian suite. Assets are
-named `lightnvr_<version>_<suite>_<arch>.deb`, for example:
-
-```
-lightnvr_0.51.1_trixie_arm64.deb    # Debian 13 / Raspberry Pi OS (trixie), 64-bit
-lightnvr_0.51.1_sid_amd64.deb       # Debian unstable, x86-64
-lightnvr_0.51.1_trixie_armhf.deb    # 32-bit ARM
-```
-
-The suite matters: the packages link against that release's system libraries, so a `sid`
-package on a `trixie` system will fail to satisfy its dependencies.
+choose the Debian sid package for your architecture (`amd64`, `arm64` or `armhf`).
+Packages built from main require FFmpeg 9.x. For Debian 13 (Trixie), Raspberry Pi OS
+and Ubuntu with older system libraries, use the [container](DOCKER.md). Older
+releases may also list Trixie packages.
 
 From 0.47.3, each release also carries `lightnvr-rs_<version>_sid_amd64.deb`, the build
 generated from the same C sources as Rust (see [rust/README.md](../rust/README.md)). Install
@@ -269,14 +262,11 @@ one package or the other, not both.
 #### Debian/Ubuntu
 
 ```bash
-# Substitute the version, suite and architecture you need
-wget https://github.com/opensensor/lightNVR/releases/download/v0.51.1/lightnvr_0.51.1_trixie_arm64.deb
-
-# Install the package
-sudo dpkg -i lightnvr_0.51.1_trixie_arm64.deb
-
-# Install any missing dependencies
-sudo apt-get install -f
+# On Debian sid, substitute the release version you need.
+version=0.51.1
+package="lightnvr_${version}_sid_$(dpkg --print-architecture).deb"
+wget "https://github.com/opensensor/lightNVR/releases/download/v${version}/${package}"
+sudo apt install "./${package}"
 ```
 
 #### Other Distributions
@@ -285,6 +275,9 @@ Only `.deb` packages are published. On non-Debian systems, use
 [the container](DOCKER.md) or [build from source](#building-from-source).
 
 ## Platform-Specific Instructions
+
+Source builds require [FFmpeg 9.x development libraries](BUILD.md#prerequisites).
+Check your distribution's versions before installing the packages below.
 
 ### Debian/Ubuntu
 
@@ -437,10 +430,8 @@ section applies. In order of least to most effort:
 
 1. **Container** — `ghcr.io/opensensor/lightnvr` publishes `arm64` and `arm/v7`. See
    [DOCKER.md](DOCKER.md). This is the path most Pi users want.
-2. **`.deb` package** — prebuilt for `arm64` and `armhf` on the
-   [Releases](https://github.com/opensensor/lightNVR/releases) page, for both Debian
-   trixie (stable) and sid. Match the package to your OS release, not just the
-   architecture.
+2. **`.deb` package** — Debian sid users can download `arm64` and `armhf` builds
+   from the [Releases](https://github.com/opensensor/lightNVR/releases) page.
 3. **From source** — below. Worth it if you are developing, or on an OS release we do not
    package for.
 
@@ -474,6 +465,8 @@ Home Assistant has already dropped it.
 #### Building from source
 
 ##### Install dependencies
+
+The following commands assume a distribution with FFmpeg 9.x, such as Debian sid.
 
 ```bash
 sudo apt-get update

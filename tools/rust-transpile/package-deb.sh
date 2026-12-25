@@ -77,7 +77,7 @@ EOF
 # Depend on exactly the sonames the binary links (Debian names them <lib><soname>).
 needed="$(readelf -d "$binary" | sed -n 's/.*Shared library: \[\(.*\)\]$/\1/p')"
 soname_pkg() { printf '%s\n' "$needed" | sed -n "s/^$1\.so\.\([0-9.]*\)\$/$2\1/p" | head -n1; }
-deps=(ffmpeg)
+deps=('ffmpeg (>= 7:9)' 'ffmpeg (<< 7:10)')
 for lib in libavcodec libavformat libavutil libswscale libswresample libavfilter; do
   p="$(soname_pkg "$lib" "$lib")"
   [[ -n "$p" ]] || { echo "ERROR: lightnvr-rs does not link $lib" >&2; exit 1; }

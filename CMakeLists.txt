@@ -153,12 +153,14 @@ set(LIGHTNVR_INCLUDE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/include)
 
 # Find required packages
 find_package(PkgConfig REQUIRED)
+# FFmpeg 9.x ABI majors. Keep the upper bounds so a distribution upgrade
+# cannot silently move a release build to the next ABI.
 pkg_check_modules(FFMPEG REQUIRED IMPORTED_TARGET
-    libavcodec>=61
-    libavformat>=61
-    libavutil>=59
-    libswscale>=8
-    libswresample>=5)
+    libavcodec>=63 libavcodec<64
+    libavformat>=63 libavformat<64
+    libavutil>=61 libavutil<62
+    libswscale>=10 libswscale<11
+    libswresample>=7 libswresample<8)
 pkg_check_modules(SQLITE REQUIRED IMPORTED_TARGET sqlite3)
 pkg_check_modules(CURL REQUIRED IMPORTED_TARGET libcurl)
 option(ENABLE_S3_ARCHIVE "Enable S3 archive targets (requires libcurl 7.75+)" ON)
@@ -187,13 +189,13 @@ endif()
 option(ENABLE_AUDIO_FILTERS "Enable libavfilter audio filters (voice enhancement)" ON)
 option(ENABLE_AUDIO_DENOISE "Include the afftdn denoiser in voice enhancement" ${LIGHTNVR_OPTIONAL_FEATURE_DEFAULT})
 if(ENABLE_AUDIO_FILTERS)
-    pkg_check_modules(AVFILTER QUIET IMPORTED_TARGET libavfilter>=10)
+    pkg_check_modules(AVFILTER QUIET IMPORTED_TARGET libavfilter>=12 libavfilter<13)
     if(AVFILTER_FOUND)
-        message(STATUS "Found libavfilter: ${AVFILTER_VERSION} (denoise: ${ENABLE_AUDIO_DENOISE})")
+        message(STATUS "Found libavfilter: ${AVFILTER_libavfilter_VERSION} (denoise: ${ENABLE_AUDIO_DENOISE})")
         add_compile_definitions(LIGHTNVR_HAVE_AVFILTER=1
             LIGHTNVR_AUDIO_DENOISE=$<BOOL:${ENABLE_AUDIO_DENOISE}>)
     else()
-        message(WARNING "libavfilter >= 10 not found. Voice enhancement will be unavailable. Install libavfilter-dev to enable.")
+        message(WARNING "FFmpeg 9.x libavfilter (ABI 12) not found. Voice enhancement will be unavailable. Install libavfilter-dev to enable.")
         set(ENABLE_AUDIO_FILTERS OFF)
     endif()
 endif()

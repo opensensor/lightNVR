@@ -20,9 +20,18 @@ include_directories(
 
 # Find required packages
 find_package(PkgConfig REQUIRED)
-pkg_check_modules(FFMPEG REQUIRED libavcodec libavformat libavutil libswscale libswresample)
 pkg_check_modules(SQLITE REQUIRED sqlite3)
 pkg_check_modules(CURL REQUIRED libcurl)
+
+# Use the same FFmpeg targets as lightnvr so stale headers or mixed
+# runtime libraries are visible in both native CI suites.
+add_executable(test_ffmpeg_abi reliability/storage-fixtures/ffmpeg_abi_probe.c)
+target_link_libraries(test_ffmpeg_abi PRIVATE PkgConfig::FFMPEG)
+if(ENABLE_AUDIO_FILTERS)
+    target_link_libraries(test_ffmpeg_abi PRIVATE PkgConfig::AVFILTER)
+endif()
+add_test(NAME test_ffmpeg_abi COMMAND test_ffmpeg_abi)
+lightnvr_ci_test(test_ffmpeg_abi CI_UNIT CI_SANITIZER)
 
 # Check for MQTT library if MQTT is enabled
 if(ENABLE_MQTT)

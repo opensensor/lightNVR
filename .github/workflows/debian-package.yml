@@ -22,7 +22,7 @@ jobs:
 
   build-deb:
     needs: release-preflight
-    name: Build .deb (${{ matrix.debian_suite }}/${{ matrix.deb_arch }})
+    name: Build .deb (sid/${{ matrix.deb_arch }})
     runs-on: ${{ matrix.runner }}
     strategy:
       fail-fast: false
@@ -32,28 +32,12 @@ jobs:
           - runner: ubuntu-latest
             platform: linux/amd64
             deb_arch: amd64
-            debian_suite: sid
           - runner: ubuntu-24.04-arm
             platform: linux/arm64
             deb_arch: arm64
-            debian_suite: sid
           - runner: ubuntu-latest
             platform: linux/arm/v7
             deb_arch: armhf
-            debian_suite: sid
-          # Debian trixie (13/stable) builds
-          - runner: ubuntu-latest
-            platform: linux/amd64
-            deb_arch: amd64
-            debian_suite: trixie
-          - runner: ubuntu-24.04-arm
-            platform: linux/arm64
-            deb_arch: arm64
-            debian_suite: trixie
-          - runner: ubuntu-latest
-            platform: linux/arm/v7
-            deb_arch: armhf
-            debian_suite: trixie
 
     steps:
       - name: Checkout
@@ -90,7 +74,7 @@ jobs:
           load: true
           tags: lightnvr-pkg:local
           build-args: |
-            DEBIAN_SUITE=${{ matrix.debian_suite }}
+            DEBIAN_SUITE=sid
             DEB_BUILD=true
             GIT_COMMIT=${{ github.sha }}
 
@@ -98,8 +82,7 @@ jobs:
         run: |
           VERSION="${{ steps.version.outputs.version }}"
           DEB_ARCH="${{ matrix.deb_arch }}"
-          DEBIAN_SUITE="${{ matrix.debian_suite }}"
-          PKG_NAME="lightnvr_${VERSION}_${DEBIAN_SUITE}_${DEB_ARCH}"
+          PKG_NAME="lightnvr_${VERSION}_sid_${DEB_ARCH}"
           PKG_DIR="$(pwd)/pkg/${PKG_NAME}"
 
           # ── Directory structure ──────────────────────────────────────────────
@@ -227,19 +210,6 @@ jobs:
           LINKED_DEPS="$(scripts/deb-linked-deps.sh "${PKG_DIR}/usr/bin/lightnvr")"
           echo "Linked library dependencies: ${LINKED_DEPS}"
 
-          case "${DEBIAN_SUITE}" in
-            sid)
-              SUITE_NOTE="Note: This package targets Debian sid (unstable)."
-              ;;
-            trixie)
-              SUITE_NOTE="Note: This package targets Debian 13 trixie (stable)."
-              ;;
-            *)
-              echo "ERROR: Unknown Debian suite: ${DEBIAN_SUITE}"
-              exit 1
-              ;;
-          esac
-
           # ── DEBIAN/control ──────────────────────────────────────────────────
           INSTALLED_SIZE=$(du -sk "${PKG_DIR}" | cut -f1)
           cat > "${PKG_DIR}/DEBIAN/control" << CONTROL_EOF
@@ -248,7 +218,7 @@ jobs:
           Architecture: ${DEB_ARCH}
           Maintainer: OpenSensor <support@opensensor.io>
           Installed-Size: ${INSTALLED_SIZE}
-          Depends: ffmpeg, ${LINKED_DEPS}, libuv1t64, libsqlite3-0, libcurl4t64 | libcurl4, libmbedtls21, libmosquitto1, libcjson1, libyaml-0-2, procps, tzdata
+          Depends: ffmpeg (>= 7:9), ffmpeg (<< 7:10), ${LINKED_DEPS}, libuv1t64, libsqlite3-0, libcurl4t64 | libcurl4, libmbedtls21, libmosquitto1, libcjson1, libyaml-0-2, procps, tzdata
           Section: net
           Priority: optional
           Homepage: https://github.com/opensensor/lightNVR
@@ -259,7 +229,7 @@ jobs:
            Features: RTSP recording, WebRTC streaming (go2rtc), object detection
            (SOD), ONVIF discovery, MQTT integration, and a web-based UI.
            .
-           ${SUITE_NOTE} Ubuntu users are encouraged to
+           Note: This package targets Debian sid (unstable). Ubuntu users are encouraged to
            use the official Docker image (ghcr.io/opensensor/lightnvr).
           CONTROL_EOF
           sed -i 's/^          //' "${PKG_DIR}/DEBIAN/control"
@@ -322,7 +292,7 @@ jobs:
       - name: Upload .deb artifact
         uses: actions/upload-artifact@v7
         with:
-          name: deb-${{ matrix.debian_suite }}-${{ matrix.deb_arch }}
+          name: deb-sid-${{ matrix.deb_arch }}
           path: pkg/*.deb
           retention-days: 7
 

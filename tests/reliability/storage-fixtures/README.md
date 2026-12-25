@@ -30,10 +30,11 @@ to avoid mixing its clean-environment subprocess samples with the explicitly
 injected direct probe; ordinary scheduled health collection has its own native
 tests. Recording interruption/reconnect is covered by the separate T25/T27 work.
 
-`ffmpeg_abi_probe.c` checks compile-time versus linked FFmpeg major versions.
-Compile it with the same include/link selection as the native test build before
-qualifying media tests on hosts with multiple FFmpeg installations. A mismatch
-is an environment failure; a crashing mismatched build is not product evidence.
+Both native CI suites run `test_ffmpeg_abi` to check the FFmpeg 9.x headers
+against the loaded libraries. On hosts with multiple installations, run
+`cmake --build build --target test_ffmpeg_abi` and
+`ctest --test-dir build -V -R '^test_ffmpeg_abi$'` before qualifying media tests.
+Resolve any mismatch before interpreting the results.
 
 Commands from repository root:
 

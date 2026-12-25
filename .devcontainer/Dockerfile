@@ -1,4 +1,4 @@
-FROM ubuntu:24.04
+FROM debian:sid-slim
 
 ARG NODE_MAJOR=26
 
@@ -16,6 +16,9 @@ RUN apt-get update && apt-get install -y \
     cmake \
     libsqlite3-dev \
     pkg-config \
+    ffmpeg \
+    libavfilter-dev \
+    libswresample-dev \
     libavcodec-dev \
     libavformat-dev \
     libavutil-dev \
