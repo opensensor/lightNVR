@@ -233,7 +233,6 @@ podman run -d `
   --name lightnvr `
   --restart always `
   -p 127.0.0.1:8080:8080 `
-  -p 8554:8554 `
   -p 8555:8555 `
   -p 8555:8555/udp `
   -v lightnvr-config:/etc/lightnvr `
@@ -256,7 +255,6 @@ podman run -d `
   --name lightnvr `
   --restart always `
   -p 8080:8080 `
-  -p 8554:8554 `
   -p 8555:8555 `
   -p 8555:8555/udp `
   -v lightnvr-config:/etc/lightnvr `
@@ -386,7 +384,6 @@ Image=ghcr.io/opensensor/lightnvr:latest
 ContainerName=lightnvr
 AutoUpdate=registry
 PublishPort=8080:8080
-PublishPort=8554:8554
 PublishPort=8555:8555
 PublishPort=8555:8555/udp
 Volume=lightnvr-config:/etc/lightnvr
@@ -541,7 +538,6 @@ In PowerShell **as Administrator**, follow the option you used in step 5.
 
 ```powershell
 Remove-NetFirewallHyperVRule -Name 'LightNVR-HTTP'
-Remove-NetFirewallHyperVRule -Name 'LightNVR-RTSP'
 Remove-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-TCP'
 Remove-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-UDP'
 ```
@@ -554,7 +550,6 @@ Use the same listen address you configured during setup.
 netsh interface portproxy delete v4tov4 listenport=8080 listenaddress=192.168.1.10
 
 # Remove any additional TCP proxies you added
-# netsh interface portproxy delete v4tov4 listenport=8554 listenaddress=192.168.1.10
 # netsh interface portproxy delete v4tov4 listenport=8555 listenaddress=192.168.1.10
 
 # Remove the web UI rule. Repeat with the names of any additional rules you created.
