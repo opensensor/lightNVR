@@ -174,6 +174,10 @@ New-NetFirewallHyperVRule -Name 'LightNVR-HTTP' -DisplayName 'LightNVR HTTP' -Di
 
 # If you expose RTSP from LightNVR, allow that too
 New-NetFirewallHyperVRule -Name 'LightNVR-RTSP' -DisplayName 'LightNVR RTSP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8554
+
+# If you use WebRTC from LightNVR, allow signaling/media on 8555 (TCP + UDP)
+New-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-TCP' -DisplayName 'LightNVR WebRTC TCP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8555
+New-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-UDP' -DisplayName 'LightNVR WebRTC UDP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol UDP -LocalPorts 8555
 ```
 
 Restart WSL for both to take effect:
