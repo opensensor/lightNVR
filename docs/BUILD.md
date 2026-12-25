@@ -144,7 +144,7 @@ cmake -DCMAKE_BUILD_TYPE=Release -DENABLE_SOD=OFF ../..
 cmake --build . -- -j$(nproc)
 ```
 
-When built without SOD, LightNVR will still function normally but will not have embedded object detection capabilities. You can still use external API-based detection via the `[api_detection]` configuration section.
+When built without SOD, LightNVR will still function normally but will not have **SOD-based** embedded object detection capabilities. Other in-process detection engines (for example, LiteRT) remain available when enabled by the selected build/profile options. You can still use external API-based detection via the `[api_detection]` configuration section.
 
 For more information about SOD integration, see [SOD Integration](SOD_INTEGRATION.md).
 
