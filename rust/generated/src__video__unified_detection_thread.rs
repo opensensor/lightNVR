@@ -4932,6 +4932,7 @@ unsafe extern "C" fn load_runtime_engine_config(
         (*ctx).engine_count = 1 as ::core::ffi::c_int;
     }
     let mut minimum: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    let mut maximum: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     let mut i_1: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     while i_1 < (*ctx).engine_count {
         let mut interval: ::core::ffi::c_int =
@@ -4943,38 +4944,22 @@ unsafe extern "C" fn load_runtime_engine_config(
         if minimum == 0 as ::core::ffi::c_int || interval < minimum {
             minimum = interval;
         }
+        if interval > maximum {
+            maximum = interval;
+        }
         i_1 += 1;
     }
+    (*ctx).recording_grace_interval = (*ctx).detection_interval;
     if minimum > 0 as ::core::ffi::c_int {
         (*ctx).detection_interval = minimum;
-    }
-    let mut maximum_effective_gap: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    let mut i_2: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while i_2 < (*ctx).engine_count {
-        let mut interval_0: ::core::ffi::c_int =
-            if (*ctx).engines[i_2 as usize].interval_seconds > 0 as ::core::ffi::c_int {
-                (*ctx).engines[i_2 as usize].interval_seconds
+        let mut remainder: ::core::ffi::c_int = maximum % minimum;
+        (*ctx).recording_grace_interval = maximum
+            + if remainder != 0 {
+                minimum - remainder
             } else {
-                DEFAULT_DETECTION_INTERVAL
+                0 as ::core::ffi::c_int
             };
-        let mut base_0: ::core::ffi::c_int = if (*ctx).detection_interval > 0 as ::core::ffi::c_int
-        {
-            (*ctx).detection_interval
-        } else {
-            DEFAULT_DETECTION_INTERVAL
-        };
-        let mut effective_gap: ::core::ffi::c_int =
-            (interval_0 + base_0 - 1 as ::core::ffi::c_int) / base_0 * base_0;
-        if effective_gap > maximum_effective_gap {
-            maximum_effective_gap = effective_gap;
-        }
-        i_2 += 1;
     }
-    (*ctx).recording_grace_interval = if maximum_effective_gap > 0 as ::core::ffi::c_int {
-        maximum_effective_gap
-    } else {
-        (*ctx).detection_interval
-    };
     (*ctx).has_onvif_engine =
         runtime_has_engine_type(ctx, b"onvif\0".as_ptr() as *const ::core::ffi::c_char);
     if (*ctx).engine_count == 1 as ::core::ffi::c_int {
@@ -8388,6 +8373,14 @@ unsafe extern "C" fn process_packet(
                     let mut init_ret: ::core::ffi::c_int =
                         mp4_writer_initialize((*ctx).mp4_writer, pkt, input_stream);
                     if init_ret < 0 as ::core::ffi::c_int {
+                        _log_message_ctx(
+                            log_level_t::LOG_LEVEL_ERROR,
+                            LOG_COMPONENT,
+                            _log_stream_name,
+                            b"[%s] Failed to initialize MP4 writer during live recording\0".as_ptr()
+                                as *const ::core::ffi::c_char,
+                            &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+                        );
                         return abort_detection_recording(ctx, init_ret);
                     } else {
                         _log_message_ctx(
