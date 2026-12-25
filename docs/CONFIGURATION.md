@@ -496,7 +496,7 @@ delegate = xnnpack
 
 - `enabled`: Enable the in-process engine (default: false)
 - `threads`: Interpreter threads (default: 1, range 1-16)
-- `delegate`: `xnnpack` (default), `gpu` (requires `-DLITERT_WITH_GPU=ON`) or `none`. Unknown values run on CPU without a delegate.
+- `delegate`: `xnnpack` (default), `gpu` (requires `-DLITERT_WITH_GPU=ON`) or `none`. The configuration parser replaces unknown names with `xnnpack`. If the selected delegate is unavailable, LiteRT runs on the CPU without a delegate.
 
 #### Stream-level API overrides
 
