@@ -128,7 +128,7 @@ static bool  run_detection_on_frame(unified_detection_ctx_t *ctx, AVPacket *pkt,
 /* Action layer */
 static void  report_detections(unified_detection_ctx_t *ctx,
                                 const detection_result_t *result, time_t now);
-static void  handle_recording_state(unified_detection_ctx_t *ctx,
+static int   handle_recording_state(unified_detection_ctx_t *ctx,
                                     bool detected, time_t now);
 static int connect_to_stream(unified_detection_ctx_t *ctx);
 static void disconnect_from_stream(unified_detection_ctx_t *ctx);
@@ -152,7 +152,7 @@ static bool  runtime_has_engine_type(const unified_detection_ctx_t *ctx,
                                      const char *engine_type);
 static void  unload_runtime_models(unified_detection_ctx_t *ctx);
 static time_t detection_event_time(unified_detection_ctx_t *ctx, time_t now);
-static void  flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
+static int   flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
                                                time_t now, time_t event_time);
 /**
  * Determine the actual API URL to use for detection based on the configured
@@ -2256,7 +2256,7 @@ typedef struct {
     int packets_written;
     bool found_keyframe;
     bool writer_initialized;
-    bool failed;  // packet_buffer_flush only counts successful callbacks
+    int write_error;  // Preserve the first error while packet_buffer_flush drains the queue.
 } flush_callback_ctx_t;
 
 /**
@@ -2266,6 +2266,7 @@ static int flush_packet_callback(const AVPacket *packet, void *user_data) {
     flush_callback_ctx_t *flush_ctx = (flush_callback_ctx_t *)user_data;
     if (!flush_ctx || !flush_ctx->ctx || !packet) return -1;
 
+    if (flush_ctx->write_error < 0) return flush_ctx->write_error;
     unified_detection_ctx_t *ctx = flush_ctx->ctx;
 
     // Skip until we find a VIDEO keyframe (ensures valid MP4 start).
@@ -2296,8 +2297,8 @@ static int flush_packet_callback(const AVPacket *packet, void *user_data) {
                     int init_ret = mp4_writer_initialize(ctx->mp4_writer, packet, input_stream);
                     if (init_ret < 0) {
                         log_error("[%s] Failed to initialize MP4 writer", ctx->stream_name);
-                        flush_ctx->failed = true;
-                        return -1;
+                        flush_ctx->write_error = init_ret;
+                        return init_ret;
                     }
                     flush_ctx->writer_initialized = true;
                     log_info("[%s] MP4 writer initialized on first keyframe", ctx->stream_name);
@@ -2311,7 +2312,7 @@ static int flush_packet_callback(const AVPacket *packet, void *user_data) {
             if (ret == 0) {
                 flush_ctx->packets_written++;
             } else if (ret < 0) {
-                flush_ctx->failed = true;
+                flush_ctx->write_error = ret;
                 return ret;
             }
         }
@@ -2320,8 +2321,15 @@ static int flush_packet_callback(const AVPacket *packet, void *user_data) {
     return 0;
 }
 
+// A clean trailer cannot undo a failed packet write.
+static int abort_detection_recording(unified_detection_ctx_t *ctx, int error) {
+    udt_finish_recording(ctx, error);
+    atomic_store(&ctx->state, UDT_STATE_BUFFERING);
+    return error;
+}
+
 // Called with detection_stream_result_mutex held during fallback.
-static void run_main_stream_detection(unified_detection_ctx_t *ctx, AVPacket *pkt,
+static int run_main_stream_detection(unified_detection_ctx_t *ctx, AVPacket *pkt,
                                       time_t now, unified_detection_state_t current_state) {
     time_t time_since_last_check = now - (time_t)atomic_load(&ctx->last_detection_check_time);
 
@@ -2342,7 +2350,7 @@ static void run_main_stream_detection(unified_detection_ctx_t *ctx, AVPacket *pk
         time_since_last_check < ctx->detection_interval) {
         ctx->onvif_onset_handled = onvif_onset;
         bool detected = run_detection_on_frame(ctx, pkt, now);
-        handle_recording_state(ctx, detected, now);
+        return handle_recording_state(ctx, detected, now);
     } else if (time_since_last_check >= ctx->detection_interval) {
         ctx->onvif_onset_handled = onvif_onset;
         atomic_store(&ctx->last_detection_check_time, (long long)now);
@@ -2350,8 +2358,9 @@ static void run_main_stream_detection(unified_detection_ctx_t *ctx, AVPacket *pk
                 ctx->stream_name, ctx->detection_interval,
                 (long)time_since_last_check, model_for_logging(ctx->model_path));
         bool detected = run_detection_on_frame(ctx, pkt, now);
-        handle_recording_state(ctx, detected, now);
+        return handle_recording_state(ctx, detected, now);
     }
+    return 0;
 }
 
 /**
@@ -2501,7 +2510,8 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
         }
         // handle_recording_state drives the recording state machine, which is a
         // "now" decision (grace/post-buffer), so it keeps the consumer's now.
-        handle_recording_state(ctx, consumed_hit, now);
+        int start_rc = handle_recording_state(ctx, consumed_hit, now);
+        if (start_rc < 0) return start_rc;
         // Startup flush includes this packet only if it entered the buffer.
         // A post-buffer keep-alive does not flush anything.
         bool was_buffering = current_state == UDT_STATE_BUFFERING;
@@ -2549,10 +2559,7 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
                 if (ctx->mp4_writer->is_initialized) {
                     int write_ret = mp4_writer_write_packet(ctx->mp4_writer, pkt, input_stream);
                     if (write_ret < 0) {
-                        // A clean trailer cannot undo a failed packet write.
-                        udt_finish_recording(ctx, write_ret);
-                        atomic_store(&ctx->state, UDT_STATE_BUFFERING);
-                        return -1;
+                        return abort_detection_recording(ctx, write_ret);
                     }
                 }
             }
@@ -2586,7 +2593,8 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
                 } else {
                     log_info("[%s] External trigger starting recording", ctx->stream_name);
                     if (udt_start_recording(ctx) == 0) {
-                        flush_prebuffer_and_correct_start(ctx, now, now);
+                        int rc = flush_prebuffer_and_correct_start(ctx, now, now);
+                        if (rc < 0) return abort_detection_recording(ctx, rc);
                         atomic_store(&ctx->state, UDT_STATE_RECORDING);
                     }
                 }
@@ -2622,18 +2630,22 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
         !atomic_load(&ctx->detection_stream_connected)) {
         // Connection publication takes the same per-stream lock. A decoder
         // that connects during fallback must wait for this inference to end.
+        int rc = 0;
         pthread_mutex_lock(&ctx->detection_stream_result_mutex);
         if (!atomic_load(&ctx->detection_stream_connected)) {
-            run_main_stream_detection(ctx, pkt, now, current_state);
+            rc = run_main_stream_detection(ctx, pkt, now, current_state);
         }
         pthread_mutex_unlock(&ctx->detection_stream_result_mutex);
+        if (rc < 0) return rc;
     }
 
     if (waiting_for_trigger && is_keyframe && atomic_load(&ctx->state) == UDT_STATE_RECORDING &&
         ctx->mp4_writer && (!buffered || !ctx->mp4_writer->is_initialized)) {
         flush_callback_ctx_t trigger = {.ctx = ctx};
-        if (flush_packet_callback(pkt, &trigger) < 0) {
+        int rc = flush_packet_callback(pkt, &trigger);
+        if (rc < 0) {
             log_warn("[%s] Failed to write triggering keyframe", ctx->stream_name);
+            return abort_detection_recording(ctx, rc);
         }
     }
 
@@ -2969,9 +2981,9 @@ static int flush_prebuffer_to_recording(unified_detection_ctx_t *ctx) {
     // Flush all packets from buffer to MP4 writer
     int flushed = packet_buffer_flush(ctx->packet_buffer, flush_packet_callback, &flush_ctx);
 
-    if (flushed < 0 || flush_ctx.failed) {
+    if (flushed < 0 || flush_ctx.write_error < 0) {
         log_warn("[%s] Failed to flush pre-buffer", ctx->stream_name);
-        return flushed < 0 ? flushed : -1;
+        return flush_ctx.write_error < 0 ? flush_ctx.write_error : flushed;
     }
     log_info("[%s] Flushed %d packets to recording (%d written starting from keyframe)",
              ctx->stream_name, flushed, flush_ctx.packets_written);
@@ -3000,9 +3012,10 @@ static time_t detection_event_time(unified_detection_ctx_t *ctx, time_t now) {
  * pre_buffer_seconds before event_time (rounded back to a keyframe), then
  * move the recording's start_time back to the first written packet.
  */
-static void flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
+static int flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
                                               time_t now, time_t event_time) {
-    if (!ctx->packet_buffer) return;
+    // An unavailable buffer still allows startup on the triggering keyframe.
+    if (!ctx->packet_buffer || !ctx->packet_buffer->active) return 0;
 
     time_t cutoff = event_time - (time_t)ctx->pre_buffer_seconds;
     int trimmed = packet_buffer_trim_before(ctx->packet_buffer, cutoff,
@@ -3017,11 +3030,7 @@ static void flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
     packet_buffer_get_stats(ctx->packet_buffer, &pre_cnt, &pre_mem, &pre_dur);
 
     int written = flush_prebuffer_to_recording(ctx);
-    if (written < 0) {
-        log_warn("[%s] Continuing live recording without correcting pre-roll time", ctx->stream_name);
-        return;
-    }
-    if (written == 0) return;
+    if (written <= 0) return written;
 
     if (!ctx->mp4_writer->start_time_corrected && pre_dur > 0 &&
         ctx->current_recording_id > 0) {
@@ -3037,6 +3046,7 @@ static void flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
         log_info("[%s] Corrected recording start_time by -%ds (pre-buffer, event %lds before trigger)",
                  ctx->stream_name, clamped_pre, (long)(now - event_time));
     }
+    return 0;
 }
 
 /**
@@ -3645,9 +3655,9 @@ static void report_detections(unified_detection_ctx_t *ctx,
  * ONVIF and cross-stream motion triggers follow the external_motion_trigger
  * path in process_packet and do not call this function.
  */
-static void handle_recording_state(unified_detection_ctx_t *ctx,
+static int handle_recording_state(unified_detection_ctx_t *ctx,
                                    bool detected, time_t now) {
-    if (!ctx) return;
+    if (!ctx) return -1;
 
     unified_detection_state_t current_state =
         (unified_detection_state_t)atomic_load(&ctx->state);
@@ -3657,15 +3667,15 @@ static void handle_recording_state(unified_detection_ctx_t *ctx,
 
         if (current_state == UDT_STATE_BUFFERING &&
             should_annotate_continuous(ctx)) {
-            return;
+            return 0;
         }
 
         if (current_state == UDT_STATE_BUFFERING) {
             log_info("[%s] Detection triggered, starting recording", ctx->stream_name);
 
             if (udt_start_recording(ctx) == 0) {
-                flush_prebuffer_and_correct_start(ctx, now,
-                                                  detection_event_time(ctx, now));
+                int rc = flush_prebuffer_and_correct_start(ctx, now, detection_event_time(ctx, now));
+                if (rc < 0) return abort_detection_recording(ctx, rc);
                 atomic_store(&ctx->state, UDT_STATE_RECORDING);
 
                 /* detection_interval is forced > 0 in start_unified_detection_thread
@@ -3706,4 +3716,5 @@ static void handle_recording_state(unified_detection_ctx_t *ctx,
             atomic_store(&ctx->state, UDT_STATE_POST_BUFFER);
         }
     }
+    return 0;
 }

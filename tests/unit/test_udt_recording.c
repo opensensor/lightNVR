@@ -526,13 +526,18 @@ static void test_writer_close_uses_catalog_start_and_media_duration(void) {
 }
 
 static bool fail_next_write;
+static uint64_t failed_recording_id;
+static int writes_after_error;
 int __real_mp4_writer_write_packet(mp4_writer_t *, const AVPacket *, const AVStream *);
 int __wrap_mp4_writer_write_packet(mp4_writer_t *writer, const AVPacket *pkt,
                                    const AVStream *stream) {
     if (fail_next_write) {
         fail_next_write = false;
+        failed_recording_id = atomic_load(&ctx->current_recording_id);
         return AVERROR(ENOSPC);
     }
+    if (failed_recording_id && failed_recording_id == atomic_load(&ctx->current_recording_id))
+        writes_after_error++;
     return __real_mp4_writer_write_packet(writer, pkt, stream);
 }
 
@@ -540,7 +545,7 @@ static void test_live_write_failure_returns_to_buffering(void) {
     uint64_t id = start_test_clip();
     fail_next_write = true;
     int ret = process_packet(ctx, video_packets[cursor]);
-    TEST_ASSERT_LESS_THAN_INT(0, ret);
+    TEST_ASSERT_EQUAL_INT(AVERROR(ENOSPC), ret);
     TEST_ASSERT_EQUAL_INT(UDT_STATE_BUFFERING, state());
     TEST_ASSERT_NULL(ctx->mp4_writer);
     TEST_ASSERT_EQUAL_UINT64(0, ctx->current_recording_id);
@@ -594,6 +599,47 @@ static void hand_off_detection(void) {
     pthread_mutex_unlock(&ctx->detection_stream_result_mutex);
     atomic_store(&ctx->detection_stream_result, 1);
 }
+
+typedef enum { UNBUFFERED_TRIGGER, EXTERNAL_TRIGGER, MAIN_DETECTION, SECONDARY_DETECTION } start_path_t;
+
+static void assert_start_write_failure(start_path_t path) {
+    bool buffered = path != UNBUFFERED_TRIGGER;
+    TEST_ASSERT_EQUAL_INT(0, metrics_init(1));
+    build_input(AV_CODEC_ID_NONE);
+    ctx->packet_buffer->active = buffered;
+    if (buffered) {
+        // More than one packet remains to drain after the first write fails.
+        TEST_ASSERT_EQUAL_INT(0, packet_buffer_add_packet(ctx->packet_buffer, video_packets[0], time(NULL)));
+        TEST_ASSERT_EQUAL_INT(0, packet_buffer_add_packet(ctx->packet_buffer, video_packets[1], time(NULL)));
+    }
+    if (path == SECONDARY_DETECTION) {
+        atomic_store(&ctx->detection_stream_connected, 1);
+        hand_off_detection();
+    } else if (path == MAIN_DETECTION) {
+        atomic_store(&ctx->onvif_motion_detected, 1);
+    } else {
+        atomic_store(&ctx->external_motion_trigger, 1);
+    }
+    failed_recording_id = 0;
+    writes_after_error = 0;
+    fail_next_write = true;
+    int ret = process_packet(ctx, video_packets[0]);
+    ctx->packet_buffer->active = true;
+    fail_next_write = false;
+    TEST_ASSERT_EQUAL_INT(AVERROR(ENOSPC), ret);
+    TEST_ASSERT_NOT_EQUAL_UINT64(0, failed_recording_id);
+    TEST_ASSERT_EQUAL_INT(0, writes_after_error);
+    TEST_ASSERT_EQUAL_INT(UDT_STATE_BUFFERING, state());
+    TEST_ASSERT_NULL(ctx->mp4_writer);
+    TEST_ASSERT_EQUAL_UINT64(0, ctx->current_recording_id);
+    assert_no_completion(failed_recording_id);
+}
+
+static void test_failed_trigger_keyframe(void) { assert_start_write_failure(UNBUFFERED_TRIGGER); }
+static void test_failed_external_prebuffer(void) { assert_start_write_failure(EXTERNAL_TRIGGER); }
+static void test_failed_detection_prebuffer(void) { assert_start_write_failure(MAIN_DETECTION); }
+
+static void test_failed_secondary_prebuffer(void) { assert_start_write_failure(SECONDARY_DETECTION); }
 
 /* Results from the secondary detection stream are consumed on any packet,
  * stored, and start/extend the clip; the ONVIF onset backdates the event. */
@@ -1268,11 +1314,15 @@ int main(void) {
     RUN_TEST(test_main_detection_revives_post_buffer);
     RUN_TEST(test_completed_size_includes_muxer_flush);
     RUN_TEST(test_writer_close_uses_catalog_start_and_media_duration);
+    RUN_TEST(test_failed_trigger_keyframe);
+    RUN_TEST(test_failed_external_prebuffer);
+    RUN_TEST(test_failed_detection_prebuffer);
     RUN_TEST(test_live_write_failure_returns_to_buffering);
     RUN_TEST(test_failed_output_is_not_complete);
     RUN_TEST(test_failed_catalog_update_keeps_media_without_completion);
     RUN_TEST(test_ignored_catalog_update_is_not_complete);
     RUN_TEST(test_detection_stream_hand_off);
+    RUN_TEST(test_failed_secondary_prebuffer);
     RUN_TEST(test_onvif_onset_fast_path);
     RUN_TEST(test_start_recording_audio_variants);
     RUN_TEST(test_detection_path_rejects_invalid_generated_component);
