@@ -42,6 +42,7 @@ extern "C" {
 #include <limits.h>
 #include <memory>
 #include <mutex>
+#include <new>
 #include <string>
 #include <sstream>
 #include <unordered_map>
@@ -137,7 +138,9 @@ struct engine_impl {
     void (*delegate_deleter)(TfLiteDelegate *) = nullptr;
 
     std::mutex inference_mu;
-    SwsContext *cached_sws = nullptr;  // Protected by inference_mu.
+    // Reused across frames under inference_mu.
+    SwsContext *cached_sws = nullptr;
+    std::unique_ptr<uint8_t[]> letterbox_scratch;
     int refcount = 0;
 
     int input_w = 0;
@@ -247,14 +250,14 @@ struct DelegateChoice {
     const char *name;
 };
 
-DelegateChoice make_delegate(const char *requested) {
+DelegateChoice make_delegate(const char *requested, [[maybe_unused]] int threads) {
     DelegateChoice empty = {nullptr, nullptr, "none"};
     if (!requested || !*requested) return empty;
 
     if (strcmp(requested, "xnnpack") == 0) {
 #ifdef HAVE_LITERT_XNNPACK
         TfLiteXNNPackDelegateOptions opts = TfLiteXNNPackDelegateOptionsDefault();
-        opts.num_threads = std::min(16, std::max(1, g_config.detection_engine.num_threads));
+        opts.num_threads = threads;
         TfLiteDelegate *d = TfLiteXNNPackDelegateCreate(&opts);
         if (d) return {d, &TfLiteXNNPackDelegateDelete, "xnnpack"};
         log_warn("LiteRT: XNNPACK delegate create failed; falling back to CPU");
@@ -319,7 +322,7 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
 
     // Delegate selection. ModifyGraphWithDelegate must happen BEFORE
     // AllocateTensors, otherwise the delegate sees no graph.
-    DelegateChoice dc = make_delegate(g_config.detection_engine.delegate);
+    DelegateChoice dc = make_delegate(g_config.detection_engine.delegate, threads);
     if (dc.delegate) {
         if (e->interpreter->ModifyGraphWithDelegate(dc.delegate) != kTfLiteOk) {
             log_warn("LiteRT: ModifyGraphWithDelegate failed for delegate=%s; falling back to CPU",
@@ -361,6 +364,11 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
     }
     e->input_h = in->dims->data[1];
     e->input_w = in->dims->data[2];
+    // fill_input_tensor indexes RGB samples with an int.
+    if (e->input_w > INT_MAX / 3 / e->input_h) {
+        log_error("LiteRT: input dimensions too large (%dx%d)", e->input_w, e->input_h);
+        return nullptr;
+    }
     e->input_type = in->type;
     if (!supported_io_dtype(e->input_type)) {
         log_error("LiteRT: unsupported input dtype %s (supported: float32, uint8, int8)",
@@ -443,6 +451,13 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
     }
     e->output_scale = out->params.scale;
     e->output_zp    = out->params.zero_point;
+
+    const size_t rgb_bytes = static_cast<size_t>(e->input_w) * e->input_h * 3;
+    e->letterbox_scratch.reset(new (std::nothrow) uint8_t[rgb_bytes]);
+    if (!e->letterbox_scratch) {
+        log_error("LiteRT: cannot allocate %zu bytes for letterboxing", rgb_bytes);
+        return nullptr;
+    }
 
     // Units belong to the model, which may be shared by several streams.
     const auto coords_path = canon_path.substr(0, canon_path.find_last_of('.')) + ".coords.txt";
@@ -720,14 +735,13 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
 
     std::lock_guard<std::mutex> lk(e->inference_mu);
 
-    // Letterbox into a reusable CPU scratch buffer, then convert into input tensor.
-    const size_t lb_size = static_cast<size_t>(e->input_w) * e->input_h * 3;
-    if (e->letterbox_scratch.size() != lb_size) e->letterbox_scratch.resize(lb_size);
+    // Letterbox into a CPU scratch buffer, then convert into the input tensor.
+    uint8_t *lb = e->letterbox_scratch.get();
     LetterboxParams lp;
-    if (!letterbox_rgb24(rgb, w, h, e->letterbox_scratch.data(), e->input_w, e->input_h, &lp, &e->cached_sws)) {
+    if (!letterbox_rgb24(rgb, w, h, lb, e->input_w, e->input_h, &lp, &e->cached_sws)) {
         return -1;
     }
-    fill_input_tensor(e, e->letterbox_scratch.data());
+    fill_input_tensor(e, lb);
 
     auto t_start = std::chrono::steady_clock::now();
     TfLiteStatus status = kTfLiteError;
@@ -803,11 +817,24 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
 
     bool in_pixels = e->box_coords == BoxCoords::Pixels;
     if (e->box_coords == BoxCoords::Auto) {
-        // Keep Auto deterministic: do not infer units from per-frame candidate
-        // values, because mixed/off-image rows can flip interpretation and
-        // produce incorrect full-frame detections. In absence of explicit
-        // configuration/metadata, default to pixel coordinates.
-        in_pixels = true;
+        bool saw_large_box = false;
+        bool saw_normalized_candidate = false;
+        for (int i = 0; i < n && !in_pixels; ++i) {
+            Row row;
+            if (!read_candidate(i, row)) continue;
+            // A row wholly in padding or outside the image cannot establish
+            // pixel units for the other rows. Explicit sidecars bypass this guess.
+            if (std::max({std::fabs(row.x1), std::fabs(row.y1),
+                          std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f) {
+                saw_large_box = true;
+                in_pixels = map_to_frame(row.x1, row.y1, row.x2, row.y2);
+            } else {
+                saw_normalized_candidate = true;
+            }
+        }
+        // If every candidate is pixel-sized, keep pixel units even when all
+        // boxes lie in padding. Scaling them again can invent visible boxes.
+        if (saw_large_box && !saw_normalized_candidate) in_pixels = true;
     }
 
     int written = 0;
