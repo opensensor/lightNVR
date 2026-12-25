@@ -177,9 +177,10 @@ struct engine_impl {
 std::mutex g_registry_mu;
 std::unordered_map<std::string, std::unique_ptr<engine_impl>> g_registry;
 
-// Running total of all loaded engines' memory (model flatbuffer + tensor
-// arena), maintained on engine create/destroy under g_registry_mu. Lets the
-// stats reader be a single lock-free load that never touches a live interpreter.
+// Running total of all loaded engines' model-flatbuffer memory only
+// (weights+graph; excludes tensor arena), maintained on engine create/destroy
+// under g_registry_mu. Lets the stats reader be a single lock-free load that
+// never touches a live interpreter.
 std::atomic<uint64_t> g_engine_memory_bytes{0};
 
 std::string canonicalize_path(const char *p) {
