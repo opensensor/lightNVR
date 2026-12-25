@@ -324,7 +324,13 @@ int mp4_writer_close(mp4_writer_t *writer) {
                 // fractional seconds so short clips retain a nonzero interval.
                 if (dur > 0 && get_recording_metadata_by_id(writer->current_recording_id, &metadata) == 0 &&
                     metadata.start_time > 0) {
-                    end_time = metadata.start_time + (time_t)ceil(dur);
+                    // The container duration comes from int64 microseconds.
+                    // Check the sum before narrowing to the platform's time_t.
+                    int64_t seconds = (int64_t)ceil(dur);
+                    int64_t max_time = sizeof(time_t) == 4 ? INT32_MAX : INT64_MAX;
+                    if (seconds <= max_time - metadata.start_time) {
+                        end_time = metadata.start_time + (time_t)seconds;
+                    }
                 }
 
                 int metadata_ret =

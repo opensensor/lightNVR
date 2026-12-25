@@ -271,8 +271,20 @@ void test_both_writers_refuse_existing_footage(void) {
     assert_existing_footage();
 }
 
+static void test_writer_extracts_output_directory(void) {
+    const char *paths[] = {"clip.mp4", "/clip.mp4", "/video/clip.mp4"};
+    const char *dirs[] = {".", "/", "/video"};
+    for (size_t i = 0; i < sizeof(paths) / sizeof(paths[0]); ++i) {
+        mp4_writer_t *writer = mp4_writer_create(paths[i], "directory-test");
+        TEST_ASSERT_NOT_NULL(writer);
+        TEST_ASSERT_EQUAL_STRING(dirs[i], writer->output_dir);
+        TEST_ASSERT_EQUAL_INT(0, mp4_writer_close(writer));
+    }
+}
+
 int main(void) {
     UNITY_BEGIN();
+    RUN_TEST(test_writer_extracts_output_directory);
     RUN_TEST(test_both_writers_refuse_existing_footage);
     RUN_TEST(test_keyframe_at_duration_closes_current_segment_and_starts_next);
     RUN_TEST(test_non_keyframe_at_duration_waits_for_next_keyframe);
