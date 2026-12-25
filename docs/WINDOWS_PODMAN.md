@@ -34,7 +34,7 @@ covers what to change.
 Open PowerShell **as Administrator**:
 
 ```powershell
-wsl --install
+wsl --install --no-distribution
 wsl --update
 ```
 
