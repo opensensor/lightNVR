@@ -473,7 +473,8 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
 // Letterbox an RGB24 frame into the engine's input tensor, recording the
 // transform for later inverse mapping.
 struct LetterboxParams {
-    float scale;
+    float scale_x;
+    float scale_y;
     int   pad_x;
     int   pad_y;
     int   new_w;
@@ -521,7 +522,9 @@ bool letterbox_rgb24(const uint8_t *src, int w, int h,
         return false;
     }
 
-    params->scale = scale;
+    // Rounding to whole pixels can change the effective scale on either axis.
+    params->scale_x = static_cast<float>(new_w) / w;
+    params->scale_y = static_cast<float>(new_h) / h;
     params->pad_x = pad_x;
     params->pad_y = pad_y;
     params->new_w = new_w;
@@ -804,10 +807,10 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         }
 
         // De-letterbox: subtract pad, divide by scale → original frame px.
-        x1 = (x1 - lp.pad_x) / lp.scale;
-        y1 = (y1 - lp.pad_y) / lp.scale;
-        x2 = (x2 - lp.pad_x) / lp.scale;
-        y2 = (y2 - lp.pad_y) / lp.scale;
+        x1 = (x1 - lp.pad_x) / lp.scale_x;
+        y1 = (y1 - lp.pad_y) / lp.scale_y;
+        x2 = (x2 - lp.pad_x) / lp.scale_x;
+        y2 = (y2 - lp.pad_y) / lp.scale_y;
 
         // Candidate coordinates are ordered before unit inference.
         x1 = std::clamp(x1, 0.0f, static_cast<float>(w));

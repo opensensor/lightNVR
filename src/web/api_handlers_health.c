@@ -54,7 +54,8 @@ static atomic_int g_failed_health_checks = 0;
 static atomic_int g_total_requests = 0;
 static atomic_int g_failed_requests = 0;
 static struct timespec g_start_time_monotonic = {0, 0};
-static atomic_bool g_start_time_monotonic_initialized = false;
+// Generated Rust atomic intrinsics require an integer or pointer operand.
+static atomic_int g_start_time_monotonic_initialized = 0;
 
 // Add these variables to track server restart
 static atomic_bool g_server_needs_restart = false;
@@ -843,7 +844,7 @@ void init_health_check_system(void) {
     // worker restart must not reset uptime or race with concurrent readers.
     if (!atomic_load(&g_start_time_monotonic_initialized) &&
         clock_gettime(CLOCK_MONOTONIC, &g_start_time_monotonic) == 0) {
-        atomic_store(&g_start_time_monotonic_initialized, true);
+        atomic_store(&g_start_time_monotonic_initialized, 1);
     }
     g_is_healthy = true;
     g_failed_health_checks = 0;
