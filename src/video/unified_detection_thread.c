@@ -1088,6 +1088,7 @@ static void *detection_stream_thread_func(void *arg) {
         // Require decoded video progress, even when the demuxer keeps
         // returning corrupt packets. Arm the next window after inference.
         int64_t video_deadline_us = 0;
+        int consecutive_empty_reads = 0;
         while (atomic_load(&ctx->detection_stream_thread_running) && stream_ok) {
             if (!video_deadline_us) video_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
             ctx->detection_io_deadline_us = video_deadline_us;
@@ -1103,9 +1104,16 @@ static void *detection_stream_thread_func(void *arg) {
 
             // Sending an empty packet to FFmpeg can drain the decoder.
             if (pkt->stream_index != video_idx || !pkt->data || pkt->size <= 0) {
+                consecutive_empty_reads++;
                 av_packet_unref(pkt);
+                if (consecutive_empty_reads >= 3 &&
+                    atomic_load(&ctx->detection_stream_thread_running) &&
+                    !shutdown_coordinator_is_shutdown_requested()) {
+                    usleep(10000);  // 10ms bounded yield; preserve original video_deadline_us.
+                }
                 continue;
             }
+            consecutive_empty_reads = 0;
 
             time_t now = time(NULL);
             bool interval_elapsed = (now - last_check >= (time_t)ctx->detection_interval);
