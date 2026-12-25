@@ -60,9 +60,15 @@ static int flush_writer_audio(mp4_writer_t *writer)
         for (int i = 0; i < count; i++) {
             AVPacket *packet = packets[i];
             packet->stream_index = stream->index;
-            if (i == count - 1 && padding > 0 && padding < packet->duration) {
-                packet->duration -= padding;
-                stream->codecpar->trailing_padding = padding;
+            if (i == count - 1 && padding > 0) {
+                int effective_padding = padding;
+                if (effective_padding > packet->duration) {
+                    effective_padding = packet->duration;
+                }
+                if (effective_padding > 0) {
+                    packet->duration -= effective_padding;
+                    stream->codecpar->trailing_padding = effective_padding;
+                }
             }
             av_packet_rescale_ts(packet, packet->time_base, stream->time_base);
             ret = av_interleaved_write_frame(writer->output_ctx, packet);
@@ -302,25 +308,31 @@ int mp4_writer_close(mp4_writer_t *writer) {
             uint64_t size_bytes = (uint64_t)st.st_size;
             time_t end_time = st.st_mtime;
             double dur = get_mp4_file_duration_seconds(writer->output_path);
-            recording_metadata_t metadata;
-            // A delayed trailer can move mtime past the last frame. Round up
-            // fractional seconds so short clips retain a nonzero interval.
-            if (dur > 0 && get_recording_metadata_by_id(writer->current_recording_id, &metadata) == 0 &&
-                metadata.start_time > 0 && ceil(dur) <= difftime(st.st_mtime, metadata.start_time)) {
-                end_time = metadata.start_time + (time_t)ceil(dur);
-            }
-
-            int metadata_ret =
-                update_recording_metadata(writer->current_recording_id, end_time, size_bytes, true);
-            if (metadata_ret == 0) {
-                log_info("Marked recording (ID: %llu) as complete (dur=%.1fs, size=%llu bytes)",
-                         (unsigned long long)writer->current_recording_id, dur >= 0 ? dur : 0.0,
-                         (unsigned long long)size_bytes);
-                update_stream_storage_cache_add_recording(writer->stream_name, size_bytes);
+            if (dur < 0) {
+                log_error("Failed to probe duration for '%s'; leaving recording (ID: %llu) incomplete",
+                          writer->output_path, (unsigned long long)writer->current_recording_id);
+                status = AVERROR_INVALIDDATA;
             } else {
-                log_error("Failed to mark recording (ID: %llu) complete; update result=%d",
-                          (unsigned long long)writer->current_recording_id, metadata_ret);
-                status = metadata_ret;
+                recording_metadata_t metadata;
+                // A delayed trailer can move mtime past the last frame. Round up
+                // fractional seconds so short clips retain a nonzero interval.
+                if (dur > 0 && get_recording_metadata_by_id(writer->current_recording_id, &metadata) == 0 &&
+                    metadata.start_time > 0 && ceil(dur) <= difftime(st.st_mtime, metadata.start_time)) {
+                    end_time = metadata.start_time + (time_t)ceil(dur);
+                }
+
+                int metadata_ret =
+                    update_recording_metadata(writer->current_recording_id, end_time, size_bytes, true);
+                if (metadata_ret == 0) {
+                    log_info("Marked recording (ID: %llu) as complete (dur=%.1fs, size=%llu bytes)",
+                             (unsigned long long)writer->current_recording_id, dur,
+                             (unsigned long long)size_bytes);
+                    update_stream_storage_cache_add_recording(writer->stream_name, size_bytes);
+                } else {
+                    log_error("Failed to mark recording (ID: %llu) complete; update result=%d",
+                              (unsigned long long)writer->current_recording_id, metadata_ret);
+                    status = metadata_ret;
+                }
             }
         }
     }
