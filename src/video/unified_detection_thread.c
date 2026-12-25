@@ -2404,11 +2404,14 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
     // keep-alive branch in handle_recording_state was unreachable, and the
     // stale slot then fired on the next packet after BUFFERING, triggering a
     // phantom detection-less recording.
+    bool skip_live_write_current_packet = false;
     if (atomic_load(&ctx->detection_stream_connected)) {
         bool detected = false;
         detection_result_t result;
         time_t result_ts = 0;
         bool have_result = false;
+        unified_detection_state_t state_before =
+            (unified_detection_state_t)atomic_load(&ctx->state);
         pthread_mutex_lock(&ctx->detection_stream_result_mutex);
         if (ctx->detection_stream_result) {
             result = ctx->detection_stream_pending;
@@ -2432,10 +2435,19 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
         // Re-read state: handle_recording_state may have transitioned
         // BUFFERING → RECORDING or POST_BUFFER → RECORDING above.
         current_state = (unified_detection_state_t)atomic_load(&ctx->state);
+        /* When detection-stream results start recording, startup flush replays
+         * the pre-buffer that already contains this packet. Skip the immediate
+         * live write below to avoid duplicating packet payload/timestamps. */
+        if (have_result &&
+            state_before != UDT_STATE_RECORDING && state_before != UDT_STATE_POST_BUFFER &&
+            (current_state == UDT_STATE_RECORDING || current_state == UDT_STATE_POST_BUFFER)) {
+            skip_live_write_current_packet = true;
+        }
     }
 
     // If recording, write packet to MP4
-    if (current_state == UDT_STATE_RECORDING || current_state == UDT_STATE_POST_BUFFER) {
+    if (!skip_live_write_current_packet &&
+        (current_state == UDT_STATE_RECORDING || current_state == UDT_STATE_POST_BUFFER)) {
         // Start the next segment on a decodable frame. The normal write
         // below supplies its first packet without replaying the pre-buffer.
         if (current_state == UDT_STATE_RECORDING && is_keyframe &&
