@@ -133,7 +133,13 @@ mp4_writer_t *mp4_writer_create(const char *output_path, const char *stream_name
     // Extract output directory from output path
     safe_strcpy(writer->output_dir, output_path, sizeof(writer->output_dir), 0);
     char *last_slash = strrchr(writer->output_dir, '/');
-    if (last_slash) {
+    if (!last_slash) {
+        // No directory separator: use current directory
+        safe_strcpy(writer->output_dir, ".", sizeof(writer->output_dir), 0);
+    } else if (last_slash == writer->output_dir) {
+        // Path like "/file.mp4": preserve root directory "/"
+        writer->output_dir[1] = '\0';
+    } else {
         *last_slash = '\0';  // Truncate at the last slash to get directory
     }
 
@@ -317,8 +323,14 @@ int mp4_writer_close(mp4_writer_t *writer) {
                 // A delayed trailer can move mtime past the last frame. Round up
                 // fractional seconds so short clips retain a nonzero interval.
                 if (dur > 0 && get_recording_metadata_by_id(writer->current_recording_id, &metadata) == 0 &&
-                    metadata.start_time > 0 && ceil(dur) <= difftime(st.st_mtime, metadata.start_time)) {
-                    end_time = metadata.start_time + (time_t)ceil(dur);
+                    metadata.start_time > 0) {
+                    // The container duration comes from int64 microseconds.
+                    // Check the sum before narrowing to the platform's time_t.
+                    int64_t seconds = (int64_t)ceil(dur);
+                    int64_t max_time = sizeof(time_t) == 4 ? INT32_MAX : INT64_MAX;
+                    if (seconds <= max_time - metadata.start_time) {
+                        end_time = metadata.start_time + (time_t)seconds;
+                    }
                 }
 
                 int metadata_ret =
