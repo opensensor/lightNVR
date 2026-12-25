@@ -293,13 +293,15 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
         log_error("LiteRT: failed to load model file %s", canon_path.c_str());
         return nullptr;
     }
-    // Reported as the detector's memory in the system stats. Only the model
-    // flatbuffer (weights + graph) is measured: it is accurate and always a
-    // subset of this process's RSS. The interpreter's tensor arena is excluded
-    // — there is no arena_used_bytes() in this TFLite, and summing tensor sizes
-    // wildly over-counts it (the planner reuses arena memory across tensors),
-    // which previously made the subtracted detector figure exceed the lightnvr
-    // RSS and report 0 for the process.
+    // Reported as the detector's model allocation size in system stats.
+    // This measures only the model flatbuffer (weights + graph) via
+    // allocation()->bytes(). It is not guaranteed to be resident memory:
+    // BuildFromFile may use mmap, and mapped pages can be nonresident or
+    // evicted while allocation()->bytes() stays unchanged. The interpreter's
+    // tensor arena is excluded — there is no arena_used_bytes() in this
+    // TFLite, and summing tensor sizes wildly over-counts it (the planner
+    // reuses arena memory across tensors). Do not treat this value as a safe
+    // amount to subtract from RSS without separate resident-page accounting.
     if (e->model->allocation()) {
         e->mem_bytes = e->model->allocation()->bytes();
     }
