@@ -1079,12 +1079,14 @@ static void *detection_stream_thread_func(void *arg) {
             pthread_mutex_lock(&ctx->detection_stream_result_mutex);
             atomic_store(&ctx->detection_stream_connected, 1);
             pthread_mutex_unlock(&ctx->detection_stream_result_mutex);
-            reconnect_delay_ms = BASE_RECONNECT_DELAY_MS;
             log_info("[%s] Detection stream thread connected", ctx->stream_name);
         } else {
             log_warn("[%s] Detection stream thread: failed to allocate packet/frame",
                      ctx->stream_name);
         }
+
+        // Reset backoff only after this connection shows useful video progress.
+        bool backoff_reset_for_this_connection = false;
 
         // Keep one deadline across empty and non-video reads. Start a fresh
         // window after processing video so inference time does not count as I/O.
