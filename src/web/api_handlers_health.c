@@ -54,6 +54,8 @@ static atomic_int g_failed_health_checks = 0;
 static atomic_int g_total_requests = 0;
 static atomic_int g_failed_requests = 0;
 static time_t g_start_time = 0;
+static struct timespec g_start_time_monotonic = {0, 0};
+static atomic_bool g_start_time_monotonic_initialized = false;
 
 // Add these variables to track server restart
 static atomic_bool g_server_needs_restart = false;
@@ -90,10 +92,21 @@ static bool g_web_server_thread_running = false;
 static pthread_mutex_t g_web_server_thread_mutex = PTHREAD_MUTEX_INITIALIZER;
 
 double get_process_uptime_seconds(void) {
-    if (g_start_time <= 0) {
+    struct timespec now;
+
+    if (!atomic_load(&g_start_time_monotonic_initialized)) {
+        if (clock_gettime(CLOCK_MONOTONIC, &g_start_time_monotonic) != 0) {
+            return 0;
+        }
+        atomic_store(&g_start_time_monotonic_initialized, true);
+    }
+
+    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
         return 0;
     }
-    double uptime = difftime(time(NULL), g_start_time);
+
+    double uptime = (double)(now.tv_sec - g_start_time_monotonic.tv_sec) +
+                    (double)(now.tv_nsec - g_start_time_monotonic.tv_nsec) / 1000000000.0;
     return uptime > 0 ? uptime : 0;
 }
 
