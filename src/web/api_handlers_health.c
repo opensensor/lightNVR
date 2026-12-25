@@ -461,15 +461,9 @@ void handle_get_health(const http_request_t *req, http_response_t *res) {
             ? difftime(now, (time_t)snaps[i].last_packet_ts) : 1e9;
         double frame_age = snaps[i].last_frame_ts > 0
             ? difftime(now, (time_t)snaps[i].last_frame_ts) : 1e9;
-        int expected_segment = snaps[i].expected_segment_duration > 0
-            ? snaps[i].expected_segment_duration : 30;
-        int recorder_window = expected_segment * 2 + 30;
-        if (recorder_window < 90) recorder_window = 90;
-        double segment_age = snaps[i].last_completed_segment_ts > 0
-            ? difftime(now, (time_t)snaps[i].last_completed_segment_ts) : 1e9;
         bool source_connected = packet_age <= STREAM_HEALTH_FRAME_TIMEOUT_DOWN;
         bool video_advancing = frame_age <= STREAM_HEALTH_FRAME_TIMEOUT_UP;
-        bool recorder_writing = segment_age <= recorder_window;
+        bool recorder_writing = metrics_has_recent_recording(&snaps[i], now);
         unified_detection_state_t detector_state =
             get_unified_detection_state(snaps[i].stream_name);
         bool detector_operating = video_advancing &&

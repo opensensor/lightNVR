@@ -777,6 +777,24 @@ void test_saved_views_are_owner_scoped_shareable_and_revisioned(void) {
     cJSON_Delete(deleted);
 }
 
+void test_recording_activity_without_live_streaming(void) {
+    stream_config_t stream = make_stream("Recorder", "rtsp://camera/live", "", true);
+    stream.streaming_enabled = false;
+    TEST_ASSERT_NOT_EQUAL(0, add_stream_config(&stream));
+    TEST_ASSERT_EQUAL_INT(0, metrics_init(1));
+    time_t now = time(NULL);
+    metrics_record_segment_complete(stream.name, now - 20, now, 4096);
+
+    cJSON *result = call_handler(handle_post_fleet_camera_query, "{}", NULL, 200);
+    cJSON *camera = cJSON_GetArrayItem(cJSON_GetObjectItemCaseSensitive(result, "cameras"), 0);
+    TEST_ASSERT_NOT_NULL(camera);
+    TEST_ASSERT_EQUAL_STRING("disabled",
+        cJSON_GetObjectItemCaseSensitive(camera, "availability")->valuestring);
+    bool active = cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(camera, "recording_active"));
+    cJSON_Delete(result);
+    TEST_ASSERT_TRUE(active);
+}
+
 void test_availability_distinguishes_live_offline_never_and_disabled(void) {
     stream_config_t live = create_camera(
         "Live Camera", "rtsp://camera/live", "", true, NULL);
@@ -842,6 +860,7 @@ int main(void) {
         return 1;
     }
     UNITY_BEGIN();
+    RUN_TEST(test_recording_activity_without_live_streaming);
     RUN_TEST(test_inventory_loads_hierarchy_tags_and_redacts_credentials);
     RUN_TEST(test_query_composes_selector_search_sort_pagination_and_facets);
     RUN_TEST(test_preview_returns_bounded_match_explanation);

@@ -514,18 +514,35 @@ void test_recording_gap_hook_ignores_deliberate_session_boundaries(void) {
     TEST_ASSERT_EQUAL_INT(0, event_bus_init(0, 0));
     TEST_ASSERT_EQUAL_INT(0, metrics_init(8));
 
+    stream_metrics_t snapshot;
     metrics_set_recording_active(camera.name, true);
     metrics_record_segment_complete(camera.name, 100, 110, 1024);
-    metrics_record_segment_complete(camera.name, 120, 130, 2048);
+    metrics_record_segment_complete(camera.name, 115, 125, 2048);
     TEST_ASSERT_EQUAL_INT(0, event_bus_wait_until_idle(2000));
+    TEST_ASSERT_EQUAL_INT(0, operational_capture.calls);
+    TEST_ASSERT_EQUAL_INT(1, metrics_snapshot_all(&snapshot, 1));
+    TEST_ASSERT_EQUAL_UINT64(0, atomic_load(&snapshot.recording_gaps_total));
+
+    /* Five seconds is tolerated. A repeated active notification must not
+     * hide a six-second interruption in this same writer session. */
+    metrics_set_recording_active(camera.name, true);
+    metrics_record_segment_complete(camera.name, 131, 141, 2048);
+    TEST_ASSERT_EQUAL_INT(0, event_bus_wait_until_idle(2000));
+    TEST_ASSERT_EQUAL_INT(1, metrics_snapshot_all(&snapshot, 1));
+    TEST_ASSERT_EQUAL_UINT64(1, atomic_load(&snapshot.recording_gaps_total));
     TEST_ASSERT_EQUAL_INT(1, operational_capture.calls);
     TEST_ASSERT_EQUAL_STRING("io.lightnvr.stream.recording_gap.v1",
                              operational_capture.types[0]);
+    char subject[EVENT_SUBJECT_MAX];
+    snprintf(subject, sizeof(subject), "camera/%s", camera.camera_uuid);
+    TEST_ASSERT_EQUAL_STRING(subject, operational_capture.subjects[0]);
 
     metrics_set_recording_active(camera.name, false);
     metrics_set_recording_active(camera.name, true);
     metrics_record_segment_complete(camera.name, 1000, 1010, 4096);
     TEST_ASSERT_EQUAL_INT(0, event_bus_wait_until_idle(2000));
+    TEST_ASSERT_EQUAL_INT(1, metrics_snapshot_all(&snapshot, 1));
+    TEST_ASSERT_EQUAL_UINT64(1, atomic_load(&snapshot.recording_gaps_total));
     TEST_ASSERT_EQUAL_INT(1, operational_capture.calls);
 
     metrics_shutdown();

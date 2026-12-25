@@ -145,6 +145,14 @@ typedef struct {
     pthread_rwlock_t lock;
 } stream_metrics_t;
 
+/* A recent completed segment is independent of live viewing and of whether
+ * a writer session is currently open. Use the same window in Health and Fleet. */
+static inline bool metrics_has_recent_recording(const stream_metrics_t *snapshot, time_t now) {
+    time_t last = (time_t)atomic_load(&snapshot->last_completed_segment_ts);
+    double window = 2.0 * snapshot->expected_segment_duration + 30.0;
+    return last > 0 && difftime(now, last) <= (window < 90.0 ? 90.0 : window);
+}
+
 /**
  * Initialize the metrics subsystem
  *
