@@ -315,8 +315,10 @@ So:
 - **NAT mode** — set `LIGHTNVR_ONVIF_NETWORK` to the right subnet and discovery still
   works via the unicast sweep. If a camera does not appear, add it manually by RTSP URL.
 
-Outbound connections to cameras work in either mode. NAT only breaks *discovery*, never
-recording.
+Outbound connections to cameras work in either mode, but NAT can still affect recording
+for RTSP streams that negotiate separate inbound RTP/RTCP UDP media flows. If recording is
+unreliable through NAT, use RTSP-over-TCP (interleaved) so media stays on the RTSP control
+connection.
 
 ---
 
