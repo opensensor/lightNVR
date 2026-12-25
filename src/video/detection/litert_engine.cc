@@ -398,8 +398,9 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
         }
         if (out->quantization.type == kTfLiteAffineQuantization) {
             const auto *aq = static_cast<const TfLiteAffineQuantization *>(out->quantization.params);
-            if (aq && aq->scale && aq->scale->size != 1) {
-                log_error("LiteRT: unsupported per-axis output quantization for dtype %s; expected per-tensor scale",
+            if (!aq || !aq->scale || aq->scale->size != 1 ||
+                !aq->zero_point || aq->zero_point->size != 1) {
+                log_error("LiteRT: expected a single output scale and zero point for dtype %s",
                           tflite_type_name(e->output_type));
                 return nullptr;
             }
@@ -733,11 +734,12 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
 
     bool in_pixels = e->box_coords == BoxCoords::Pixels;
     if (e->box_coords == BoxCoords::Auto) {
-        log_error("LiteRT: box coordinate units are ambiguous for %s; "
-                  "set model_output_box_coords explicitly (pixels/normalized) "
-                  "or provide sidecar metadata",
-                  e->canonical_path.c_str());
-        return -1;
+        for (int i = 0; i < n && !in_pixels; ++i) {
+            Row row;
+            if (!read_candidate(i, row)) continue;
+            in_pixels = std::max({std::fabs(row.x1), std::fabs(row.y1),
+                                  std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f;
+        }
     }
 
     int written = 0;
