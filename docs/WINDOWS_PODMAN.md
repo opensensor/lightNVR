@@ -165,11 +165,15 @@ processors=4
 networkingMode=mirrored
 ```
 
-Then allow inbound connections through the Hyper-V firewall, in PowerShell **as
-Administrator**:
+Keep Hyper-V's default inbound policy restrictive, and add only the inbound rules
+LightNVR needs, in PowerShell **as Administrator**:
 
 ```powershell
-Set-NetFirewallHyperVVMSetting -Name '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -DefaultInboundAction Allow
+# Allow LightNVR Web UI/API
+New-NetFirewallHyperVRule -Name 'LightNVR-HTTP' -DisplayName 'LightNVR HTTP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8080
+
+# If you expose RTSP from LightNVR, allow that too
+New-NetFirewallHyperVRule -Name 'LightNVR-RTSP' -DisplayName 'LightNVR RTSP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8554
 ```
 
 Restart WSL for both to take effect:
