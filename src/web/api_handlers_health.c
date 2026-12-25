@@ -730,8 +730,8 @@ static bool restart_web_server(void) {
     // Do not reset g_restart_attempts here: a successful start is not yet a
     // confirmed healthy recovery. The counter is reset after a successful
     // health probe in the monitoring path.
-    g_is_healthy = true;
-    g_failed_health_checks = 0;
+    // Likewise, do not mark the server healthy here; keep health/failure
+    // state unchanged until perform_health_check() confirms recovery.
 
     return true;
 }
