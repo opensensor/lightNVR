@@ -1113,7 +1113,16 @@ static void *detection_stream_thread_func(void *arg) {
                 if (now - last_check >= (time_t)ctx->detection_interval) {
                     last_check = now;
 
-                    /* Pure detection — no DB writes, no state changes here. */
+                    /* Pure detection — no DB writes, no state changes here.
+                     * ONVIF-only setups are event-driven (handled outside decoded-frame
+                     * inference). Do not route them through model inference here. */
+                    if (ctx->detection_engine_count == 1 &&
+                        ctx->detection_engines[0] != NULL &&
+                        strcmp(ctx->detection_engines[0], "onvif") == 0) {
+                        av_frame_unref(frame);
+                        continue;
+                    }
+
                     detection_result_t result;
                     bool hit = detect_on_decoded_frame(ctx, frame, now, &result);
 
