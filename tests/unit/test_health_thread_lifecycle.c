@@ -83,6 +83,11 @@ static void test_never_started_and_create_failure_do_not_join_invalid_thread(voi
 
 static void test_stop_wakes_interval_sleep_and_repeated_stop_joins_once(void) {
     start_health_check_thread();
+    wait_for_exit();
+    pthread_mutex_lock(&probe_mutex);
+    release_probe = true;
+    pthread_cond_broadcast(&probe_cond);
+    pthread_mutex_unlock(&probe_mutex);
     start_health_check_thread();
     TEST_ASSERT_EQUAL_UINT(1, creates);
     stop_health_check_thread();
