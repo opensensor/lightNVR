@@ -21,6 +21,30 @@ fn c_array(name: &str, text: &str) -> String {
     format!("pub const {name}: &[u8; WIDTH] = b\"{body}\";\n")
 }
 
+fn track_git_inputs(manifest: &std::path::Path) {
+    // Git resolves worktree-local HEAD and shared refs in different directories.
+    let git_path = |name: &str| {
+        output(Command::new("git").args(["rev-parse", "--git-path", name])
+            .current_dir(manifest)).map(|path| manifest.join(path))
+    };
+    let watch = |path: &std::path::Path| println!("cargo:rerun-if-changed={}", path.display());
+    if let Some(head) = git_path("HEAD").filter(|p| p.exists()) {
+        watch(&head);
+    }
+    if let Some(branch) = output(Command::new("git").args(["symbolic-ref", "-q", "HEAD"])
+        .current_dir(manifest)) {
+        if let Some(path) = git_path(&branch) {
+            // A packed branch gets a new loose ref on the next commit.
+            if let Some(existing) = path.ancestors().find(|p| p.exists()) {
+                watch(existing);
+            }
+        }
+        if let Some(packed) = git_path("packed-refs").filter(|p| p.exists()) {
+            watch(&packed);
+        }
+    }
+}
+
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let native = env::var("LIGHTNVR_NATIVE_LIB_DIR")
@@ -29,12 +53,15 @@ fn main() {
     println!("cargo:rerun-if-env-changed=LIGHTNVR_NATIVE_LIB_DIR");
     println!("cargo:rustc-link-search=native={}", native.display());
     for lib in ["llhttp_lib", "inih_lib", "faac_lib"] {
+        let archive = native.join(format!("lib{lib}.a"));
+        println!("cargo:rerun-if-changed={}", archive.display());
         println!("cargo:rustc-link-lib=static={lib}");
     }
     for lib in ["uv", "avformat", "avcodec", "swscale", "swresample", "avutil", "avfilter", "sqlite3", "curl", "z", "mbedtls", "mbedx509", "mbedcrypto", "cjson", "mosquitto", "yaml", "atomic", "pthread", "dl", "rt", "m"] {
         println!("cargo:rustc-link-lib={lib}");
     }
     let commit = value("LIGHTNVR_GIT_COMMIT", || {
+        track_git_inputs(&manifest);
         output(Command::new("git").args(["rev-parse", "--short=7", "HEAD"]).current_dir(&manifest))
     });
     let date = value("LIGHTNVR_BUILD_DATE", || output(Command::new("date").args(["-u", "+%Y-%m-%d"])));

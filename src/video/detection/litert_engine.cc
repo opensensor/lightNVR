@@ -349,6 +349,11 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
                   in->dims->data[3]);
         return nullptr;
     }
+    if (in->dims->data[1] <= 0 || in->dims->data[2] <= 0) {
+        log_error("LiteRT: invalid nonpositive input spatial dims H=%d W=%d (expected > 0)",
+                  in->dims->data[1], in->dims->data[2]);
+        return nullptr;
+    }
     e->input_h = in->dims->data[1];
     e->input_w = in->dims->data[2];
     e->input_type = in->type;
@@ -436,15 +441,16 @@ bool letterbox_rgb24(const uint8_t *src, int w, int h,
     // Background fill.
     memset(dst, kLetterboxFill, static_cast<size_t>(model_w) * model_h * 3);
 
-    // Build a one-shot sws context. For latency-sensitive use we could
-    // cache per-engine; v1 keeps it simple.
-    SwsContext *sws = sws_getContext(w, h, AV_PIX_FMT_RGB24,
-                                      new_w, new_h, AV_PIX_FMT_RGB24,
-                                      SWS_BILINEAR, nullptr, nullptr, nullptr);
+    // Reuse a cached swscale context to avoid per-frame allocation/filter rebuild.
+    // `sws` must be a persistent per-engine pointer managed by caller/engine state.
+    SwsContext *sws = sws_getCachedContext(*cached_sws, w, h, AV_PIX_FMT_RGB24,
+                                           new_w, new_h, AV_PIX_FMT_RGB24,
+                                           SWS_BILINEAR, nullptr, nullptr, nullptr);
     if (!sws) {
-        log_error("LiteRT: sws_getContext failed (%dx%d -> %dx%d)", w, h, new_w, new_h);
+        log_error("LiteRT: sws_getCachedContext failed (%dx%d -> %dx%d)", w, h, new_w, new_h);
         return false;
     }
+    *cached_sws = sws;
 
     // Scratch buffer for the resized image, then we blit into the
     // padded dst at (pad_x, pad_y).
@@ -455,7 +461,6 @@ bool letterbox_rgb24(const uint8_t *src, int w, int h,
     uint8_t       *dst_data[4]  = { resized.data() };
     int            dst_lines[4] = { new_w * 3 };
     sws_scale(sws, src_data, src_lines, 0, h, dst_data, dst_lines);
-    sws_freeContext(sws);
 
     for (int row = 0; row < new_h; ++row) {
         uint8_t *dst_row = dst + ((pad_y + row) * model_w + pad_x) * 3;
@@ -683,7 +688,17 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
                               std::chrono::steady_clock::now() - t_start).count();
     log_debug("LiteRT: inference %.1f ms (%s)", inference_ms, e->canonical_path.c_str());
 
-    const int n = e->output_num_rows;
+    const TfLiteTensor *out_tensor = e->interpreter->output_tensor(0);
+    if (!out_tensor || !out_tensor->dims ||
+        out_tensor->dims->size != kExpectedOutputRank ||
+        out_tensor->dims->data[0] != 1 ||
+        out_tensor->dims->data[2] != kExpectedOutputCols ||
+        out_tensor->dims->data[1] < 0) {
+        log_error("LiteRT: unexpected output shape after Invoke for %s",
+                  e->canonical_path.c_str());
+        return -1;
+    }
+    const int n = out_tensor->dims->data[1];
     // Apply the same checks before inferring units and emitting detections.
     // Even a rejected class ID could otherwise rescale every valid box.
     struct Row { float x1, y1, x2, y2, conf, cls; };
@@ -701,15 +716,12 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
                std::isfinite(row.x2) && std::isfinite(row.y2);
     };
 
-    bool in_pixels = e->box_coords == BoxCoords::Pixels;
     if (e->box_coords == BoxCoords::Auto) {
-        for (int i = 0; i < n && !in_pixels; ++i) {
-            Row row;
-            if (!read_candidate(i, row)) continue;
-            in_pixels = std::max({std::fabs(row.x1), std::fabs(row.y1),
-                                  std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f;
-        }
+        log_error("LiteRT: box coordinate units must be configured explicitly for %s (Auto is unsupported)",
+                  e->canonical_path.c_str());
+        return -1;
     }
+    bool in_pixels = e->box_coords == BoxCoords::Pixels;
 
     int written = 0;
     for (int i = 0; i < n && written < MAX_DETECTIONS; ++i) {
