@@ -2533,7 +2533,7 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
     // Decoding a non-keyframe packet in isolation is not possible without the
     // preceding reference frames, so detection must wait for a keyframe.
     // Only active when no detection stream is connected (fallback or unconfigured).
-    if (is_keyframe && current_state != UDT_STATE_POST_BUFFER &&
+    if (is_keyframe &&
         !atomic_load(&ctx->detection_stream_connected)) {
 
         time_t time_since_last_check = now - (time_t)atomic_load(&ctx->last_detection_check_time);
