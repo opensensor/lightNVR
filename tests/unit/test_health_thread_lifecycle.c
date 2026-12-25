@@ -6,12 +6,22 @@ config_t config;
 http_server_handle_t http_server;
 static pthread_mutex_t probe_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t probe_cond = PTHREAD_COND_INITIALIZER;
-static bool probe_entered, release_probe;
+static bool probe_entered, release_probe, interval_entered;
+static bool restart_delay_entered, release_restart, listener_started;
 static bool fail_create, fast_stop;
 static unsigned creates, joins;
 static atomic_int server_restarts;
 void __wrap_http_server_stop(http_server_handle_t server) { (void)server; server_restarts++; }
-int __wrap_http_server_start(http_server_handle_t server) { (void)server; server_restarts++; return 0; }
+int __wrap_http_server_start(http_server_handle_t server) {
+    (void)server;
+    server_restarts++;
+    set_web_server_thread_id(pthread_self());
+    pthread_mutex_lock(&probe_mutex);
+    listener_started = true;
+    pthread_cond_broadcast(&probe_cond);
+    pthread_mutex_unlock(&probe_mutex);
+    return 0;
+}
 static atomic_bool shutdown_requested;
 
 bool __wrap_httpd_secure_cookies(void) { return false; }
@@ -32,7 +42,26 @@ int __wrap_pthread_join(pthread_t thread, void **value) {
     return __real_pthread_join(thread, value);
 }
 int __real_usleep(useconds_t duration);
-int __wrap_usleep(useconds_t duration) { return fast_stop ? 0 : __real_usleep(duration); }
+int __wrap_usleep(useconds_t duration) {
+    if (duration == 500000) {
+        pthread_mutex_lock(&probe_mutex);
+        restart_delay_entered = true;
+        pthread_cond_broadcast(&probe_cond);
+        while (!release_restart) pthread_cond_wait(&probe_cond, &probe_mutex);
+        pthread_mutex_unlock(&probe_mutex);
+        return 0;
+    }
+    return fast_stop ? 0 : __real_usleep(duration);
+}
+
+void __real_interruptible_sleep_wait(interruptible_sleep_t *sleep, int seconds);
+void __wrap_interruptible_sleep_wait(interruptible_sleep_t *sleep, int seconds) {
+    pthread_mutex_lock(&probe_mutex);
+    interval_entered = true;
+    pthread_cond_broadcast(&probe_cond);
+    pthread_mutex_unlock(&probe_mutex);
+    __real_interruptible_sleep_wait(sleep, seconds);
+}
 CURLcode __wrap_curl_easy_perform(CURL *curl) {
     (void)curl;
     pthread_mutex_lock(&probe_mutex);
@@ -41,6 +70,18 @@ CURLcode __wrap_curl_easy_perform(CURL *curl) {
     while (!release_probe) pthread_cond_wait(&probe_cond, &probe_mutex);
     pthread_mutex_unlock(&probe_mutex);
     return CURLE_COULDNT_CONNECT;
+}
+
+static void wait_for_worker(const bool *flag) {
+    struct timespec deadline;
+    clock_gettime(CLOCK_REALTIME, &deadline);
+    deadline.tv_sec += 5;
+    pthread_mutex_lock(&probe_mutex);
+    int rc = 0;
+    while (!*flag && rc == 0) rc = pthread_cond_timedwait(&probe_cond, &probe_mutex, &deadline);
+    bool entered = *flag;
+    pthread_mutex_unlock(&probe_mutex);
+    TEST_ASSERT_TRUE(entered);
 }
 
 static void wait_for_exit(void) {
@@ -53,7 +94,8 @@ void setUp(void) {
     creates = joins = 0;
     server_restarts = 0;
     http_server = (http_server_handle_t)&config;
-    probe_entered = release_probe = false;
+    probe_entered = release_probe = interval_entered = false;
+    restart_delay_entered = release_restart = listener_started = false;
     load_default_config(&config);
     curl_global_init(CURL_GLOBAL_DEFAULT);
     init_health_check_system();
@@ -61,11 +103,16 @@ void setUp(void) {
 }
 void tearDown(void) {
     pthread_mutex_lock(&probe_mutex);
+    release_restart = true;
     release_probe = true;
     pthread_cond_broadcast(&probe_cond);
     pthread_mutex_unlock(&probe_mutex);
     fast_stop = false;
     cleanup_health_check_system();
+    pthread_mutex_lock(&g_web_server_thread_mutex);
+    g_web_server_thread_id_set = false;
+    g_web_server_thread_running = false;
+    pthread_mutex_unlock(&g_web_server_thread_mutex);
     curl_global_cleanup();
 }
 
@@ -83,6 +130,7 @@ static void test_never_started_and_create_failure_do_not_join_invalid_thread(voi
 
 static void test_stop_wakes_interval_sleep_and_repeated_stop_joins_once(void) {
     start_health_check_thread();
+    wait_for_worker(&interval_entered);
     start_health_check_thread();
     TEST_ASSERT_EQUAL_UINT(1, creates);
     stop_health_check_thread();
@@ -99,15 +147,10 @@ static void test_stop_wakes_interval_sleep_and_repeated_stop_joins_once(void) {
 static void test_timed_out_probe_retains_ownership_until_exit_then_can_restart(void) {
     g_health_check_interval = 0;
     start_health_check_thread();
-    struct timespec deadline;
-    clock_gettime(CLOCK_REALTIME, &deadline);
-    deadline.tv_sec += 5;
-    pthread_mutex_lock(&probe_mutex);
-    int rc = 0;
-    while (!probe_entered && rc == 0) rc = pthread_cond_timedwait(&probe_cond, &probe_mutex, &deadline);
-    bool entered = probe_entered;
-    pthread_mutex_unlock(&probe_mutex);
-    TEST_ASSERT_TRUE(entered);
+    wait_for_worker(&probe_entered);
+    set_web_server_thread_id(pthread_self());
+    mark_web_server_thread_stopped();
+    TEST_ASSERT_FALSE(is_web_server_thread_running());
     g_failed_health_checks = 7;
     g_server_needs_restart = true;
     fast_stop = true; // Exercise the production timeout without a five-second delay.
@@ -147,6 +190,36 @@ static void test_timed_out_probe_retains_ownership_until_exit_then_can_restart(v
     TEST_ASSERT_EQUAL_UINT(2, joins);
 }
 
+static void test_failed_probe_restarts_stopped_listener(void) {
+    set_web_server_thread_id(pthread_self());
+    mark_web_server_thread_stopped();
+    g_health_check_interval = 0;
+    release_probe = release_restart = true;
+    start_health_check_thread();
+    wait_for_worker(&listener_started);
+    stop_health_check_thread();
+    TEST_ASSERT_EQUAL_INT(2, server_restarts);  // One stop and one start.
+    TEST_ASSERT_FALSE(check_server_restart_needed());
+}
+
+static void test_stop_during_restart_delay_keeps_listener_down(void) {
+    set_web_server_thread_id(pthread_self());
+    mark_web_server_thread_stopped();
+    g_health_check_interval = 0;
+    release_probe = true;
+    start_health_check_thread();
+    wait_for_worker(&restart_delay_entered);
+    TEST_ASSERT_EQUAL_INT(1, server_restarts);  // Only http_server_stop ran.
+    fast_stop = true;
+    stop_health_check_thread();
+    pthread_mutex_lock(&probe_mutex);
+    release_restart = true;
+    pthread_cond_broadcast(&probe_cond);
+    pthread_mutex_unlock(&probe_mutex);
+    wait_for_exit();
+    TEST_ASSERT_EQUAL_INT(1, server_restarts);
+}
+
 static void test_worker_exit_during_shutdown_is_reaped(void) {
     shutdown_requested = true;
     start_health_check_thread();
@@ -169,6 +242,8 @@ int main(void) {
     RUN_TEST(test_never_started_and_create_failure_do_not_join_invalid_thread);
     RUN_TEST(test_stop_wakes_interval_sleep_and_repeated_stop_joins_once);
     RUN_TEST(test_timed_out_probe_retains_ownership_until_exit_then_can_restart);
+    RUN_TEST(test_failed_probe_restarts_stopped_listener);
+    RUN_TEST(test_stop_during_restart_delay_keeps_listener_down);
     RUN_TEST(test_worker_exit_during_shutdown_is_reaped);
     return UNITY_END();
 }
