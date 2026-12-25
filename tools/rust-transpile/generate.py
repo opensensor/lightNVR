@@ -208,6 +208,38 @@ fn c_array(name: &str, text: &str) -> String {
     format!("pub const {name}: &[u8; WIDTH] = b\"{body}\";\n")
 }
 
+fn track_git_inputs(manifest: &Path) {
+    let dot_git = manifest.join("../.git");
+    let gitdir = match std::fs::read_to_string(&dot_git) {
+        Ok(s) => {
+            if let Some(rest) = s.strip_prefix("gitdir:") {
+                let p = rest.trim();
+                let p = PathBuf::from(p);
+                if p.is_absolute() {
+                    p
+                } else {
+                    dot_git.parent().unwrap().join(p)
+                }
+            } else {
+                dot_git.clone()
+            }
+        }
+        Err(_) => dot_git.clone(),
+    };
+
+    let head = gitdir.join("HEAD");
+    println!("cargo:rerun-if-changed={}", head.display());
+    println!("cargo:rerun-if-changed={}", gitdir.join("packed-refs").display());
+    println!("cargo:rerun-if-changed={}", gitdir.join("refs").display());
+
+    if let Ok(head_text) = std::fs::read_to_string(&head) {
+        if let Some(sym) = head_text.strip_prefix("ref:") {
+            let ref_path = gitdir.join(sym.trim());
+            println!("cargo:rerun-if-changed={}", ref_path.display());
+        }
+    }
+}
+
 fn main() {
     let manifest = PathBuf::from(env::var("CARGO_MANIFEST_DIR").unwrap());
     let native = env::var("LIGHTNVR_NATIVE_LIB_DIR")
@@ -221,6 +253,7 @@ fn main() {
     for lib in {system_libs} {
         println!("cargo:rustc-link-lib={lib}");
     }
+    track_git_inputs(&manifest);
     let commit = value("LIGHTNVR_GIT_COMMIT", || {
         output(Command::new("git").args(["rev-parse", "--short=7", "HEAD"]).current_dir(&manifest))
     });
