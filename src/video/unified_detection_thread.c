@@ -450,8 +450,14 @@ static void load_runtime_engine_config(unified_detection_ctx_t *ctx,
         if (minimum == 0 || interval < minimum) minimum = interval;
         if (interval > maximum) maximum = interval;
     }
-    if (minimum > 0) ctx->detection_interval = minimum;
-    ctx->recording_grace_interval = maximum > 0 ? maximum : ctx->detection_interval;
+    ctx->recording_grace_interval = ctx->detection_interval;
+    if (minimum > 0) {
+        ctx->detection_interval = minimum;
+        // Engines run only on sampling ticks. Round the longest interval
+        // up to the next tick (e.g. 9 seconds sampled every 2 takes 10).
+        int remainder = maximum % minimum;
+        ctx->recording_grace_interval = maximum + (remainder ? minimum - remainder : 0);
+    }
     ctx->has_onvif_engine = runtime_has_engine_type(ctx, "onvif");
 
     /* The existing single-engine dispatch uses these compatibility fields.
@@ -2550,6 +2556,7 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
                     int init_ret = mp4_writer_initialize(ctx->mp4_writer, pkt, input_stream);
                     if (init_ret < 0) {
                         log_error("[%s] Failed to initialize MP4 writer during live recording", ctx->stream_name);
+                        return abort_detection_recording(ctx, init_ret);
                     } else {
                         log_info("[%s] MP4 writer initialized during live recording", ctx->stream_name);
                     }

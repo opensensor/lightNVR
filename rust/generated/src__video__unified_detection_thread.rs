@@ -4949,14 +4949,17 @@ unsafe extern "C" fn load_runtime_engine_config(
         }
         i_1 += 1;
     }
+    (*ctx).recording_grace_interval = (*ctx).detection_interval;
     if minimum > 0 as ::core::ffi::c_int {
         (*ctx).detection_interval = minimum;
+        let mut remainder: ::core::ffi::c_int = maximum % minimum;
+        (*ctx).recording_grace_interval = maximum
+            + if remainder != 0 {
+                minimum - remainder
+            } else {
+                0 as ::core::ffi::c_int
+            };
     }
-    (*ctx).recording_grace_interval = if maximum > 0 as ::core::ffi::c_int {
-        maximum
-    } else {
-        (*ctx).detection_interval
-    };
     (*ctx).has_onvif_engine =
         runtime_has_engine_type(ctx, b"onvif\0".as_ptr() as *const ::core::ffi::c_char);
     if (*ctx).engine_count == 1 as ::core::ffi::c_int {
@@ -8378,6 +8381,7 @@ unsafe extern "C" fn process_packet(
                                 as *const ::core::ffi::c_char,
                             &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
                         );
+                        return abort_detection_recording(ctx, init_ret);
                     } else {
                         _log_message_ctx(
                             log_level_t::LOG_LEVEL_INFO,
