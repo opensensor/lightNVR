@@ -274,13 +274,13 @@ static void test_prebuffer_without_keyframe_keeps_start_time(void) {
     build_input(AV_CODEC_ID_PCM_MULAW);
     time_t now = time(NULL);
     mp4_writer_t writer = {0};
-    ctx->mp4_writer = &writer;
-    ctx->current_recording_id = 1;
     for (int i = 1; i <= 2; ++i) {
         TEST_ASSERT_FALSE(video_packets[i]->flags & AV_PKT_FLAG_KEY);
         TEST_ASSERT_EQUAL_INT(0, packet_buffer_add_packet(ctx->packet_buffer, video_packets[i],
                                                          now - 6 + i));
     }
+    ctx->mp4_writer = &writer;
+    ctx->current_recording_id = 1;
     flush_prebuffer_and_correct_start(ctx, now, now);
     ctx->mp4_writer = NULL;
     ctx->current_recording_id = 0;
