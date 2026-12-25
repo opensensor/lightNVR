@@ -318,6 +318,11 @@ static bool is_api_detection(const char *model_path) {
     return false;
 }
 
+// API URLs can carry secrets in the path as well as credentials and queries.
+static const char *model_for_logging(const char *model_path) {
+    return strstr(model_path, "://") ? "api-detection" : model_path;
+}
+
 /**
  * Check if a model path indicates built-in motion detection
  * Returns true if the path is exactly "motion"
@@ -1484,16 +1489,8 @@ int start_unified_detection_thread(const char *stream_name, const char *model_pa
         return -1;
     }
 
-    const char *safe_model_path = ctx->model_path;
-    char redacted_model_path[1024];
-    if (safe_model_path && is_http_url(safe_model_path)) {
-        if (redact_url_for_logging(safe_model_path, redacted_model_path, sizeof(redacted_model_path)) == 0) {
-            safe_model_path = redacted_model_path;
-        }
-    }
-
     log_info("Started unified detection thread for stream %s (model=%s, threshold=%.2f, interval=%d, pre-buffer=%ds, post-buffer=%ds, segment=%ds)",
-             stream_name, safe_model_path ? safe_model_path : "(null)", ctx->detection_threshold, ctx->detection_interval,
+             stream_name, model_for_logging(ctx->model_path), ctx->detection_threshold, ctx->detection_interval,
              ctx->pre_buffer_seconds, ctx->post_buffer_seconds, ctx->segment_duration);
     pthread_mutex_unlock(&contexts_mutex);
 
@@ -2070,50 +2067,28 @@ static void *unified_detection_thread_func(void *arg) {
                 int read_ret = av_read_frame(ctx->input_ctx, pkt);
                 bool read_timed_out = av_gettime_relative() >= ctx->input_io_deadline_us;
                 ctx->input_io_deadline_us = 0;
-                if (read_ret >= 0 && !read_timed_out) {
-                    // Only treat non-empty packets as evidence the stream
-                    // is delivering media. Libav's RTSP demuxer can return
-                    // zero-length packets (RTSP control chatter, EOF resync)
-                    // that would otherwise keep last_packet_time fresh
-                    // forever and prevent MAX_PACKET_TIMEOUT_SEC from ever
-                    // firing (#402).
-                    if (pkt->size > 0) {
-                        atomic_store(&ctx->last_packet_time, (int_fast64_t)time(NULL));
-                        if (!saw_real_packets) {
-                            saw_real_packets = 1;
-                            // First real packet — connection is confirmed
-                            // healthy, so any future natural interruption
-                            // starts from the base reconnect delay again.
-                            reconnect_delay_ms = BASE_RECONNECT_DELAY_MS;
-                            atomic_store(&ctx->consecutive_failures, 0);
-                        }
-                    } else {
-                        // Successful demux read with no media payload. Enforce
-                        // media inactivity timeout here as well, otherwise a stream
-                        // can stay "connected" forever while delivering only empty packets.
-                        int_fast64_t last_pkt = atomic_load(&ctx->last_packet_time);
-                        time_t now_sec = time(NULL);
-                        if (last_pkt > 0 && (now_sec - (time_t)last_pkt) >= MAX_PACKET_TIMEOUT_SEC) {
-                            log_warn("[%s] Media inactivity timeout after repeated empty packets (%lds >= %ds), reconnecting",
-                                     stream_name, (long)(now_sec - (time_t)last_pkt), MAX_PACKET_TIMEOUT_SEC);
-                            read_ret = AVERROR(ETIMEDOUT);
-                        }
+                // Empty successful reads must follow the same inactivity and
+                // backoff path as read errors, even if FFmpeg never blocks.
+                if (read_ret >= 0 && !read_timed_out && pkt->size > 0) {
+                    atomic_store(&ctx->last_packet_time, (int_fast64_t)time(NULL));
+                    if (!saw_real_packets) {
+                        saw_real_packets = 1;
+                        reconnect_delay_ms = BASE_RECONNECT_DELAY_MS;
+                        atomic_store(&ctx->consecutive_failures, 0);
                     }
 
-                    if (read_ret >= 0) {
-                        // Process packet (buffer, detect, record)
-                        process_packet(ctx, pkt);
+                    // Process packet (buffer, detect, record)
+                    process_packet(ctx, pkt);
 
-                        // Re-read state after process_packet as it may have changed
-                        // (e.g., detection triggered -> RECORDING, or post-buffer expired -> BUFFERING)
-                        state = atomic_load(&ctx->state);
-                    }
+                    // Re-read state after process_packet as it may have changed
+                    // (e.g., detection triggered -> RECORDING, or post-buffer expired -> BUFFERING)
+                    state = atomic_load(&ctx->state);
                 } else {
-                    // Read error - check if timeout
+                    // Read error or empty packet: check for media inactivity.
                     time_t now = time(NULL);
                     time_t last = atomic_load(&ctx->last_packet_time);
 
-                    if (read_timed_out || now - last > MAX_PACKET_TIMEOUT_SEC) {
+                    if (read_timed_out || now - last >= MAX_PACKET_TIMEOUT_SEC) {
                         if (!saw_real_packets) {
                             // Handshake succeeded but no real media packets
                             // ever arrived. Treat as a soft connection
@@ -2325,7 +2300,7 @@ static void run_main_stream_detection(unified_detection_ctx_t *ctx, AVPacket *pk
     if (time_since_last_check > 0 && (atomic_fetch_add(&ctx->log_counter, 1) % 10) == 0) {
         log_debug("[%s] Time since last detection check: %ld/%d seconds, model=%s, state=%d",
                  ctx->stream_name, (long)time_since_last_check, ctx->detection_interval,
-                 ctx->model_path, current_state);
+                 model_for_logging(ctx->model_path), current_state);
     }
 
     // ONVIF motion is already decided by its polling thread, so a new
@@ -2345,7 +2320,7 @@ static void run_main_stream_detection(unified_detection_ctx_t *ctx, AVPacket *pk
         atomic_store(&ctx->last_detection_check_time, (long long)now);
         log_info("[%s] Running detection (interval=%ds, elapsed=%lds, model=%s)",
                 ctx->stream_name, ctx->detection_interval,
-                (long)time_since_last_check, ctx->model_path);
+                (long)time_since_last_check, model_for_logging(ctx->model_path));
         bool detected = run_detection_on_frame(ctx, pkt, now);
         handle_recording_state(ctx, detected, now);
     }
@@ -3508,7 +3483,7 @@ static bool detect_on_decoded_frame(unified_detection_ctx_t *ctx,
                  * truncates to STREAM_ERROR_MESSAGE_MAX when persisting. */
                 static const char kPrefix[] = "Failed to load detection model: ";
                 char msg[sizeof kPrefix + MAX_PATH_LENGTH];
-                snprintf(msg, sizeof msg, "%s%s", kPrefix, ctx->model_path);
+                snprintf(msg, sizeof msg, "%s%s", kPrefix, model_for_logging(ctx->model_path));
                 log_error("[%s] %s", ctx->stream_name, msg);
                 stream_state_manager_t *sm = get_stream_state_by_name(ctx->stream_name);
                 if (sm) {
@@ -3517,7 +3492,7 @@ static bool detect_on_decoded_frame(unified_detection_ctx_t *ctx,
                 ctx->model_load_failed = true;
                 return false;
             }
-            log_info("[%s] Loaded detection model: %s", ctx->stream_name, ctx->model_path);
+            log_info("[%s] Loaded detection model: %s", ctx->stream_name, model_for_logging(ctx->model_path));
         }
 
         uint8_t *rgb_buf = frame_to_rgb24(frame);

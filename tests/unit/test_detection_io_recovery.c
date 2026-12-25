@@ -10,7 +10,7 @@
  * pulled in: these definitions satisfy its public symbols too. */
 #include "../../src/video/unified_detection_thread.c"
 
-typedef enum { STALL_OPEN, STALL_PROBE, STALL_READ, REAL_IO } stall_stage_t;
+typedef enum { STALL_OPEN, STALL_PROBE, STALL_READ, EMPTY_READ, REAL_IO } stall_stage_t;
 static stall_stage_t stage;
 static unified_detection_ctx_t *test_ctx;
 static int opens, reads, interrupted;
@@ -103,6 +103,11 @@ int __wrap_av_read_frame(AVFormatContext *input, AVPacket *pkt) {
     (void)pkt;
     ++reads;
     if (reads > 1) stop_readers();
+    if (stage == EMPTY_READ) {
+        atomic_store(&test_ctx->last_packet_time, time(NULL) - MAX_PACKET_TIMEOUT_SEC);
+        pkt->size = 0;
+        return 0;
+    }
     return stall(input);
 }
 
@@ -156,6 +161,20 @@ static void assert_recovers(stall_stage_t stalled_stage, bool secondary) {
         TEST_ASSERT_NOT_NULL(strstr(probe_error, "ret=-"));
         TEST_ASSERT_NULL(strstr(probe_error, "rtsp://"));
     }
+}
+
+static void test_empty_packets_trigger_reconnect(void) {
+    stage = EMPTY_READ;
+    unified_detection_thread_func(test_ctx);
+    TEST_ASSERT_EQUAL_INT(2, opens);
+    TEST_ASSERT_EQUAL_INT(1, reads);
+    TEST_ASSERT_EQUAL_UINT64(0, test_ctx->total_packets_processed);
+}
+
+static void test_model_log_omits_api_secrets(void) {
+    TEST_ASSERT_EQUAL_STRING("api-detection",
+        model_for_logging("https://user:password@example.org/token?key=secret"));
+    TEST_ASSERT_EQUAL_STRING("camera.tflite", model_for_logging("camera.tflite"));
 }
 
 static void test_main_open_reconnects(void) { assert_recovers(STALL_OPEN, false); }
@@ -248,6 +267,8 @@ int main(void) {
     init_logger();
     set_log_level(LOG_LEVEL_ERROR);
     UNITY_BEGIN();
+    RUN_TEST(test_empty_packets_trigger_reconnect);
+    RUN_TEST(test_model_log_omits_api_secrets);
     RUN_TEST(test_main_open_reconnects);
     RUN_TEST(test_main_probe_reconnects);
     RUN_TEST(test_main_read_reconnects);
