@@ -395,7 +395,11 @@ static void test_active_clip_rotates_on_keyframe(void) {
 static void test_main_detection_revives_post_buffer(void) {
     uint64_t id = start_test_clip();
     atomic_store(&ctx->state, UDT_STATE_POST_BUFFER);
-    atomic_store(&ctx->post_buffer_end_time, time(NULL) + 30);
+    while (!(video_packets[cursor % video_count]->flags & AV_PKT_FLAG_KEY)) {
+        atomic_store(&ctx->post_buffer_end_time, time(NULL) + 30);
+        feed_one();
+    }
+    atomic_store(&ctx->post_buffer_end_time, time(NULL));
     atomic_store(&ctx->onvif_motion_detected, 1);
     atomic_store(&ctx->last_detection_check_time, 0);
     feed_keyframe();
@@ -507,9 +511,17 @@ static void test_detection_stream_hand_off(void) {
     TEST_ASSERT_EQUAL_INT(UDT_STATE_RECORDING, state());
     TEST_ASSERT_EQUAL_INT(2, (int)ctx->total_detections);
     feed_keyframe();                            /* writer is live past the flush */
+    char path[PATH_MAX];
+    safe_strcpy(path, ctx->current_recording_path, sizeof(path), 0);
     uint64_t id = atomic_load(&ctx->current_recording_id);
     TEST_ASSERT_EQUAL_INT(0, udt_stop_recording(ctx));
     assert_complete_recording(id, 1);
+    AVFormatContext *clip = NULL;
+    TEST_ASSERT_EQUAL_INT(0, avformat_open_input(&clip, path, NULL, NULL));
+    int64_t frames = clip->streams[0]->nb_frames;
+    avformat_close_input(&clip);
+    // The packet that triggered startup was already in the pre-buffer.
+    TEST_ASSERT_EQUAL_INT64(cursor, frames);
 }
 
 /* ONVIF motion first seen between sampled checks starts recording on the very
@@ -781,6 +793,13 @@ static void test_runtime_engine_config(void) {
     TEST_ASSERT_FALSE(runtime_has_engine_type(ctx, "api"));
     TEST_ASSERT_FALSE(runtime_has_engine_type(NULL, "motion"));
 
+    sql("UPDATE stream_detection_engines SET enabled=0 WHERE stream_id="
+        "(SELECT id FROM streams WHERE name='" ENGINE_STREAM "');");
+    load_runtime_engine_config(ctx, "onvif", 0.5f, 30);
+    TEST_ASSERT_EQUAL_INT(0, ctx->engine_count);
+    TEST_ASSERT_EQUAL_STRING("", ctx->model_path);
+    TEST_ASSERT_FALSE(ctx->has_onvif_engine);
+
     /* No stored engines: the legacy model becomes the only engine. */
     const struct { const char *model; const char *type; } legacy_models[] = {
         { "motion", "motion" }, { "onvif", "onvif" },
@@ -935,9 +954,8 @@ static bool live_context_exists(void) {
 }
 
 /* Start a real UDT against the fixture file: it connects, reads and processes
- * packets, and on stop disconnects and frees its own context.  The detection
- * URL is refused (file access is not whitelisted), so that thread backs off
- * until it is stopped, and the ONVIF engine has no derivable endpoint. */
+ * packets, and on stop disconnects and frees its own context.  The ONVIF-only
+ * configuration should leave the secondary decoder idle. */
 static void test_thread_lifecycle_reads_local_source(void) {
     TEST_ASSERT_EQUAL_INT(-1, start_unified_detection_thread(NULL, "onvif", 0.5f, 5, 5, false));
     TEST_ASSERT_EQUAL_INT(-1, start_unified_detection_thread(LIVE_STREAM, NULL, 0.5f, 5, 5, false));
@@ -946,6 +964,11 @@ static void test_thread_lifecycle_reads_local_source(void) {
     TEST_ASSERT_EQUAL_INT(0, start_unified_detection_thread(LIVE_STREAM, "onvif", 0.5f, 0, 0, true));
     TEST_ASSERT_EQUAL_INT(0, start_unified_detection_thread(LIVE_STREAM, "onvif", 0.5f, 0, 0, true));
     TEST_ASSERT_TRUE(is_unified_detection_running(LIVE_STREAM));
+    pthread_mutex_lock(&contexts_mutex);
+    unified_detection_ctx_t *live = find_context_by_name(LIVE_STREAM);
+    bool secondary_started = live && live->detection_stream_url[0];
+    pthread_mutex_unlock(&contexts_mutex);
+    TEST_ASSERT_FALSE(secondary_started);
 
     uint64_t packets = 0;
     for (int i = 0; i < 200 && packets == 0; i++) {
