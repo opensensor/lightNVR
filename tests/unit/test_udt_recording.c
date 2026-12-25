@@ -31,7 +31,8 @@
 #define LIVE_STREAM "udt-live"      /* points at the fixture file */
 #define ENGINE_STREAM "udt-engines" /* carries custom detection engines */
 #define AUDIO_RATE 8000
-#define AUDIO_PACKET 800            /* 100 ms of mono G.711 per video packet */
+#define AUDIO_PACKET 800            /* 100 ms of mono G.711 payload per audio packet */
+#define AUDIO_PKTS_PER_VIDEO_SEC (AUDIO_RATE / AUDIO_PACKET)
 
 static char root[] = "/tmp/lightnvr-udt-rec-XXXXXX";
 static char db_path[PATH_MAX];
@@ -126,17 +127,20 @@ static void feed_one(void) {
 
     if (ctx->audio_stream_idx >= 0 &&
         input->streams[ctx->audio_stream_idx]->codecpar->codec_id == AV_CODEC_ID_PCM_MULAW) {
-        AVPacket *audio = av_packet_alloc();
-        TEST_ASSERT_NOT_NULL(audio);
-        TEST_ASSERT_EQUAL_INT(0, av_new_packet(audio, AUDIO_PACKET));
-        for (int i = 0; i < AUDIO_PACKET; i++) audio->data[i] = (uint8_t)(0x80 + (i & 0x3f));
-        audio->pts = audio->dts = audio_pts;
-        audio->duration = AUDIO_PACKET;
-        audio->flags = AV_PKT_FLAG_KEY;
-        audio->stream_index = ctx->audio_stream_idx;
-        audio_pts += AUDIO_PACKET;
-        TEST_ASSERT_EQUAL_INT(0, process_packet(ctx, audio));
-        av_packet_free(&audio);
+        TEST_ASSERT_EQUAL_INT(0, AUDIO_RATE % AUDIO_PACKET);
+        for (int n = 0; n < AUDIO_PKTS_PER_VIDEO_SEC; n++) {
+            AVPacket *audio = av_packet_alloc();
+            TEST_ASSERT_NOT_NULL(audio);
+            TEST_ASSERT_EQUAL_INT(0, av_new_packet(audio, AUDIO_PACKET));
+            for (int i = 0; i < AUDIO_PACKET; i++) audio->data[i] = (uint8_t)(0x80 + (i & 0x3f));
+            audio->pts = audio->dts = audio_pts;
+            audio->duration = AUDIO_PACKET;
+            audio->flags = AV_PKT_FLAG_KEY;
+            audio->stream_index = ctx->audio_stream_idx;
+            audio_pts += AUDIO_PACKET;
+            TEST_ASSERT_EQUAL_INT(0, process_packet(ctx, audio));
+            av_packet_free(&audio);
+        }
     }
 }
 
