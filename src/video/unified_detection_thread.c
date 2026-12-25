@@ -1086,6 +1086,7 @@ static void *detection_stream_thread_func(void *arg) {
                      ctx->stream_name);
         }
 
+        int64_t last_usable_video_us = av_gettime_relative();
         while (atomic_load(&ctx->detection_stream_thread_running) && stream_ok) {
             ctx->detection_io_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
             int rd = av_read_frame(fmt_ctx, pkt);
@@ -1103,6 +1104,21 @@ static void *detection_stream_thread_func(void *arg) {
                 continue;
             }
 
+            if (pkt->data == NULL || pkt->size <= 0) {
+                int64_t now_us = av_gettime_relative();
+                if (now_us - last_usable_video_us >= READ_TIMEOUT_US) {
+                    log_warn("[%s] Detection stream thread: no usable video packets within timeout, reconnecting",
+                             ctx->stream_name);
+                    av_packet_unref(pkt);
+                    stream_ok = false;
+                    break;
+                }
+                av_packet_unref(pkt);
+                continue;
+            }
+
+            last_usable_video_us = av_gettime_relative();
+
             time_t now = time(NULL);
             bool interval_elapsed = (now - last_check >= (time_t)ctx->detection_interval);
 
@@ -1114,7 +1130,15 @@ static void *detection_stream_thread_func(void *arg) {
                 continue;
             }
 
-            if (avcodec_send_packet(dec_ctx, pkt) < 0) {
+            int send_err = avcodec_send_packet(dec_ctx, pkt);
+            if (send_err == AVERROR_EOF) {
+                log_warn("[%s] Detection stream thread: decoder drained (EOF), reconnecting",
+                         ctx->stream_name);
+                av_packet_unref(pkt);
+                stream_ok = false;
+                break;
+            }
+            if (send_err < 0) {
                 av_packet_unref(pkt);
                 continue;
             }
