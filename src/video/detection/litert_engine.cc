@@ -461,14 +461,20 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
 
     // Units belong to the model, which may be shared by several streams.
     const auto coords_path = canon_path.substr(0, canon_path.find_last_of('.')) + ".coords.txt";
+    // A missing sidecar keeps legacy automatic inference. A broken explicit
+    // setting must not silently switch the model back to guessing each frame.
     std::ifstream coords(coords_path);
     if (coords.is_open()) {
-        std::string units;
-        if (!(coords >> units)) {
-            log_warn("LiteRT: cannot read %s, using auto", coords_path.c_str());
-        } else if (units == "pixels") e->box_coords = BoxCoords::Pixels;
-        else if (units == "normalized") e->box_coords = BoxCoords::Normalized;
-        else log_warn("LiteRT: expected pixels or normalized in %s, using auto", coords_path.c_str());
+        std::string units, extra;
+        if (!(coords >> units) || (units != "pixels" && units != "normalized") ||
+            (coords >> extra) || coords.bad()) {
+            log_error("LiteRT: expected only pixels or normalized in %s", coords_path.c_str());
+            return nullptr;
+        }
+        e->box_coords = units == "pixels" ? BoxCoords::Pixels : BoxCoords::Normalized;
+    } else if (errno != ENOENT) {
+        log_error("LiteRT: cannot open coordinate units file %s", coords_path.c_str());
+        return nullptr;
     }
 
     // Labels.
