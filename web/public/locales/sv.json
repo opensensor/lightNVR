@@ -1818,6 +1818,7 @@
   "streamsConfig.overrideWithCustomEndpoint": "Åsidosätt med anpassad ändpunkt",
   "streamsConfig.detectionThreshold": "Detekteringströskel",
   "streamsConfig.detectionThresholdHelp": "Lägsta konfidensnivå för att utlösa inspelning (0–100 %)",
+  "streamsConfig.motionThresholdHelp": "För inbyggd rörelsedetektering visar konfidensen hur mycket av bilden som ändrades. Små eller avlägsna rörelser kan få under 20 %. Sänk tröskelvärdet om rörelser missas.",
   "streamsConfig.detectionIntervalFrames": "Detekteringsintervall (sekunder)",
   "streamsConfig.detectionIntervalHelp": "Kör detektering var N:e sekund",
   "streamsConfig.preDetectionBufferSec": "Förbuffert (sek)",

@@ -3182,6 +3182,23 @@ static void udt_record_onvif_observations(unified_detection_ctx_t *ctx,
     }
 }
 
+/* The threshold can discard every detection the zone and object filters kept.
+ * Say so at INFO: otherwise a detector that works but never records leaves no
+ * explanation in the default log (#1825). Call before compacting the result. */
+static void log_if_all_below_threshold(const char *stream_name,
+                                       const detection_result_t *result,
+                                       float threshold) {
+    if (result->count <= 0) return;
+    int best = 0;
+    for (int i = 0; i < result->count; ++i) {
+        if (result->detections[i].confidence >= threshold) return;
+        if (result->detections[i].confidence > result->detections[best].confidence) best = i;
+    }
+    log_info("[%s] All %d detections below threshold: best %s (%.1f%% < %.1f%%)",
+             stream_name, result->count, result->detections[best].label,
+             result->detections[best].confidence * 100.0f, threshold * 100.0f);
+}
+
 static void append_engine_result(unified_detection_ctx_t *ctx,
                                  const stream_detection_engine_t *engine,
                                  detection_result_t *combined,
@@ -3189,6 +3206,7 @@ static void append_engine_result(unified_detection_ctx_t *ctx,
     if (candidate->count <= 0) return;
     filter_detections_by_zones(ctx->stream_name, candidate);
     filter_detections_by_stream_objects(ctx->stream_name, candidate);
+    log_if_all_below_threshold(ctx->stream_name, candidate, engine->threshold);
     for (int i = 0; i < candidate->count && combined->count < MAX_DETECTIONS; ++i) {
         if (candidate->detections[i].confidence < engine->threshold) continue;
         combined->detections[combined->count++] = candidate->detections[i];
@@ -3441,6 +3459,7 @@ static bool detect_on_decoded_frame(unified_detection_ctx_t *ctx,
 
     filter_detections_by_zones(ctx->stream_name, result);
     filter_detections_by_stream_objects(ctx->stream_name, result);
+    log_if_all_below_threshold(ctx->stream_name, result, ctx->detection_threshold);
 
     /* Compact in-place: discard detections below threshold. */
     int kept = 0;

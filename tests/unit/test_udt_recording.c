@@ -806,6 +806,56 @@ static void test_runtime_engine_fan_out(void) {
     av_frame_free(&frame);
 }
 
+/* A detector that works but scores under the threshold must say why nothing
+ * recorded at the default log level, on both dispatch paths (#1825). */
+static void test_threshold_rejection_is_logged(void) {
+    char path[MAX_PATH_LENGTH];
+    snprintf(path, sizeof(path), "%s/threshold.log", root);
+    set_log_level(LOG_LEVEL_INFO);
+    TEST_ASSERT_EQUAL_INT(0, set_log_file(path));
+
+    detection_result_t combined = {0}, candidate = {0};
+    set_engine(0, "motion-a", "motion", "motion", 60);
+    candidate.count = 2;
+    for (int i = 0; i < 2; i++)
+        safe_strcpy(candidate.detections[i].label, "motion", MAX_LABEL_LENGTH, 0);
+    candidate.detections[0].confidence = 0.125f;
+    candidate.detections[1].confidence = 0.25f;
+    append_engine_result(ctx, &ctx->engines[0], &combined, &candidate);
+
+    /* One survivor: the recording explains itself, so no rejection line. */
+    candidate.detections[0].confidence = 0.75f;
+    append_engine_result(ctx, &ctx->engines[0], &combined, &candidate);
+
+    /* Single engine: half the frame changing is motion, but nothing reaches 200%. */
+    ctx->engine_count = 1;
+    ctx->detection_threshold = 2.0f;
+    safe_strcpy(ctx->model_path, "motion", sizeof(ctx->model_path), 0);
+    configure_motion_detection(ctx->stream_name, 0.1f, 0.01f, 0);
+    set_motion_detection_enabled(ctx->stream_name, true);
+    AVFrame *frame = gray_frame();
+    detection_result_t result;
+    time_t now = time(NULL);
+    for (int i = 0; i < 4; i++) {
+        memset(frame->data[0], i % 2 ? 0xF0 : 0x10, (size_t)frame->linesize[0] * 32);
+        TEST_ASSERT_FALSE(detect_on_decoded_frame(ctx, frame, now + i * 10, &result));
+    }
+    av_frame_free(&frame);
+    set_motion_detection_enabled(ctx->stream_name, false);
+
+    set_log_level(LOG_LEVEL_ERROR);
+    char log[16384] = {0};
+    FILE *file = fopen(path, "r");
+    TEST_ASSERT_NOT_NULL(file);
+    size_t length = fread(log, 1, sizeof(log) - 1, file);
+    fclose(file);
+    TEST_ASSERT_TRUE(length > 0);
+    TEST_ASSERT_EQUAL_INT(1, combined.count);
+    TEST_ASSERT_NOT_NULL(strstr(log, "All 2 detections below threshold: best motion (25.0% < 50.0%)"));
+    TEST_ASSERT_NULL(strstr(log, "(75.0% <"));
+    TEST_ASSERT_NOT_NULL(strstr(log, "< 200.0%)"));
+}
+
 static bool live_context_exists(void) {
     pthread_mutex_lock(&contexts_mutex);
     bool exists = find_context_by_name(LIVE_STREAM) != NULL;
@@ -953,6 +1003,7 @@ int main(void) {
     RUN_TEST(test_stop_fallback_and_noop);
     RUN_TEST(test_runtime_engine_config);
     RUN_TEST(test_runtime_engine_fan_out);
+    RUN_TEST(test_threshold_rejection_is_logged);
     RUN_TEST(test_registry_status_api);
     RUN_TEST(test_thread_lifecycle_reads_local_source);
     RUN_TEST(test_shutdown_cleans_up_stopped_contexts);
