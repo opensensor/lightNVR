@@ -689,9 +689,18 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         // Compatibility for models without a units file. Ignore padding and
         // rejected candidates so their coordinates cannot rescale valid boxes.
         for (int i = 0; i < n && !in_pixels; ++i) {
-            if (!(read_out(e, i, 4) >= threshold)) continue;
+            float conf = read_out(e, i, 4);
+            float x1 = read_out(e, i, 0);
+            float y1 = read_out(e, i, 1);
+            float x2 = read_out(e, i, 2);
+            float y2 = read_out(e, i, 3);
+            if (!(std::isfinite(conf) && std::isfinite(x1) && std::isfinite(y1) &&
+                  std::isfinite(x2) && std::isfinite(y2))) {
+                continue;
+            }
+            if (!(conf >= threshold)) continue;
             for (int c = 0; c < 4; ++c) {
-                if (std::fabs(read_out(e, i, c)) > 1.5f) {
+                if (std::fabs((c == 0) ? x1 : (c == 1) ? y1 : (c == 2) ? x2 : y2) > 1.5f) {
                     in_pixels = true;
                     break;
                 }
@@ -701,16 +710,21 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
 
     int written = 0;
     for (int i = 0; i < n && written < MAX_DETECTIONS; ++i) {
-        float conf = read_out(e, i, 4);
-        // Do not assume confidence-sorted output rows: some valid [1, N, 6]
-        // tensors may contain low-confidence rows before higher-confidence
-        // ones. Skip sub-threshold rows and keep scanning.
-        if (!(conf >= threshold)) continue;
         float x1 = read_out(e, i, 0);
         float y1 = read_out(e, i, 1);
         float x2 = read_out(e, i, 2);
         float y2 = read_out(e, i, 3);
-        int cls  = static_cast<int>(std::lround(read_out(e, i, 5)));
+        float conf = read_out(e, i, 4);
+        float clsf = read_out(e, i, 5);
+        if (!(std::isfinite(x1) && std::isfinite(y1) && std::isfinite(x2) &&
+              std::isfinite(y2) && std::isfinite(conf) && std::isfinite(clsf))) {
+            continue;
+        }
+        // Do not assume confidence-sorted output rows: some valid [1, N, 6]
+        // tensors may contain low-confidence rows before higher-confidence
+        // ones. Skip sub-threshold rows and keep scanning.
+        if (!(conf >= threshold)) continue;
+        int cls  = static_cast<int>(std::lround(clsf));
 
         if (!in_pixels) {
             x1 *= e->input_w; y1 *= e->input_h;
