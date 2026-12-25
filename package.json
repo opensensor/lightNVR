@@ -19,20 +19,21 @@
     "contracts:generate": "node scripts/contracts/generate.mjs",
     "contracts:check": "node scripts/contracts/generate.mjs --check",
     "contracts:test-tools": "node --test tests/contracts/tooling/*.test.mjs",
-    "contracts:typecheck": "tsc -p tests/contracts/tsconfig.json",
-    "test:typecheck": "tsc -p tsconfig.tests.json"
+    "contracts:typecheck": "node node_modules/typescript/bin/tsc -p tests/contracts/tsconfig.json && node node_modules/@typescript/native/bin/tsc -p tests/contracts/tsconfig.json",
+    "test:typecheck": "node node_modules/@typescript/native/bin/tsc -p tsconfig.tests.json"
   },
   "devDependencies": {
-    "@playwright/test": "^1.65.2",
-    "@redocly/cli": "2.87.0",
-    "@types/node": "26.6.11",
+    "@playwright/test": "^1.66.1",
+    "@redocly/cli": "2.99.0",
+    "@types/node": "26.6.12",
     "ajv": "8.20.0",
     "ajv-formats": "3.0.1",
     "esbuild": "0.28.2",
     "openapi-typescript": "7.13.0",
-    "playwright": "^1.65.2",
+    "playwright": "^1.66.1",
     "sharp": "^0.35.6",
     "terser": "5.51.4",
+    "@typescript/native": "npm:typescript@7.1.2",
     "typescript": "5.9.3"
   }
 }

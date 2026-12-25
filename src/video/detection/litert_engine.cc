@@ -49,16 +49,16 @@ extern "C" {
 
 #ifdef HAVE_LITERT
 
-#include "tensorflow/lite/interpreter.h"
-#include "tensorflow/lite/kernels/register.h"
-#include "tensorflow/lite/model_builder.h"
+#include "tflite/interpreter.h"
+#include "tflite/kernels/register.h"
+#include "tflite/model_builder.h"
 
 #ifdef HAVE_LITERT_XNNPACK
-#include "tensorflow/lite/delegates/xnnpack/xnnpack_delegate.h"
+#include "tflite/delegates/xnnpack/xnnpack_delegate.h"
 #endif
 
 #ifdef HAVE_LITERT_GPU
-#include "tensorflow/lite/delegates/gpu/delegate.h"
+#include "tflite/delegates/gpu/delegate.h"
 #endif
 
 // g_config is declared in core/config.h (included with C linkage above); a

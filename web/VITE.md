@@ -69,7 +69,7 @@ Vite compiles `.ts` and `.tsx` with Oxc using the same Preact JSX settings as
 `.jsx`, and only strips types. `npm run typecheck` is what checks them, and CI
 runs it in `static-analysis.yml`.
 
-Typechecking uses TypeScript 7.0.2 through the `@typescript/native` npm alias,
+Typechecking uses TypeScript 7.1.2 through the `@typescript/native` npm alias,
 which supplies `tsc`. The `typescript` alias supplies the TypeScript 6 compatibility
 API (and `tsc6`) required by `typescript-eslint`. This follows Microsoft's
 [side-by-side setup](https://devblogs.microsoft.com/typescript/announcing-typescript-7-0/#running-side-by-side-with-typescript-6.0).

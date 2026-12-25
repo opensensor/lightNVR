@@ -99,7 +99,7 @@ endif()
 
 # llhttp download configuration. Avoid the LLHTTP_VERSION name because
 # pkg_check_modules(LLHTTP ...) owns that variable when libllhttp is probed.
-set(LLHTTP_DOWNLOAD_REF "release/v9.4.4" CACHE STRING "llhttp tag/ref to download from GitHub")
+set(LLHTTP_DOWNLOAD_REF "release/v9.5.0" CACHE STRING "llhttp tag/ref to download from GitHub")
 
 # HTTPS in the built-in web server (mbedTLS, already required for ONVIF/auth)
 option(ENABLE_SSL "Build HTTPS/TLS support into the built-in web server (mbedTLS)" OFF)
@@ -349,6 +349,11 @@ if(ENABLE_LITERT)
     endif()
 
     add_subdirectory(${LITERT_SUBDIR} EXCLUDE_FROM_ALL)
+    if(TARGET xnnpack-delegate)
+        # LiteRT 2.5 uses absl::Mutex in the MoE delegate. Keep its static
+        # dependency after the delegate archive on the final link line.
+        target_link_libraries(xnnpack-delegate absl::synchronization)
+    endif()
 
     # GCC 15+ made attribute-after-declarator a hard error. XNNPACK generated
     # kernels still use the old syntax; downgrade to a warning for those targets.
@@ -407,15 +412,15 @@ if(NOT LLHTTP_FOUND)
     # LLHTTP_REQUIRED_FILES.  Update both together when bumping llhttp.
     # If LLHTTP_DOWNLOAD_REF is overridden to a different ref, the hashes
     # cannot be known here, so downloads proceed unverified with a warning.
-    set(LLHTTP_PINNED_REF "release/v9.4.4")
+    set(LLHTTP_PINNED_REF "release/v9.5.0")
     set(LLHTTP_DOWNLOAD_REF_TYPE "tag" CACHE STRING "Type of LLHTTP_DOWNLOAD_REF: tag, branch, or commit")
     set_property(CACHE LLHTTP_DOWNLOAD_REF_TYPE PROPERTY STRINGS tag branch commit)
     string(TOLOWER "${LLHTTP_DOWNLOAD_REF_TYPE}" LLHTTP_DOWNLOAD_REF_TYPE)
     set(LLHTTP_REQUIRED_HASHES
-        "f3ef756529b7444630717fa5540d4a1c9a1256874bda823c49c5a99c37f89429"
-        "0f8590206fe2f264db2825401b5fb856b979ee1363dc88b06f36dc9577afb941"
+        "a40d8546ea80981acab811bade686fbeaf2d595ffce158de81f965ddd189f36b"
+        "5991f488c37fd8ac14a6601ec66cf314894c3ab17136bf1b4a334fd56ad8996c"
         "a1f2b23168f8e9b5bfa464c89027d3ca259fc649ae3d7e72bfff997d1aeb5d72"
-        "52a7011f979b31f761403c1a333bf7fc26dc70f5745d8488eed1609c92097100"
+        "47ecc66bbd19aa6a50c16d4e3a1b3ece50a687a4bbc08defd719056a5e5f6d1a"
     )
     if(LLHTTP_DOWNLOAD_REF_TYPE STREQUAL "tag" AND
        LLHTTP_DOWNLOAD_REF STREQUAL LLHTTP_PINNED_REF)
@@ -592,7 +597,7 @@ set(FAAC_SOURCES
     "${FAAC_DIR}/libfaac/util.c"
 )
 set(FAAC_DEFINITIONS
-    PACKAGE_VERSION="3.0.0"
+    PACKAGE_VERSION="3.1.2"
     PACKAGE="faac"
     MAX_CHANNELS=8
     FAAC_SBR_DECIMATION=1
@@ -813,7 +818,7 @@ if(ENABLE_SENTRY)
     set(SENTRY_BUILD_TESTS OFF CACHE BOOL "No SDK tests" FORCE)
     FetchContent_Declare(sentry_native
         GIT_REPOSITORY https://github.com/getsentry/sentry-native.git
-        GIT_TAG 7afc37457d7fcc37fb0bace9c8045d3fa687717f # 0.17.6
+        GIT_TAG 3a75314cf1549faf24ba34e63162687469d57b69 # 0.17.8
         GIT_SUBMODULES "")
     if(CMAKE_VERSION VERSION_GREATER_EQUAL "3.14")
         FetchContent_MakeAvailable(sentry_native)
