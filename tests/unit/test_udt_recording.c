@@ -229,7 +229,26 @@ void setUp(void) {
     input = NULL;
 }
 
+static bool live_context_exists(void) {
+    pthread_mutex_lock(&contexts_mutex);
+    bool exists = find_context_by_name(LIVE_STREAM) != NULL;
+    pthread_mutex_unlock(&contexts_mutex);
+    return exists;
+}
+
+static bool wait_for_live_worker_exit(void) {
+    for (int i = 0; i < 300 && live_context_exists(); i++) usleep(50000);
+    return !live_context_exists();
+}
+
 void tearDown(void) {
+    /* A failed assertion can skip the lifecycle test's explicit stop. The
+     * detached worker frees its own context, so never retain a raw pointer. */
+    if (live_context_exists()) {
+        stop_unified_detection_thread(LIVE_STREAM);
+        TEST_ASSERT_TRUE_MESSAGE(wait_for_live_worker_exit(), "Live worker did not exit");
+    }
+
     if (stream_has_continuous_writer(STREAM)) unregister_mp4_writer_for_stream(STREAM);
     if (ctx->mp4_writer) udt_stop_recording(ctx);
     metrics_shutdown();
@@ -274,13 +293,13 @@ static void test_prebuffer_without_keyframe_keeps_start_time(void) {
     build_input(AV_CODEC_ID_PCM_MULAW);
     time_t now = time(NULL);
     mp4_writer_t writer = {0};
-    ctx->mp4_writer = &writer;
-    ctx->current_recording_id = 1;
     for (int i = 1; i <= 2; ++i) {
         TEST_ASSERT_FALSE(video_packets[i]->flags & AV_PKT_FLAG_KEY);
         TEST_ASSERT_EQUAL_INT(0, packet_buffer_add_packet(ctx->packet_buffer, video_packets[i],
                                                          now - 6 + i));
     }
+    ctx->mp4_writer = &writer;
+    ctx->current_recording_id = 1;
     flush_prebuffer_and_correct_start(ctx, now, now);
     ctx->mp4_writer = NULL;
     ctx->current_recording_id = 0;
@@ -1026,13 +1045,6 @@ static void test_threshold_rejection_is_logged(void) {
     TEST_ASSERT_NOT_NULL(strstr(log, "< 200.0%)"));
 }
 
-static bool live_context_exists(void) {
-    pthread_mutex_lock(&contexts_mutex);
-    bool exists = find_context_by_name(LIVE_STREAM) != NULL;
-    pthread_mutex_unlock(&contexts_mutex);
-    return exists;
-}
-
 /* Start a real UDT against the fixture file: it connects, reads and processes
  * packets, and on stop disconnects and frees its own context.  The ONVIF-only
  * configuration should leave the secondary decoder idle. */
@@ -1059,8 +1071,7 @@ static void test_thread_lifecycle_reads_local_source(void) {
     TEST_ASSERT_EQUAL_INT(STREAM_STATUS_RUNNING, get_unified_detection_effective_status(LIVE_STREAM));
 
     TEST_ASSERT_EQUAL_INT(0, stop_unified_detection_thread(LIVE_STREAM));
-    for (int i = 0; i < 300 && live_context_exists(); i++) usleep(50000);
-    TEST_ASSERT_FALSE(live_context_exists());
+    TEST_ASSERT_TRUE(wait_for_live_worker_exit());
     TEST_ASSERT_EQUAL_INT(UDT_STATE_STOPPED, get_unified_detection_state(LIVE_STREAM));
 }
 
