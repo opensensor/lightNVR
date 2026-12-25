@@ -80,8 +80,8 @@ void test_audio_packets_do_not_make_frozen_video_healthy(void) {
     TEST_ASSERT_EQUAL_INT64(0, atomic_load(&snapshot[0].last_frame_ts));
 
     metrics_record_frame("audio-only", 2048, true);
-    metrics_record_segment_complete("audio-only", time(NULL) - 30,
-                                    time(NULL), 4096);
+    time_t now = time(NULL);
+    metrics_record_segment_complete("audio-only", now - 30, now, 4096);
     memset(snapshot, 0, sizeof(snapshot));
     TEST_ASSERT_EQUAL_INT(1, metrics_snapshot_all(snapshot, 2));
     TEST_ASSERT_GREATER_THAN_INT64(0, atomic_load(&snapshot[0].last_frame_ts));
