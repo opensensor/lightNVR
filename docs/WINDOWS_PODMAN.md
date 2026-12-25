@@ -402,11 +402,17 @@ exit
 
 ## Updating
 
+For the Quadlet/systemd setup above, update through the user unit (not `podman stop/rm`):
+
 ```powershell
+# Pull the image tag referenced by the Quadlet file
 podman pull ghcr.io/opensensor/lightnvr:latest
-podman stop lightnvr
-podman rm lightnvr
-# re-run the podman run command from step 6
+
+# Recreate/restart via systemd user unit
+wsl -d podman-machine-default -- systemctl --user restart lightnvr
+
+# Or, because the unit uses AutoUpdate=registry:
+wsl -d podman-machine-default -- podman auto-update --user
 ```
 
 Your config and recordings are in the named volumes, so they survive. Pin a version tag
@@ -416,7 +422,8 @@ choose when to move.
 ## Backing up
 
 The database and recordings both live in `lightnvr-data`. For a **consistent SQLite backup**,
-stop LightNVR before copying the database directory, then start it again:
+stop the systemd user unit before copying the database directory, keep it stopped for the
+entire copy, then start it again:
 
 ```powershell
 podman stop lightnvr
