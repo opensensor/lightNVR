@@ -69,8 +69,10 @@ def clang():
 def configure(build):
     # Always configure from scratch: cached find_* results from another host,
     # image or checkout path would silently change the translated bytes.
-    shutil.rmtree(build, ignore_errors=True)
-    cmd = ["cmake", "-S", REPO, "-B", build, "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+    # Reset CMake's cache and metadata without deleting native archives.
+    if build.resolve() == REPO.resolve():
+        raise ValueError("Use an out-of-source build directory")
+    cmd = ["cmake", "--fresh", "-S", REPO, "-B", build, "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
            f"-DCMAKE_C_COMPILER={clang()}"]
     cxx = shutil.which(f"clang++-{PINS['clang_major']}") or shutil.which("clang++")
     if cxx:
@@ -259,6 +261,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=LIGHTNVR_NATIVE_LIB_DIR");
     println!("cargo:rustc-link-search=native={}", native.display());
     for lib in {static_libs} {
+        let archive = native.join(format!("lib{lib}.a"));
+        println!("cargo:rerun-if-changed={}", archive.display());
         println!("cargo:rustc-link-lib=static={lib}");
     }
     for lib in {system_libs} {
