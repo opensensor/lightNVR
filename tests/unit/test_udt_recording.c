@@ -950,7 +950,7 @@ static void test_runtime_engine_config(void) {
     const stream_detection_engine_t *legacy = engine_named("legacy-primary");
     if (legacy) TEST_ASSERT_EQUAL_STRING("/opt/models/legacy.tflite", legacy->model_path);
     TEST_ASSERT_EQUAL_INT(2, ctx->detection_interval);
-    TEST_ASSERT_GREATER_OR_EQUAL_INT(9, ctx->recording_grace_interval);
+    TEST_ASSERT_EQUAL_INT(10, ctx->recording_grace_interval);
     TEST_ASSERT_TRUE(ctx->has_onvif_engine);
     TEST_ASSERT_TRUE(runtime_has_engine_type(ctx, "object"));
     TEST_ASSERT_FALSE(runtime_has_engine_type(ctx, "api"));
@@ -975,6 +975,7 @@ static void test_runtime_engine_config(void) {
         TEST_ASSERT_EQUAL_STRING(legacy_models[i].type, ctx->engines[0].engine_type);
         TEST_ASSERT_EQUAL_STRING(legacy_models[i].model, ctx->model_path);
         TEST_ASSERT_EQUAL_INT(DEFAULT_DETECTION_INTERVAL, ctx->detection_interval);
+        TEST_ASSERT_EQUAL_INT(DEFAULT_DETECTION_INTERVAL, ctx->recording_grace_interval);
         TEST_ASSERT_FLOAT_WITHIN(0.001f, 0.4f, ctx->detection_threshold);
     }
     /* External-trigger-only: no engines, grace follows the sampling interval. */
