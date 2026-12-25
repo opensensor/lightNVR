@@ -2077,16 +2077,23 @@ static void *unified_detection_thread_func(void *arg) {
                 // Empty reads and errors share the original monotonic deadline,
                 // including time spent blocked inside the next FFmpeg read.
                 if (!media_deadline_us) media_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
+                if (!video_deadline_us) video_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
                 ctx->input_io_deadline_us = media_deadline_us;
                 int read_ret = av_read_frame(ctx->input_ctx, pkt);
                 bool read_timed_out = av_gettime_relative() >= ctx->input_io_deadline_us;
                 ctx->input_io_deadline_us = 0;
+                bool has_payload = (read_ret >= 0 && pkt->data && pkt->size > 0);
+                bool is_video_packet = has_payload && (pkt->stream_index == ctx->video_stream_idx);
+                bool is_audio_packet = has_payload && (ctx->audio_stream_idx >= 0 && pkt->stream_index == ctx->audio_stream_idx);
+                bool is_media_packet = (is_video_packet || is_audio_packet);
+                bool video_timed_out = av_gettime_relative() >= video_deadline_us;
                 // Empty successful reads must follow the same inactivity and
                 // backoff path as read errors, even if FFmpeg never blocks.
-                if (read_ret >= 0 && !read_timed_out && pkt->data && pkt->size > 0 &&
-                    (pkt->stream_index == ctx->video_stream_idx ||
-                     (ctx->audio_stream_idx >= 0 && pkt->stream_index == ctx->audio_stream_idx))) {
-                    media_deadline_us = 0;
+                if (is_media_packet && !read_timed_out && !video_timed_out) {
+                    media_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
+                    if (is_video_packet) {
+                        video_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
+                    }
                     atomic_store(&ctx->last_packet_time, (int_fast64_t)time(NULL));
                     if (!saw_real_packets) {
                         saw_real_packets = 1;
@@ -2100,7 +2107,7 @@ static void *unified_detection_thread_func(void *arg) {
                     // Re-read state after process_packet as it may have changed
                     // (e.g., detection triggered -> RECORDING, or post-buffer expired -> BUFFERING)
                     state = atomic_load(&ctx->state);
-                } else if (read_timed_out) {
+                } else if (read_timed_out || video_timed_out) {
                     if (!saw_real_packets) {
                         // Handshake succeeded but no real media packets
                         // ever arrived. Treat as a soft connection
@@ -2122,6 +2129,8 @@ static void *unified_detection_thread_func(void *arg) {
                         if (reconnect_delay_ms > MAX_RECONNECT_DELAY_MS) {
                             reconnect_delay_ms = MAX_RECONNECT_DELAY_MS;
                         }
+                    } else if (video_timed_out && !read_timed_out) {
+                        log_warn("[%s] Video deadline exceeded while media is still arriving, reconnecting", stream_name);
                     } else {
                         log_warn("[%s] Media deadline exceeded, reconnecting", stream_name);
                     }
