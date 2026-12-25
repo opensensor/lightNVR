@@ -152,6 +152,8 @@ static bool perform_health_check(void) {
 
     // Set curl options
     curl_easy_setopt(curl, CURLOPT_URL, g_health_check_url);
+    // Ensure loopback/self-health probe is never routed through proxy settings.
+    curl_easy_setopt(curl, CURLOPT_NOPROXY, "*");
     curl_easy_setopt(curl, CURLOPT_WRITEFUNCTION, write_memory_callback);
     curl_easy_setopt(curl, CURLOPT_WRITEDATA, (void *)&chunk);
     curl_easy_setopt(curl, CURLOPT_TIMEOUT, 5L); // 5 second timeout
@@ -657,6 +659,12 @@ static bool restart_web_server(void) {
 
     // Small delay to ensure resources are released
     usleep(500000);  // 500ms
+
+    // Re-check restart admission after delay: shutdown/stop may have been requested meanwhile
+    if (!g_health_thread_running || is_shutdown_initiated() || !g_server_needs_restart) {
+        log_warn("Aborting web server restart: shutdown/stop requested during restart delay");
+        return false;
+    }
 
     // Now start the server again - this will create a new event loop thread
     if (http_server_start(http_server) != 0) {
