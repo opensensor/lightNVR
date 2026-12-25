@@ -189,7 +189,10 @@ netsh interface portproxy add v4tov4 listenport=8080 listenaddress=0.0.0.0 conne
 New-NetFirewallRule -DisplayName "LightNVR Web UI" -Direction Inbound -Protocol TCP -LocalPort 8080 -Action Allow
 ```
 
-Repeat for any other port you need to expose (8554 RTSP, 8555 WebRTC).
+Repeat `netsh interface portproxy` only for other **TCP** ports you need (for example,
+RTSP on 8554 and TCP 8555). `portproxy` does **not** forward UDP, so it will not expose
+WebRTC UDP on 8555. If you need UDP/WebRTC reachability, use **Option A (mirrored
+networking)** instead (or another UDP-capable forwarding solution).
 With NAT, **ONVIF auto-discovery by multicast will not work** — see
 [Adding cameras](#7-adding-cameras).
 
