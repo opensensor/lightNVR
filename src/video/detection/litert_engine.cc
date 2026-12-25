@@ -805,11 +805,12 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         for (int i = 0; i < n && !in_pixels; ++i) {
             Row row;
             if (!read_candidate(i, row)) continue;
-            // A row wholly in padding or outside the image cannot establish
-            // pixel units for the other rows. Explicit sidecars bypass this guess.
+            // Infer coordinate units independently from whether a box intersects
+            // the visible frame. Padding-only/outside boxes are filtered later
+            // by map_to_frame() in the emission loop.
             if (std::max({std::fabs(row.x1), std::fabs(row.y1),
                           std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f) {
-                in_pixels = map_to_frame(row.x1, row.y1, row.x2, row.y2);
+                in_pixels = true;
             }
         }
     }
