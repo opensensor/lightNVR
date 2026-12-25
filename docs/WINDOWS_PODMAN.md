@@ -259,12 +259,16 @@ Then open **http://localhost:8080**.
 
 `LIGHTNVR_ONVIF_NETWORK` is what makes discovery work from inside a container. LightNVR
 sweeps that CIDR range with unicast probes, which crosses NAT fine — this is why it is set
-in the run command above. It falls back to multicast WS-Discovery, and *that* part only
-works in mirrored networking mode.
+in the run command above, and why it should be set correctly in both NAT and mirrored mode.
+LightNVR can also use multicast WS-Discovery, but mirrored WSL networking alone does not
+make multicast discovery work through Podman's default isolated container network.
+Multicast discovery requires an additional multicast-capable container networking setup.
 
 So:
 
-- **Mirrored mode** — discovery works both ways. Use **Settings → ONVIF Discovery**.
+- **Mirrored mode** — keep `LIGHTNVR_ONVIF_NETWORK` set and use **Settings → ONVIF Discovery**.
+  Unicast sweep remains the reliable path unless you also configure multicast-capable
+  container networking.
 - **NAT mode** — set `LIGHTNVR_ONVIF_NETWORK` to the right subnet and discovery still
   works via the unicast sweep. If a camera does not appear, add it manually by RTSP URL.
 
