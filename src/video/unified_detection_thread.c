@@ -3317,6 +3317,10 @@ static bool detect_with_runtime_engines(unified_detection_ctx_t *ctx,
     /* Surviving detections of engine i are combined->detections[start, +n). */
     int slice_start[MAX_DETECTION_ENGINES_PER_STREAM] = {0};
     int slice_count[MAX_DETECTION_ENGINES_PER_STREAM] = {0};
+    int motion_result = -1;
+    bool motion_computed = false;
+    detection_result_t motion_candidate;
+    memset(&motion_candidate, 0, sizeof(motion_candidate));
 
     for (int i = 0; i < ctx->engine_count; ++i) {
         stream_detection_engine_t *engine = &ctx->engines[i];
@@ -3326,8 +3330,15 @@ static bool detect_with_runtime_engines(unified_detection_ctx_t *ctx,
         int result = -1;
 
         if (strcmp(engine->engine_type, "motion") == 0) {
-            result = detect_motion(ctx->stream_name, rgb, frame->width,
-                                   frame->height, 3, now, &candidate);
+            if (!motion_computed) {
+                motion_result = detect_motion(ctx->stream_name, rgb, frame->width,
+                                              frame->height, 3, now, &motion_candidate);
+                motion_computed = true;
+            }
+            result = motion_result;
+            if (result == 0) {
+                candidate = motion_candidate;
+            }
         } else if (strcmp(engine->engine_type, "object") == 0) {
             if (!ctx->engine_models[i] && !ctx->engine_load_failed[i]) {
                 ctx->engine_models[i] = load_detection_model(
