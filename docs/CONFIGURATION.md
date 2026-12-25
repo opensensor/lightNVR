@@ -20,6 +20,25 @@ You can specify a different configuration file using the `-c` option:
 ./lightnvr -c /path/to/config.ini
 ```
 
+#### Stream-level API overrides
+
+A stream whose only detection engine is an `api` engine may override `format`,
+`backend` and `detector_name` in that engine's `config` object via
+`PUT /api/streams/{name}/detection-engines`; see
+[Detection Engines](DETECTION_ENGINES.md).
+
+#### Wire formats
+
+LightNVR grabs one JPEG per detection interval and posts it to the API. It
+never asks the detector to open the camera stream itself, so streaming request
+modes offered by some servers are not used.
+
+**light-object-detect** (default)
+
+Request: `POST <url>?backend=<backend>&confidence_threshold=<0-1>&return_image=false`
+as `multipart/form-data` with a single `file` part containing the JPEG.
+
+
 Configuration changes saved through the web interface are written back as INI.
 Stream-specific sections such as `[stream.0]` are ignored; stream settings live in
 the SQLite database and are managed through the web UI or API.
@@ -498,23 +517,6 @@ delegate = xnnpack
 - `threads`: Interpreter threads (default: 1, range 1-16)
 - `delegate`: `xnnpack` (default), `gpu` (requires `-DLITERT_WITH_GPU=ON`) or `none`. The configuration parser replaces unknown names with `xnnpack`. If the selected delegate is unavailable, LiteRT runs on the CPU without a delegate.
 
-#### Stream-level API overrides
-
-A stream whose only detection engine is an `api` engine may override `format`,
-`backend` and `detector_name` in that engine's `config` object via
-`PUT /api/streams/{name}/detection-engines`; see
-[Detection Engines](DETECTION_ENGINES.md).
-
-#### Wire formats
-
-LightNVR grabs one JPEG per detection interval and posts it to the API. It
-never asks the detector to open the camera stream itself, so streaming request
-modes offered by some servers are not used.
-
-**light-object-detect** (default)
-
-Request: `POST <url>?backend=<backend>&confidence_threshold=<0-1>&return_image=false`
-as `multipart/form-data` with a single `file` part containing the JPEG.
 
 Response:
 
