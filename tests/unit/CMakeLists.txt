@@ -661,6 +661,7 @@ target_link_options(test_detection_startup PRIVATE
 
 add_layer3_test(test_udt_recording CI_UNIT CI_SANITIZER)
 target_link_options(test_udt_recording PRIVATE
+    "-Wl,--wrap=mp4_writer_write_packet"
     "-Wl,--wrap=lightnvr_uuid_generate_v4"
     "-Wl,--wrap=recording_file_open"
     "-Wl,--wrap=go2rtc_stream_get_rtsp_url"
