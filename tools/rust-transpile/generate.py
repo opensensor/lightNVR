@@ -259,6 +259,8 @@ fn main() {
     println!("cargo:rerun-if-env-changed=LIGHTNVR_NATIVE_LIB_DIR");
     println!("cargo:rustc-link-search=native={}", native.display());
     for lib in {static_libs} {
+        let archive = native.join(format!("lib{lib}.a"));
+        println!("cargo:rerun-if-changed={}", archive.display());
         println!("cargo:rustc-link-lib=static={lib}");
     }
     for lib in {system_libs} {
