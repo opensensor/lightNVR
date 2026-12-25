@@ -720,13 +720,14 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
 
     std::lock_guard<std::mutex> lk(e->inference_mu);
 
-    // Letterbox into a CPU scratch buffer, then convert into the input tensor.
-    std::vector<uint8_t> lb(static_cast<size_t>(e->input_w) * e->input_h * 3);
+    // Letterbox into a reusable CPU scratch buffer, then convert into input tensor.
+    const size_t lb_size = static_cast<size_t>(e->input_w) * e->input_h * 3;
+    if (e->letterbox_scratch.size() != lb_size) e->letterbox_scratch.resize(lb_size);
     LetterboxParams lp;
-    if (!letterbox_rgb24(rgb, w, h, lb.data(), e->input_w, e->input_h, &lp, &e->cached_sws)) {
+    if (!letterbox_rgb24(rgb, w, h, e->letterbox_scratch.data(), e->input_w, e->input_h, &lp, &e->cached_sws)) {
         return -1;
     }
-    fill_input_tensor(e, lb.data());
+    fill_input_tensor(e, e->letterbox_scratch.data());
 
     auto t_start = std::chrono::steady_clock::now();
     TfLiteStatus status = kTfLiteError;
