@@ -665,7 +665,9 @@ static bool restart_web_server(void) {
     }
 
     log_info("Web server restarted successfully");
-    g_restart_attempts = 0; // Reset on success
+    // Do not reset g_restart_attempts here: a successful start is not yet a
+    // confirmed healthy recovery. The counter is reset after a successful
+    // health probe in the monitoring path.
     g_is_healthy = true;
     g_failed_health_checks = 0;
 
