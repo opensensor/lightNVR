@@ -538,6 +538,12 @@ netsh interface portproxy delete v4tov4 listenport=8080 listenaddress=192.168.1.
 
 # Remove the web UI rule. Repeat with the names of any additional rules you created.
 Remove-NetFirewallRule -DisplayName "LightNVR Web UI (Private LAN)"
+
+# If you enabled mirrored networking earlier, remove the corresponding Hyper-V firewall rules.
+Remove-NetFirewallHyperVRule -Name "LightNVR-WebUI-HTTP" -ErrorAction SilentlyContinue
+Remove-NetFirewallHyperVRule -Name "LightNVR-RTSP-TCP" -ErrorAction SilentlyContinue
+Remove-NetFirewallHyperVRule -Name "LightNVR-WebRTC-TCP" -ErrorAction SilentlyContinue
+Remove-NetFirewallHyperVRule -Name "LightNVR-WebRTC-UDP" -ErrorAction SilentlyContinue
 ```
 
 ### Optional: remove Podman completely (destructive)
