@@ -509,8 +509,8 @@ void fill_input_tensor(engine_impl *e, const uint8_t *lb_rgb)
             float scale = (e->input_scale > 0.0f) ? e->input_scale : (1.0f / 255.0f);
             for (int i = 0; i < n; ++i) {
                 float v = lb_rgb[i] / 255.0f / scale + e->input_zp;
-                int q = static_cast<int>(std::lround(v));
-                p[i] = static_cast<int8_t>(std::clamp(q, -128, 127));
+                float v_sat = std::clamp(v, -128.0f, 127.0f);
+                p[i] = static_cast<int8_t>(std::lround(v_sat));
             }
             break;
         }
