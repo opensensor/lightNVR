@@ -234,22 +234,15 @@ static int compare_snapshot_name_to_camera_name(const void *key,
     return strcmp(snapshot_name, *camera_name);
 }
 
-static int filter_authorized_stream_metrics(const http_request_t *req,
+static int filter_authorized_stream_metrics(const user_t *user,
                                             stream_metrics_t *snapshots,
                                             int *count) {
-    if (!req || !count || *count <= 0 || !g_config.web_auth_enabled) return 0;
-
-    user_t user;
-    memset(&user, 0, sizeof(user));
-    if (!httpd_check_action_access(req, &user)) {
-        *count = 0;
-        return 0;
-    }
+    if (!user || *count <= 0) return 0;
 
     fleet_camera_t *cameras = NULL;
     int camera_count = 0;
     if (db_fleet_camera_load(&cameras, &camera_count) != 0) return -1;
-    if (authorization_filter_visible_cameras(&user, cameras,
+    if (authorization_filter_visible_cameras(user, cameras,
                                              &camera_count) != 0) {
         free(cameras);
         return -1;
@@ -357,7 +350,10 @@ void handle_get_health(const http_request_t *req, http_response_t *res) {
 
     // Stream health summary
     api_phase_timer_t phase = api_phase_begin(req, "runtime metrics snapshot");
-    int max_streams = metrics_get_max_streams();
+    user_t user = {0};
+    bool auth_enabled = g_config.web_auth_enabled;
+    bool can_read_metrics = !auth_enabled || (req && httpd_check_action_access(req, &user));
+    int max_streams = can_read_metrics ? metrics_get_max_streams() : 0;
     stream_metrics_t *snaps = NULL;
     int count = 0;
     if (max_streams > 0) {
@@ -373,7 +369,8 @@ void handle_get_health(const http_request_t *req, http_response_t *res) {
     }
     api_phase_end(&phase);
     phase = api_phase_begin(req, "camera inventory authorization");
-    int authorization_result = filter_authorized_stream_metrics(req, snaps, &count);
+    int authorization_result = filter_authorized_stream_metrics(
+        auth_enabled ? &user : NULL, snaps, &count);
     api_phase_end(&phase);
     if (authorization_result != 0) {
         free(snaps);
