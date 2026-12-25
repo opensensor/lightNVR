@@ -459,7 +459,23 @@ playback_limit = 200
 
 ### In-process LiteRT Engine
 
-Available in builds configured with `-DENABLE_LITERT=ON` (see [BUILD.md](BUILD.md)). Streams whose model path ends in `.tflite` are candidates for this engine instead of an external API, but the model must match the engine contract: exactly one NHWC input tensor shaped `[1,H,W,3]` and exactly one end-to-end output tensor shaped `[1,N,6]` containing `(x1,y1,x2,y2,confidence,class_id)`. Supported tensor types are `float32`, `uint8`, or `int8` for input/output. A `.tflite` extension alone is not sufficient; incompatible models (including raw YOLO exports that do not provide this output layout) are rejected at initialization. Labels are read from a `<model>.labels.txt` file next to the model. Each line corresponds to a class ID, starting at zero. Blank lines keep their position and use `class_<id>`.
+Build with `-DENABLE_LITERT=ON` (see [BUILD.md](BUILD.md)) and set
+`enabled = true` under `[detection_engine]` to run `.tflite` models locally.
+The engine requires exactly one input and one output. Each tensor can use
+`float32`, `uint8`, or `int8`.
+
+| Tensor | Shape | Contents |
+| --- | --- | --- |
+| Input | `[1,H,W,3]` | One RGB image in NHWC order |
+| Output | `[1,N,6]` | One row per detection with `x1, y1, x2, y2, confidence, class_id` |
+
+The engine rejects incompatible tensor shapes and types at initialization.
+For YOLO, use an end-to-end export that produces detection rows. Raw prediction
+heads require additional processing.
+
+Labels are read from a `<model>.labels.txt` file next to the model. Each line
+corresponds to a class ID, starting at zero. Blank lines keep their position and
+use `class_<id>`.
 
 To specify bounding box units for a model such as `camera.tflite`, put the single word
 `normalized` (fractions of the input dimensions) or `pixels` (model input pixels)
