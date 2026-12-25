@@ -137,6 +137,7 @@ struct engine_impl {
     void (*delegate_deleter)(TfLiteDelegate *) = nullptr;
 
     std::mutex inference_mu;
+    SwsContext *cached_sws = nullptr;  // Protected by inference_mu.
     int refcount = 0;
 
     int input_w = 0;
@@ -154,6 +155,7 @@ struct engine_impl {
     std::vector<std::string> labels;
 
     ~engine_impl() {
+        sws_freeContext(cached_sws);
 #ifdef HAVE_LITERT_GPU
         if (gpu_worker) {
             gpu_worker->run([this] { destroy_interpreter(); });
@@ -394,19 +396,13 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
     // Units belong to the model, which may be shared by several streams.
     const auto coords_path = canon_path.substr(0, canon_path.find_last_of('.')) + ".coords.txt";
     std::ifstream coords(coords_path);
-    if (!coords) {
-        log_error("LiteRT: required coordinate sidecar missing or unreadable: %s "
-                  "(expected one token: pixels|normalized)", coords_path.c_str());
-        return nullptr;
-    }
-    std::string units;
-    coords >> units;
-    if (units == "pixels") e->box_coords = BoxCoords::Pixels;
-    else if (units == "normalized") e->box_coords = BoxCoords::Normalized;
-    else {
-        log_error("LiteRT: invalid coordinate units in %s: '%s' "
-                  "(expected: pixels|normalized)", coords_path.c_str(), units.c_str());
-        return nullptr;
+    if (coords.is_open()) {
+        std::string units;
+        if (!(coords >> units)) {
+            log_warn("LiteRT: cannot read %s, using auto", coords_path.c_str());
+        } else if (units == "pixels") e->box_coords = BoxCoords::Pixels;
+        else if (units == "normalized") e->box_coords = BoxCoords::Normalized;
+        else log_warn("LiteRT: expected pixels or normalized in %s, using auto", coords_path.c_str());
     }
 
     // Labels.
@@ -449,7 +445,7 @@ bool letterbox_rgb24(const uint8_t *src, int w, int h,
     memset(dst, kLetterboxFill, static_cast<size_t>(model_w) * model_h * 3);
 
     // Reuse a cached swscale context to avoid per-frame allocation/filter rebuild.
-    // `cached_sws` must be a persistent per-engine pointer managed by caller/engine state.
+    // A resize can free the old context even if allocation fails.
     *cached_sws = sws_getCachedContext(*cached_sws, w, h, AV_PIX_FMT_RGB24,
                                        new_w, new_h, AV_PIX_FMT_RGB24,
                                        SWS_BILINEAR, nullptr, nullptr, nullptr);
@@ -673,7 +669,7 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
     // Letterbox into a CPU scratch buffer, then convert into the input tensor.
     std::vector<uint8_t> lb(static_cast<size_t>(e->input_w) * e->input_h * 3);
     LetterboxParams lp;
-    if (!letterbox_rgb24(rgb, w, h, lb.data(), e->input_w, e->input_h, &lp)) {
+    if (!letterbox_rgb24(rgb, w, h, lb.data(), e->input_w, e->input_h, &lp, &e->cached_sws)) {
         return -1;
     }
     fill_input_tensor(e, lb.data());
@@ -722,12 +718,15 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
                std::isfinite(row.x2) && std::isfinite(row.y2);
     };
 
-    if (e->box_coords == BoxCoords::Auto) {
-        log_error("LiteRT: box coordinate units must be configured explicitly for %s (Auto is unsupported)",
-                  e->canonical_path.c_str());
-        return -1;
-    }
     bool in_pixels = e->box_coords == BoxCoords::Pixels;
+    if (e->box_coords == BoxCoords::Auto) {
+        for (int i = 0; i < n && !in_pixels; ++i) {
+            Row row;
+            if (!read_candidate(i, row)) continue;
+            in_pixels = std::max({std::fabs(row.x1), std::fabs(row.y1),
+                                  std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f;
+        }
+    }
 
     int written = 0;
     for (int i = 0; i < n && written < MAX_DETECTIONS; ++i) {
