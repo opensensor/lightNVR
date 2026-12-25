@@ -264,6 +264,23 @@ static void test_onvif_follows_late_continuous_writer(void) {
     TEST_ASSERT_NOT_NULL(ctx->mp4_writer);
 }
 
+static void test_prebuffer_without_keyframe_keeps_start_time(void) {
+    build_input(AV_CODEC_ID_PCM_MULAW);
+    time_t now = time(NULL);
+    mp4_writer_t writer = {0};
+    ctx->mp4_writer = &writer;
+    ctx->current_recording_id = 1;
+    for (int i = 1; i <= 2; ++i) {
+        TEST_ASSERT_FALSE(video_packets[i]->flags & AV_PKT_FLAG_KEY);
+        TEST_ASSERT_EQUAL_INT(0, packet_buffer_add_packet(ctx->packet_buffer, video_packets[i],
+                                                         now - 6 + i));
+    }
+    flush_prebuffer_and_correct_start(ctx, now, now);
+    ctx->mp4_writer = NULL;
+    ctx->current_recording_id = 0;
+    TEST_ASSERT_FALSE(writer.start_time_corrected);
+}
+
 /* A detection on a keyframe starts a clip from the pre-buffer, transcodes the
  * G.711 track with the stream's voice-enhancement opt-in applied, and the clip
  * is finalised in the catalog once detection stops and the post-buffer ends. */
@@ -902,6 +919,15 @@ static void test_runtime_engine_fan_out(void) {
     /* Within every interval: nothing is due, so not even ONVIF is re-read. */
     TEST_ASSERT_FALSE(detect_on_decoded_frame(ctx, frame, now + 1, &result));
 
+    /* Missing and negative intervals use the same default in both passes. */
+    ctx->engines[0].interval_seconds = 0;
+    ctx->engines[1].interval_seconds = -1;
+    detect_on_decoded_frame(ctx, frame, now + DEFAULT_DETECTION_INTERVAL - 1, &result);
+    for (int i = 0; i < 2; ++i) TEST_ASSERT_EQUAL_INT64(now, ctx->engine_last_run[i]);
+    detect_on_decoded_frame(ctx, frame, now + DEFAULT_DETECTION_INTERVAL, &result);
+    for (int i = 0; i < 2; ++i)
+        TEST_ASSERT_EQUAL_INT64(now + DEFAULT_DETECTION_INTERVAL, ctx->engine_last_run[i]);
+
     /* append_engine_result keeps only detections above the engine threshold. */
     detection_result_t combined = {0}, candidate = {0};
     candidate.count = 2;
@@ -1116,6 +1142,7 @@ int main(void) {
 
     UNITY_BEGIN();
     RUN_TEST(test_onvif_follows_late_continuous_writer);
+    RUN_TEST(test_prebuffer_without_keyframe_keeps_start_time);
     RUN_TEST(test_detection_records_pcm_audio_with_voice_enhancement);
     RUN_TEST(test_external_trigger_cycle);
     RUN_TEST(test_missing_pts_keeps_live_gop_and_ignores_other_tracks);

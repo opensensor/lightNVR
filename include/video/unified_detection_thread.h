@@ -130,7 +130,7 @@ typedef struct {
     // Connection state
     atomic_int_fast64_t last_packet_time;
     atomic_int consecutive_failures;
-    int reconnect_attempt;
+    atomic_int reconnect_attempt;
     
     // Audio recording configuration
     bool record_audio;  // Whether to include audio in recordings
