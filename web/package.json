@@ -1,6 +1,6 @@
 {
   "name": "lightnvr-web",
-  "version": "0.51.3",
+  "version": "0.52.0",
   "description": "LightNVR Web Interface",
   "type": "module",
   "engines": {
