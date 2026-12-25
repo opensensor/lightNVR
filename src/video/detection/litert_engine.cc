@@ -394,12 +394,19 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
     // Units belong to the model, which may be shared by several streams.
     const auto coords_path = canon_path.substr(0, canon_path.find_last_of('.')) + ".coords.txt";
     std::ifstream coords(coords_path);
-    if (coords) {
-        std::string units;
-        coords >> units;
-        if (units == "pixels") e->box_coords = BoxCoords::Pixels;
-        else if (units == "normalized") e->box_coords = BoxCoords::Normalized;
-        else log_warn("LiteRT: expected pixels or normalized in %s, using auto", coords_path.c_str());
+    if (!coords) {
+        log_error("LiteRT: required coordinate sidecar missing or unreadable: %s "
+                  "(expected one token: pixels|normalized)", coords_path.c_str());
+        return nullptr;
+    }
+    std::string units;
+    coords >> units;
+    if (units == "pixels") e->box_coords = BoxCoords::Pixels;
+    else if (units == "normalized") e->box_coords = BoxCoords::Normalized;
+    else {
+        log_error("LiteRT: invalid coordinate units in %s: '%s' "
+                  "(expected: pixels|normalized)", coords_path.c_str(), units.c_str());
+        return nullptr;
     }
 
     // Labels.
