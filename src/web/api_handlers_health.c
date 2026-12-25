@@ -61,8 +61,6 @@ static atomic_bool g_server_needs_restart = false;
 static time_t g_last_restart_attempt = 0;
 static atomic_int g_restart_attempts = 0;
 static const int MAX_RESTART_ATTEMPTS = 5;
-// Coordination token for restart admission; increment when admission is withdrawn.
-static atomic_uint g_restart_admission_epoch = 0;
 static const int RESTART_COOLDOWN_SECONDS = 30;
 
 // Health check thread variables
@@ -73,6 +71,9 @@ static atomic_bool g_health_thread_stopping = false;
 /* Serialize ownership, joins, and configuration changes. A timed-out worker
  * stays joinable and owned until its exit is observed; it is never detached. */
 static pthread_mutex_t g_health_lifecycle_mutex = PTHREAD_MUTEX_INITIALIZER;
+// Serialize listener operations with stop and restart cancellation. The worker
+// cannot take the lifecycle lock because stop holds it while waiting for exit.
+static pthread_mutex_t g_restart_mutex = PTHREAD_MUTEX_INITIALIZER;
 static bool g_health_thread_created = false;
 static int g_health_check_interval = 10; // seconds
 
@@ -672,11 +673,6 @@ static bool restart_web_server(void) {
     extern http_server_handle_t http_server;
     extern void http_server_stop(http_server_handle_t server);
 
-    if (!http_server) {
-        log_error("Cannot restart web server: no server handle available");
-        return false;
-    }
-
     // Check cooldown period
     time_t now = time(NULL);
     if (now - g_last_restart_attempt < RESTART_COOLDOWN_SECONDS) {
@@ -690,6 +686,13 @@ static bool restart_web_server(void) {
         return false;
     }
 
+    pthread_mutex_lock(&g_restart_mutex);
+    if (!g_health_thread_running || is_shutdown_initiated() ||
+        !g_server_needs_restart || !http_server || is_web_server_thread_running()) {
+        pthread_mutex_unlock(&g_restart_mutex);
+        return false;
+    }
+
     g_last_restart_attempt = now;
     g_restart_attempts++;
 
@@ -700,27 +703,25 @@ static bool restart_web_server(void) {
     // This is necessary because http_server_start() returns early if server->running is true
     log_info("Stopping web server before restart...");
     http_server_stop(http_server);
+    pthread_mutex_unlock(&g_restart_mutex);
 
     // Small delay to ensure resources are released
     usleep(500000);  // 500ms
 
-    // Re-check restart admission after delay: shutdown/stop may have been requested meanwhile
-    unsigned int admission_epoch = atomic_load(&g_restart_admission_epoch);
+    // Stop may have revoked the restart while the listener was down.
+    // Keep the check and start together so cleanup cannot pass between them.
+    pthread_mutex_lock(&g_restart_mutex);
     if (!g_health_thread_running || is_shutdown_initiated() || !g_server_needs_restart) {
-        // Withdraw admission so any in-flight restart attempt can observe revocation.
-        atomic_fetch_add(&g_restart_admission_epoch, 1);
+        pthread_mutex_unlock(&g_restart_mutex);
         log_warn("Aborting web server restart: shutdown/stop requested during restart delay");
         return false;
     }
 
-    // Ensure admission wasn't revoked after the check but before start.
-    if (atomic_load(&g_restart_admission_epoch) != admission_epoch) {
-        log_warn("Aborting web server restart: restart admission revoked before start");
-        return false;
-    }
-
     // Now start the server again - this will create a new event loop thread
-    if (http_server_start(http_server) != 0) {
+    int result = http_server_start(http_server);
+    if (result == 0) g_server_needs_restart = false;
+    pthread_mutex_unlock(&g_restart_mutex);
+    if (result != 0) {
         log_error("Failed to restart web server");
         return false;
     }
@@ -792,7 +793,6 @@ static void *health_check_thread_func(void *arg) {
 
                 if (restart_web_server()) {
                     log_info("Web server restart succeeded");
-                    g_server_needs_restart = false;
                 } else {
                     log_error("Web server restart failed");
                 }
@@ -919,8 +919,10 @@ void start_health_check_thread(void) {
 static void stop_health_thread_locked(void) {
     if (reap_health_thread_locked()) return;
 
+    pthread_mutex_lock(&g_restart_mutex);
     g_health_thread_stopping = true;
     g_health_thread_running = false;
+    pthread_mutex_unlock(&g_restart_mutex);
     if (g_health_wake_initialized) interruptible_sleep_wake(&g_health_wake);
 
     // Portable bounded wait for glibc and musl. Retain the pthread handle on
@@ -1005,7 +1007,9 @@ bool check_server_restart_needed(void) {
  * @brief Mark the server as needing restart
  */
 void mark_server_for_restart(void) {
+    pthread_mutex_lock(&g_restart_mutex);
     g_server_needs_restart = true;
+    pthread_mutex_unlock(&g_restart_mutex);
     log_warn("Web server marked for restart");
 }
 
@@ -1013,6 +1017,8 @@ void mark_server_for_restart(void) {
  * @brief Reset the restart flag after successful restart
  */
 void reset_server_restart_flag(void) {
+    pthread_mutex_lock(&g_restart_mutex);
     g_server_needs_restart = false;
     g_restart_attempts = 0;
+    pthread_mutex_unlock(&g_restart_mutex);
 }
