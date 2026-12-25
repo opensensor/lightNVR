@@ -356,11 +356,27 @@ void handle_get_health(const http_request_t *req, http_response_t *res) {
     }
 
     // Stream health summary
-    api_phase_timer_t phase = api_phase_begin(req, "runtime metrics snapshot");
-    int max_streams = metrics_get_max_streams();
     stream_metrics_t *snaps = NULL;
     int count = 0;
-    if (max_streams > 0) {
+    bool can_receive_camera_metrics = true;
+
+    phase = api_phase_begin(req, "camera inventory authorization precheck");
+    int precheck_count = 0;
+    int precheck_result = filter_authorized_stream_metrics(req, NULL, &precheck_count);
+    api_phase_end(&phase);
+    if (precheck_result != 0) {
+        cJSON_Delete(health);
+        http_response_set_json_error(
+            res, 500, "Authorization policy evaluation failed");
+        return;
+    }
+    if (precheck_count == 0) {
+        can_receive_camera_metrics = false;
+    }
+
+    api_phase_timer_t phase = api_phase_begin(req, "runtime metrics snapshot");
+    int max_streams = metrics_get_max_streams();
+    if (can_receive_camera_metrics && max_streams > 0) {
         snaps = calloc((size_t)max_streams, sizeof(stream_metrics_t));
         if (!snaps) {
             api_phase_end(&phase);
