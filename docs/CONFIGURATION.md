@@ -479,9 +479,13 @@ use `class_<id>`.
 
 To specify bounding box units for a model such as `camera.tflite`, put the single word
 `normalized` (fractions of the input dimensions) or `pixels` (model input pixels)
-in `camera.coords.txt` beside it. Restart LightNVR to reload these files. Without
-a units file, LightNVR estimates units from detections that meet the confidence
-threshold. Set units explicitly if normalized boxes extend outside the image.
+in `camera.coords.txt` beside it. Restart LightNVR to reload these files.
+An empty, unreadable, or malformed units file prevents the model from loading.
+Correct the file or remove it to restore automatic detection.
+
+Without a units file, LightNVR estimates units from detections that meet the
+confidence threshold on each frame. Set units explicitly if pixel coordinates
+can be very small or normalized boxes extend outside the image.
 
 ```ini
 [detection_engine]

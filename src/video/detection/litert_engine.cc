@@ -461,14 +461,20 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
 
     // Units belong to the model, which may be shared by several streams.
     const auto coords_path = canon_path.substr(0, canon_path.find_last_of('.')) + ".coords.txt";
+    // A missing sidecar keeps legacy automatic inference. A broken explicit
+    // setting must not silently switch the model back to guessing each frame.
     std::ifstream coords(coords_path);
     if (coords.is_open()) {
-        std::string units;
-        if (!(coords >> units)) {
-            log_warn("LiteRT: cannot read %s, using auto", coords_path.c_str());
-        } else if (units == "pixels") e->box_coords = BoxCoords::Pixels;
-        else if (units == "normalized") e->box_coords = BoxCoords::Normalized;
-        else log_warn("LiteRT: expected pixels or normalized in %s, using auto", coords_path.c_str());
+        std::string units, extra;
+        if (!(coords >> units) || (units != "pixels" && units != "normalized") ||
+            (coords >> extra) || coords.bad()) {
+            log_error("LiteRT: expected only pixels or normalized in %s", coords_path.c_str());
+            return nullptr;
+        }
+        e->box_coords = units == "pixels" ? BoxCoords::Pixels : BoxCoords::Normalized;
+    } else if (errno != ENOENT) {
+        log_error("LiteRT: cannot open coordinate units file %s", coords_path.c_str());
+        return nullptr;
     }
 
     // Labels.
@@ -816,13 +822,30 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
     };
 
     // Frame dimensions describe the resize, not the model's output units.
-    // Do not infer units from candidate magnitudes; this is ambiguous for
-    // small pixel-space boxes and can produce frame-dependent behavior.
+    // Use the same size test during inference and emission.
+    auto pixel_sized = [](const Row &row) {
+        return std::max({std::fabs(row.x1), std::fabs(row.y1),
+                         std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f;
+    };
     bool in_pixels = e->box_coords == BoxCoords::Pixels;
     if (e->box_coords == BoxCoords::Auto) {
-        log_error("LiteRT: ambiguous output box units (BoxCoords::Auto). "
-                  "Set explicit box coordinate units via sidecar/metadata.");
-        return -1;
+        bool saw_large_box = false;
+        bool saw_normalized_candidate = false;
+        for (int i = 0; i < n && !in_pixels; ++i) {
+            Row row;
+            if (!read_candidate(i, row)) continue;
+            // A row wholly in padding or outside the image cannot establish
+            // pixel units for the other rows. Explicit sidecars bypass this guess.
+            if (pixel_sized(row)) {
+                saw_large_box = true;
+                in_pixels = map_to_frame(row.x1, row.y1, row.x2, row.y2);
+            } else {
+                saw_normalized_candidate = true;
+            }
+        }
+        // If every candidate is pixel-sized, keep pixel units even when all
+        // boxes lie in padding. Scaling them again can invent visible boxes.
+        if (saw_large_box && !saw_normalized_candidate) in_pixels = true;
     }
 
     int written = 0;
