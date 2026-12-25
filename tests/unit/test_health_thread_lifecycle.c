@@ -127,12 +127,20 @@ static void test_never_started_and_create_failure_do_not_join_invalid_thread(voi
     stop_health_check_thread();
     cleanup_health_check_system();
     TEST_ASSERT_EQUAL_UINT(0, joins);
+    TEST_ASSERT_EQUAL_UINT(0, creates);
     fail_create = true;
     start_health_check_thread();
+    TEST_ASSERT_EQUAL_UINT(1, creates);
     TEST_ASSERT_FALSE(g_health_thread_created);
     TEST_ASSERT_FALSE(g_health_thread_running);
     stop_health_check_thread();
     TEST_ASSERT_EQUAL_UINT(0, joins);
+
+    fail_create = false;
+    start_health_check_thread();
+    TEST_ASSERT_EQUAL_UINT(2, creates);
+    stop_health_check_thread();
+    TEST_ASSERT_EQUAL_UINT(1, joins);
 }
 
 static void test_stop_wakes_interval_sleep_and_repeated_stop_joins_once(void) {
