@@ -989,34 +989,6 @@ if(DEFINED ENV{LIGHTNVR_GIT_COMMIT} AND NOT "$ENV{LIGHTNVR_GIT_COMMIT}" STREQUAL
 else()
     find_package(Git QUIET)
     if(GIT_FOUND)
-        # Reconfigure when Git HEAD (or its referenced branch file) changes so
-        # the version stamp stays up to date on incremental builds.
-        set(LIGHTNVR_GIT_DIR "${CMAKE_SOURCE_DIR}/.git")
-        if(EXISTS "${LIGHTNVR_GIT_DIR}" AND NOT IS_DIRECTORY "${LIGHTNVR_GIT_DIR}")
-            file(READ "${LIGHTNVR_GIT_DIR}" LIGHTNVR_GITDIR_FILE_CONTENT)
-            string(REGEX REPLACE "^[ \t]*gitdir:[ \t]*([^\r\n]+).*$" "\\1"
-                   LIGHTNVR_GITDIR_REL "${LIGHTNVR_GITDIR_FILE_CONTENT}")
-            if(NOT "${LIGHTNVR_GITDIR_REL}" STREQUAL "${LIGHTNVR_GITDIR_FILE_CONTENT}")
-                if(IS_ABSOLUTE "${LIGHTNVR_GITDIR_REL}")
-                    set(LIGHTNVR_GIT_DIR "${LIGHTNVR_GITDIR_REL}")
-                else()
-                    get_filename_component(LIGHTNVR_GIT_DIR "${CMAKE_SOURCE_DIR}/${LIGHTNVR_GITDIR_REL}" ABSOLUTE)
-                endif()
-            endif()
-        endif()
-        if(IS_DIRECTORY "${LIGHTNVR_GIT_DIR}")
-            set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${LIGHTNVR_GIT_DIR}/HEAD")
-            if(EXISTS "${LIGHTNVR_GIT_DIR}/HEAD")
-                file(READ "${LIGHTNVR_GIT_DIR}/HEAD" LIGHTNVR_GIT_HEAD_CONTENT)
-                string(REGEX REPLACE "^[ \t]*ref:[ \t]*([^\r\n]+).*$" "\\1"
-                       LIGHTNVR_GIT_HEAD_REF "${LIGHTNVR_GIT_HEAD_CONTENT}")
-                if(NOT "${LIGHTNVR_GIT_HEAD_REF}" STREQUAL "${LIGHTNVR_GIT_HEAD_CONTENT}")
-                    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS
-                                 "${LIGHTNVR_GIT_DIR}/${LIGHTNVR_GIT_HEAD_REF}")
-                endif()
-            endif()
-        endif()
-
         execute_process(
             COMMAND ${GIT_EXECUTABLE} rev-parse --short HEAD
             WORKING_DIRECTORY ${CMAKE_SOURCE_DIR}
@@ -1028,6 +1000,28 @@ else()
         if(GIT_REV_PARSE_RESULT EQUAL 0 AND NOT "${GIT_COMMIT_CANDIDATE}" STREQUAL "")
             set(GIT_COMMIT "${GIT_COMMIT_CANDIDATE}")
             string(TOLOWER "${GIT_COMMIT}" GIT_COMMIT)
+
+            # HEAD changes on checkout, but a commit advances the branch ref.
+            # Git resolves worktree-local HEAD and shared refs separately.
+            execute_process(
+                COMMAND "${GIT_EXECUTABLE}" symbolic-ref -q HEAD
+                WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                OUTPUT_VARIABLE head_ref OUTPUT_STRIP_TRAILING_WHITESPACE
+                ERROR_QUIET
+            )
+            foreach(ref IN ITEMS HEAD ${head_ref})
+                execute_process(
+                    COMMAND "${GIT_EXECUTABLE}" rev-parse --git-path "${ref}"
+                    WORKING_DIRECTORY "${CMAKE_SOURCE_DIR}"
+                    OUTPUT_VARIABLE ref_path OUTPUT_STRIP_TRAILING_WHITESPACE
+                )
+                get_filename_component(ref_path "${ref_path}" ABSOLUTE BASE_DIR "${CMAKE_SOURCE_DIR}")
+                # A packed branch gains a loose ref on the next commit.
+                file(GLOB ref_file CONFIGURE_DEPENDS "${ref_path}")
+                if(ref_file)
+                    set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${ref_file}")
+                endif()
+            endforeach()
         endif()
     endif()
 endif()
