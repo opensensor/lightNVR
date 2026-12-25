@@ -3585,7 +3585,8 @@ static void report_detections(unified_detection_ctx_t *ctx,
  * path in process_packet and do not call this function.
  */
 static void handle_recording_state(unified_detection_ctx_t *ctx,
-                                   bool detected, time_t now) {
+                                   bool detected, time_t now,
+                                   const AVPacket *trigger_pkt) {
     if (!ctx) return;
 
     unified_detection_state_t current_state =
@@ -3605,6 +3606,15 @@ static void handle_recording_state(unified_detection_ctx_t *ctx,
             if (udt_start_recording(ctx) == 0) {
                 flush_prebuffer_and_correct_start(ctx, now,
                                                   detection_event_time(ctx, now));
+                /*
+                 * Startup edge-case: if prebuffer had no usable keyframe and did not
+                 * replay the triggering keyframe, explicitly write the triggering packet
+                 * so recording does not wait until the next GOP.
+                 * Guard this with existing replay/dedup state in the write helper path.
+                 */
+                if (trigger_pkt) {
+                    (void)udt_write_packet_if_needed(ctx, trigger_pkt);
+                }
                 atomic_store(&ctx->state, UDT_STATE_RECORDING);
 
                 /* detection_interval is forced > 0 in start_unified_detection_thread
