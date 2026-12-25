@@ -55,7 +55,7 @@ int litert_engine_input_width(const litert_engine_t *engine);
 int litert_engine_input_height(const litert_engine_t *engine);
 
 /* Combined size of the loaded model flatbuffers (weights + graph) across all
- * engines — the detector's resident footprint for the system memory stats.
+ * engines. Mapped pages may be nonresident, so this is an allocation size.
  * The tensor arena is deliberately excluded: it can't be measured accurately
  * here and over-counting it made the reported figure exceed process RSS.
  * Returns 0 when ENABLE_LITERT=OFF or no engines are loaded. Thread-safe. */

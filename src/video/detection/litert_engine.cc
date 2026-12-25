@@ -460,10 +460,12 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
     e->labels = load_labels_sidecar(canon_path);
 
     log_info("LiteRT engine ready: model=%s input=%dx%d/%s output=[1,%d,6]/%s "
-             "threads=%d delegate=%s classes=%zu",
+             "threads=%d delegate=%s classes=%zu box_coords=%s",
              canon_path.c_str(), e->input_w, e->input_h, tflite_type_name(e->input_type),
              e->output_num_rows, tflite_type_name(e->output_type),
-             threads, e->delegate ? "active" : "cpu", e->labels.size());
+             threads, e->delegate ? "active" : "cpu", e->labels.size(),
+             e->box_coords == BoxCoords::Pixels ? "pixels" :
+             e->box_coords == BoxCoords::Normalized ? "normalized" : "auto");
 
     return e;
 }
@@ -781,10 +783,12 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
 
     bool in_pixels = e->box_coords == BoxCoords::Pixels;
     if (e->box_coords == BoxCoords::Auto) {
-        log_error("LiteRT: box coordinate units are ambiguous for %s; "
-                  "set detector box_coords explicitly (pixels or normalized)",
-                  e->canonical_path.c_str());
-        return -1;
+        for (int i = 0; i < n && !in_pixels; ++i) {
+            Row row;
+            if (!read_candidate(i, row)) continue;
+            in_pixels = std::max({std::fabs(row.x1), std::fabs(row.y1),
+                                  std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f;
+        }
     }
 
     int written = 0;
