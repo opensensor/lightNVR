@@ -204,7 +204,12 @@ std::vector<std::string> load_labels_sidecar(const std::string &model_path) {
         while (!line.empty() && (line.back() == '\r' || line.back() == '\n')) {
             line.pop_back();
         }
-        if (!line.empty()) out.push_back(line);
+        if (!line.empty()) {
+            out.push_back(line);
+        } else {
+            // Preserve class-id alignment: every line maps to one class slot.
+            out.push_back("class_" + std::to_string(out.size()));
+        }
     }
     log_info("LiteRT: loaded %zu labels from %s", out.size(), sidecar.c_str());
     return out;
