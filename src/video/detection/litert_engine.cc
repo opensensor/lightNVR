@@ -59,6 +59,9 @@ extern "C" {
 
 #ifdef HAVE_LITERT_GPU
 #include "tflite/delegates/gpu/delegate.h"
+#include <condition_variable>
+#include <future>
+#include <thread>
 #endif
 
 // g_config is declared in core/config.h (included with C linkage above); a
@@ -72,7 +75,58 @@ constexpr int kExpectedInputRank  = 4;   // [1, H, W, 3]
 constexpr int kExpectedInputCh    = 3;
 constexpr uint8_t kLetterboxFill  = 114; // Ultralytics convention
 
+#ifdef HAVE_LITERT_GPU
+// A GPU context belongs to one thread even when multiple streams share
+// the model. Creation, inference and teardown are synchronous and serialized
+// by the registry (lifetime) or inference_mu (per-frame calls).
+class GpuWorker {
+    std::mutex mu;
+    std::condition_variable ready;
+    std::packaged_task<void()> pending;
+    bool stopping = false;
+    std::thread thread;
+
+    void loop() {
+        for (;;) {
+            std::unique_lock<std::mutex> lock(mu);
+            ready.wait(lock, [this] { return stopping || pending.valid(); });
+            if (stopping) return;
+            auto task = std::move(pending);
+            lock.unlock();
+            task();
+        }
+    }
+
+public:
+    GpuWorker() : thread(&GpuWorker::loop, this) {}
+
+    template<class F>
+    void run(F fn) {
+        std::packaged_task<void()> task(std::move(fn));
+        auto done = task.get_future();
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            pending = std::move(task);
+        }
+        ready.notify_one();
+        done.get();
+    }
+
+    ~GpuWorker() {
+        {
+            std::lock_guard<std::mutex> lock(mu);
+            stopping = true;
+        }
+        ready.notify_one();
+        thread.join();
+    }
+};
+#endif
+
 struct engine_impl {
+#ifdef HAVE_LITERT_GPU
+    std::unique_ptr<GpuWorker> gpu_worker;
+#endif
     std::string canonical_path;
     std::unique_ptr<tflite::FlatBufferModel> model;
     std::unique_ptr<tflite::Interpreter> interpreter;
@@ -97,6 +151,16 @@ struct engine_impl {
     std::vector<std::string> labels;
 
     ~engine_impl() {
+#ifdef HAVE_LITERT_GPU
+        if (gpu_worker) {
+            gpu_worker->run([this] { destroy_interpreter(); });
+            return;
+        }
+#endif
+        destroy_interpreter();
+    }
+
+    void destroy_interpreter() {
         // Interpreter must be destroyed before the delegate it references.
         interpreter.reset();
         if (delegate && delegate_deleter) {
@@ -489,7 +553,19 @@ extern "C" litert_engine_t *litert_engine_acquire(const char *model_path) {
         return reinterpret_cast<litert_engine_t *>(it->second.get());
     }
 
-    auto e = create_engine(canon);
+    std::unique_ptr<engine_impl> e;
+#ifdef HAVE_LITERT_GPU
+    if (strcmp(g_config.detection_engine.delegate, "gpu") == 0) {
+        auto worker = std::make_unique<GpuWorker>();
+        worker->run([&] { e = create_engine(canon); });
+        // Failed initialization cleans up on the worker itself. CPU
+        // fallback needs no worker once the delegate has been released.
+        if (e && e->delegate) e->gpu_worker = std::move(worker);
+    } else
+#endif
+    {
+        e = create_engine(canon);
+    }
     if (!e) return nullptr;
     e->refcount = 1;
     engine_impl *raw = e.get();
@@ -573,7 +649,14 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
     fill_input_tensor(e, lb.data());
 
     auto t_start = std::chrono::steady_clock::now();
-    if (e->interpreter->Invoke() != kTfLiteOk) {
+    TfLiteStatus status = kTfLiteError;
+    auto invoke = [&] { status = e->interpreter->Invoke(); };
+#ifdef HAVE_LITERT_GPU
+    if (e->gpu_worker) e->gpu_worker->run(invoke);
+    else
+#endif
+        invoke();
+    if (status != kTfLiteOk) {
         log_error("LiteRT: Invoke failed for %s", e->canonical_path.c_str());
         return -1;
     }
@@ -597,12 +680,10 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
     int written = 0;
     for (int i = 0; i < n && written < MAX_DETECTIONS; ++i) {
         float conf = read_out(e, i, 4);
-        // NOTE: assumes the end-to-end YOLO head emits rows in descending
-        // confidence order (the Ultralytics NMS-embedded export convention),
-        // so the first sub-threshold row means all remaining rows are too. If
-        // a future model emits unsorted rows this would truncate valid
-        // detections — switch to `continue` there.
-        if (conf < threshold) break;  // early exit on sorted E2E output
+        // Do not assume confidence-sorted output rows: some valid [1, N, 6]
+        // tensors may contain low-confidence rows before higher-confidence
+        // ones. Skip sub-threshold rows and keep scanning.
+        if (conf < threshold) continue;
         float x1 = read_out(e, i, 0);
         float y1 = read_out(e, i, 1);
         float x2 = read_out(e, i, 2);
