@@ -153,8 +153,10 @@ another PC. Pick one of these two.
 ### Option A — Mirrored networking (recommended)
 
 WSL's mirrored mode makes the VM share the host's network interfaces. This gets you LAN
-access **and** working multicast, which matters because ONVIF camera discovery uses
-multicast. It requires Windows 11 22H2 or higher.
+access from other devices on your network. Note that with the Podman network used in
+this guide, you should not assume multicast ONVIF discovery will work by default; this
+guide relies on the unicast sweep flow for adding cameras in both networking modes. It
+requires Windows 11 22H2 or higher.
 
 Add to `%UserProfile%\.wslconfig`:
 
