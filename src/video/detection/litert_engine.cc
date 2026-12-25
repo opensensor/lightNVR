@@ -177,9 +177,10 @@ struct engine_impl {
 std::mutex g_registry_mu;
 std::unordered_map<std::string, std::unique_ptr<engine_impl>> g_registry;
 
-// Running total of all loaded engines' memory (model flatbuffer + tensor
-// arena), maintained on engine create/destroy under g_registry_mu. Lets the
-// stats reader be a single lock-free load that never touches a live interpreter.
+// Running total of all loaded engines' model-flatbuffer memory only
+// (weights+graph; excludes tensor arena), maintained on engine create/destroy
+// under g_registry_mu. Lets the stats reader be a single lock-free load that
+// never touches a live interpreter.
 std::atomic<uint64_t> g_engine_memory_bytes{0};
 
 std::string canonicalize_path(const char *p) {
@@ -364,8 +365,40 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
                   tflite_type_name(e->input_type));
         return nullptr;
     }
-    e->input_scale = in->params.scale;
-    e->input_zp    = in->params.zero_point;
+
+    // Validate and capture input quantization parameters.
+    // Preprocessing supports only per-tensor affine quantization (single scale/zp).
+    const TfLiteAffineQuantization *aq = nullptr;
+    if (in->quantization.type == kTfLiteAffineQuantization) {
+        aq = static_cast<const TfLiteAffineQuantization *>(in->quantization.params);
+    }
+
+    if (e->input_type == kTfLiteUInt8 || e->input_type == kTfLiteInt8) {
+        if (in->quantization.type == kTfLiteAffineQuantization) {
+            if (!aq || !aq->scale || !aq->zero_point || aq->scale->size != 1 || aq->zero_point->size != 1) {
+                log_error("LiteRT: input tensor uses unsupported quantization layout (expected single-scale affine)");
+                return nullptr;
+            }
+            const float q_scale = aq->scale->data[0];
+            if (!(q_scale > 0.0f) || !std::isfinite(q_scale)) {
+                log_error("LiteRT: invalid input quantization scale %g (expected finite > 0)", q_scale);
+                return nullptr;
+            }
+            e->input_scale = q_scale;
+            e->input_zp    = aq->zero_point->data[0];
+        } else if (e->input_type == kTfLiteUInt8 && in->quantization.type == kTfLiteNoQuantization) {
+            // Explicitly unquantized uint8 input: preserve raw-byte handling.
+            e->input_scale = 0.0f;
+            e->input_zp    = 0;
+        } else {
+            log_error("LiteRT: unsupported or missing input quantization parameters");
+            return nullptr;
+        }
+    } else {
+        // Float input path unchanged.
+        e->input_scale = in->params.scale;
+        e->input_zp    = in->params.zero_point;
+    }
 
     // Inspect output tensor.
     if (e->interpreter->outputs().size() != 1) {
@@ -728,8 +761,20 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         row.y1 = read_out(e, i, 1);
         row.x2 = read_out(e, i, 2);
         row.y2 = read_out(e, i, 3);
-        return std::isfinite(row.x1) && std::isfinite(row.y1) &&
-               std::isfinite(row.x2) && std::isfinite(row.y2);
+        if (!(std::isfinite(row.x1) && std::isfinite(row.y1) &&
+              std::isfinite(row.x2) && std::isfinite(row.y2))) return false;
+
+        const float left   = std::min(row.x1, row.x2);
+        const float right  = std::max(row.x1, row.x2);
+        const float top    = std::min(row.y1, row.y2);
+        const float bottom = std::max(row.y1, row.y2);
+        if (!(right > left && bottom > top)) return false;
+
+        row.x1 = left;
+        row.y1 = top;
+        row.x2 = right;
+        row.y2 = bottom;
+        return true;
     };
 
     bool in_pixels = e->box_coords == BoxCoords::Pixels;
@@ -760,9 +805,7 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         x2 = (x2 - lp.pad_x) / lp.scale;
         y2 = (y2 - lp.pad_y) / lp.scale;
 
-        // Clamp to frame and reorder if needed.
-        if (x2 < x1) std::swap(x1, x2);
-        if (y2 < y1) std::swap(y1, y2);
+        // Candidate coordinates are ordered before unit inference.
         x1 = std::clamp(x1, 0.0f, static_cast<float>(w));
         y1 = std::clamp(y1, 0.0f, static_cast<float>(h));
         x2 = std::clamp(x2, 0.0f, static_cast<float>(w));
