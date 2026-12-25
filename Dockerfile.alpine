@@ -86,7 +86,7 @@ RUN mkdir -p /etc/lightnvr /var/lib/lightnvr/data /var/log/lightnvr /var/run/lig
 FROM alpine:3.24 AS final
 
 # Install runtime dependencies
-RUN apk update && apk add --no-cache \
+RUN apk add --no-cache \
     ffmpeg-libavformat \
     ffmpeg-libavcodec \
     ffmpeg-libswscale \
