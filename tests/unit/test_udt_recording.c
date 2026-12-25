@@ -229,16 +229,24 @@ void setUp(void) {
     input = NULL;
 }
 
+static bool live_context_exists(void) {
+    pthread_mutex_lock(&contexts_mutex);
+    bool exists = find_context_by_name(LIVE_STREAM) != NULL;
+    pthread_mutex_unlock(&contexts_mutex);
+    return exists;
+}
+
+static bool wait_for_live_worker_exit(void) {
+    for (int i = 0; i < 300 && live_context_exists(); i++) usleep(50000);
+    return !live_context_exists();
+}
+
 void tearDown(void) {
-    /* Unconditional cleanup for LIVE_STREAM worker in case a test failed
-     * after startup but before explicit stop/join logic. */
-    unified_detection_ctx_t *live_ctx = find_detection_context(LIVE_STREAM);
-    if (live_ctx) {
-        atomic_store(&live_ctx->running, 0);
-        for (int i = 0; i < 200; i++) {
-            if (!find_detection_context(LIVE_STREAM)) break;
-            usleep(10000);
-        }
+    /* A failed assertion can skip the lifecycle test's explicit stop. The
+     * detached worker frees its own context, so never retain a raw pointer. */
+    if (live_context_exists()) {
+        stop_unified_detection_thread(LIVE_STREAM);
+        TEST_ASSERT_TRUE_MESSAGE(wait_for_live_worker_exit(), "Live worker did not exit");
     }
 
     if (stream_has_continuous_writer(STREAM)) unregister_mp4_writer_for_stream(STREAM);
@@ -1037,13 +1045,6 @@ static void test_threshold_rejection_is_logged(void) {
     TEST_ASSERT_NOT_NULL(strstr(log, "< 200.0%)"));
 }
 
-static bool live_context_exists(void) {
-    pthread_mutex_lock(&contexts_mutex);
-    bool exists = find_context_by_name(LIVE_STREAM) != NULL;
-    pthread_mutex_unlock(&contexts_mutex);
-    return exists;
-}
-
 /* Start a real UDT against the fixture file: it connects, reads and processes
  * packets, and on stop disconnects and frees its own context.  The ONVIF-only
  * configuration should leave the secondary decoder idle. */
@@ -1070,8 +1071,7 @@ static void test_thread_lifecycle_reads_local_source(void) {
     TEST_ASSERT_EQUAL_INT(STREAM_STATUS_RUNNING, get_unified_detection_effective_status(LIVE_STREAM));
 
     TEST_ASSERT_EQUAL_INT(0, stop_unified_detection_thread(LIVE_STREAM));
-    for (int i = 0; i < 300 && live_context_exists(); i++) usleep(50000);
-    TEST_ASSERT_FALSE(live_context_exists());
+    TEST_ASSERT_TRUE(wait_for_live_worker_exit());
     TEST_ASSERT_EQUAL_INT(UDT_STATE_STOPPED, get_unified_detection_state(LIVE_STREAM));
 }
 
