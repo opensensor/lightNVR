@@ -170,7 +170,9 @@ linked libraries that nothing used.
 
 ### Build options
 
-Pass these to CMake as `-D<OPTION>=ON|OFF`. "Profile" means `ON` in the default `full`
+Pass these to CMake as `-D<OPTION>=<VALUE>`. Use `ON`/`OFF` only for boolean options;
+for others, use the value type shown in the table (for example `full|embedded`,
+integer ports, or filesystem paths). "Profile" means `ON` in the default `full`
 profile and `OFF` in the `embedded` profile.
 
 | Option | Default | What it controls |
