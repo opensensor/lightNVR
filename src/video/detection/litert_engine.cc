@@ -684,33 +684,39 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
     log_debug("LiteRT: inference %.1f ms (%s)", inference_ms, e->canonical_path.c_str());
 
     const int n = e->output_num_rows;
+    // Apply the same checks before inferring units and emitting detections.
+    // Even a rejected class ID could otherwise rescale every valid box.
+    struct Row { float x1, y1, x2, y2, conf, cls; };
+    auto read_candidate = [&](int i, Row &row) {
+        row.conf = read_out(e, i, 4);
+        if (!std::isfinite(row.conf) || !(row.conf >= threshold)) return false;
+        row.cls = read_out(e, i, 5);
+        if (!std::isfinite(row.cls) || row.cls < 0 ||
+            static_cast<double>(row.cls) > INT_MAX) return false;
+        row.x1 = read_out(e, i, 0);
+        row.y1 = read_out(e, i, 1);
+        row.x2 = read_out(e, i, 2);
+        row.y2 = read_out(e, i, 3);
+        return std::isfinite(row.x1) && std::isfinite(row.y1) &&
+               std::isfinite(row.x2) && std::isfinite(row.y2);
+    };
+
     bool in_pixels = e->box_coords == BoxCoords::Pixels;
     if (e->box_coords == BoxCoords::Auto) {
-        // Compatibility for models without a units file. Ignore padding and
-        // rejected candidates so their coordinates cannot rescale valid boxes.
         for (int i = 0; i < n && !in_pixels; ++i) {
-            if (!(read_out(e, i, 4) >= threshold)) continue;
-            for (int c = 0; c < 4; ++c) {
-                if (std::fabs(read_out(e, i, c)) > 1.5f) {
-                    in_pixels = true;
-                    break;
-                }
-            }
+            Row row;
+            if (!read_candidate(i, row)) continue;
+            in_pixels = std::max({std::fabs(row.x1), std::fabs(row.y1),
+                                  std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f;
         }
     }
 
     int written = 0;
     for (int i = 0; i < n && written < MAX_DETECTIONS; ++i) {
-        float conf = read_out(e, i, 4);
-        // Do not assume confidence-sorted output rows: some valid [1, N, 6]
-        // tensors may contain low-confidence rows before higher-confidence
-        // ones. Skip sub-threshold rows and keep scanning.
-        if (!(conf >= threshold)) continue;
-        float x1 = read_out(e, i, 0);
-        float y1 = read_out(e, i, 1);
-        float x2 = read_out(e, i, 2);
-        float y2 = read_out(e, i, 3);
-        int cls  = static_cast<int>(std::lround(read_out(e, i, 5)));
+        Row row;
+        if (!read_candidate(i, row)) continue;  // Rows may be unsorted.
+        auto [x1, y1, x2, y2, conf, clsf] = row;
+        int cls = static_cast<int>(std::lround(clsf));
 
         if (!in_pixels) {
             x1 *= e->input_w; y1 *= e->input_h;
