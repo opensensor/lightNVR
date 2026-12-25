@@ -39,10 +39,13 @@ RUN mkdir -p /opt/sysroot-export && \
         apt-get install -y --no-install-recommends \
           libuv1-dev libsqlite3-dev libllhttp-dev sqlite3; \
       fi && \
-      for d in usr lib lib32 lib64 etc; do \
-        if [ -e "/$d" ]; then cp -a "/$d" /opt/sysroot-export/; fi; \
-      done && \
-      mkdir -p /opt/sysroot-export/var/lib && \
+      mkdir -p /opt/sysroot-export/usr /opt/sysroot-export/var/lib && \
+      if [ -e /usr/include ]; then cp -a /usr/include /opt/sysroot-export/usr/; fi && \
+      if [ -e /usr/lib ]; then cp -a /usr/lib /opt/sysroot-export/usr/; fi && \
+      if [ -e /lib ]; then cp -a /lib /opt/sysroot-export/; fi && \
+      if [ -e /lib32 ]; then cp -a /lib32 /opt/sysroot-export/; fi && \
+      if [ -e /lib64 ]; then cp -a /lib64 /opt/sysroot-export/; fi && \
+      if [ -e /usr/bin/sqlite3 ]; then mkdir -p /opt/sysroot-export/usr/bin && cp -a /usr/bin/sqlite3 /opt/sysroot-export/usr/bin/; fi && \
       cp -a /var/lib/dpkg /opt/sysroot-export/var/lib/ && \
       rm -rf /var/lib/apt/lists/*; \
     fi
