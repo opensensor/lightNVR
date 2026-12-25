@@ -2435,6 +2435,19 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
 
     // If recording, write packet to MP4
     if (current_state == UDT_STATE_RECORDING || current_state == UDT_STATE_POST_BUFFER) {
+        // Enforce segment rotation for long-running active detections.
+        // Keep RECORDING state active, but close/reopen the writer at configured segment_duration.
+        if (current_state == UDT_STATE_RECORDING && g_config.segment_duration > 0 &&
+            ctx->recording_start_time > 0 &&
+            (now - ctx->recording_start_time) >= g_config.segment_duration) {
+            log_info("[%s] Segment duration reached (%d s), rotating detection recording",
+                     ctx->stream_name, g_config.segment_duration);
+            udt_stop_recording(ctx);
+            if (udt_start_recording(ctx, now) < 0) {
+                log_error("[%s] Failed to start rotated detection recording segment", ctx->stream_name);
+            }
+        }
+
         if (ctx->mp4_writer && ctx->input_ctx) {
             const AVStream *input_stream = NULL;
             if (is_video && ctx->video_stream_idx >= 0) {
@@ -2474,7 +2487,7 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
         // (UDT_STATE_POST_BUFFER → post_buffer_end_time expiry → udt_stop_recording).
         // A hard max_duration = pre+post cap was removed because it terminated recordings
         // while motion was still active, producing split clips instead of one coherent file.
-        // For very long events, segment_duration (default 900s) provides the upper bound.
+        // For very long events, segment_duration (default 900s) is enforced via writer rotation.
     }
 
     // --- External motion trigger (e.g. ONVIF event forwarded from a master stream) ---
