@@ -3604,8 +3604,7 @@ static void handle_recording_state(unified_detection_ctx_t *ctx,
         }
         /* UDT_STATE_RECORDING: last_detection_time already refreshed above. */
 
-    } else if (atomic_load(&ctx->current_recording_id) != 0 &&
-               current_state == UDT_STATE_RECORDING) {
+    } else if (current_state == UDT_STATE_RECORDING) {
         time_t since_last = now - (time_t)atomic_load(&ctx->last_detection_time);
         // Detection is only sampled once per detection_interval, so last_detection_time
         // is inherently stale by up to one interval even while a scene stays active.
