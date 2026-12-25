@@ -294,24 +294,29 @@ int mp4_writer_close(mp4_writer_t *writer) {
                      writer->output_path, strerror(stat_error));
         }
 
-        /* Use st.st_mtime as end_time baseline: after recording_file_close() this is the
-         * actual wall-clock moment the last byte was written to disk, and it does
-         * not depend on writer->creation_time matching the DB start_time.
-         *
-         * creation_time is set at rotation time while the DB start_time is
-         * recorded at the first keyframe, which can introduce a mismatch of up
-         * to one GOP interval. st.st_mtime avoids this drift entirely.
-         *
-         * get_mp4_file_duration_seconds() is still called for log diagnostics. */
-        time_t end_time = stat_ok ? st.st_mtime : time(NULL);
+        /* Prefer media-derived end_time: DB start_time + finalized container duration.
+         * Filesystem mtime reflects last write/trailer activity and may be later than
+         * the final media frame on delayed shutdown; use it only as fallback. */
         double dur = get_mp4_file_duration_seconds(writer->output_path);
+        time_t end_time = stat_ok ? st.st_mtime : time(NULL);
+        const char *end_time_source = stat_ok ? "st.st_mtime" : "wall-clock";
+
         if (dur >= 0.0) {
-            log_info("Actual MP4 duration for %s: %.1f s; end_time=%ld (from st.st_mtime)",
-                     writer->output_path, dur, (long)end_time);
+            time_t start_time = 0;
+            int start_time_ret = get_recording_start_time(writer->current_recording_id, &start_time);
+            if (start_time_ret == 0 && start_time > 0) {
+                end_time = start_time + (time_t)dur;
+                end_time_source = "db.start_time + mp4.duration";
+            } else {
+                log_warn("Could not read DB start_time for recording ID %llu (ret=%d); using %s",
+                         (unsigned long long)writer->current_recording_id, start_time_ret,
+                         end_time_source);
+            }
+            log_info("Actual MP4 duration for %s: %.1f s; end_time=%ld (from %s)",
+                     writer->output_path, dur, (long)end_time, end_time_source);
         } else {
             log_warn("Could not read duration from '%s'; using %s end_time=%ld",
-                     writer->output_path, stat_ok ? "st.st_mtime" : "wall-clock",
-                     (long)end_time);
+                     writer->output_path, end_time_source, (long)end_time);
         }
 
         int metadata_ret =
