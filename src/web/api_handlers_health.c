@@ -208,6 +208,19 @@ static bool perform_health_check(void) {
  * empty camera inventory; authenticated callers receive only authorized
  * camera metrics.
  */
+static int compare_camera_name_ptrs(const void *a, const void *b) {
+    const char *const *lhs = (const char *const *)a;
+    const char *const *rhs = (const char *const *)b;
+    return strcmp(*lhs, *rhs);
+}
+
+static int compare_snapshot_name_to_camera_name(const void *key,
+                                                const void *elem) {
+    const char *snapshot_name = (const char *)key;
+    const char *const *camera_name = (const char *const *)elem;
+    return strcmp(snapshot_name, *camera_name);
+}
+
 static int filter_authorized_stream_metrics(const http_request_t *req,
                                             stream_metrics_t *snapshots,
                                             int *count) {
@@ -229,16 +242,29 @@ static int filter_authorized_stream_metrics(const http_request_t *req,
         return -1;
     }
 
+    const char **authorized_names = NULL;
+    if (camera_count > 0) {
+        authorized_names =
+            (const char **)malloc((size_t)camera_count * sizeof(*authorized_names));
+        if (!authorized_names) {
+            free(cameras);
+            return -1;
+        }
+        for (int camera_index = 0; camera_index < camera_count; camera_index++) {
+            authorized_names[camera_index] = cameras[camera_index].name;
+        }
+        qsort(authorized_names, (size_t)camera_count, sizeof(*authorized_names),
+              compare_camera_name_ptrs);
+    }
+
     int visible_count = 0;
     for (int snapshot_index = 0; snapshot_index < *count; snapshot_index++) {
         bool visible = false;
-        for (int camera_index = 0; camera_index < camera_count;
-             camera_index++) {
-            if (strcmp(snapshots[snapshot_index].stream_name,
-                       cameras[camera_index].name) == 0) {
-                visible = true;
-                break;
-            }
+        if (camera_count > 0) {
+            visible = bsearch(snapshots[snapshot_index].stream_name,
+                              authorized_names, (size_t)camera_count,
+                              sizeof(*authorized_names),
+                              compare_snapshot_name_to_camera_name) != NULL;
         }
         if (!visible) continue;
         if (visible_count != snapshot_index) {
@@ -247,6 +273,7 @@ static int filter_authorized_stream_metrics(const http_request_t *req,
         visible_count++;
     }
 
+    free(authorized_names);
     free(cameras);
     *count = visible_count;
     return 0;
