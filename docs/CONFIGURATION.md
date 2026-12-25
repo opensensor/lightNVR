@@ -454,7 +454,7 @@ grace_period = 2
 playback_limit = 200
 ```
 
-- `grace_period`: Seconds after the last detection before the post-detection buffer starts counting down, so brief gaps in detections do not split one event into several (default: 2, range 0-60). Applies to every detection backend.
+- `grace_period`: Additional seconds waited after the last detection before the post-detection buffer starts counting down, so brief gaps in detections do not split one event into several. The effective delay is `grace_period` plus the recording grace sampling interval (`recording_grace_interval`); for streams using multiple detection engines, this interval contribution is the longest configured engine interval (default: 2, range 0-60). Applies to every detection backend.
 - `playback_limit`: Maximum detection rows returned for a playback time range (default: 200; `0` means unlimited).
 
 ### In-process LiteRT Engine
