@@ -459,7 +459,13 @@ playback_limit = 200
 
 ### In-process LiteRT Engine
 
-Available in builds configured with `-DENABLE_LITERT=ON` (see [BUILD.md](BUILD.md)). Streams whose model path ends in `.tflite` run through this engine instead of an external API. Labels are read from a `<model>.labels.txt` file next to the model.
+Available in builds configured with `-DENABLE_LITERT=ON` (see [BUILD.md](BUILD.md)). Streams whose model path ends in `.tflite` run through this engine instead of an external API. Labels are read from a `<model>.labels.txt` file next to the model. Each line corresponds to a class ID, starting at zero. Blank lines keep their position and use `class_<id>`.
+
+To specify bounding box units for a model such as `camera.tflite`, put the single word
+`normalized` (fractions of the input dimensions) or `pixels` (model input pixels)
+in `camera.coords.txt` beside it. Restart LightNVR to reload these files. Without
+a units file, LightNVR estimates units from detections that meet the confidence
+threshold. Set units explicitly if normalized boxes extend outside the image.
 
 ```ini
 [detection_engine]
