@@ -40,9 +40,10 @@ does not provide a usable substream.
 ## Live audio and Record Audio
 
 **Record Audio** controls whether recordings contain audio. It does not mute Live
-View. WebRTC can only carry Opus and G.711, so main streams keep a `#audio=opus`
-FFmpeg source for cameras that send AAC. Muted WebRTC tiles do not request audio,
-so that process starts when a viewer first unmutes a tile, which briefly reconnects
+View. For this integration, Live View uses Opus and G.711 audio. To keep AAC
+camera audio compatible with WebRTC playback, main streams keep a `#audio=opus`
+FFmpeg source. Muted WebRTC tiles do not request audio, so that process starts
+when a viewer first unmutes a tile, which briefly reconnects
 it, and stops when the viewer leaves or reloads. Tiles with two-way talk enabled
 request audio from the start. Sub-streams do not get this source, so a tile on an
 AAC sub-stream is silent over WebRTC.
