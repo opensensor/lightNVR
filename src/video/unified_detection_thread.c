@@ -443,15 +443,24 @@ static void load_runtime_engine_config(unified_detection_ctx_t *ctx,
     }
 
     int minimum = 0;
-    int maximum = 0;
     for (int i = 0; i < ctx->engine_count; ++i) {
         int interval = ctx->engines[i].interval_seconds > 0
             ? ctx->engines[i].interval_seconds : DEFAULT_DETECTION_INTERVAL;
         if (minimum == 0 || interval < minimum) minimum = interval;
-        if (interval > maximum) maximum = interval;
     }
     if (minimum > 0) ctx->detection_interval = minimum;
-    ctx->recording_grace_interval = maximum > 0 ? maximum : ctx->detection_interval;
+
+    int maximum_effective_gap = 0;
+    for (int i = 0; i < ctx->engine_count; ++i) {
+        int interval = ctx->engines[i].interval_seconds > 0
+            ? ctx->engines[i].interval_seconds : DEFAULT_DETECTION_INTERVAL;
+        int base = ctx->detection_interval > 0 ? ctx->detection_interval : DEFAULT_DETECTION_INTERVAL;
+        int effective_gap = ((interval + base - 1) / base) * base;  // ceil(interval/base) * base
+        if (effective_gap > maximum_effective_gap) maximum_effective_gap = effective_gap;
+    }
+    ctx->recording_grace_interval = maximum_effective_gap > 0
+        ? maximum_effective_gap
+        : ctx->detection_interval;
     ctx->has_onvif_engine = runtime_has_engine_type(ctx, "onvif");
 
     /* The existing single-engine dispatch uses these compatibility fields.
