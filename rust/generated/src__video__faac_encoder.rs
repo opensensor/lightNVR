@@ -120,6 +120,12 @@ pub struct faac_channel_layout(pub ::core::ffi::c_uint);
 impl faac_channel_layout {
     pub const FAAC_LAYOUT_AAC: Self = Self(0);
     pub const FAAC_LAYOUT_WAV: Self = Self(1);
+    pub const FAAC_LAYOUT_WAV_QUAD: Self = Self(2);
+    pub const FAAC_LAYOUT_WAV_HEXAGONAL: Self = Self(3);
+    pub const FAAC_LAYOUT_WAV_6_0: Self = Self(4);
+    pub const FAAC_LAYOUT_WAV_6_1_BACK: Self = Self(5);
+    pub const FAAC_LAYOUT_WAV_6_1: Self = Self(6);
+    pub const FAAC_LAYOUT_WAV_7_0: Self = Self(7);
     pub const FAAC_LAYOUT_MAX: Self = Self(2147483647);
 }
 #[derive(Clone, Copy, PartialEq, Eq)]

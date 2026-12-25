@@ -936,7 +936,7 @@
       "c": "src/video/faac_encoder.c",
       "c_sha256": "941d682766cdc61efa860de9069bf1640ee27220e144e218e5084712b10aad9d",
       "rust": "generated/src__video__faac_encoder.rs",
-      "rust_sha256": "8519b4d3cd3f3ceb66bf2506d05d83d88927c3b2c7aac854a8534d1f6b6ed352",
+      "rust_sha256": "fb5af19781ad05da35aee80a98df6b47c2244c07c932cfd422b307fb1b3cffaa",
       "adapted": false
     },
     {
@@ -1734,7 +1734,7 @@
       "c": "src/web/api_handlers_system.c",
       "c_sha256": "d1ace8b40b7b50385014fd926a778c20d19a0bde2ba59ab9043712b3b2913b17",
       "rust": "generated/src__web__api_handlers_system.rs",
-      "rust_sha256": "65dec87ea965d2fb04773747f64b9e51fa7519770c7bf9c51014e0ae729d968a",
+      "rust_sha256": "e6d0ea5c6133cfaaee51f293e6b4dbdf57ebc2ce1e209d24c372699bb7077db5",
       "adapted": true
     },
     {
