@@ -146,8 +146,10 @@ def translate(c2rust, build, work, entries, template, source):
     unit.mkdir(parents=True)
     db = [{"directory": entry["directory"], "file": str(source), "arguments": args}]
     (unit / "compile_commands.json").write_text(json.dumps(db, indent=2))
+    c2rust_path = Path(c2rust)
+    c2rust_exec = c2rust_path.resolve() if c2rust_path.parent != Path() else c2rust
     with (unit / "translation.log").open("w") as out:
-        code = subprocess.run([c2rust, "transpile", "--edition", PINS["rust_edition"],
+        code = subprocess.run([str(c2rust_exec), "transpile", "--edition", PINS["rust_edition"],
                                "--fail-on-error", "--emit-build-files", "--output-dir", unit / "rust",
                                unit / "compile_commands.json"], cwd=unit, env=ENV,
                               stdout=out, stderr=subprocess.STDOUT, timeout=600).returncode
