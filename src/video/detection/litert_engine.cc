@@ -459,7 +459,7 @@ bool letterbox_rgb24(const uint8_t *src, int w, int h,
     // libswscale expects four plane slots even for packed RGB.
     const uint8_t *src_data[4]  = { src };
     int            src_lines[4] = { w * 3 };
-    uint8_t       *dst_data[4]  = { dst + ((pad_y * model_w + pad_x) * 3) };
+    uint8_t       *dst_data[4]  = { dst + (static_cast<size_t>(pad_y) * model_w + pad_x) * 3 };
     int            dst_lines[4] = { model_w * 3 };
     int scaled_h = sws_scale(*cached_sws, src_data, src_lines, 0, h, dst_data, dst_lines);
     if (scaled_h != new_h) {
@@ -716,13 +716,14 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
                std::isfinite(row.x2) && std::isfinite(row.y2);
     };
 
-    bool in_pixels = false;
-    if (e->box_coords == BoxCoords::Pixels) {
-        in_pixels = true;
-    } else if (e->box_coords == BoxCoords::Auto) {
-        log_error("LiteRT: ambiguous output box units for %s; set explicit box coordinate units (pixels or normalized) via model config/sidecar",
-                  e->canonical_path.c_str());
-        return -1;
+    bool in_pixels = e->box_coords == BoxCoords::Pixels;
+    if (e->box_coords == BoxCoords::Auto) {
+        for (int i = 0; i < n && !in_pixels; ++i) {
+            Row row;
+            if (!read_candidate(i, row)) continue;
+            in_pixels = std::max({std::fabs(row.x1), std::fabs(row.y1),
+                                  std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f;
+        }
     }
 
     int written = 0;
