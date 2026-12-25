@@ -428,7 +428,7 @@ struct LetterboxParams {
 // with 114. Returns the transform parameters.
 bool letterbox_rgb24(const uint8_t *src, int w, int h,
                      uint8_t *dst, int model_w, int model_h,
-                     LetterboxParams *params)
+                     LetterboxParams *params, SwsContext **cached_sws)
 {
     float sx = static_cast<float>(model_w) / w;
     float sy = static_cast<float>(model_h) / h;
@@ -442,15 +442,14 @@ bool letterbox_rgb24(const uint8_t *src, int w, int h,
     memset(dst, kLetterboxFill, static_cast<size_t>(model_w) * model_h * 3);
 
     // Reuse a cached swscale context to avoid per-frame allocation/filter rebuild.
-    // `sws` must be a persistent per-engine pointer managed by caller/engine state.
-    SwsContext *sws = sws_getCachedContext(*cached_sws, w, h, AV_PIX_FMT_RGB24,
-                                           new_w, new_h, AV_PIX_FMT_RGB24,
-                                           SWS_BILINEAR, nullptr, nullptr, nullptr);
-    if (!sws) {
+    // `cached_sws` must be a persistent per-engine pointer managed by caller/engine state.
+    *cached_sws = sws_getCachedContext(*cached_sws, w, h, AV_PIX_FMT_RGB24,
+                                       new_w, new_h, AV_PIX_FMT_RGB24,
+                                       SWS_BILINEAR, nullptr, nullptr, nullptr);
+    if (!*cached_sws) {
         log_error("LiteRT: sws_getCachedContext failed (%dx%d -> %dx%d)", w, h, new_w, new_h);
         return false;
     }
-    *cached_sws = sws;
 
     // Scratch buffer for the resized image, then we blit into the
     // padded dst at (pad_x, pad_y).
@@ -460,7 +459,7 @@ bool letterbox_rgb24(const uint8_t *src, int w, int h,
     int            src_lines[4] = { w * 3 };
     uint8_t       *dst_data[4]  = { resized.data() };
     int            dst_lines[4] = { new_w * 3 };
-    sws_scale(sws, src_data, src_lines, 0, h, dst_data, dst_lines);
+    sws_scale(*cached_sws, src_data, src_lines, 0, h, dst_data, dst_lines);
 
     for (int row = 0; row < new_h; ++row) {
         uint8_t *dst_row = dst + ((pad_y + row) * model_w + pad_x) * 3;
