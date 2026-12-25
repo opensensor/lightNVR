@@ -2529,6 +2529,10 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
         }
     }
 
+    // External and main-stream detections may start a clip after the live
+    // write above. Only these late starts need a separate keyframe fallback.
+    bool waiting_for_trigger = current_state == UDT_STATE_BUFFERING;
+
     // --- External motion trigger (e.g. ONVIF event forwarded from a master stream) ---
     // Consumed on every keyframe, regardless of current state.
     //
@@ -2593,6 +2597,14 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
             run_main_stream_detection(ctx, pkt, now, current_state);
         }
         pthread_mutex_unlock(&ctx->detection_stream_result_mutex);
+    }
+
+    if (waiting_for_trigger && is_keyframe && atomic_load(&ctx->state) == UDT_STATE_RECORDING &&
+        ctx->mp4_writer && (!buffered || !ctx->mp4_writer->is_initialized)) {
+        flush_callback_ctx_t trigger = {.ctx = ctx};
+        if (flush_packet_callback(pkt, &trigger) < 0) {
+            log_warn("[%s] Failed to write triggering keyframe", ctx->stream_name);
+        }
     }
 
     // Let all trigger sources extend the clip before expiring it, including
@@ -2957,9 +2969,9 @@ static time_t detection_event_time(unified_detection_ctx_t *ctx, time_t now) {
  * pre_buffer_seconds before event_time (rounded back to a keyframe), then
  * move the recording's start_time back to the first written packet.
  */
-static int flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
-                                             time_t now, time_t event_time) {
-    if (!ctx->packet_buffer) return 0;
+static void flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
+                                              time_t now, time_t event_time) {
+    if (!ctx->packet_buffer) return;
 
     time_t cutoff = event_time - (time_t)ctx->pre_buffer_seconds;
     int trimmed = packet_buffer_trim_before(ctx->packet_buffer, cutoff,
@@ -2973,9 +2985,12 @@ static int flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
     size_t pre_mem = 0;
     packet_buffer_get_stats(ctx->packet_buffer, &pre_cnt, &pre_mem, &pre_dur);
 
-    int flushed = flush_prebuffer_to_recording(ctx);
-    if (flushed < 0) return -1;
-    if (flushed == 0) return 0;
+    int written = flush_prebuffer_to_recording(ctx);
+    if (written < 0) {
+        log_warn("[%s] Continuing live recording without correcting pre-roll time", ctx->stream_name);
+        return;
+    }
+    if (written == 0) return;
 
     if (!ctx->mp4_writer->start_time_corrected && pre_dur > 0 &&
         ctx->current_recording_id > 0) {
@@ -2991,8 +3006,6 @@ static int flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
         log_info("[%s] Corrected recording start_time by -%ds (pre-buffer, event %lds before trigger)",
                  ctx->stream_name, clamped_pre, (long)(now - event_time));
     }
-
-    return 1;
 }
 
 /**
@@ -3589,8 +3602,7 @@ static void report_detections(unified_detection_ctx_t *ctx,
  * path in process_packet and do not call this function.
  */
 static void handle_recording_state(unified_detection_ctx_t *ctx,
-                                   bool detected, time_t now,
-                                   const AVPacket *trigger_pkt) {
+                                   bool detected, time_t now) {
     if (!ctx) return;
 
     unified_detection_state_t current_state =
@@ -3610,15 +3622,6 @@ static void handle_recording_state(unified_detection_ctx_t *ctx,
             if (udt_start_recording(ctx) == 0) {
                 flush_prebuffer_and_correct_start(ctx, now,
                                                   detection_event_time(ctx, now));
-                /*
-                 * Startup edge-case: if prebuffer had no usable keyframe and did not
-                 * replay the triggering keyframe, explicitly write the triggering packet
-                 * so recording does not wait until the next GOP.
-                 * Guard this with existing replay/dedup state in the write helper path.
-                 */
-                if (trigger_pkt) {
-                    (void)udt_write_packet_if_needed(ctx, trigger_pkt);
-                }
                 atomic_store(&ctx->state, UDT_STATE_RECORDING);
 
                 /* detection_interval is forced > 0 in start_unified_detection_thread
