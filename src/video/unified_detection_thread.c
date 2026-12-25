@@ -1067,8 +1067,13 @@ static void *detection_stream_thread_func(void *arg) {
             /* Allocations succeeded — only now signal to process_packet that it
              * should suppress main-stream detection and consume from this thread.
              * If pkt/frame failed we leave the flag clear so keyframe detection
-             * keeps running on the main stream. */
+             * keeps running on the main stream.
+             *
+             * Serialize publication with inference users so ownership does not
+             * transfer while another thread is inside model inference. */
+            pthread_mutex_lock(&ctx->detection_stream_result_mutex);
             atomic_store(&ctx->detection_stream_connected, 1);
+            pthread_mutex_unlock(&ctx->detection_stream_result_mutex);
             reconnect_delay_ms = BASE_RECONNECT_DELAY_MS;
             log_info("[%s] Detection stream thread connected", ctx->stream_name);
         } else {
@@ -1239,12 +1244,17 @@ int start_unified_detection_thread(const char *stream_name, const char *model_pa
         return -1;
     }
 
-    // Check if already running
+    // Check if already running / still retiring
     unified_detection_ctx_t *existing = find_context_by_name(stream_name);
     if (existing && atomic_load(&existing->running)) {
         log_info("Unified detection already running for stream %s", stream_name);
         pthread_mutex_unlock(&contexts_mutex);
         return 0;
+    }
+    if (existing) {
+        log_warn("Unified detection context for stream %s is still retiring; restart deferred", stream_name);
+        pthread_mutex_unlock(&contexts_mutex);
+        return -1;
     }
 
     // Find empty slot
@@ -2279,6 +2289,40 @@ static int flush_packet_callback(const AVPacket *packet, void *user_data) {
     return 0;
 }
 
+// Called with detection_stream_result_mutex held during fallback.
+static void run_main_stream_detection(unified_detection_ctx_t *ctx, AVPacket *pkt,
+                                      time_t now, unified_detection_state_t current_state) {
+    time_t time_since_last_check = now - (time_t)atomic_load(&ctx->last_detection_check_time);
+
+    if (time_since_last_check > 0 && (atomic_fetch_add(&ctx->log_counter, 1) % 10) == 0) {
+        log_debug("[%s] Time since last detection check: %ld/%d seconds, model=%s, state=%d",
+                 ctx->stream_name, (long)time_since_last_check, ctx->detection_interval,
+                 ctx->model_path, current_state);
+    }
+
+    // ONVIF motion is already decided by its polling thread, so a new
+    // episode can start recording on this keyframe instead of waiting up
+    // to detection_interval for the next sampled check (#494).
+    long long onvif_onset = atomic_load(&ctx->onvif_motion_onset);
+    if (current_state == UDT_STATE_BUFFERING && ctx->engine_count <= 1 &&
+        is_onvif_detection_model(ctx->model_path) &&
+        atomic_load(&ctx->onvif_motion_detected) &&
+        onvif_onset != ctx->onvif_onset_handled &&
+        time_since_last_check < ctx->detection_interval) {
+        ctx->onvif_onset_handled = onvif_onset;
+        bool detected = run_detection_on_frame(ctx, pkt, now);
+        handle_recording_state(ctx, detected, now);
+    } else if (time_since_last_check >= ctx->detection_interval) {
+        ctx->onvif_onset_handled = onvif_onset;
+        atomic_store(&ctx->last_detection_check_time, (long long)now);
+        log_info("[%s] Running detection (interval=%ds, elapsed=%lds, model=%s)",
+                ctx->stream_name, ctx->detection_interval,
+                (long)time_since_last_check, ctx->model_path);
+        bool detected = run_detection_on_frame(ctx, pkt, now);
+        handle_recording_state(ctx, detected, now);
+    }
+}
+
 /**
  * Process a packet - buffer it, run detection on keyframes, handle recording
  */
@@ -2289,6 +2333,8 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
     unified_detection_state_t current_state = atomic_load(&ctx->state);
     bool is_video = (pkt->stream_index == ctx->video_stream_idx);
     bool is_keyframe = is_video && (pkt->flags & AV_PKT_FLAG_KEY);
+    if (!is_video && (ctx->audio_stream_idx < 0 || pkt->stream_index != ctx->audio_stream_idx))
+        return 0;  // Ignore metadata and unrelated tracks before buffering or muxing.
 
     // Update statistics and runtime FPS measurement
     pthread_mutex_lock(&ctx->mutex);
@@ -2325,47 +2371,40 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
     // a keyframe to initialise the MP4 writer.
     bool should_buffer = false;
     if (is_video && ctx->input_ctx && ctx->video_stream_idx >= 0) {
-        if (!ctx->first_video_pts_set) {
-            // First video packet — record the PTS reference used for replay
-            // lag calculations. If the stream is already known to be live,
-            // allow an initial keyframe to enter the pre-buffer immediately so
-            // we do not lose the first GOP window.
-            if (pkt->pts != AV_NOPTS_VALUE) {
-                ctx->first_video_pts = pkt->pts;
-                ctx->first_video_pts_set = true;
-            }
-            // If the stream is already known to be live, allow an initial
-            // keyframe to enter the pre-buffer immediately so we do not
-            // lose the first GOP window.
-            if (ctx->stream_is_live && is_keyframe) {
-                should_buffer = true;
-            }
-        } else if (ctx->stream_is_live) {
-            // Once the stream is live the replay-lag check is no longer meaningful:
-            // wall-clock and the camera's PTS clock can drift arbitrarily over
-            // long uptime, and gating buffering on that drift would freeze the
-            // pre-buffer with stale packets indefinitely (the !add path skips
-            // packet_buffer_add_packet, which is also where time-based eviction
-            // runs). Any real stall is handled by MAX_PACKET_TIMEOUT_SEC →
-            // reconnect, which re-anchors first_video_pts on the next session.
+        // Track PTS anchor availability separately from packet arrival:
+        // some sources provide AV_NOPTS_VALUE on all packets.
+        bool first_pts = !ctx->first_video_pts_set && pkt->pts != AV_NOPTS_VALUE;
+        if (first_pts) {
+            // Record the first valid PTS reference used for replay-lag calculations.
+            ctx->first_video_pts = pkt->pts;
+            ctx->first_video_pts_set = true;
+        }
+
+        if (ctx->stream_is_live) {
+            // Once a live keyframe starts the GOP, retain predictive frames
+            // too, even if this source never supplies timestamps.
             should_buffer = true;
-        } else {
+        } else if (!first_pts) {
+            // The initial timestamp alone cannot establish replay lag.
             // Pre-live: gate buffering until go2rtc's replay window closes.
             // If PTS is valid use PTS-vs-wallclock for accuracy; otherwise fall
             // back to a pure wall-clock warmup of 2 × pre_buffer_seconds.
             double wall_elapsed = difftime(now, ctx->stream_connect_time);
             double replay_lag;
+            bool ready;
 
             if (pkt->pts != AV_NOPTS_VALUE && ctx->first_video_pts != AV_NOPTS_VALUE) {
                 AVRational tb = ctx->input_ctx->streams[ctx->video_stream_idx]->time_base;
                 double pts_elapsed = (double)(pkt->pts - ctx->first_video_pts) * av_q2d(tb);
                 replay_lag = wall_elapsed - pts_elapsed;
+                ready = replay_lag <= ctx->pre_buffer_seconds;
             } else {
-                double warmup = (double)(ctx->pre_buffer_seconds * 2);
+                double warmup = 2.0 * ctx->pre_buffer_seconds;
+                ready = wall_elapsed >= warmup;
                 replay_lag = (wall_elapsed < warmup) ? (warmup - wall_elapsed) : 0.0;
             }
 
-            if (replay_lag <= (double)ctx->pre_buffer_seconds) {
+            if (ready) {
                 if (is_keyframe) {
                     // First live keyframe — flush stale replay data and go live.
                     packet_buffer_clear(ctx->packet_buffer);
@@ -2512,7 +2551,7 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
                     }
                 }
             } else if (current_state == UDT_STATE_POST_BUFFER &&
-                       atomic_load(&ctx->current_recording_id) != 0) {
+                       ctx->mp4_writer) {
                 // Motion keep-alive during post-buffer: extend recording back to RECORDING.
                 // Previously unreachable due to the state guard — now correctly handled.
                 log_info("[%s] External trigger during post-buffer, continuing recording", ctx->stream_name);
@@ -2522,8 +2561,7 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
         } else if (ext_trigger == 2) {
             // Motion ended: if recording, enter post-buffer
             log_info("[%s] External motion trigger (ended) received", ctx->stream_name);
-            if (atomic_load(&ctx->current_recording_id) != 0 &&
-                current_state == UDT_STATE_RECORDING) {
+            if (ctx->mp4_writer && current_state == UDT_STATE_RECORDING) {
                 log_info("[%s] External trigger ending recording, entering post-buffer (%ds)",
                          ctx->stream_name, ctx->post_buffer_seconds);
                 atomic_store(&ctx->post_buffer_end_time, (long long)(now + ctx->post_buffer_seconds));
@@ -2542,36 +2580,13 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
     // Only active when no detection stream is connected (fallback or unconfigured).
     if (is_keyframe && (ctx->engine_count > 0 || ctx->model_path[0]) &&
         !atomic_load(&ctx->detection_stream_connected)) {
-
-        time_t time_since_last_check = now - (time_t)atomic_load(&ctx->last_detection_check_time);
-
-        if (time_since_last_check > 0 && (atomic_fetch_add(&ctx->log_counter, 1) % 10) == 0) {
-            log_debug("[%s] Time since last detection check: %ld/%d seconds, model=%s, state=%d",
-                     ctx->stream_name, (long)time_since_last_check, ctx->detection_interval,
-                     ctx->model_path, current_state);
+        // Connection publication takes the same per-stream lock. A decoder
+        // that connects during fallback must wait for this inference to end.
+        pthread_mutex_lock(&ctx->detection_stream_result_mutex);
+        if (!atomic_load(&ctx->detection_stream_connected)) {
+            run_main_stream_detection(ctx, pkt, now, current_state);
         }
-
-        // ONVIF motion is already decided by its polling thread, so a new
-        // episode can start recording on this keyframe instead of waiting up
-        // to detection_interval for the next sampled check (#494).
-        long long onvif_onset = atomic_load(&ctx->onvif_motion_onset);
-        if (current_state == UDT_STATE_BUFFERING && ctx->engine_count <= 1 &&
-            is_onvif_detection_model(ctx->model_path) &&
-            atomic_load(&ctx->onvif_motion_detected) &&
-            onvif_onset != ctx->onvif_onset_handled &&
-            time_since_last_check < ctx->detection_interval) {
-            ctx->onvif_onset_handled = onvif_onset;
-            bool detected = run_detection_on_frame(ctx, pkt, now);
-            handle_recording_state(ctx, detected, now);
-        } else if (time_since_last_check >= ctx->detection_interval) {
-            ctx->onvif_onset_handled = onvif_onset;
-            atomic_store(&ctx->last_detection_check_time, (long long)now);
-            log_info("[%s] Running detection (interval=%ds, elapsed=%lds, model=%s)",
-                    ctx->stream_name, ctx->detection_interval,
-                    (long)time_since_last_check, ctx->model_path);
-            bool detected = run_detection_on_frame(ctx, pkt, now);
-            handle_recording_state(ctx, detected, now);
-        }
+        pthread_mutex_unlock(&ctx->detection_stream_result_mutex);
     }
 
     // Let all trigger sources extend the clip before expiring it, including
@@ -3604,8 +3619,7 @@ static void handle_recording_state(unified_detection_ctx_t *ctx,
         }
         /* UDT_STATE_RECORDING: last_detection_time already refreshed above. */
 
-    } else if (atomic_load(&ctx->current_recording_id) != 0 &&
-               current_state == UDT_STATE_RECORDING) {
+    } else if (current_state == UDT_STATE_RECORDING) {
         time_t since_last = now - (time_t)atomic_load(&ctx->last_detection_time);
         // Detection is only sampled once per detection_interval, so last_detection_time
         // is inherently stale by up to one interval even while a scene stays active.

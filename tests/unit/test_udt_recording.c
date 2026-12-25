@@ -376,6 +376,38 @@ static void assert_no_completion(uint64_t id) {
     TEST_ASSERT_EQUAL_INT64(0, atomic_load(&snapshot.last_completed_segment_ts));
 }
 
+static void test_missing_pts_keeps_live_gop_and_ignores_other_tracks(void) {
+    build_input(AV_CODEC_ID_AAC);
+    ctx->stream_is_live = false;
+    ctx->stream_connect_time = time(NULL) - 3 * ctx->pre_buffer_seconds;
+    for (int i = 0; i < 3; ++i) {
+        AVPacket *pkt = av_packet_clone(video_packets[i]);
+        TEST_ASSERT_NOT_NULL(pkt);
+        pkt->pts = AV_NOPTS_VALUE;
+        pkt->stream_index = i == 2 ? 2 : ctx->video_stream_idx;
+        TEST_ASSERT_EQUAL_INT(0, process_packet(ctx, pkt));
+        av_packet_free(&pkt);
+    }
+    TEST_ASSERT_TRUE(ctx->stream_is_live);
+    TEST_ASSERT_FALSE(ctx->first_video_pts_set);
+    int count = 0, duration = 0;
+    size_t bytes = 0;
+    TEST_ASSERT_EQUAL_INT(0, packet_buffer_get_stats(ctx->packet_buffer, &count, &bytes, &duration));
+    TEST_ASSERT_EQUAL_INT(2, count);
+}
+
+static void test_missing_catalog_id_does_not_keep_clip_open(void) {
+    start_test_clip();
+    atomic_store(&ctx->current_recording_id, 0);
+    atomic_store(&ctx->last_detection_time, time(NULL) - 60);
+    handle_recording_state(ctx, false, time(NULL));
+    TEST_ASSERT_EQUAL_INT(UDT_STATE_POST_BUFFER, state());
+    atomic_store(&ctx->post_buffer_end_time, 0);
+    feed_one();
+    TEST_ASSERT_NULL(ctx->mp4_writer);
+    TEST_ASSERT_EQUAL_INT(UDT_STATE_BUFFERING, state());
+}
+
 static void test_active_clip_rotates_on_keyframe(void) {
     uint64_t first = start_test_clip();
     ctx->mp4_writer->creation_time = time(NULL) - ctx->segment_duration;
@@ -695,6 +727,8 @@ static void test_registry_status_api(void) {
     TEST_ASSERT_EQUAL_INT(0, stop_unified_detection_thread(STREAM));
     TEST_ASSERT_EQUAL_INT(UDT_STATE_STOPPING, get_unified_detection_state(STREAM));
     TEST_ASSERT_FALSE(is_unified_detection_running(STREAM));
+    TEST_ASSERT_EQUAL_INT(-1, start_unified_detection_thread(STREAM, "onvif", 0.5f, 5, 5, false));
+    TEST_ASSERT_EQUAL_PTR(ctx, find_context_by_name(STREAM));
     TEST_ASSERT_EQUAL_INT(0, init_unified_detection_system());   /* already initialised */
 }
 
@@ -1084,6 +1118,8 @@ int main(void) {
     RUN_TEST(test_onvif_follows_late_continuous_writer);
     RUN_TEST(test_detection_records_pcm_audio_with_voice_enhancement);
     RUN_TEST(test_external_trigger_cycle);
+    RUN_TEST(test_missing_pts_keeps_live_gop_and_ignores_other_tracks);
+    RUN_TEST(test_missing_catalog_id_does_not_keep_clip_open);
     RUN_TEST(test_active_clip_rotates_on_keyframe);
     RUN_TEST(test_main_detection_revives_post_buffer);
     RUN_TEST(test_completed_size_includes_muxer_flush);
