@@ -374,8 +374,8 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
     }
 
     if (e->input_type == kTfLiteUInt8 || e->input_type == kTfLiteInt8) {
-        if (aq) {
-            if (!aq->scale || !aq->zero_point || aq->scale->size != 1 || aq->zero_point->size != 1) {
+        if (in->quantization.type == kTfLiteAffineQuantization) {
+            if (!aq || !aq->scale || !aq->zero_point || aq->scale->size != 1 || aq->zero_point->size != 1) {
                 log_error("LiteRT: input tensor uses unsupported quantization layout (expected single-scale affine)");
                 return nullptr;
             }
@@ -386,12 +386,12 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
             }
             e->input_scale = q_scale;
             e->input_zp    = aq->zero_point->data[0];
-        } else if (e->input_type == kTfLiteUInt8) {
+        } else if (e->input_type == kTfLiteUInt8 && in->quantization.type == kTfLiteNoQuantization) {
             // Explicitly unquantized uint8 input: preserve raw-byte handling.
             e->input_scale = 0.0f;
             e->input_zp    = 0;
         } else {
-            log_error("LiteRT: int8 input requires affine quantization parameters");
+            log_error("LiteRT: unsupported or missing input quantization parameters");
             return nullptr;
         }
     } else {
@@ -805,9 +805,7 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         x2 = (x2 - lp.pad_x) / lp.scale;
         y2 = (y2 - lp.pad_y) / lp.scale;
 
-        // Clamp to frame and reorder if needed.
-        if (x2 < x1) std::swap(x1, x2);
-        if (y2 < y1) std::swap(y1, y2);
+        // Candidate coordinates are ordered before unit inference.
         x1 = std::clamp(x1, 0.0f, static_cast<float>(w));
         y1 = std::clamp(y1, 0.0f, static_cast<float>(h));
         x2 = std::clamp(x2, 0.0f, static_cast<float>(w));
