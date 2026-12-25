@@ -392,6 +392,13 @@ static int update_recording_metadata_with_issue(uint64_t id, time_t end_time,
         pthread_mutex_unlock(db_mutex);
         return -1;
     }
+    // SQLITE_DONE also covers a missing row or an ignored update.
+    if (sqlite3_changes(db) == 0) {
+        log_warn("No recording metadata updated for ID %llu", (unsigned long long)id);
+        sqlite3_finalize(stmt);
+        pthread_mutex_unlock(db_mutex);
+        return -1;
+    }
 
     // Finalize the prepared statement
     sqlite3_finalize(stmt);

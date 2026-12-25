@@ -6,7 +6,7 @@
 #include <time.h>
 
 void setUp(void) {}
-void tearDown(void) {}
+void tearDown(void) { metrics_shutdown(); }
 
 void test_parallel_consumers_are_counted_once(void) {
     uint64_t current_frames[METRICS_SOURCE_COUNT] = {0};
@@ -88,8 +88,32 @@ void test_audio_packets_do_not_make_frozen_video_healthy(void) {
     TEST_ASSERT_GREATER_THAN_INT64(
         0, atomic_load(&snapshot[0].last_completed_segment_ts));
     TEST_ASSERT_EQUAL_INT(30, snapshot[0].expected_segment_duration);
+}
 
-    metrics_shutdown();
+void test_scheduled_pause_and_separate_detection_clips_are_not_gaps(void) {
+    TEST_ASSERT_EQUAL_INT(0, metrics_init(1));
+    stream_metrics_t snapshot;
+    const char *name = "scheduled";
+
+    /* Continuous writers report their segment before stopping. */
+    metrics_set_recording_active(name, true);
+    metrics_record_segment_complete(name, 100, 110, 1024);
+    metrics_set_recording_active(name, false);
+    metrics_set_recording_active(name, true);
+    metrics_record_segment_complete(name, 300, 310, 1024);
+    metrics_set_recording_active(name, false);
+
+    /* Switch to detection only. UDT reports each clip after deactivation. */
+    for (time_t start = 500; start <= 700; start += 200) {
+        metrics_set_recording_active(name, true);
+        metrics_set_recording_active(name, false);
+        metrics_record_segment_complete(name, start, start + 10, 1024);
+    }
+    TEST_ASSERT_EQUAL_INT(1, metrics_snapshot_all(&snapshot, 1));
+    TEST_ASSERT_EQUAL_UINT64(0, atomic_load(&snapshot.recording_gaps_total));
+    TEST_ASSERT_EQUAL_UINT64(4, atomic_load(&snapshot.recording_segments_total));
+    TEST_ASSERT_EQUAL_INT64(710, atomic_load(&snapshot.last_completed_segment_ts));
+    TEST_ASSERT_EQUAL_INT(0, atomic_load(&snapshot.recording_active));
 }
 
 int main(void) {
@@ -98,5 +122,6 @@ int main(void) {
     RUN_TEST(test_sampler_uses_best_available_source_each_interval);
     RUN_TEST(test_counter_reset_does_not_underflow);
     RUN_TEST(test_audio_packets_do_not_make_frozen_video_healthy);
+    RUN_TEST(test_scheduled_pause_and_separate_detection_clips_are_not_gaps);
     return UNITY_END();
 }

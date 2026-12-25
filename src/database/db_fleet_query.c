@@ -343,7 +343,7 @@ int fleet_camera_capture_runtime_health(fleet_camera_t *cameras, int count) {
         if (!cameras[i].enabled || !cameras[i].streaming_enabled) {
             cameras[i].health = FLEET_HEALTH_DISABLED;
             cameras[i].availability = FLEET_AVAILABILITY_DISABLED;
-            continue;
+            if (!cameras[i].enabled) continue;
         }
         uint64_t hash = 1469598103934665603ULL;
         for (const unsigned char *p =
@@ -358,6 +358,8 @@ int fleet_camera_capture_runtime_health(fleet_camera_t *cameras, int count) {
                 slot = (slot + 1) & (table_size - 1);
                 continue;
             }
+            cameras[i].recording_active = metrics_has_recent_recording(&metrics[j], now);
+            if (!cameras[i].streaming_enabled) break;
             switch ((stream_health_status_t)metrics[j].health_status) {
                 case STREAM_HEALTH_UP:
                     cameras[i].health = FLEET_HEALTH_UP;
@@ -380,14 +382,6 @@ int fleet_camera_capture_runtime_health(fleet_camera_t *cameras, int count) {
             cameras[i].health_changed_at =
                 (int64_t)metrics[j].health_changed_at;
             cameras[i].current_fps = metrics[j].current_fps;
-            int expected_segment = metrics[j].expected_segment_duration > 0
-                ? metrics[j].expected_segment_duration : 30;
-            int recorder_window = expected_segment * 2 + 30;
-            if (recorder_window < 90) recorder_window = 90;
-            time_t last_segment =
-                (time_t)metrics[j].last_completed_segment_ts;
-            cameras[i].recording_active = last_segment > 0 &&
-                difftime(now, last_segment) <= recorder_window;
             if (runtime_last_frame > 0 &&
                 difftime(now, (time_t)runtime_last_frame) <=
                     STREAM_HEALTH_FRAME_TIMEOUT_DOWN) {

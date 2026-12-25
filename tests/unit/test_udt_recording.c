@@ -225,6 +225,7 @@ void setUp(void) {
 void tearDown(void) {
     if (stream_has_continuous_writer(STREAM)) unregister_mp4_writer_for_stream(STREAM);
     if (ctx->mp4_writer) udt_stop_recording(ctx);
+    metrics_shutdown();
     for (int i = 0; i < MAX_UNIFIED_DETECTION_THREADS; i++)
         if (detection_contexts[i] == ctx) detection_contexts[i] = NULL;
     cleanup_audio_transcoder(STREAM);
@@ -346,6 +347,83 @@ static void test_external_trigger_cycle(void) {
     feed(1);
     TEST_ASSERT_EQUAL_INT(UDT_STATE_BUFFERING, state());
     assert_complete_recording(id, 1);
+}
+
+/* Start with a fresh health snapshot so an earlier successful recording
+ * cannot mask a failed finalization. */
+static uint64_t start_test_clip(void) {
+    TEST_ASSERT_EQUAL_INT(0, metrics_init(1));
+    build_input(AV_CODEC_ID_NONE);
+    atomic_store(&ctx->external_motion_trigger, 1);
+    feed_keyframe();
+    feed(10);
+    TEST_ASSERT_NOT_NULL(ctx->mp4_writer);
+    TEST_ASSERT_NOT_NULL(ctx->mp4_writer->output_ctx);
+    TEST_ASSERT_NOT_NULL(ctx->mp4_writer->output_ctx->pb);
+    uint64_t id = atomic_load(&ctx->current_recording_id);
+    TEST_ASSERT_NOT_EQUAL_UINT64(0, id);
+    return id;
+}
+
+static void assert_no_completion(uint64_t id) {
+    TEST_ASSERT_EQUAL_INT64(0, scalar("SELECT is_complete FROM recordings WHERE id=?", id));
+    stream_metrics_t snapshot;
+    TEST_ASSERT_EQUAL_INT(1, metrics_snapshot_all(&snapshot, 1));
+    TEST_ASSERT_EQUAL_INT(0, atomic_load(&snapshot.recording_active));
+    TEST_ASSERT_EQUAL_UINT64(0, atomic_load(&snapshot.recording_segments_total));
+    TEST_ASSERT_EQUAL_UINT64(0, atomic_load(&snapshot.recording_bytes_written));
+    TEST_ASSERT_EQUAL_INT64(0, atomic_load(&snapshot.last_completed_segment_ts));
+}
+
+static void test_completed_size_includes_muxer_flush(void) {
+    uint64_t id = start_test_clip();
+    char path[PATH_MAX];
+    safe_strcpy(path, ctx->current_recording_path, sizeof(path), 0);
+    TEST_ASSERT_EQUAL_INT(0, udt_stop_recording(ctx));
+    assert_complete_recording(id, 1);
+    struct stat st;
+    TEST_ASSERT_EQUAL_INT(0, stat(path, &st));
+    TEST_ASSERT_EQUAL_INT64(st.st_size, scalar("SELECT size_bytes FROM recordings WHERE id=?", id));
+    stream_metrics_t snapshot;
+    TEST_ASSERT_EQUAL_INT(1, metrics_snapshot_all(&snapshot, 1));
+    TEST_ASSERT_EQUAL_UINT64(1, atomic_load(&snapshot.recording_segments_total));
+    TEST_ASSERT_EQUAL_UINT64(st.st_size, atomic_load(&snapshot.recording_bytes_written));
+}
+
+static void test_failed_output_is_not_complete(void) {
+    uint64_t id = start_test_clip();
+    /* AVIO retains the first write error through trailer and close. */
+    ctx->mp4_writer->output_ctx->pb->error = AVERROR(ENOSPC);
+    int result = udt_stop_recording(ctx);
+    assert_no_completion(id);
+    TEST_ASSERT_LESS_THAN_INT(0, result);
+}
+
+static void test_failed_catalog_update_keeps_media_without_completion(void) {
+    uint64_t id = start_test_clip();
+    char path[PATH_MAX];
+    safe_strcpy(path, ctx->current_recording_path, sizeof(path), 0);
+    sql("CREATE TEMP TRIGGER reject_completion BEFORE UPDATE OF is_complete ON recordings "
+        "WHEN NEW.is_complete = 1 BEGIN SELECT RAISE(ABORT, 'test catalog failure'); END;");
+    int result = udt_stop_recording(ctx);
+    sql("DROP TRIGGER reject_completion;");
+    AVFormatContext *clip = NULL;
+    TEST_ASSERT_EQUAL_INT(0, avformat_open_input(&clip, path, NULL, NULL));
+    int info = avformat_find_stream_info(clip, NULL);
+    avformat_close_input(&clip);
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(0, info);
+    assert_no_completion(id);
+    TEST_ASSERT_LESS_THAN_INT(0, result);
+}
+
+static void test_ignored_catalog_update_is_not_complete(void) {
+    uint64_t id = start_test_clip();
+    sql("CREATE TEMP TRIGGER ignore_completion BEFORE UPDATE OF is_complete ON recordings "
+        "WHEN NEW.is_complete = 1 BEGIN SELECT RAISE(IGNORE); END;");
+    int result = udt_stop_recording(ctx);
+    sql("DROP TRIGGER ignore_completion;");
+    assert_no_completion(id);
+    TEST_ASSERT_LESS_THAN_INT(0, result);
 }
 
 static void hand_off_detection(void) {
@@ -862,6 +940,10 @@ int main(void) {
     RUN_TEST(test_onvif_follows_late_continuous_writer);
     RUN_TEST(test_detection_records_pcm_audio_with_voice_enhancement);
     RUN_TEST(test_external_trigger_cycle);
+    RUN_TEST(test_completed_size_includes_muxer_flush);
+    RUN_TEST(test_failed_output_is_not_complete);
+    RUN_TEST(test_failed_catalog_update_keeps_media_without_completion);
+    RUN_TEST(test_ignored_catalog_update_is_not_complete);
     RUN_TEST(test_detection_stream_hand_off);
     RUN_TEST(test_onvif_onset_fast_path);
     RUN_TEST(test_start_recording_audio_variants);

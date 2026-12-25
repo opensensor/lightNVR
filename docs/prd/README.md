@@ -12,6 +12,16 @@ or hardware acceptance may still remain where the individual PRD says so.
 
 ## Active PRDs
 
+### 1.0.0 release readiness
+
+These two proposals define the 1.0 decision. Their thresholds are proposed
+acceptance criteria. Qualification results remain open.
+
+| PRD | Outcome |
+| --- | --- |
+| [GA 01 — Recording reliability and recovery](GA_01_Recording_Reliability.md) | Review retained footage, verify gap and completion reporting, and investigate #1825 |
+| [GA 02 — Safe upgrades and the 1.0 release decision](GA_02_Stable_Release.md) | Define 1.x compatibility, verify upgrades, rollback and access control, then qualify and publish one candidate |
+
 ### Engineering
 
 | PRD | Topic | Current state |

@@ -2788,19 +2788,18 @@ static int udt_stop_recording(unified_detection_ctx_t *ctx) {
     int schedule_restricted = ctx->mp4_writer->schedule_restricted;
     int duration = (int)(end_time - start_time);
 
-    // Get file size before closing
-    struct stat st;
-    int64_t file_size = 0;
-    if (stat(ctx->current_recording_path, &st) == 0) {
-        file_size = st.st_size;
-    }
-
     metrics_set_recording_active(ctx->stream_name, false);
-    metrics_record_segment_complete(ctx->stream_name, start_time, end_time, file_size);
-
-    // Close MP4 writer
-    mp4_writer_close(ctx->mp4_writer);
+    // The muxer can still append bytes or report a buffered write error on close.
+    int status = mp4_writer_close(ctx->mp4_writer);
     ctx->mp4_writer = NULL;
+    struct stat st;
+    if (status < 0 || stat(ctx->current_recording_path, &st) != 0) {
+        log_warn("[%s] Detection output finalization failed: %s", ctx->stream_name,
+                 status < 0 ? av_err2str(status) : strerror(errno));
+        status = -1;
+        goto stopped;
+    }
+    int64_t file_size = st.st_size;
 
     // Update the existing database record (was created at recording start)
     if (ctx->current_recording_id > 0) {
@@ -2808,11 +2807,10 @@ static int udt_stop_recording(unified_detection_ctx_t *ctx) {
         if (update_recording_metadata(ctx->current_recording_id, end_time, file_size, true) == 0) {
             log_info("[%s] Recording updated in database (ID: %lu, duration: %ds, size: %ld bytes)",
                      ctx->stream_name, (unsigned long)ctx->current_recording_id, duration, (long)file_size);
-            // Keep stream storage cache current so System page stats are up-to-date.
-            update_stream_storage_cache_add_recording(ctx->stream_name, (uint64_t)file_size);
         } else {
             log_warn("[%s] Failed to update recording in database (ID: %lu)",
                      ctx->stream_name, (unsigned long)ctx->current_recording_id);
+            status = -1;
         }
     } else if (ctx->current_recording_path[0] != '\0') {
         // Fallback: if no recording_id, try to add a new record (shouldn't happen normally)
@@ -2842,14 +2840,22 @@ static int udt_stop_recording(unified_detection_ctx_t *ctx) {
                      ctx->stream_name, (unsigned long)recording_id, duration, (long)file_size);
         } else {
             log_warn("[%s] Failed to add recording to database", ctx->stream_name);
+            status = -1;
         }
     }
 
+    if (status == 0) {
+        update_stream_storage_cache_add_recording(ctx->stream_name, (uint64_t)file_size);
+        metrics_record_segment_complete(ctx->stream_name, start_time, end_time, file_size);
+    }
+
+stopped:
+    // Retain failed output and its incomplete row for storage reconciliation.
     ctx->current_recording_path[0] = '\0';
     ctx->current_recording_id = 0;
 
     log_info("[%s] Detection recording stopped (duration: %d seconds)", ctx->stream_name, duration);
-    return 0;
+    return status;
 }
 
 /**
