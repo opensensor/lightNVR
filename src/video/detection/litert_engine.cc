@@ -597,12 +597,10 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
     int written = 0;
     for (int i = 0; i < n && written < MAX_DETECTIONS; ++i) {
         float conf = read_out(e, i, 4);
-        // NOTE: assumes the end-to-end YOLO head emits rows in descending
-        // confidence order (the Ultralytics NMS-embedded export convention),
-        // so the first sub-threshold row means all remaining rows are too. If
-        // a future model emits unsorted rows this would truncate valid
-        // detections — switch to `continue` there.
-        if (conf < threshold) break;  // early exit on sorted E2E output
+        // Do not assume confidence-sorted output rows: some valid [1, N, 6]
+        // tensors may contain low-confidence rows before higher-confidence
+        // ones. Skip sub-threshold rows and keep scanning.
+        if (conf < threshold) continue;
         float x1 = read_out(e, i, 0);
         float y1 = read_out(e, i, 1);
         float x2 = read_out(e, i, 2);
