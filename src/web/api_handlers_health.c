@@ -257,8 +257,6 @@ static int filter_authorized_stream_metrics(const http_request_t *req,
 void handle_get_health(const http_request_t *req, http_response_t *res) {
     log_info("Handling GET /api/health request");
 
-    // Update last health check time
-
     // Check for ?sparklines=true query parameter
     char sparklines_param[8] = {0};
     bool include_sparklines = false;
