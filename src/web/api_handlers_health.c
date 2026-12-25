@@ -658,6 +658,12 @@ static bool restart_web_server(void) {
     // Small delay to ensure resources are released
     usleep(500000);  // 500ms
 
+    // Re-check restart admission after delay: shutdown/stop may have been requested meanwhile
+    if (shutdown_coordinator_is_shutdown_requested() || !atomic_load(&g_server_needs_restart)) {
+        log_warn("Aborting web server restart: shutdown/stop requested during restart delay");
+        return false;
+    }
+
     // Now start the server again - this will create a new event loop thread
     if (http_server_start(http_server) != 0) {
         log_error("Failed to restart web server");
