@@ -613,16 +613,15 @@ void shutdown_unified_detection_system(void) {
             }
             unload_runtime_models(ctx);
 
-            // Only destroy mutexes if thread has stopped
+            // Only destroy mutexes and free context if thread has stopped
             if (atomic_load(&ctx->state) == UDT_STATE_STOPPED) {
                 pthread_mutex_destroy(&ctx->mutex);
                 pthread_mutex_destroy(&ctx->detection_stream_result_mutex);
+                free(ctx);
+                detection_contexts[i] = NULL;
             } else {
-                log_warn("Skipping mutex destroy for %s - thread may still be running", ctx->stream_name);
+                log_warn("Deferring context free for %s - thread may still be running", ctx->stream_name);
             }
-
-            free(ctx);
-            detection_contexts[i] = NULL;
         }
     }
 
