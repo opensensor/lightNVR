@@ -202,6 +202,8 @@ static void test_failed_probe_restarts_stopped_listener(void) {
     start_health_check_thread();
     wait_for_worker(&listener_started);
     wait_for_worker(&interval_entered);
+    TEST_ASSERT_FALSE(is_web_server_healthy());
+    TEST_ASSERT_EQUAL_INT(1, get_failed_health_checks());
     stop_health_check_thread();
     TEST_ASSERT_EQUAL_UINT(1, joins);
     TEST_ASSERT_EQUAL_INT(2, server_restarts);  // One stop and one start.
@@ -217,7 +219,12 @@ static void test_stop_during_restart_delay_keeps_listener_down(void) {
     wait_for_worker(&restart_delay_entered);
     TEST_ASSERT_EQUAL_INT(1, server_restarts);  // Only http_server_stop ran.
     fast_stop = true;
+    // A busy listener operation must not prevent publication of stop.
+    pthread_mutex_lock(&g_restart_mutex);
     stop_health_check_thread();
+    pthread_mutex_unlock(&g_restart_mutex);
+    TEST_ASSERT_FALSE(g_health_thread_running);
+    TEST_ASSERT_TRUE(g_health_thread_stopping);
     pthread_mutex_lock(&probe_mutex);
     release_restart = true;
     pthread_cond_broadcast(&probe_cond);
