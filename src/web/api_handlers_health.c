@@ -661,7 +661,7 @@ static bool restart_web_server(void) {
     usleep(500000);  // 500ms
 
     // Re-check restart admission after delay: shutdown/stop may have been requested meanwhile
-    if (shutdown_coordinator_is_shutdown_requested() || !atomic_load(&g_server_needs_restart)) {
+    if (!g_health_thread_running || is_shutdown_initiated() || !g_server_needs_restart) {
         log_warn("Aborting web server restart: shutdown/stop requested during restart delay");
         return false;
     }
