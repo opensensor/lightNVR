@@ -2461,7 +2461,8 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
             const AVStream *input_stream = NULL;
             if (is_video && ctx->video_stream_idx >= 0) {
                 input_stream = ctx->input_ctx->streams[ctx->video_stream_idx];
-            } else if (!is_video && ctx->audio_stream_idx >= 0) {
+            } else if (!is_video && ctx->audio_stream_idx >= 0 &&
+                       pkt->stream_index == ctx->audio_stream_idx) {
                 input_stream = ctx->input_ctx->streams[ctx->audio_stream_idx];
             }
 
