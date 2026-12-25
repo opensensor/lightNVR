@@ -464,10 +464,18 @@ podman machine rm podman-machine-default
 winget uninstall RedHat.Podman
 ```
 
-If you added port proxies, remove them:
+If you added port proxies, remove them (use the same listen address you configured during setup):
 
 ```powershell
-netsh interface portproxy delete v4tov4 listenport=8080 listenaddress=0.0.0.0
+# Primary web UI proxy (example address from setup)
+netsh interface portproxy delete v4tov4 listenport=8080 listenaddress=192.168.1.10
+
+# Remove any additional TCP proxies you added
+netsh interface portproxy delete v4tov4 listenport=8554 listenaddress=192.168.1.10
+netsh interface portproxy delete v4tov4 listenport=8899 listenaddress=192.168.1.10
+
+# Remove the firewall rule created for the proxy ports
+netsh advfirewall firewall delete rule name="LightNVR Port Proxy"
 ```
 
 ---
