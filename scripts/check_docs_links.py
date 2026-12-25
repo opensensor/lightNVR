@@ -57,19 +57,19 @@ def report(path: str, line: int, message: str) -> None:
         print(f"{path}:{line}: {message}")
 
 
-def _git(*args: str) -> list[str]:
+def _git_ls_files(*args: str) -> list[str]:
     out = subprocess.run(
-        ["git", "-z", *args], cwd=REPO, capture_output=True, text=True, check=True
+        ["git", "ls-files", "-z", *args], cwd=REPO, capture_output=True, check=True
     ).stdout
-    return [p for p in out.split("\0") if p]
+    return [os.fsdecode(p) for p in out.split(b"\0") if p]
 
 
 def markdown_files() -> list[Path]:
     # Tracked files, plus untracked ones that are not gitignored - so a new
     # document with a broken link fails before it lands. Both git queries
     # respect .gitignore, which keeps local build/ and vendor trees out.
-    found = set(_git("ls-files", "*.md"))
-    found |= set(_git("ls-files", "--others", "--exclude-standard", "*.md"))
+    found = set(_git_ls_files("*.md"))
+    found |= set(_git_ls_files("--others", "--exclude-standard", "*.md"))
 
     return sorted(
         REPO / p
