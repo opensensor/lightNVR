@@ -194,10 +194,18 @@ static void test_failed_probe_restarts_stopped_listener(void) {
     set_web_server_thread_id(pthread_self());
     mark_web_server_thread_stopped();
     g_health_check_interval = 0;
-    release_probe = release_restart = true;
+    release_probe = true;
+    release_restart = true;
     start_health_check_thread();
     wait_for_worker(&listener_started);
+    pthread_mutex_lock(&probe_mutex);
+    release_probe = false;
+    pthread_mutex_unlock(&probe_mutex);
     stop_health_check_thread();
+    pthread_mutex_lock(&probe_mutex);
+    release_probe = true;
+    pthread_cond_broadcast(&probe_cond);
+    pthread_mutex_unlock(&probe_mutex);
     TEST_ASSERT_EQUAL_INT(2, server_restarts);  // One stop and one start.
     TEST_ASSERT_FALSE(check_server_restart_needed());
 }
