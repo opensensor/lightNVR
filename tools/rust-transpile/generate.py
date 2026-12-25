@@ -389,6 +389,27 @@ def compare(expected, actual):
     return problems
 
 
+def validate_out_path(out: Path):
+    out = out.resolve()
+    repo = REPO.resolve()
+    protected = [
+        repo / "src",
+        repo / "tools",
+    ]
+
+    if out == repo or repo in out.parents:
+        raise SystemExit(
+            f"refusing unsafe --out path {out}: must not be the repository root or an ancestor of it"
+        )
+
+    for p in protected:
+        p = p.resolve()
+        if out == p or p in out.parents:
+            raise SystemExit(
+                f"refusing unsafe --out path {out}: must not target protected source/tooling directory {p}"
+            )
+
+
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--out", type=Path, default=REPO / "rust")
@@ -400,6 +421,7 @@ def main():
     ap.add_argument("--keep-work", action="store_true", help="retain per-file translation logs")
     a = ap.parse_args()
     out, build = a.out.resolve(), a.build_dir.resolve()
+    validate_out_path(out)
     if os.environ.get("LIGHTNVR_RS_TRANSPILE_IMAGE") != "1":
         log("WARNING: not running in the pinned image (tools/rust-transpile/docker.sh).")
         log("WARNING: host headers are inlined into the Rust; output will differ from CI and")
