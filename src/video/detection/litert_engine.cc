@@ -816,30 +816,13 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
     };
 
     // Frame dimensions describe the resize, not the model's output units.
-    // Use the same size test during inference and emission.
-    auto pixel_sized = [](const Row &row) {
-        return std::max({std::fabs(row.x1), std::fabs(row.y1),
-                         std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f;
-    };
+    // Do not infer units from candidate magnitudes; this is ambiguous for
+    // small pixel-space boxes and can produce frame-dependent behavior.
     bool in_pixels = e->box_coords == BoxCoords::Pixels;
     if (e->box_coords == BoxCoords::Auto) {
-        bool saw_large_box = false;
-        bool saw_normalized_candidate = false;
-        for (int i = 0; i < n && !in_pixels; ++i) {
-            Row row;
-            if (!read_candidate(i, row)) continue;
-            // A row wholly in padding or outside the image cannot establish
-            // pixel units for the other rows. Explicit sidecars bypass this guess.
-            if (pixel_sized(row)) {
-                saw_large_box = true;
-                in_pixels = map_to_frame(row.x1, row.y1, row.x2, row.y2);
-            } else {
-                saw_normalized_candidate = true;
-            }
-        }
-        // If every candidate is pixel-sized, keep pixel units even when all
-        // boxes lie in padding. Scaling them again can invent visible boxes.
-        if (saw_large_box && !saw_normalized_candidate) in_pixels = true;
+        log_error("LiteRT: ambiguous output box units (BoxCoords::Auto). "
+                  "Set explicit box coordinate units via sidecar/metadata.");
+        return -1;
     }
 
     int written = 0;
