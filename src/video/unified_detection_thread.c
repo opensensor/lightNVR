@@ -416,8 +416,10 @@ static void load_runtime_engine_config(unified_detection_ctx_t *ctx,
     }
 
     /* Embedded/older databases and the external-trigger-only empty model keep
-     * the exact pre-migration behavior. */
-    if (ctx->engine_count == 0 && legacy_model && legacy_model[0]) {
+     * the exact pre-migration behavior, but only when no stored engine
+     * configuration rows exist. If rows exist and are disabled, preserve that
+     * explicit disablement. */
+    if (count == 0 && legacy_model && legacy_model[0]) {
         stream_detection_engine_t *engine = &ctx->engines[0];
         memset(engine, 0, sizeof(*engine));
         safe_strcpy(engine->engine_key, "legacy-primary",
