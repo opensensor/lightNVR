@@ -182,9 +182,6 @@ $LightNvrScope = @{
 # Web UI and API
 New-NetFirewallHyperVRule @LightNvrScope -Name 'LightNVR-HTTP' -DisplayName 'LightNVR HTTP' -Protocol TCP -LocalPorts 8080
 
-# Optional RTSP
-New-NetFirewallHyperVRule @LightNvrScope -Name 'LightNVR-RTSP' -DisplayName 'LightNVR RTSP' -Protocol TCP -LocalPorts 8554
-
 # Optional WebRTC media
 New-NetFirewallHyperVRule @LightNvrScope -Name 'LightNVR-WebRTC-TCP' -DisplayName 'LightNVR WebRTC TCP' -Protocol TCP -LocalPorts 8555
 New-NetFirewallHyperVRule @LightNvrScope -Name 'LightNVR-WebRTC-UDP' -DisplayName 'LightNVR WebRTC UDP' -Protocol UDP -LocalPorts 8555
