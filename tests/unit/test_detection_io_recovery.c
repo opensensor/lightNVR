@@ -10,10 +10,11 @@
  * pulled in: these definitions satisfy its public symbols too. */
 #include "../../src/video/unified_detection_thread.c"
 
-typedef enum { STALL_OPEN, STALL_PROBE, STALL_READ, EMPTY_READ, EMPTY_VIDEO, AUDIO_ONLY, DECODER_EOF, REAL_IO } stall_stage_t;
+typedef enum { STALL_OPEN, STALL_PROBE, STALL_READ, EMPTY_READ, REPEATED_EOF, EMPTY_VIDEO, AUDIO_ONLY, DECODER_EOF, REAL_IO } stall_stage_t;
 static stall_stage_t stage;
 static unified_detection_ctx_t *test_ctx;
 static int opens, reads, interrupted;
+static unsigned backoff_us;
 static int64_t clock_offset;
 static int listener = -1;
 static bool override_rates;
@@ -69,7 +70,7 @@ int __wrap_avformat_open_input(AVFormatContext **input, const char *url,
                               const AVInputFormat *format, AVDictionary **opts) {
     if (stage == REAL_IO)
         return __real_avformat_open_input(input, url, format, opts);
-    if (++opens > 1) {
+    if (++opens > (stage == REPEATED_EOF ? 2 : 1)) {
         stop_readers();
         avformat_free_context(*input);
         *input = NULL;
@@ -101,6 +102,7 @@ int __wrap_avformat_find_stream_info(AVFormatContext *input, AVDictionary **opts
 
 int __wrap_av_read_frame(AVFormatContext *input, AVPacket *pkt) {
     ++reads;
+    if (stage == REPEATED_EOF) return AVERROR_EOF;
     if (stage == EMPTY_VIDEO || stage == AUDIO_ONLY || stage == DECODER_EOF) {
         if (reads > 2) stop_readers();
         clock_offset += 6LL * AV_TIME_BASE;
@@ -108,12 +110,14 @@ int __wrap_av_read_frame(AVFormatContext *input, AVPacket *pkt) {
         pkt->stream_index = stage == AUDIO_ONLY ? 1 : 0;
         return 0;
     }
-    if (reads > 1) stop_readers();
     if (stage == EMPTY_READ) {
-        atomic_store(&test_ctx->last_packet_time, time(NULL) - MAX_PACKET_TIMEOUT_SEC);
+        if (reads > 2) stop_readers();
+        // Neither individual read blocks for ten seconds. Wall time stays put.
+        clock_offset += 6LL * AV_TIME_BASE;
         pkt->size = 0;
         return 0;
     }
+    if (reads > 1) stop_readers();
     return stall(input);
 }
 
@@ -121,6 +125,13 @@ int __real_avcodec_send_packet(AVCodecContext *decoder, const AVPacket *pkt);
 int __wrap_avcodec_send_packet(AVCodecContext *decoder, const AVPacket *pkt) {
     if (stage == DECODER_EOF) return AVERROR_EOF;
     return __real_avcodec_send_packet(decoder, pkt);
+}
+
+int __real_av_usleep(unsigned usec);
+int __wrap_av_usleep(unsigned usec) {
+    if (stage != REPEATED_EOF) return __real_av_usleep(usec);
+    backoff_us += usec;
+    return 0;
 }
 
 void setUp(void) {
@@ -187,11 +198,19 @@ static void test_secondary_empty_video(void) { check_secondary_reconnect(EMPTY_V
 static void test_secondary_audio_only(void) { check_secondary_reconnect(AUDIO_ONLY, 2); }
 static void test_secondary_decoder_eof(void) { check_secondary_reconnect(DECODER_EOF, 1); }
 
+static void test_secondary_backoff_survives_empty_connections(void) {
+    stage = REPEATED_EOF;
+    backoff_us = 0;
+    detection_stream_thread_func(test_ctx);
+    TEST_ASSERT_EQUAL_INT(3, opens);
+    TEST_ASSERT_EQUAL_UINT(3 * BASE_RECONNECT_DELAY_MS * 1000, backoff_us);
+}
+
 static void test_empty_packets_trigger_reconnect(void) {
     stage = EMPTY_READ;
     unified_detection_thread_func(test_ctx);
     TEST_ASSERT_EQUAL_INT(2, opens);
-    TEST_ASSERT_EQUAL_INT(1, reads);
+    TEST_ASSERT_EQUAL_INT(2, reads);
     TEST_ASSERT_EQUAL_UINT64(0, test_ctx->total_packets_processed);
 }
 
@@ -299,6 +318,7 @@ int main(void) {
     RUN_TEST(test_secondary_open_reconnects);
     RUN_TEST(test_secondary_probe_reconnects);
     RUN_TEST(test_secondary_read_reconnects);
+    RUN_TEST(test_secondary_backoff_survives_empty_connections);
     RUN_TEST(test_secondary_empty_video);
     RUN_TEST(test_secondary_audio_only);
     RUN_TEST(test_secondary_decoder_eof);
