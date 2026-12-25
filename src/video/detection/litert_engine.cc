@@ -303,7 +303,7 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
         e->mem_bytes = e->model->allocation()->bytes();
     }
 
-    tflite::ops::builtin::BuiltinOpResolver resolver;
+    tflite::ops::builtin::BuiltinOpResolverWithoutDefaultDelegates resolver;
     tflite::InterpreterBuilder builder(*e->model, resolver);
     builder(&e->interpreter);
     if (!e->interpreter) {
