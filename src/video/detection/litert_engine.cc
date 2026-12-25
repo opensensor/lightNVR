@@ -728,8 +728,20 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         row.y1 = read_out(e, i, 1);
         row.x2 = read_out(e, i, 2);
         row.y2 = read_out(e, i, 3);
-        return std::isfinite(row.x1) && std::isfinite(row.y1) &&
-               std::isfinite(row.x2) && std::isfinite(row.y2);
+        if (!(std::isfinite(row.x1) && std::isfinite(row.y1) &&
+              std::isfinite(row.x2) && std::isfinite(row.y2))) return false;
+
+        const float left   = std::min(row.x1, row.x2);
+        const float right  = std::max(row.x1, row.x2);
+        const float top    = std::min(row.y1, row.y2);
+        const float bottom = std::max(row.y1, row.y2);
+        if (!(right > left && bottom > top)) return false;
+
+        row.x1 = left;
+        row.y1 = top;
+        row.x2 = right;
+        row.y2 = bottom;
+        return true;
     };
 
     bool in_pixels = e->box_coords == BoxCoords::Pixels;
