@@ -1500,6 +1500,14 @@ int start_unified_detection_thread(const char *stream_name, const char *model_pa
     if (result != 0) {
         log_error("Failed to create unified detection thread for %s: %s",
                   stream_name, strerror(result));
+        /* Mark context as retiring and remove it from the global registry
+         * while holding contexts_mutex, then release the mutex before
+         * stopping/joining helper threads to avoid deadlock with helpers
+         * that may need contexts_mutex during shutdown callbacks. */
+        ctx->is_stopping = true;
+        detection_contexts[slot] = NULL;
+        pthread_mutex_unlock(&contexts_mutex);
+
         /* Stop background threads before freeing ctx to avoid use-after-free:
          * the threads were started above but the UDT that would normally join
          * them never ran. */
@@ -1509,8 +1517,6 @@ int start_unified_detection_thread(const char *stream_name, const char *model_pa
         pthread_mutex_destroy(&ctx->detection_stream_result_mutex);
         pthread_mutex_destroy(&ctx->mutex);
         free(ctx);
-        detection_contexts[slot] = NULL;
-        pthread_mutex_unlock(&contexts_mutex);
         return -1;
     }
 
