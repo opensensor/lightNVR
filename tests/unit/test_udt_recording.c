@@ -230,6 +230,17 @@ void setUp(void) {
 }
 
 void tearDown(void) {
+    /* Unconditional cleanup for LIVE_STREAM worker in case a test failed
+     * after startup but before explicit stop/join logic. */
+    unified_detection_ctx_t *live_ctx = find_detection_context(LIVE_STREAM);
+    if (live_ctx) {
+        atomic_store(&live_ctx->running, 0);
+        for (int i = 0; i < 200; i++) {
+            if (!find_detection_context(LIVE_STREAM)) break;
+            usleep(10000);
+        }
+    }
+
     if (stream_has_continuous_writer(STREAM)) unregister_mp4_writer_for_stream(STREAM);
     if (ctx->mp4_writer) udt_stop_recording(ctx);
     metrics_shutdown();
