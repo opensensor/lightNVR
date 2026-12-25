@@ -317,7 +317,7 @@ int mp4_writer_close(mp4_writer_t *writer) {
                 // A delayed trailer can move mtime past the last frame. Round up
                 // fractional seconds so short clips retain a nonzero interval.
                 if (dur > 0 && get_recording_metadata_by_id(writer->current_recording_id, &metadata) == 0 &&
-                    metadata.start_time > 0 && ceil(dur) <= difftime(st.st_mtime, metadata.start_time)) {
+                    metadata.start_time > 0) {
                     end_time = metadata.start_time + (time_t)ceil(dur);
                 }
 
