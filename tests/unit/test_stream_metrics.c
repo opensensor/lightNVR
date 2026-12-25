@@ -36,8 +36,11 @@ void test_sampler_uses_best_available_source_each_interval(void) {
     current_frames[METRICS_SOURCE_HLS] = 125;
     current_bytes[METRICS_SOURCE_RECORDING] = 1000000;
     current_bytes[METRICS_SOURCE_HLS] = 1250000;
-    metrics_merge_source_deltas(current_frames, current_bytes,
-                                previous_frames, previous_bytes);
+    metrics_counter_delta_t first_merged = metrics_merge_source_deltas(
+        current_frames, current_bytes, previous_frames, previous_bytes);
+
+    TEST_ASSERT_EQUAL_UINT64(125, first_merged.frames);
+    TEST_ASSERT_EQUAL_UINT64(1250000, first_merged.bytes);
 
     current_frames[METRICS_SOURCE_RECORDING] += 120;
     current_frames[METRICS_SOURCE_HLS] += 100;
