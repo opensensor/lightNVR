@@ -60,9 +60,15 @@ static int flush_writer_audio(mp4_writer_t *writer)
         for (int i = 0; i < count; i++) {
             AVPacket *packet = packets[i];
             packet->stream_index = stream->index;
-            if (i == count - 1 && padding > 0 && padding < packet->duration) {
-                packet->duration -= padding;
-                stream->codecpar->trailing_padding = padding;
+            if (i == count - 1 && padding > 0) {
+                int effective_padding = padding;
+                if (effective_padding > packet->duration) {
+                    effective_padding = packet->duration;
+                }
+                if (effective_padding > 0) {
+                    packet->duration -= effective_padding;
+                    stream->codecpar->trailing_padding = effective_padding;
+                }
             }
             av_packet_rescale_ts(packet, packet->time_base, stream->time_base);
             ret = av_interleaved_write_frame(writer->output_ctx, packet);
