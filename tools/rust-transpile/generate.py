@@ -114,9 +114,23 @@ def translation_args(entry, rel, build):
 
 
 def translate(c2rust, build, work, entries, template, source):
+    def entry_output(entry):
+        output = entry.get("output", "")
+        if output:
+            return output
+        argv = list(entry.get("arguments", []))
+        if not argv and "command" in entry:
+            argv = shlex.split(entry["command"])
+        for i, arg in enumerate(argv):
+            if arg == "-o" and i + 1 < len(argv):
+                return argv[i + 1]
+            if arg.startswith("-o") and len(arg) > 2:
+                return arg[2:]
+        return ""
+
     rel = source.relative_to(REPO).as_posix()
     choices = entries.get(str(source), [])
-    entry = next((e for e in choices if "lightnvr_lib.dir" in e.get("output", "")),
+    entry = next((e for e in choices if "lightnvr_lib.dir" in entry_output(e)),
                  choices[0] if choices else template)
     args = translation_args(entry, rel, build)
     if not choices:  # Not part of this configuration; translate with library flags.
@@ -130,7 +144,7 @@ def translate(c2rust, build, work, entries, template, source):
                                "--fail-on-error", "--emit-build-files", "--output-dir", unit / "rust",
                                unit / "compile_commands.json"], cwd=unit, env=ENV,
                               stdout=out, stderr=subprocess.STDOUT, timeout=600).returncode
-    targets = [e.get("output", "") for e in choices]
+    targets = [entry_output(e) for e in choices]
     main = any(t in o for o in targets for t in PINS["main_executable_targets"])
     return {"file": rel, "ok": code == 0, "main": main, "unit": unit,
             "log": unit / "translation.log"}
