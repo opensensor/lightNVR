@@ -919,22 +919,64 @@ void start_health_check_thread(void) {
 static void stop_health_thread_locked(void) {
     if (reap_health_thread_locked()) return;
 
-    pthread_mutex_lock(&g_restart_mutex);
+    // Portable bounded shutdown deadline for both lock acquisition and reap wait.
+    const int timeout_ms = 5000;
+    const int poll_interval_ms = 50;
+    struct timespec start_ts;
+    if (clock_gettime(CLOCK_MONOTONIC, &start_ts) != 0) {
+        start_ts.tv_sec = 0;
+        start_ts.tv_nsec = 0;
+    }
+
+    bool restart_lock_acquired = false;
+    while (true) {
+        if (pthread_mutex_trylock(&g_restart_mutex) == 0) {
+            restart_lock_acquired = true;
+            break;
+        }
+
+        struct timespec now_ts;
+        if (clock_gettime(CLOCK_MONOTONIC, &now_ts) != 0) {
+            break;
+        }
+        long elapsed_ms = (long)((now_ts.tv_sec - start_ts.tv_sec) * 1000L) +
+                          (long)((now_ts.tv_nsec - start_ts.tv_nsec) / 1000000L);
+        if (elapsed_ms >= timeout_ms) {
+            break;
+        }
+
+        usleep(poll_interval_ms * 1000);
+    }
+
+    if (!restart_lock_acquired) {
+        log_warn("Health check shutdown timed out after %d ms waiting for restart mutex; retaining ownership", timeout_ms);
+        return;
+    }
+
     g_health_thread_stopping = true;
     g_health_thread_running = false;
     pthread_mutex_unlock(&g_restart_mutex);
     if (g_health_wake_initialized) interruptible_sleep_wake(&g_health_wake);
 
-    // Portable bounded wait for glibc and musl. Retain the pthread handle on
-    // timeout so later cleanup/start can join it without overlapping workers.
-    const int timeout_ms = 5000;
-    const int poll_interval_ms = 50;
-    for (int elapsed_ms = 0; elapsed_ms < timeout_ms; elapsed_ms += poll_interval_ms) {
+    // Continue bounded wait using remaining time budget.
+    while (true) {
         if (reap_health_thread_locked()) return;
+
+        struct timespec now_ts;
+        if (clock_gettime(CLOCK_MONOTONIC, &now_ts) != 0) {
+            break;
+        }
+        long elapsed_ms = (long)((now_ts.tv_sec - start_ts.tv_sec) * 1000L) +
+                          (long)((now_ts.tv_nsec - start_ts.tv_nsec) / 1000000L);
+        if (elapsed_ms >= timeout_ms) {
+            break;
+        }
+
         usleep(poll_interval_ms * 1000);
     }
+
     if (!reap_health_thread_locked())
-        log_warn("Health check thread still stopping after %d ms; retaining ownership", timeout_ms);
+        log_warn("Health check thread still stopping after %d ms total shutdown deadline; retaining ownership", timeout_ms);
 }
 
 void stop_health_check_thread(void) {
