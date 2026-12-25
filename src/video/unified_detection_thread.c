@@ -2529,6 +2529,10 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
         }
     }
 
+    // External and main-stream detections may start a clip after the live
+    // write above. Only these late starts need a separate keyframe fallback.
+    bool waiting_for_trigger = current_state == UDT_STATE_BUFFERING;
+
     // --- External motion trigger (e.g. ONVIF event forwarded from a master stream) ---
     // Consumed on every keyframe, regardless of current state.
     //
@@ -2593,6 +2597,14 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
             run_main_stream_detection(ctx, pkt, now, current_state);
         }
         pthread_mutex_unlock(&ctx->detection_stream_result_mutex);
+    }
+
+    if (waiting_for_trigger && is_keyframe && atomic_load(&ctx->state) == UDT_STATE_RECORDING &&
+        ctx->mp4_writer && (!buffered || !ctx->mp4_writer->is_initialized)) {
+        flush_callback_ctx_t trigger = {.ctx = ctx};
+        if (flush_packet_callback(pkt, &trigger) < 0) {
+            log_warn("[%s] Failed to write triggering keyframe", ctx->stream_name);
+        }
     }
 
     // Let all trigger sources extend the clip before expiring it, including
@@ -2973,7 +2985,12 @@ static void flush_prebuffer_and_correct_start(unified_detection_ctx_t *ctx,
     size_t pre_mem = 0;
     packet_buffer_get_stats(ctx->packet_buffer, &pre_cnt, &pre_mem, &pre_dur);
 
-    if (flush_prebuffer_to_recording(ctx) <= 0) return;
+    int written = flush_prebuffer_to_recording(ctx);
+    if (written < 0) {
+        log_warn("[%s] Continuing live recording without correcting pre-roll time", ctx->stream_name);
+        return;
+    }
+    if (written == 0) return;
 
     if (!ctx->mp4_writer->start_time_corrected && pre_dur > 0 &&
         ctx->current_recording_id > 0) {

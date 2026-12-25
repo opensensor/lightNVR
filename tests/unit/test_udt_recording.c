@@ -327,6 +327,18 @@ static void test_detection_records_pcm_audio_with_voice_enhancement(void) {
     assert_complete_recording(id, 2);
 }
 
+static void test_unbuffered_trigger_starts_on_current_keyframe(void) {
+    build_input(AV_CODEC_ID_NONE);
+    ctx->packet_buffer->active = false;
+    atomic_store(&ctx->external_motion_trigger, 1);
+    feed_keyframe();
+    ctx->packet_buffer->active = true;
+    TEST_ASSERT_EQUAL_INT(UDT_STATE_RECORDING, state());
+    TEST_ASSERT_NOT_NULL(ctx->mp4_writer);
+    TEST_ASSERT_TRUE(ctx->mp4_writer->is_initialized);
+    TEST_ASSERT_FALSE(ctx->mp4_writer->start_time_corrected);
+}
+
 /* Motion forwarded from another stream drives the same state machine: start,
  * keep-alive while recording, end into post-buffer, revive, end, expire. */
 static void test_external_trigger_cycle(void) {
@@ -1144,6 +1156,7 @@ int main(void) {
     RUN_TEST(test_onvif_follows_late_continuous_writer);
     RUN_TEST(test_prebuffer_without_keyframe_keeps_start_time);
     RUN_TEST(test_detection_records_pcm_audio_with_voice_enhancement);
+    RUN_TEST(test_unbuffered_trigger_starts_on_current_keyframe);
     RUN_TEST(test_external_trigger_cycle);
     RUN_TEST(test_missing_pts_keeps_live_gop_and_ignores_other_tracks);
     RUN_TEST(test_missing_catalog_id_does_not_keep_clip_open);
