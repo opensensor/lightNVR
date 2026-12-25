@@ -595,9 +595,14 @@ static void test_detection_stream_hand_off(void) {
     feed(1);                                    /* no result: grace exceeded */
     TEST_ASSERT_EQUAL_INT(UDT_STATE_POST_BUFFER, state());
     hand_off_detection();
-    feed(1);                                    /* keep-alive from post-buffer */
+    /* Disconnect between publication and consumption. A pending hit must
+     * still revive the clip, even on a non-keyframe. */
+    atomic_store(&ctx->detection_stream_connected, 0);
+    feed(1);
+    TEST_ASSERT_EQUAL_INT(0, atomic_load(&ctx->detection_stream_result));
     TEST_ASSERT_EQUAL_INT(UDT_STATE_RECORDING, state());
     TEST_ASSERT_EQUAL_INT(2, (int)ctx->total_detections);
+    atomic_store(&ctx->detection_stream_connected, 1);
     feed_keyframe();                            /* writer is live past the flush */
     char path[PATH_MAX];
     safe_strcpy(path, ctx->current_recording_path, sizeof(path), 0);
@@ -995,6 +1000,31 @@ static void test_runtime_engine_fan_out(void) {
     av_frame_free(&frame);
 }
 
+/* Both engines should see the same frame delta, even if the first one
+ * rejects it. Running motion twice would compare the frame against itself. */
+static void test_motion_engines_share_frame_history(void) {
+    safe_strcpy(ctx->stream_name, "udt-shared-motion", sizeof(ctx->stream_name), 0);
+    set_engine(0, "strict", "motion", "motion", 1);
+    set_engine(1, "sensitive", "motion", "motion", 1);
+    ctx->engine_count = 2;
+    ctx->engines[0].threshold = 2.0f;
+    ctx->engines[1].threshold = 0.01f;
+    configure_motion_detection(ctx->stream_name, 0.1f, 0.01f, 0);
+    set_motion_detection_enabled(ctx->stream_name, true);
+    AVFrame *frame = gray_frame();
+    time_t now = time(NULL);
+    bool detected = false;
+    for (int i = 0; i < 4; i++) {
+        memset(frame->data[0], i % 2 ? 0xF0 : 0x10, (size_t)frame->linesize[0] * 32);
+        detection_result_t result;
+        if (detect_on_decoded_frame(ctx, frame, now + i * 10, &result) && result.count > 0)
+            detected = true;
+    }
+    av_frame_free(&frame);
+    set_motion_detection_enabled(ctx->stream_name, false);
+    TEST_ASSERT_TRUE(detected);
+}
+
 /* A detector that works but scores under the threshold must say why nothing
  * recorded at the default log level, on both dispatch paths (#1825). */
 static void test_threshold_rejection_is_logged(void) {
@@ -1196,6 +1226,7 @@ int main(void) {
     RUN_TEST(test_runtime_engine_config);
     RUN_TEST(test_runtime_engine_fan_out);
     RUN_TEST(test_threshold_rejection_is_logged);
+    RUN_TEST(test_motion_engines_share_frame_history);
     RUN_TEST(test_registry_status_api);
     RUN_TEST(test_thread_lifecycle_reads_local_source);
     RUN_TEST(test_shutdown_cleans_up_stopped_contexts);
