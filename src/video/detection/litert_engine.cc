@@ -784,13 +784,33 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         return true;
     };
 
+    auto map_to_frame = [&](float &x1, float &y1, float &x2, float &y2) {
+        // De-letterbox: subtract pad, divide by scale → original frame px.
+        x1 = (x1 - lp.pad_x) / lp.scale_x;
+        y1 = (y1 - lp.pad_y) / lp.scale_y;
+        x2 = (x2 - lp.pad_x) / lp.scale_x;
+        y2 = (y2 - lp.pad_y) / lp.scale_y;
+
+        // Candidate coordinates are ordered before unit inference.
+        x1 = std::clamp(x1, 0.0f, static_cast<float>(w));
+        y1 = std::clamp(y1, 0.0f, static_cast<float>(h));
+        x2 = std::clamp(x2, 0.0f, static_cast<float>(w));
+        y2 = std::clamp(y2, 0.0f, static_cast<float>(h));
+        if (x2 - x1 < 1.0f || y2 - y1 < 1.0f) return false;
+        return true;
+    };
+
     bool in_pixels = e->box_coords == BoxCoords::Pixels;
     if (e->box_coords == BoxCoords::Auto) {
         for (int i = 0; i < n && !in_pixels; ++i) {
             Row row;
             if (!read_candidate(i, row)) continue;
-            in_pixels = std::max({std::fabs(row.x1), std::fabs(row.y1),
-                                  std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f;
+            // A row wholly in padding or outside the image cannot establish
+            // pixel units for the other rows. Explicit sidecars bypass this guess.
+            if (std::max({std::fabs(row.x1), std::fabs(row.y1),
+                          std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f) {
+                in_pixels = map_to_frame(row.x1, row.y1, row.x2, row.y2);
+            }
         }
     }
 
@@ -806,18 +826,7 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
             x2 *= e->input_w; y2 *= e->input_h;
         }
 
-        // De-letterbox: subtract pad, divide by scale → original frame px.
-        x1 = (x1 - lp.pad_x) / lp.scale_x;
-        y1 = (y1 - lp.pad_y) / lp.scale_y;
-        x2 = (x2 - lp.pad_x) / lp.scale_x;
-        y2 = (y2 - lp.pad_y) / lp.scale_y;
-
-        // Candidate coordinates are ordered before unit inference.
-        x1 = std::clamp(x1, 0.0f, static_cast<float>(w));
-        y1 = std::clamp(y1, 0.0f, static_cast<float>(h));
-        x2 = std::clamp(x2, 0.0f, static_cast<float>(w));
-        y2 = std::clamp(y2, 0.0f, static_cast<float>(h));
-        if (x2 - x1 < 1.0f || y2 - y1 < 1.0f) continue;
+        if (!map_to_frame(x1, y1, x2, y2)) continue;
 
         detection_t *d = &out->detections[written];
         d->confidence = conf;
