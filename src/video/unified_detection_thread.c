@@ -2476,15 +2476,6 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
             }
         }
 
-        // Check if post-buffer time has expired
-        if (current_state == UDT_STATE_POST_BUFFER) {
-            if (now >= (time_t)atomic_load(&ctx->post_buffer_end_time)) {
-                log_info("[%s] Post-buffer complete, stopping recording", ctx->stream_name);
-                udt_stop_recording(ctx);
-                atomic_store(&ctx->state, UDT_STATE_BUFFERING);
-            }
-        }
-
         // NOTE: Detection recordings are stopped naturally via the POST_BUFFER mechanism
         // (UDT_STATE_POST_BUFFER → post_buffer_end_time expiry → udt_stop_recording).
         // A hard max_duration = pre+post cap was removed because it terminated recordings
