@@ -366,10 +366,11 @@ bool letterbox_rgb24(const uint8_t *src, int w, int h,
     // Scratch buffer for the resized image, then we blit into the
     // padded dst at (pad_x, pad_y).
     std::vector<uint8_t> resized(static_cast<size_t>(new_w) * new_h * 3);
-    const uint8_t *src_data[1]  = { src };
-    int            src_lines[1] = { w * 3 };
-    uint8_t       *dst_data[1]  = { resized.data() };
-    int            dst_lines[1] = { new_w * 3 };
+    // libswscale expects four plane slots even for packed RGB.
+    const uint8_t *src_data[4]  = { src };
+    int            src_lines[4] = { w * 3 };
+    uint8_t       *dst_data[4]  = { resized.data() };
+    int            dst_lines[4] = { new_w * 3 };
     sws_scale(sws, src_data, src_lines, 0, h, dst_data, dst_lines);
     sws_freeContext(sws);
 
@@ -399,12 +400,14 @@ void fill_input_tensor(engine_impl *e, const uint8_t *lb_rgb)
         }
         case kTfLiteUInt8: {
             uint8_t *p = e->interpreter->typed_input_tensor<uint8_t>(0);
-            if (e->input_scale > 0.0f && std::fabs(e->input_scale - 1.0f/255.0f) > 1e-6) {
+            // With no quantization scale the input is raw RGB bytes.
+            const bool identity_u8 = e->input_zp == 0 &&
+                                     std::fabs(e->input_scale - 1.0f / 255.0f) <= 1e-6f;
+            if (e->input_scale > 0.0f && !identity_u8) {
                 // Non-identity uint8 quantization. q = pixel/255/scale + zp
                 for (int i = 0; i < n; ++i) {
                     float v = lb_rgb[i] / 255.0f / e->input_scale + e->input_zp;
-                    int q = static_cast<int>(std::lround(v));
-                    p[i] = static_cast<uint8_t>(std::clamp(q, 0, 255));
+                    p[i] = static_cast<uint8_t>(std::lround(std::clamp(v, 0.0f, 255.0f)));
                 }
             } else {
                 memcpy(p, lb_rgb, n);
