@@ -73,6 +73,7 @@ unsafe extern "C" {
     unsafe fn pthread_mutex_destroy(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn pthread_mutex_lock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn pthread_mutex_unlock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
+    unsafe fn __errno_location() -> *mut ::core::ffi::c_int;
     unsafe fn stat(__file: *const ::core::ffi::c_char, __buf: *mut stat) -> ::core::ffi::c_int;
     unsafe fn av_strerror(
         errnum: ::core::ffi::c_int,
@@ -224,7 +225,7 @@ unsafe extern "C" {
         pkt: *const AVPacket,
         input_stream: *const AVStream,
     ) -> ::core::ffi::c_int;
-    unsafe fn mp4_writer_close(writer: *mut mp4_writer_t);
+    unsafe fn mp4_writer_close(writer: *mut mp4_writer_t) -> ::core::ffi::c_int;
     unsafe fn mp4_writer_set_audio(writer: *mut mp4_writer_t, enable: ::core::ffi::c_int);
     unsafe fn storage_placement_select(
         stream_name: *const ::core::ffi::c_char,
@@ -3385,6 +3386,15 @@ pub const AV_LOG_QUIET: ::core::ffi::c_int = -8 as ::core::ffi::c_int;
 pub const CLOCK_MONOTONIC: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const AV_NOPTS_VALUE: int64_t = 0x8000000000000000 as ::core::ffi::c_ulong as int64_t;
 pub const AV_TIME_BASE: ::core::ffi::c_int = 1000000 as ::core::ffi::c_int;
+#[inline]
+unsafe extern "C" fn av_make_error_string(
+    mut errbuf: *mut ::core::ffi::c_char,
+    mut errbuf_size: size_t,
+    mut errnum: ::core::ffi::c_int,
+) -> *mut ::core::ffi::c_char {
+    av_strerror(errnum, errbuf, errbuf_size);
+    return errbuf;
+}
 #[inline]
 unsafe extern "C" fn av_q2d(mut a: AVRational) -> ::core::ffi::c_double {
     return a.num as ::core::ffi::c_double / a.den as ::core::ffi::c_double;
@@ -8901,6 +8911,7 @@ unsafe extern "C" fn udt_start_recording(
 unsafe extern "C" fn udt_stop_recording(
     mut ctx: *mut unified_detection_ctx_t,
 ) -> ::core::ffi::c_int {
+    let mut file_size: int64_t = 0;
     if ctx.is_null() {
         return -1 as ::core::ffi::c_int;
     }
@@ -8926,6 +8937,12 @@ unsafe extern "C" fn udt_stop_recording(
     let mut start_time: time_t = (*(*ctx).mp4_writer).creation_time;
     let mut schedule_restricted: ::core::ffi::c_int = (*(*ctx).mp4_writer).schedule_restricted;
     let mut duration: ::core::ffi::c_int = (end_time - start_time) as ::core::ffi::c_int;
+    metrics_set_recording_active(
+        &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+        r#false != 0,
+    );
+    let mut status: ::core::ffi::c_int = mp4_writer_close((*ctx).mp4_writer);
+    (*ctx).mp4_writer = ::core::ptr::null_mut::<mp4_writer_t>();
     let mut st: stat = stat {
         st_dev: 0,
         st_ino: 0,
@@ -8952,165 +8969,248 @@ unsafe extern "C" fn udt_stop_recording(
         },
         __glibc_reserved: [0; 3],
     };
-    let mut file_size: int64_t = 0 as int64_t;
-    if stat(
-        &raw mut (*ctx).current_recording_path as *mut ::core::ffi::c_char,
-        &raw mut st,
-    ) == 0 as ::core::ffi::c_int
-    {
-        file_size = st.st_size as int64_t;
-    }
-    metrics_set_recording_active(
-        &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-        r#false != 0,
-    );
-    metrics_record_segment_complete(
-        &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-        start_time,
-        end_time,
-        file_size as uint64_t,
-    );
-    mp4_writer_close((*ctx).mp4_writer);
-    (*ctx).mp4_writer = ::core::ptr::null_mut::<mp4_writer_t>();
-    if (*ctx).current_recording_id > 0 as uint64_t {
-        if update_recording_metadata(
-            (*ctx).current_recording_id,
-            end_time,
-            file_size as uint64_t,
-            r#true != 0,
-        ) == 0 as ::core::ffi::c_int
-        {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_INFO,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"[%s] Recording updated in database (ID: %lu, duration: %ds, size: %ld bytes)\0"
-                    .as_ptr() as *const ::core::ffi::c_char,
-                &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-                (*ctx).current_recording_id as ::core::ffi::c_ulong,
-                duration,
-                file_size as ::core::ffi::c_long,
-            );
-            update_stream_storage_cache_add_recording(
-                &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-                file_size as uint64_t,
-            );
-        } else {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_WARN,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"[%s] Failed to update recording in database (ID: %lu)\0".as_ptr()
-                    as *const ::core::ffi::c_char,
-                &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-                (*ctx).current_recording_id as ::core::ffi::c_ulong,
-            );
-        }
-    } else if (*ctx).current_recording_path[0usize] as ::core::ffi::c_int
-        != '\0' as ::core::ffi::c_int
+    if status < 0 as ::core::ffi::c_int
+        || stat(
+            &raw mut (*ctx).current_recording_path as *mut ::core::ffi::c_char,
+            &raw mut st,
+        ) != 0 as ::core::ffi::c_int
     {
         _log_message_ctx(
             log_level_t::LOG_LEVEL_WARN,
             LOG_COMPONENT,
             _log_stream_name,
-            b"[%s] No recording ID found, creating new database entry\0".as_ptr()
+            b"[%s] Detection output finalization failed: %s\0".as_ptr()
                 as *const ::core::ffi::c_char,
             &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+            if status < 0 as ::core::ffi::c_int {
+                let mut c2rust_lvalue: [::core::ffi::c_char; 64] = [
+                    0 as ::core::ffi::c_char,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                    0,
+                ];
+                av_make_error_string(
+                    &raw mut c2rust_lvalue as *mut ::core::ffi::c_char,
+                    64 as size_t,
+                    status,
+                )
+            } else {
+                strerror(*__errno_location())
+            },
         );
-        let mut metadata: recording_metadata_t = recording_metadata_t {
-            id: 0 as uint64_t,
-            stream_name: [0; 64],
-            camera_uuid: [0; 37],
-            file_path: [0; 512],
-            storage_target_uuid: [0; 37],
-            object_key: [0; 512],
-            placement_reason: [0; 64],
-            storage_policy_version: 0,
-            start_time: 0,
-            end_time: 0,
-            size_bytes: 0,
-            width: 0,
-            height: 0,
-            fps: 0,
-            codec: [0; 16],
-            is_complete: false,
-            playback_issue: [0; 32],
-            trigger_type: [0; 16],
-            protected: false,
-            retention_override_days: 0,
-            retention_tier: 0,
-            disk_pressure_eligible: false,
-            schedule_restricted: 0,
-        };
-        safe_strcpy(
-            &raw mut metadata.file_path as *mut ::core::ffi::c_char,
-            &raw mut (*ctx).current_recording_path as *mut ::core::ffi::c_char,
-            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-            0 as size_t,
-        );
-        safe_strcpy(
-            &raw mut metadata.stream_name as *mut ::core::ffi::c_char,
-            &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-            ::core::mem::size_of::<[::core::ffi::c_char; 64]>(),
-            0 as size_t,
-        );
-        safe_strcpy(
-            &raw mut metadata.camera_uuid as *mut ::core::ffi::c_char,
-            &raw mut (*ctx).camera_uuid as *mut ::core::ffi::c_char,
-            ::core::mem::size_of::<[::core::ffi::c_char; 37]>(),
-            0 as size_t,
-        );
-        safe_strcpy(
-            &raw mut metadata.storage_target_uuid as *mut ::core::ffi::c_char,
-            &raw mut (*ctx).placement.target_uuid as *mut ::core::ffi::c_char,
-            ::core::mem::size_of::<[::core::ffi::c_char; 37]>(),
-            0 as size_t,
-        );
-        safe_strcpy(
-            &raw mut metadata.object_key as *mut ::core::ffi::c_char,
-            &raw mut (*ctx).placement.object_key as *mut ::core::ffi::c_char,
-            ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
-            0 as size_t,
-        );
-        safe_strcpy(
-            &raw mut metadata.placement_reason as *mut ::core::ffi::c_char,
-            &raw mut (*ctx).placement.reason as *mut ::core::ffi::c_char,
-            ::core::mem::size_of::<[::core::ffi::c_char; 64]>(),
-            0 as size_t,
-        );
-        metadata.storage_policy_version = (*ctx).placement.policy_version;
-        metadata.start_time = start_time;
-        metadata.end_time = end_time;
-        metadata.size_bytes = file_size as uint64_t;
-        metadata.is_complete = r#true != 0;
-        metadata.schedule_restricted = schedule_restricted;
-        safe_strcpy(
-            &raw mut metadata.trigger_type as *mut ::core::ffi::c_char,
-            b"detection\0".as_ptr() as *const ::core::ffi::c_char,
-            ::core::mem::size_of::<[::core::ffi::c_char; 16]>(),
-            0 as size_t,
-        );
-        let mut recording_id: uint64_t = add_recording_metadata(&raw mut metadata);
-        if recording_id > 0 as uint64_t {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_INFO,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"[%s] Recording added to database with ID %lu (duration: %ds, size: %ld bytes)\0"
-                    .as_ptr() as *const ::core::ffi::c_char,
-                &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
-                recording_id as ::core::ffi::c_ulong,
-                duration,
-                file_size as ::core::ffi::c_long,
-            );
-        } else {
+        status = -1 as ::core::ffi::c_int;
+    } else {
+        file_size = st.st_size as int64_t;
+        if (*ctx).current_recording_id > 0 as uint64_t {
+            if update_recording_metadata(
+                (*ctx).current_recording_id,
+                end_time,
+                file_size as uint64_t,
+                r#true != 0,
+            ) == 0 as ::core::ffi::c_int
+            {
+                _log_message_ctx(
+                    log_level_t::LOG_LEVEL_INFO,
+                    LOG_COMPONENT,
+                    _log_stream_name,
+                    b"[%s] Recording updated in database (ID: %lu, duration: %ds, size: %ld bytes)\0"
+                        .as_ptr() as *const ::core::ffi::c_char,
+                    &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+                    (*ctx).current_recording_id as ::core::ffi::c_ulong,
+                    duration,
+                    file_size as ::core::ffi::c_long,
+                );
+            } else {
+                _log_message_ctx(
+                    log_level_t::LOG_LEVEL_WARN,
+                    LOG_COMPONENT,
+                    _log_stream_name,
+                    b"[%s] Failed to update recording in database (ID: %lu)\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+                    (*ctx).current_recording_id as ::core::ffi::c_ulong,
+                );
+                status = -1 as ::core::ffi::c_int;
+            }
+        } else if (*ctx).current_recording_path[0usize] as ::core::ffi::c_int
+            != '\0' as ::core::ffi::c_int
+        {
             _log_message_ctx(
                 log_level_t::LOG_LEVEL_WARN,
                 LOG_COMPONENT,
                 _log_stream_name,
-                b"[%s] Failed to add recording to database\0".as_ptr()
+                b"[%s] No recording ID found, creating new database entry\0".as_ptr()
                     as *const ::core::ffi::c_char,
                 &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+            );
+            let mut metadata: recording_metadata_t = recording_metadata_t {
+                id: 0 as uint64_t,
+                stream_name: [0; 64],
+                camera_uuid: [0; 37],
+                file_path: [0; 512],
+                storage_target_uuid: [0; 37],
+                object_key: [0; 512],
+                placement_reason: [0; 64],
+                storage_policy_version: 0,
+                start_time: 0,
+                end_time: 0,
+                size_bytes: 0,
+                width: 0,
+                height: 0,
+                fps: 0,
+                codec: [0; 16],
+                is_complete: false,
+                playback_issue: [0; 32],
+                trigger_type: [0; 16],
+                protected: false,
+                retention_override_days: 0,
+                retention_tier: 0,
+                disk_pressure_eligible: false,
+                schedule_restricted: 0,
+            };
+            safe_strcpy(
+                &raw mut metadata.file_path as *mut ::core::ffi::c_char,
+                &raw mut (*ctx).current_recording_path as *mut ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+                0 as size_t,
+            );
+            safe_strcpy(
+                &raw mut metadata.stream_name as *mut ::core::ffi::c_char,
+                &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 64]>(),
+                0 as size_t,
+            );
+            safe_strcpy(
+                &raw mut metadata.camera_uuid as *mut ::core::ffi::c_char,
+                &raw mut (*ctx).camera_uuid as *mut ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 37]>(),
+                0 as size_t,
+            );
+            safe_strcpy(
+                &raw mut metadata.storage_target_uuid as *mut ::core::ffi::c_char,
+                &raw mut (*ctx).placement.target_uuid as *mut ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 37]>(),
+                0 as size_t,
+            );
+            safe_strcpy(
+                &raw mut metadata.object_key as *mut ::core::ffi::c_char,
+                &raw mut (*ctx).placement.object_key as *mut ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 512]>(),
+                0 as size_t,
+            );
+            safe_strcpy(
+                &raw mut metadata.placement_reason as *mut ::core::ffi::c_char,
+                &raw mut (*ctx).placement.reason as *mut ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 64]>(),
+                0 as size_t,
+            );
+            metadata.storage_policy_version = (*ctx).placement.policy_version;
+            metadata.start_time = start_time;
+            metadata.end_time = end_time;
+            metadata.size_bytes = file_size as uint64_t;
+            metadata.is_complete = r#true != 0;
+            metadata.schedule_restricted = schedule_restricted;
+            safe_strcpy(
+                &raw mut metadata.trigger_type as *mut ::core::ffi::c_char,
+                b"detection\0".as_ptr() as *const ::core::ffi::c_char,
+                ::core::mem::size_of::<[::core::ffi::c_char; 16]>(),
+                0 as size_t,
+            );
+            let mut recording_id: uint64_t = add_recording_metadata(&raw mut metadata);
+            if recording_id > 0 as uint64_t {
+                _log_message_ctx(
+                    log_level_t::LOG_LEVEL_INFO,
+                    LOG_COMPONENT,
+                    _log_stream_name,
+                    b"[%s] Recording added to database with ID %lu (duration: %ds, size: %ld bytes)\0"
+                        .as_ptr() as *const ::core::ffi::c_char,
+                    &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+                    recording_id as ::core::ffi::c_ulong,
+                    duration,
+                    file_size as ::core::ffi::c_long,
+                );
+            } else {
+                _log_message_ctx(
+                    log_level_t::LOG_LEVEL_WARN,
+                    LOG_COMPONENT,
+                    _log_stream_name,
+                    b"[%s] Failed to add recording to database\0".as_ptr()
+                        as *const ::core::ffi::c_char,
+                    &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+                );
+                status = -1 as ::core::ffi::c_int;
+            }
+        }
+        if status == 0 as ::core::ffi::c_int {
+            update_stream_storage_cache_add_recording(
+                &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+                file_size as uint64_t,
+            );
+            metrics_record_segment_complete(
+                &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
+                start_time,
+                end_time,
+                file_size as uint64_t,
             );
         }
     }
@@ -9125,7 +9225,7 @@ unsafe extern "C" fn udt_stop_recording(
         &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
         duration,
     );
-    return 0 as ::core::ffi::c_int;
+    return status;
 }
 unsafe extern "C" fn flush_prebuffer_to_recording(
     mut ctx: *mut unified_detection_ctx_t,

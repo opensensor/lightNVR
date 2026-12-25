@@ -68,7 +68,7 @@ unsafe extern "C" {
         output_path: *const ::core::ffi::c_char,
         stream_name: *const ::core::ffi::c_char,
     ) -> *mut mp4_writer_t;
-    unsafe fn mp4_writer_close(writer: *mut mp4_writer_t);
+    unsafe fn mp4_writer_close(writer: *mut mp4_writer_t) -> ::core::ffi::c_int;
     unsafe fn mp4_writer_set_audio(writer: *mut mp4_writer_t, enable: ::core::ffi::c_int);
     unsafe fn mp4_writer_set_segment_duration(
         writer: *mut mp4_writer_t,
