@@ -170,15 +170,18 @@ Keep Hyper-V's default inbound policy restrictive, and add only the inbound rule
 LightNVR needs, in PowerShell **as Administrator**:
 
 ```powershell
+# Restrict to trusted LAN sources and Private profile (adjust CIDR to your LAN)
+# Example trusted subnet: 192.168.1.0/24
+
 # Allow LightNVR Web UI/API
-New-NetFirewallHyperVRule -Name 'LightNVR-HTTP' -DisplayName 'LightNVR HTTP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8080
+New-NetFirewallHyperVRule -Name 'LightNVR-HTTP' -DisplayName 'LightNVR HTTP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8080 -RemoteAddresses '192.168.1.0/24' -Profile Private
 
 # If you expose RTSP from LightNVR, allow that too
-New-NetFirewallHyperVRule -Name 'LightNVR-RTSP' -DisplayName 'LightNVR RTSP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8554
+New-NetFirewallHyperVRule -Name 'LightNVR-RTSP' -DisplayName 'LightNVR RTSP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8554 -RemoteAddresses '192.168.1.0/24' -Profile Private
 
 # If you use WebRTC from LightNVR, allow signaling/media on 8555 (TCP + UDP)
-New-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-TCP' -DisplayName 'LightNVR WebRTC TCP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8555
-New-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-UDP' -DisplayName 'LightNVR WebRTC UDP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol UDP -LocalPorts 8555
+New-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-TCP' -DisplayName 'LightNVR WebRTC TCP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8555 -RemoteAddresses '192.168.1.0/24' -Profile Private
+New-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-UDP' -DisplayName 'LightNVR WebRTC UDP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol UDP -LocalPorts 8555 -RemoteAddresses '192.168.1.0/24' -Profile Private
 ```
 
 Restart WSL for both to take effect:
