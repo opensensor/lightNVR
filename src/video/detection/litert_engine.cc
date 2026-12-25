@@ -254,7 +254,7 @@ DelegateChoice make_delegate(const char *requested) {
     if (strcmp(requested, "xnnpack") == 0) {
 #ifdef HAVE_LITERT_XNNPACK
         TfLiteXNNPackDelegateOptions opts = TfLiteXNNPackDelegateOptionsDefault();
-        opts.num_threads = std::max(1, g_config.detection_engine.num_threads);
+        opts.num_threads = std::min(16, std::max(1, g_config.detection_engine.num_threads));
         TfLiteDelegate *d = TfLiteXNNPackDelegateCreate(&opts);
         if (d) return {d, &TfLiteXNNPackDelegateDelete, "xnnpack"};
         log_warn("LiteRT: XNNPACK delegate create failed; falling back to CPU");
