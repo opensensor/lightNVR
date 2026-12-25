@@ -138,6 +138,8 @@ static bool perform_health_check(void) {
     chunk.memory = malloc(1);
     if (!chunk.memory) {
         log_error("Failed to allocate initial buffer for health check response");
+        g_failed_health_checks++;
+        g_is_healthy = false;
         return false;
     }
     chunk.memory[0] = '\0';
@@ -146,6 +148,8 @@ static bool perform_health_check(void) {
     curl = curl_easy_init();
     if (!curl) {
         log_error("Failed to initialize curl for health check");
+        g_failed_health_checks++;
+        g_is_healthy = false;
         free(chunk.memory);
         return false;
     }
