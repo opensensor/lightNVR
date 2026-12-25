@@ -472,7 +472,7 @@ delegate = xnnpack
 - `threads`: Interpreter threads (default: 1, range 1-16)
 - `delegate`: `xnnpack` (default), `gpu` (requires `-DLITERT_WITH_GPU=ON`) or `none`. Unknown values fall back to `xnnpack`.
 
-### API Detection Settings
+#### Stream-level API overrides
 
 A stream whose only detection engine is an `api` engine may override `format`,
 `backend` and `detector_name` in that engine's `config` object via
@@ -510,8 +510,11 @@ Request: `POST <url>` with `Content-Type: application/json`:
 
 ```json
 {"id": "<stream name>", "detector_name": "<detector_name>",
- "detect": {"*": <threshold x 100>}, "data": "<base64 JPEG>"}
+ "detect": {"*": 50}, "data": "<base64 JPEG>"}
 ```
+
+`detect["*"]` uses the same 0-100 scale as `detection_threshold` (for example,
+`detection_threshold = 50` sends `"*": 50`).
 
 Response: the standard [DOODS2](https://github.com/snowzach/doods2) detect
 response. `top`/`left`/`bottom`/`right` are normalized 0-1 and `confidence` is
