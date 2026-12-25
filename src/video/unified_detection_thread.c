@@ -2831,6 +2831,8 @@ static int udt_stop_recording(unified_detection_ctx_t *ctx) {
         metadata.end_time = end_time;
         metadata.size_bytes = file_size;
         metadata.is_complete = true;
+        metadata.retention_tier = RETENTION_TIER_IMPORTANT;
+        metadata.disk_pressure_eligible = true;
         metadata.schedule_restricted = schedule_restricted;
         safe_strcpy(metadata.trigger_type, "detection", sizeof(metadata.trigger_type), 0);
 
