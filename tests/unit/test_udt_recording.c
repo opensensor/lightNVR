@@ -1097,6 +1097,39 @@ static void test_threshold_rejection_is_logged(void) {
     TEST_ASSERT_NOT_NULL(strstr(log, "< 200.0%)"));
 }
 
+static bool fail_worker_start, helper_saw_retiring_slot;
+
+static void *check_registry_on_helper_exit(void *arg) {
+    unified_detection_ctx_t *live = arg;
+    while (atomic_load(&live->detection_stream_thread_running)) usleep(1000);
+    // Avoid hanging the test if the startup path joins under contexts_mutex.
+    if (pthread_mutex_trylock(&contexts_mutex) == 0) {
+        helper_saw_retiring_slot = find_context_by_name(LIVE_STREAM) == live &&
+            !atomic_load(&live->running) && atomic_load(&live->state) == UDT_STATE_STOPPING;
+        pthread_mutex_unlock(&contexts_mutex);
+    }
+    return NULL;
+}
+
+int __real_pthread_create(pthread_t *, const pthread_attr_t *, void *(*)(void *), void *);
+int __wrap_pthread_create(pthread_t *thread, const pthread_attr_t *attr,
+                          void *(*entry)(void *), void *arg) {
+    if (fail_worker_start && entry == unified_detection_thread_func) return EAGAIN;
+    if (fail_worker_start && entry == detection_stream_thread_func)
+        entry = check_registry_on_helper_exit;
+    return __real_pthread_create(thread, attr, entry, arg);
+}
+
+static void test_failed_worker_start_joins_helper_outside_registry_lock(void) {
+    helper_saw_retiring_slot = false;
+    fail_worker_start = true;
+    int result = start_unified_detection_thread(LIVE_STREAM, "motion", 0.5f, 5, 5, false);
+    fail_worker_start = false;
+    TEST_ASSERT_EQUAL_INT(-1, result);
+    TEST_ASSERT_TRUE(helper_saw_retiring_slot);
+    TEST_ASSERT_FALSE(live_context_exists());
+}
+
 /* Start a real UDT against the fixture file: it connects, reads and processes
  * packets, and on stop disconnects and frees its own context.  The ONVIF-only
  * configuration should leave the secondary decoder idle. */
@@ -1251,6 +1284,7 @@ int main(void) {
     RUN_TEST(test_threshold_rejection_is_logged);
     RUN_TEST(test_motion_engines_share_frame_history);
     RUN_TEST(test_registry_status_api);
+    RUN_TEST(test_failed_worker_start_joins_helper_outside_registry_lock);
     RUN_TEST(test_thread_lifecycle_reads_local_source);
     RUN_TEST(test_shutdown_cleans_up_stopped_contexts);
     RUN_TEST(test_shutdown_defers_live_worker_resources);

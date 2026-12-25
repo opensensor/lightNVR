@@ -1235,6 +1235,33 @@ static void stop_detection_stream_thread(unified_detection_ctx_t *ctx) {
     log_info("[%s] Detection stream thread joined", ctx->stream_name);
 }
 
+// Called only after all helpers have been joined. Publish STOPPED and
+// release the slot together so shutdown never frees a context still in use.
+static void retire_detection_context(unified_detection_ctx_t *ctx) {
+    pthread_mutex_lock(&contexts_mutex);
+    atomic_store(&ctx->state, UDT_STATE_STOPPED);
+    if (detection_contexts[ctx->slot_idx] == ctx) {
+        detection_contexts[ctx->slot_idx] = NULL;
+        if (ctx->packet_buffer) destroy_packet_buffer(ctx->packet_buffer);
+        pthread_mutex_destroy(&ctx->detection_stream_result_mutex);
+        pthread_mutex_destroy(&ctx->mutex);
+        free(ctx);
+    }
+    if (pool_cleanup_deferred) {
+        bool last = true;
+        for (int i = 0; i < MAX_UNIFIED_DETECTION_THREADS; i++) {
+            if (detection_contexts[i]) last = false;
+        }
+        if (last) {
+            cleanup_packet_buffer_pool();
+            pool_cleanup_deferred = false;
+            shutdown_pending = false;
+            system_initialized = false;
+        }
+    }
+    pthread_mutex_unlock(&contexts_mutex);
+}
+
 /**
  * Start unified detection recording for a stream
  */
@@ -1500,23 +1527,15 @@ int start_unified_detection_thread(const char *stream_name, const char *model_pa
     if (result != 0) {
         log_error("Failed to create unified detection thread for %s: %s",
                   stream_name, strerror(result));
-        /* Mark context as retiring and remove it from the global registry
-         * while holding contexts_mutex, then release the mutex before
-         * stopping/joining helper threads to avoid deadlock with helpers
-         * that may need contexts_mutex during shutdown callbacks. */
-        ctx->is_stopping = true;
-        detection_contexts[slot] = NULL;
+        // Keep the slot reserved against restart and pool shutdown, but
+        // allow helper callbacks to acquire the registry lock during joins.
+        atomic_store(&ctx->running, 0);
+        atomic_store(&ctx->state, UDT_STATE_STOPPING);
         pthread_mutex_unlock(&contexts_mutex);
-
-        /* Stop background threads before freeing ctx to avoid use-after-free:
-         * the threads were started above but the UDT that would normally join
-         * them never ran. */
         stop_onvif_detection_thread(ctx);
         stop_detection_stream_thread(ctx);
-        destroy_packet_buffer(ctx->packet_buffer);
-        pthread_mutex_destroy(&ctx->detection_stream_result_mutex);
-        pthread_mutex_destroy(&ctx->mutex);
-        free(ctx);
+        unload_runtime_models(ctx);
+        retire_detection_context(ctx);
         return -1;
     }
 
@@ -2225,30 +2244,7 @@ static void *unified_detection_thread_func(void *arg) {
     av_frame_free(&frame);
     unload_runtime_models(ctx);
 
-    // Retire the detached worker under the registry lock. The shutdown
-    // pass must never see STOPPED while the worker still uses its context.
-    pthread_mutex_lock(&contexts_mutex);
-    atomic_store(&ctx->state, UDT_STATE_STOPPED);
-    if (detection_contexts[ctx->slot_idx] == ctx) {
-        detection_contexts[ctx->slot_idx] = NULL;
-        if (ctx->packet_buffer) destroy_packet_buffer(ctx->packet_buffer);
-        pthread_mutex_destroy(&ctx->detection_stream_result_mutex);
-        pthread_mutex_destroy(&ctx->mutex);
-        free(ctx);
-    }
-    if (pool_cleanup_deferred) {
-        bool last = true;
-        for (int i = 0; i < MAX_UNIFIED_DETECTION_THREADS; i++) {
-            if (detection_contexts[i]) last = false;
-        }
-        if (last) {
-            cleanup_packet_buffer_pool();
-            pool_cleanup_deferred = false;
-            shutdown_pending = false;
-            system_initialized = false;
-        }
-    }
-    pthread_mutex_unlock(&contexts_mutex);
+    retire_detection_context(ctx);
     log_info("[%s] Unified detection thread exiting", stream_name);
 
     return NULL;
