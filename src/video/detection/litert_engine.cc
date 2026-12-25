@@ -454,25 +454,18 @@ bool letterbox_rgb24(const uint8_t *src, int w, int h,
         return false;
     }
 
-    // Scratch buffer for the resized image, then we blit into the
-    // padded dst at (pad_x, pad_y).
-    std::vector<uint8_t> resized(static_cast<size_t>(new_w) * new_h * 3);
+    // Scale directly into the padded destination at (pad_x, pad_y),
+    // using full destination stride (model_w * 3).
     // libswscale expects four plane slots even for packed RGB.
     const uint8_t *src_data[4]  = { src };
     int            src_lines[4] = { w * 3 };
-    uint8_t       *dst_data[4]  = { resized.data() };
-    int            dst_lines[4] = { new_w * 3 };
+    uint8_t       *dst_data[4]  = { dst + ((pad_y * model_w + pad_x) * 3) };
+    int            dst_lines[4] = { model_w * 3 };
     int scaled_h = sws_scale(*cached_sws, src_data, src_lines, 0, h, dst_data, dst_lines);
     if (scaled_h != new_h) {
         log_error("LiteRT: sws_scale failed/partial output (%dx%d -> %dx%d), got rows=%d",
                   w, h, new_w, new_h, scaled_h);
         return false;
-    }
-
-    for (int row = 0; row < new_h; ++row) {
-        uint8_t *dst_row = dst + ((pad_y + row) * model_w + pad_x) * 3;
-        const uint8_t *src_row = resized.data() + row * new_w * 3;
-        memcpy(dst_row, src_row, static_cast<size_t>(new_w) * 3);
     }
 
     params->scale = scale;
