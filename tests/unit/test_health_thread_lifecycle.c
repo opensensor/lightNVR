@@ -7,7 +7,7 @@ http_server_handle_t http_server;
 static pthread_mutex_t probe_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t probe_cond = PTHREAD_COND_INITIALIZER;
 static bool probe_entered, release_probe, interval_entered;
-static bool restart_delay_entered, release_restart, listener_started;
+static bool restart_delay_entered, release_restart, listener_started, restart_interval_entered;
 static bool fail_create, fast_stop;
 static unsigned creates, joins;
 static atomic_int server_restarts;
@@ -19,7 +19,6 @@ int __wrap_http_server_start(http_server_handle_t server) {
     pthread_mutex_lock(&probe_mutex);
     // Park the worker on its next interval instead of spinning on failed
     // probes or blocking inside curl while the test tries to join it.
-    interval_entered = false;
     listener_started = true;
     pthread_cond_broadcast(&probe_cond);
     pthread_mutex_unlock(&probe_mutex);
@@ -60,7 +59,10 @@ int __wrap_usleep(useconds_t duration) {
 void __real_interruptible_sleep_wait(interruptible_sleep_t *sleep, int seconds);
 void __wrap_interruptible_sleep_wait(interruptible_sleep_t *sleep, int seconds) {
     pthread_mutex_lock(&probe_mutex);
-    if (listener_started) seconds = 3600;
+    if (listener_started) {
+        seconds = 3600;
+        restart_interval_entered = true;
+    }
     interval_entered = true;
     pthread_cond_broadcast(&probe_cond);
     pthread_mutex_unlock(&probe_mutex);
@@ -100,6 +102,7 @@ void setUp(void) {
     http_server = (http_server_handle_t)&config;
     probe_entered = release_probe = interval_entered = false;
     restart_delay_entered = release_restart = listener_started = false;
+    restart_interval_entered = false;
     load_default_config(&config);
     curl_global_init(CURL_GLOBAL_DEFAULT);
     init_health_check_system();
@@ -200,8 +203,7 @@ static void test_failed_probe_restarts_stopped_listener(void) {
     g_health_check_interval = 0;
     release_probe = release_restart = true;
     start_health_check_thread();
-    wait_for_worker(&listener_started);
-    wait_for_worker(&interval_entered);
+    wait_for_worker(&restart_interval_entered);
     TEST_ASSERT_FALSE(is_web_server_healthy());
     TEST_ASSERT_EQUAL_INT(1, get_failed_health_checks());
     stop_health_check_thread();
