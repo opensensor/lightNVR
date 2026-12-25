@@ -113,25 +113,30 @@ def translation_args(entry, rel, build):
     return args
 
 
-def translate(c2rust, build, work, entries, template, source):
-    def entry_output(entry):
-        output = entry.get("output", "")
-        if output:
-            return output
-        argv = list(entry.get("arguments", []))
-        if not argv and "command" in entry:
-            argv = shlex.split(entry["command"])
-        for i, arg in enumerate(argv):
-            if arg == "-o" and i + 1 < len(argv):
-                return argv[i + 1]
-            if arg.startswith("-o") and len(arg) > 2:
-                return arg[2:]
-        return ""
+def entry_output(entry):
+    output = entry.get("output", "")
+    if output:
+        return output
+    argv = list(entry.get("arguments", []))
+    if not argv and "command" in entry:
+        argv = shlex.split(entry["command"])
+    for i, arg in enumerate(argv):
+        if arg == "-o" and i + 1 < len(argv):
+            return argv[i + 1]
+        if arg.startswith("-o") and len(arg) > 2:
+            return arg[2:]
+    return ""
 
+
+def library_entry(choices, fallback=None):
+    return next((e for e in choices if "lightnvr_lib.dir/" in entry_output(e)),
+                choices[0] if choices else fallback)
+
+
+def translate(c2rust, build, work, entries, template, source):
     rel = source.relative_to(REPO).as_posix()
     choices = entries.get(str(source), [])
-    entry = next((e for e in choices if "lightnvr_lib.dir" in entry_output(e)),
-                 choices[0] if choices else template)
+    entry = library_entry(choices, template)
     args = translation_args(entry, rel, build)
     if not choices:  # Not part of this configuration; translate with library flags.
         args = [str(source) if a == entry["file"] else a for a in args]
@@ -222,34 +227,26 @@ fn c_array(name: &str, text: &str) -> String {
     format!("pub const {name}: &[u8; WIDTH] = b\"{body}\";\n")
 }
 
-fn track_git_inputs(manifest: &Path) {
-    let dot_git = manifest.join("../.git");
-    let gitdir = match std::fs::read_to_string(&dot_git) {
-        Ok(s) => {
-            if let Some(rest) = s.strip_prefix("gitdir:") {
-                let p = rest.trim();
-                let p = PathBuf::from(p);
-                if p.is_absolute() {
-                    p
-                } else {
-                    dot_git.parent().unwrap().join(p)
-                }
-            } else {
-                dot_git.clone()
+fn track_git_inputs(manifest: &std::path::Path) {
+    // Git resolves worktree-local HEAD and shared refs in different directories.
+    let git_path = |name: &str| {
+        output(Command::new("git").args(["rev-parse", "--git-path", name])
+            .current_dir(manifest)).map(|path| manifest.join(path))
+    };
+    let watch = |path: &std::path::Path| println!("cargo:rerun-if-changed={}", path.display());
+    if let Some(head) = git_path("HEAD").filter(|p| p.exists()) {
+        watch(&head);
+    }
+    if let Some(branch) = output(Command::new("git").args(["symbolic-ref", "-q", "HEAD"])
+        .current_dir(manifest)) {
+        if let Some(path) = git_path(&branch) {
+            // A packed branch gets a new loose ref on the next commit.
+            if let Some(existing) = path.ancestors().find(|p| p.exists()) {
+                watch(existing);
             }
         }
-        Err(_) => dot_git.clone(),
-    };
-
-    let head = gitdir.join("HEAD");
-    println!("cargo:rerun-if-changed={}", head.display());
-    println!("cargo:rerun-if-changed={}", gitdir.join("packed-refs").display());
-    println!("cargo:rerun-if-changed={}", gitdir.join("refs").display());
-
-    if let Ok(head_text) = std::fs::read_to_string(&head) {
-        if let Some(sym) = head_text.strip_prefix("ref:") {
-            let ref_path = gitdir.join(sym.trim());
-            println!("cargo:rerun-if-changed={}", ref_path.display());
+        if let Some(packed) = git_path("packed-refs").filter(|p| p.exists()) {
+            watch(&packed);
         }
     }
 }
@@ -267,8 +264,8 @@ fn main() {
     for lib in {system_libs} {
         println!("cargo:rustc-link-lib={lib}");
     }
-    track_git_inputs(&manifest);
     let commit = value("LIGHTNVR_GIT_COMMIT", || {
+        track_git_inputs(&manifest);
         output(Command::new("git").args(["rev-parse", "--short=7", "HEAD"]).current_dir(&manifest))
     });
     let date = value("LIGHTNVR_BUILD_DATE", || output(Command::new("date").args(["-u", "+%Y-%m-%d"])));
@@ -406,7 +403,7 @@ def main():
     if a.native:
         build_native(build)
     entries = compile_entries(build)
-    template = entries[str(REPO / "src/core/authorization.c")][0]
+    template = library_entry(entries[str(REPO / "src/core/authorization.c")])
     sources = sorted((REPO / "src").rglob("*.c"))
     work = Path(tempfile.mkdtemp(prefix="lightnvr-rs-"))
     try:
