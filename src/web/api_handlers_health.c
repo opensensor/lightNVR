@@ -727,12 +727,8 @@ static bool restart_web_server(void) {
     }
 
     log_info("Web server restarted successfully");
-    // Do not reset g_restart_attempts here: a successful start is not yet a
-    // confirmed healthy recovery. The counter is reset after a successful
-    // health probe in the monitoring path.
-    g_is_healthy = true;
-    g_failed_health_checks = 0;
-
+    // Only a successful probe confirms recovery and resets the failure
+    // counters. Starting the listener alone does not establish liveness.
     return true;
 }
 
@@ -919,18 +915,23 @@ void start_health_check_thread(void) {
 static void stop_health_thread_locked(void) {
     if (reap_health_thread_locked()) return;
 
-    pthread_mutex_lock(&g_restart_mutex);
+    // Revoke future restarts immediately, even when the worker is inside
+    // a listener operation. Its exit covers completion of that operation.
     g_health_thread_stopping = true;
     g_health_thread_running = false;
-    pthread_mutex_unlock(&g_restart_mutex);
     if (g_health_wake_initialized) interruptible_sleep_wake(&g_health_wake);
 
     // Portable bounded wait for glibc and musl. Retain the pthread handle on
     // timeout so later cleanup/start can join it without overlapping workers.
     const int timeout_ms = 5000;
     const int poll_interval_ms = 50;
-    for (int elapsed_ms = 0; elapsed_ms < timeout_ms; elapsed_ms += poll_interval_ms) {
+    struct timespec start, now;
+    bool timed = clock_gettime(CLOCK_MONOTONIC, &start) == 0;
+    for (int waited = 0; waited < timeout_ms; waited += poll_interval_ms) {
         if (reap_health_thread_locked()) return;
+        if (timed && clock_gettime(CLOCK_MONOTONIC, &now) == 0 &&
+            (now.tv_sec - start.tv_sec) * 1000 + (now.tv_nsec - start.tv_nsec) / 1000000 >= timeout_ms)
+            break;
         usleep(poll_interval_ms * 1000);
     }
     if (!reap_health_thread_locked())
@@ -947,7 +948,13 @@ void stop_health_check_thread(void) {
 void cleanup_health_check_system(void) {
     pthread_mutex_lock(&g_health_lifecycle_mutex);
     stop_health_thread_locked();
-    if (!g_health_thread_created) {
+    if (g_health_thread_created) {
+        // The owner can destroy http_server immediately after cleanup.
+        // Drain only an already-started listener operation, never a stuck
+        // health probe. A later restart attempt sees running == false.
+        pthread_mutex_lock(&g_restart_mutex);
+        pthread_mutex_unlock(&g_restart_mutex);
+    } else {
         g_is_healthy = false;
         g_failed_health_checks = 0;
         g_server_needs_restart = false;
