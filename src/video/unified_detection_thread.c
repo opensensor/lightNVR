@@ -2079,14 +2079,27 @@ static void *unified_detection_thread_func(void *arg) {
                             reconnect_delay_ms = BASE_RECONNECT_DELAY_MS;
                             atomic_store(&ctx->consecutive_failures, 0);
                         }
+                    } else {
+                        // Successful demux read with no media payload. Enforce
+                        // media inactivity timeout here as well, otherwise a stream
+                        // can stay "connected" forever while delivering only empty packets.
+                        int_fast64_t last_pkt = atomic_load(&ctx->last_packet_time);
+                        time_t now_sec = time(NULL);
+                        if (last_pkt > 0 && (now_sec - (time_t)last_pkt) >= MAX_PACKET_TIMEOUT_SEC) {
+                            log_warn("[%s] Media inactivity timeout after repeated empty packets (%lds >= %ds), reconnecting",
+                                     stream_name, (long)(now_sec - (time_t)last_pkt), MAX_PACKET_TIMEOUT_SEC);
+                            read_ret = AVERROR(ETIMEDOUT);
+                        }
                     }
 
-                    // Process packet (buffer, detect, record)
-                    process_packet(ctx, pkt);
+                    if (read_ret >= 0) {
+                        // Process packet (buffer, detect, record)
+                        process_packet(ctx, pkt);
 
-                    // Re-read state after process_packet as it may have changed
-                    // (e.g., detection triggered -> RECORDING, or post-buffer expired -> BUFFERING)
-                    state = atomic_load(&ctx->state);
+                        // Re-read state after process_packet as it may have changed
+                        // (e.g., detection triggered -> RECORDING, or post-buffer expired -> BUFFERING)
+                        state = atomic_load(&ctx->state);
+                    }
                 } else {
                     // Read error - check if timeout
                     time_t now = time(NULL);
