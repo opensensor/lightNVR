@@ -723,14 +723,13 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
                std::isfinite(row.x2) && std::isfinite(row.y2);
     };
 
-    bool in_pixels = e->box_coords == BoxCoords::Pixels;
-    if (e->box_coords == BoxCoords::Auto) {
-        for (int i = 0; i < n && !in_pixels; ++i) {
-            Row row;
-            if (!read_candidate(i, row)) continue;
-            in_pixels = std::max({std::fabs(row.x1), std::fabs(row.y1),
-                                  std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f;
-        }
+    bool in_pixels = false;
+    if (e->box_coords == BoxCoords::Pixels) {
+        in_pixels = true;
+    } else if (e->box_coords == BoxCoords::Auto) {
+        log_error("LiteRT: ambiguous output box units for %s; set explicit box coordinate units (pixels or normalized) via model config/sidecar",
+                  e->canonical_path.c_str());
+        return -1;
     }
 
     int written = 0;
