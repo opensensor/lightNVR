@@ -1239,12 +1239,17 @@ int start_unified_detection_thread(const char *stream_name, const char *model_pa
         return -1;
     }
 
-    // Check if already running
+    // Check if already running / still retiring
     unified_detection_ctx_t *existing = find_context_by_name(stream_name);
     if (existing && atomic_load(&existing->running)) {
         log_info("Unified detection already running for stream %s", stream_name);
         pthread_mutex_unlock(&contexts_mutex);
         return 0;
+    }
+    if (existing) {
+        log_warn("Unified detection context for stream %s is still retiring; restart deferred", stream_name);
+        pthread_mutex_unlock(&contexts_mutex);
+        return -1;
     }
 
     // Find empty slot
