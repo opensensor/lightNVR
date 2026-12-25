@@ -815,6 +815,12 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         return true;
     };
 
+    // Frame dimensions describe the resize, not the model's output units.
+    // Use the same size test during inference and emission.
+    auto pixel_sized = [](const Row &row) {
+        return std::max({std::fabs(row.x1), std::fabs(row.y1),
+                         std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f;
+    };
     bool in_pixels = e->box_coords == BoxCoords::Pixels;
     if (e->box_coords == BoxCoords::Auto) {
         bool saw_large_box = false;
@@ -824,8 +830,7 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
             if (!read_candidate(i, row)) continue;
             // A row wholly in padding or outside the image cannot establish
             // pixel units for the other rows. Explicit sidecars bypass this guess.
-            if (std::max({std::fabs(row.x1), std::fabs(row.y1),
-                          std::fabs(row.x2), std::fabs(row.y2)}) > 1.5f) {
+            if (pixel_sized(row)) {
                 saw_large_box = true;
                 in_pixels = map_to_frame(row.x1, row.y1, row.x2, row.y2);
             } else {
@@ -845,6 +850,10 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
         int cls = static_cast<int>(std::lround(clsf));
 
         if (!in_pixels) {
+            // In Auto, a large row here already failed pixel mapping. Scaling
+            // that padding-only outlier again can turn it into a full-frame hit.
+            // Explicit normalized models may intentionally extend off-image.
+            if (e->box_coords == BoxCoords::Auto && pixel_sized(row)) continue;
             x1 *= e->input_w; y1 *= e->input_h;
             x2 *= e->input_w; y2 *= e->input_h;
         }
