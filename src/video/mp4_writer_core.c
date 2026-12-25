@@ -47,10 +47,10 @@ extern active_recording_t active_recordings[MAX_STREAMS];
 
 /* The packet-fed writer has no record_segment() shutdown path. Drain its
  * transcoder before the trailer, including recordings shorter than one frame. */
-static void flush_writer_audio(mp4_writer_t *writer)
+static int flush_writer_audio(mp4_writer_t *writer)
 {
     if (writer->audio.stream_idx < 0 ||
-        (unsigned)writer->audio.stream_idx >= writer->output_ctx->nb_streams) return;
+        (unsigned)writer->audio.stream_idx >= writer->output_ctx->nb_streams) return 0;
     AVStream *stream = writer->output_ctx->streams[writer->audio.stream_idx];
     AVPacket **packets = NULL;
     int count = 0, padding = 0;
@@ -75,6 +75,7 @@ static void flush_writer_audio(mp4_writer_t *writer)
                                     RECORDING_IO_OPERATION_PACKET, ret);
         log_error("Failed to drain AAC audio for %s: %d", writer->stream_name, ret);
     }
+    return ret;
 }
 
 /**
@@ -227,7 +228,9 @@ int mp4_writer_close(mp4_writer_t *writer) {
      * ------------------------------------------------------------------ */
     if (writer->output_ctx) {
         if (writer->is_initialized && writer->output_ctx->pb) {
-            flush_writer_audio(writer);
+            int flush_ret = flush_writer_audio(writer);
+            if (flush_ret < 0 && status == 0) status = flush_ret;
+
             int ret = av_write_trailer(writer->output_ctx);
             if (ret < 0) {
                 status = ret;
