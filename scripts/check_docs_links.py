@@ -57,18 +57,19 @@ def report(path: str, line: int, message: str) -> None:
         print(f"{path}:{line}: {message}")
 
 
-def _git(*args: str) -> list[str]:
-    return subprocess.run(
-        ["git", *args], cwd=REPO, capture_output=True, text=True, check=True
-    ).stdout.split()
+def _git_ls_files(*args: str) -> list[str]:
+    out = subprocess.run(
+        ["git", "ls-files", "-z", *args], cwd=REPO, capture_output=True, check=True
+    ).stdout
+    return [os.fsdecode(p) for p in out.split(b"\0") if p]
 
 
 def markdown_files() -> list[Path]:
     # Tracked files, plus untracked ones that are not gitignored - so a new
     # document with a broken link fails before it lands. Both git queries
     # respect .gitignore, which keeps local build/ and vendor trees out.
-    found = set(_git("ls-files", "*.md"))
-    found |= set(_git("ls-files", "--others", "--exclude-standard", "*.md"))
+    found = set(_git_ls_files("*.md"))
+    found |= set(_git_ls_files("--others", "--exclude-standard", "*.md"))
 
     return sorted(
         REPO / p
@@ -121,7 +122,11 @@ def heading_anchors(path: Path) -> set[str]:
             continue
         base = _slugify(match.group(1))
         seen = counts.get(base, 0)
-        anchors.add(base if seen == 0 else f"{base}-{seen}")
+        candidate = base if seen == 0 else f"{base}-{seen}"
+        while candidate in anchors:
+            seen += 1
+            candidate = f"{base}-{seen}"
+        anchors.add(candidate)
         counts[base] = seen + 1
     return anchors
 
@@ -150,6 +155,7 @@ def check() -> int:
                     continue  # e.g. lightnvr_<version>_<arch>.deb
 
                 file_part, anchor_part = target.split("#", 1) if "#" in target else (target, "")
+                file_part = unquote(file_part)
                 if file_part:
                     if file_part.startswith("/"):
                         resolved = REPO / file_part.lstrip("/")

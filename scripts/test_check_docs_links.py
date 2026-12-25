@@ -1,5 +1,6 @@
 """Regression tests for the documentation link checker."""
 
+import subprocess
 import tempfile
 import unittest
 from contextlib import redirect_stderr, redirect_stdout
@@ -16,6 +17,22 @@ class MarkdownLinksTest(unittest.TestCase):
         self.addCleanup(directory.cleanup)
         self.root = Path(directory.name)
         self.guide = self.root / "guide.md"
+
+    def test_tracked_and_untracked_paths_with_spaces(self):
+        subprocess.run(["git", "init", "-q"], cwd=self.root, check=True)
+        index = self.root / "Start Here.md"
+        index.write_text("[Guide](User%20Guide.md#install)\n", encoding="utf-8")
+        subprocess.run(["git", "add", index.name], cwd=self.root, check=True)
+        guide = self.root / "User Guide.md"
+        guide.write_text("# Install\n", encoding="utf-8")
+
+        with patch.object(checker, "REPO", self.root), redirect_stdout(StringIO()):
+            self.assertEqual(checker.markdown_files(), [index, guide])
+            self.assertEqual(checker.check(), 0)
+
+    def test_numbered_heading_collides_with_duplicate(self):
+        self.guide.write_text("# Install\n# Install-1\n# Install\n", encoding="utf-8")
+        self.assertEqual(checker.heading_anchors(self.guide), {"install", "install-1", "install-2"})
 
     def test_examples_do_not_count_as_headings(self):
         self.guide.write_text(
