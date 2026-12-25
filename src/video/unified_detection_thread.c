@@ -110,6 +110,8 @@ static const int   DEFAULT_MOTION_COOLDOWN_SECS = 3;  // Seconds between success
 // Global array of unified detection contexts
 static unified_detection_ctx_t *detection_contexts[MAX_UNIFIED_DETECTION_THREADS] = {0};
 static pthread_mutex_t contexts_mutex = PTHREAD_MUTEX_INITIALIZER;
+/* Serializes inference/model-engine use across main-stream and detection-stream callers. */
+static pthread_mutex_t inference_mutex = PTHREAD_MUTEX_INITIALIZER;
 static bool system_initialized = false;
 static bool shutdown_pending = false;  // Protected by contexts_mutex.
 static bool pool_cleanup_deferred = false;
@@ -1067,8 +1069,13 @@ static void *detection_stream_thread_func(void *arg) {
             /* Allocations succeeded — only now signal to process_packet that it
              * should suppress main-stream detection and consume from this thread.
              * If pkt/frame failed we leave the flag clear so keyframe detection
-             * keeps running on the main stream. */
+             * keeps running on the main stream.
+             *
+             * Serialize publication with inference users so ownership does not
+             * transfer while another thread is inside model inference. */
+            pthread_mutex_lock(&inference_mutex);
             atomic_store(&ctx->detection_stream_connected, 1);
+            pthread_mutex_unlock(&inference_mutex);
             reconnect_delay_ms = BASE_RECONNECT_DELAY_MS;
             log_info("[%s] Detection stream thread connected", ctx->stream_name);
         } else {
