@@ -462,7 +462,12 @@ bool letterbox_rgb24(const uint8_t *src, int w, int h,
     int            src_lines[4] = { w * 3 };
     uint8_t       *dst_data[4]  = { resized.data() };
     int            dst_lines[4] = { new_w * 3 };
-    sws_scale(*cached_sws, src_data, src_lines, 0, h, dst_data, dst_lines);
+    int scaled_h = sws_scale(*cached_sws, src_data, src_lines, 0, h, dst_data, dst_lines);
+    if (scaled_h != new_h) {
+        log_error("LiteRT: sws_scale failed/partial output (%dx%d -> %dx%d), got rows=%d",
+                  w, h, new_w, new_h, scaled_h);
+        return false;
+    }
 
     for (int row = 0; row < new_h; ++row) {
         uint8_t *dst_row = dst + ((pad_y + row) * model_w + pad_x) * 3;
