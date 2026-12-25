@@ -415,9 +415,9 @@ static void load_runtime_engine_config(unified_detection_ctx_t *ctx,
         }
     }
 
-    /* Embedded/older databases and the external-trigger-only empty model keep
-     * the exact pre-migration behavior. */
-    if (ctx->engine_count == 0 && legacy_model && legacy_model[0]) {
+    /* Keep legacy dispatch for older databases without engine rows. A
+     * stored configuration with all engines disabled must stay disabled. */
+    if (count <= 0 && legacy_model && legacy_model[0]) {
         stream_detection_engine_t *engine = &ctx->engines[0];
         memset(engine, 0, sizeof(*engine));
         safe_strcpy(engine->engine_key, "legacy-primary",
@@ -453,6 +453,8 @@ static void load_runtime_engine_config(unified_detection_ctx_t *ctx,
         safe_strcpy(ctx->model_path, ctx->engines[0].model_path,
                     sizeof(ctx->model_path), 0);
         ctx->detection_threshold = ctx->engines[0].threshold;
+    } else if (ctx->engine_count == 0) {
+        ctx->model_path[0] = '\0';
     }
 }
 
@@ -1417,8 +1419,10 @@ int start_unified_detection_thread(const char *stream_name, const char *model_pa
         }
     }
 
-    // If a secondary detection URL is configured, cache it and start the detection stream thread.
-    if (config.detection_url[0] != '\0') {
+    // A connected secondary decoder suppresses main-stream keyframe checks.
+    // ONVIF-only streams need those checks to consume the async motion flag.
+    if (config.detection_url[0] && ctx->engine_count > 0 &&
+        !(ctx->engine_count == 1 && ctx->has_onvif_engine)) {
         safe_strcpy(ctx->detection_stream_url, config.detection_url,
                     sizeof(ctx->detection_stream_url), 0);
         if (start_detection_stream_thread(ctx) != 0) {
@@ -2382,8 +2386,7 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
         should_buffer = true;
     }
 
-    if (should_buffer)
-        packet_buffer_add_packet(ctx->packet_buffer, pkt, now);
+    bool buffered = should_buffer && packet_buffer_add_packet(ctx->packet_buffer, pkt, now) == 0;
 
     // Record stream metrics
     metrics_record_frame_from_source(ctx->stream_name, pkt->size, is_video,
@@ -2404,6 +2407,7 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
     // keep-alive branch in handle_recording_state was unreachable, and the
     // stale slot then fired on the next packet after BUFFERING, triggering a
     // phantom detection-less recording.
+    bool replayed = false;
     if (atomic_load(&ctx->detection_stream_connected)) {
         bool detected = false;
         detection_result_t result;
@@ -2429,13 +2433,16 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
         // handle_recording_state drives the recording state machine, which is a
         // "now" decision (grace/post-buffer), so it keeps the consumer's now.
         handle_recording_state(ctx, detected, now);
-        // Re-read state: handle_recording_state may have transitioned
-        // BUFFERING → RECORDING or POST_BUFFER → RECORDING above.
-        current_state = (unified_detection_state_t)atomic_load(&ctx->state);
+        // Startup flush includes this packet only if it entered the buffer.
+        // A post-buffer keep-alive does not flush anything.
+        bool was_buffering = current_state == UDT_STATE_BUFFERING;
+        current_state = atomic_load(&ctx->state);
+        replayed = was_buffering && current_state == UDT_STATE_RECORDING &&
+                   buffered && ctx->mp4_writer && ctx->mp4_writer->is_initialized;
     }
 
-    // If recording, write packet to MP4
-    if (current_state == UDT_STATE_RECORDING || current_state == UDT_STATE_POST_BUFFER) {
+    if (!replayed && (current_state == UDT_STATE_RECORDING ||
+                      current_state == UDT_STATE_POST_BUFFER)) {
         // Start the next segment on a decodable frame. The normal write
         // below supplies its first packet without replaying the pre-buffer.
         if (current_state == UDT_STATE_RECORDING && is_keyframe &&
@@ -2475,21 +2482,6 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
                 }
             }
         }
-
-        // Check if post-buffer time has expired
-        if (current_state == UDT_STATE_POST_BUFFER) {
-            if (now >= (time_t)atomic_load(&ctx->post_buffer_end_time)) {
-                log_info("[%s] Post-buffer complete, stopping recording", ctx->stream_name);
-                udt_stop_recording(ctx);
-                atomic_store(&ctx->state, UDT_STATE_BUFFERING);
-            }
-        }
-
-        // NOTE: Detection recordings are stopped naturally via the POST_BUFFER mechanism
-        // (UDT_STATE_POST_BUFFER → post_buffer_end_time expiry → udt_stop_recording).
-        // A hard max_duration = pre+post cap was removed because it terminated recordings
-        // while motion was still active, producing split clips instead of one coherent file.
-        // Long events rotate at the first keyframe after segment_duration.
     }
 
     // --- External motion trigger (e.g. ONVIF event forwarded from a master stream) ---
@@ -2548,7 +2540,7 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
     // Decoding a non-keyframe packet in isolation is not possible without the
     // preceding reference frames, so detection must wait for a keyframe.
     // Only active when no detection stream is connected (fallback or unconfigured).
-    if (is_keyframe &&
+    if (is_keyframe && (ctx->engine_count > 0 || ctx->model_path[0]) &&
         !atomic_load(&ctx->detection_stream_connected)) {
 
         time_t time_since_last_check = now - (time_t)atomic_load(&ctx->last_detection_check_time);
@@ -2580,6 +2572,15 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
             bool detected = run_detection_on_frame(ctx, pkt, now);
             handle_recording_state(ctx, detected, now);
         }
+    }
+
+    // Let all trigger sources extend the clip before expiring it, including
+    // a main-stream keyframe arriving exactly at the post-buffer deadline.
+    if (atomic_load(&ctx->state) == UDT_STATE_POST_BUFFER &&
+        now >= (time_t)atomic_load(&ctx->post_buffer_end_time)) {
+        log_info("[%s] Post-buffer complete, stopping recording", ctx->stream_name);
+        udt_stop_recording(ctx);
+        atomic_store(&ctx->state, UDT_STATE_BUFFERING);
     }
 
     return 0;
