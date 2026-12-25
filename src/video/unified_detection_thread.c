@@ -2533,7 +2533,15 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
 
                 // Only write if initialized
                 if (ctx->mp4_writer->is_initialized) {
-                    mp4_writer_write_packet(ctx->mp4_writer, pkt, input_stream);
+                    int write_ret = mp4_writer_write_packet(ctx->mp4_writer, pkt, input_stream);
+                    if (write_ret < 0) {
+                        log_error("[%s] Failed to write packet during live recording", ctx->stream_name);
+                        if (udt_stop_recording(ctx) < 0) {
+                            log_warn("[%s] Failed to stop recording after packet write failure", ctx->stream_name);
+                        }
+                        atomic_store(&ctx->state, UDT_STATE_BUFFERING);
+                        return -1;
+                    }
                 }
             }
         }
