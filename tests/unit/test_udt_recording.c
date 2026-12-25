@@ -31,11 +31,14 @@
 #define LIVE_STREAM "udt-live"      /* points at the fixture file */
 #define ENGINE_STREAM "udt-engines" /* carries custom detection engines */
 #define AUDIO_RATE 8000
-#define AUDIO_PACKET 800            /* 100 ms of mono G.711 per video packet */
+/* Four 250 ms packets per 1 fps fixture frame keep a full 250-frame GOP
+ * within the test pre-buffer even when fed without wall-clock delays. */
+#define AUDIO_PACKET 2000
+#define AUDIO_PKTS_PER_VIDEO_SEC (AUDIO_RATE / AUDIO_PACKET)
 
 static char root[] = "/tmp/lightnvr-udt-rec-XXXXXX";
 static char db_path[PATH_MAX];
-static AVFormatContext *source;     /* recording fixture: 600 x 1 s H.264, GOP 200 */
+static AVFormatContext *source;     /* recording fixture: 600 x 1 s H.264, GOP 250 */
 static AVPacket **video_packets;
 static int video_count;
 static int64_t source_duration;     /* fixture length in the video time base */
@@ -111,7 +114,7 @@ static void build_input(enum AVCodecID audio_codec) {
     build_input_channels(audio_codec, 1);
 }
 
-/* Feed the next fixture packet (and a G.711 packet when the input has audio). */
+/* Feed the next fixture packet (and matching G.711 packets when the input has audio). */
 static void feed_one(void) {
     const AVPacket *src = video_packets[cursor % video_count];
     AVPacket *pkt = av_packet_clone(src);
@@ -126,17 +129,20 @@ static void feed_one(void) {
 
     if (ctx->audio_stream_idx >= 0 &&
         input->streams[ctx->audio_stream_idx]->codecpar->codec_id == AV_CODEC_ID_PCM_MULAW) {
-        AVPacket *audio = av_packet_alloc();
-        TEST_ASSERT_NOT_NULL(audio);
-        TEST_ASSERT_EQUAL_INT(0, av_new_packet(audio, AUDIO_PACKET));
-        for (int i = 0; i < AUDIO_PACKET; i++) audio->data[i] = (uint8_t)(0x80 + (i & 0x3f));
-        audio->pts = audio->dts = audio_pts;
-        audio->duration = AUDIO_PACKET;
-        audio->flags = AV_PKT_FLAG_KEY;
-        audio->stream_index = ctx->audio_stream_idx;
-        audio_pts += AUDIO_PACKET;
-        TEST_ASSERT_EQUAL_INT(0, process_packet(ctx, audio));
-        av_packet_free(&audio);
+        TEST_ASSERT_EQUAL_INT(0, AUDIO_RATE % AUDIO_PACKET);
+        for (int n = 0; n < AUDIO_PKTS_PER_VIDEO_SEC; n++) {
+            AVPacket *audio = av_packet_alloc();
+            TEST_ASSERT_NOT_NULL(audio);
+            TEST_ASSERT_EQUAL_INT(0, av_new_packet(audio, AUDIO_PACKET));
+            for (int i = 0; i < AUDIO_PACKET; i++) audio->data[i] = (uint8_t)(0x80 + (i & 0x3f));
+            audio->pts = audio->dts = audio_pts;
+            audio->duration = AUDIO_PACKET;
+            audio->flags = AV_PKT_FLAG_KEY;
+            audio->stream_index = ctx->audio_stream_idx;
+            audio_pts += AUDIO_PACKET;
+            TEST_ASSERT_EQUAL_INT(0, process_packet(ctx, audio));
+            av_packet_free(&audio);
+        }
     }
 }
 
@@ -293,13 +299,15 @@ static void test_detection_records_pcm_audio_with_voice_enhancement(void) {
     TEST_ASSERT_EQUAL_INT(0, packet_buffer_add_packet(ctx->packet_buffer, video_packets[0],
                                                       time(NULL) - 5));
     cursor = 1;
+    audio_pts = AUDIO_RATE;  /* the seeded video packet spans the first second */
     feed(150);                                  /* fill the pre-buffer, no motion */
+    TEST_ASSERT_EQUAL_INT64((int64_t)cursor * AUDIO_RATE, audio_pts);
     TEST_ASSERT_EQUAL_INT(UDT_STATE_BUFFERING, state());
     TEST_ASSERT_FALSE(get_audio_voice_enhancement(STREAM));
 
     atomic_store(&ctx->onvif_motion_detected, 1);
     atomic_store(&ctx->last_detection_check_time, 0);
-    feed_keyframe();                            /* packet 200 */
+    feed_keyframe();                            /* packet 250 */
     TEST_ASSERT_EQUAL_INT(UDT_STATE_RECORDING, state());
     uint64_t id = atomic_load(&ctx->current_recording_id);
     TEST_ASSERT_NOT_EQUAL_UINT64(0, id);
@@ -318,7 +326,7 @@ static void test_detection_records_pcm_audio_with_voice_enhancement(void) {
     atomic_store(&ctx->last_detection_check_time, 0);
     atomic_store(&ctx->last_detection_time, (long long)time(NULL) - 60);
     ctx->post_buffer_seconds = 0;
-    /* Packet 400 finds no detection and enters a zero-length post-buffer; the
+    /* Packet 500 finds no detection and enters a zero-length post-buffer; the
      * audio packet that follows it already sees it expired and stops the clip. */
     feed_keyframe();
     TEST_ASSERT_EQUAL_INT(UDT_STATE_BUFFERING, state());
