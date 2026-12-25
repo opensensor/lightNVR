@@ -47,6 +47,20 @@ sudo apt-get install -y \
 
 ### Fedora/RHEL/CentOS
 
+`ffmpeg-devel` is provided by RPM Fusion (not Fedora/RHEL/CentOS base repositories).  
+Enable required repositories first:
+
+```bash
+# Fedora
+sudo dnf install -y \
+  https://download1.rpmfusion.org/free/fedora/rpmfusion-free-release-$(rpm -E %fedora).noarch.rpm
+
+# RHEL/CentOS (including Stream): enable EPEL, then RPM Fusion Free
+sudo dnf install -y epel-release
+sudo dnf install -y \
+  https://download1.rpmfusion.org/free/el/rpmfusion-free-release-$(rpm -E %rhel).noarch.rpm
+```
+
 ```bash
 sudo dnf install -y \
     gcc \
@@ -68,7 +82,10 @@ sudo dnf install -y \
     wget
 ```
 
-**Note**: `mbedtls-devel` is **required** for ONVIF support and authentication system (cryptographic functions).
+**Notes:**
+- **FFmpeg 7.1 or newer is required**. If your Fedora/RHEL/CentOS repositories provide an older version, use a newer distribution/repository set or build FFmpeg from source, then ensure CMake can find matching `libav*` development headers/libraries.
+- `ffmpeg-devel` comes from RPM Fusion Free on Fedora-family systems.
+- `mbedtls-devel` is **required** for ONVIF support and authentication system (cryptographic functions).
 
 ### Arch Linux
 
