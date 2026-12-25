@@ -166,19 +166,28 @@ processors=4
 networkingMode=mirrored
 ```
 
-Keep Hyper-V's default inbound policy restrictive, and add only the inbound rules
-LightNVR needs, in PowerShell **as Administrator**:
+Keep Hyper-V's default inbound policy restrictive. In PowerShell **as Administrator**,
+replace the example subnet with the network your trusted clients use. Run the
+shared settings first, then add only the rules you need.
 
 ```powershell
-# Allow LightNVR Web UI/API
-New-NetFirewallHyperVRule -Name 'LightNVR-HTTP' -DisplayName 'LightNVR HTTP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8080
+$LightNvrScope = @{
+    Direction       = 'Inbound'
+    Action          = 'Allow'
+    VMCreatorId     = '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}'
+    RemoteAddresses = '192.168.1.0/24'
+    Profiles        = 'Private'
+}
 
-# If you expose RTSP from LightNVR, allow that too
-New-NetFirewallHyperVRule -Name 'LightNVR-RTSP' -DisplayName 'LightNVR RTSP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8554
+# Web UI and API
+New-NetFirewallHyperVRule @LightNvrScope -Name 'LightNVR-HTTP' -DisplayName 'LightNVR HTTP' -Protocol TCP -LocalPorts 8080
 
-# If you use WebRTC from LightNVR, allow signaling/media on 8555 (TCP + UDP)
-New-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-TCP' -DisplayName 'LightNVR WebRTC TCP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol TCP -LocalPorts 8555
-New-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-UDP' -DisplayName 'LightNVR WebRTC UDP' -Direction Inbound -VMCreatorId '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}' -Protocol UDP -LocalPorts 8555
+# Optional RTSP
+New-NetFirewallHyperVRule @LightNvrScope -Name 'LightNVR-RTSP' -DisplayName 'LightNVR RTSP' -Protocol TCP -LocalPorts 8554
+
+# Optional WebRTC media
+New-NetFirewallHyperVRule @LightNvrScope -Name 'LightNVR-WebRTC-TCP' -DisplayName 'LightNVR WebRTC TCP' -Protocol TCP -LocalPorts 8555
+New-NetFirewallHyperVRule @LightNvrScope -Name 'LightNVR-WebRTC-UDP' -DisplayName 'LightNVR WebRTC UDP' -Protocol UDP -LocalPorts 8555
 ```
 
 Restart WSL for both to take effect:
@@ -463,7 +472,7 @@ podman machine cp podman-machine-default:~/lightnvr-database.tar "lightnvr-datab
 **Standalone container.** Use PowerShell with a fresh backup directory.
 
 ```powershell
-$Backup = New-Item -ErrorAction Stop -ItemType Directory -Path "C:\lightnvr-backup-$(Get-Date -Format yyyyMMdd-HHmmss)"
+$Backup = New-Item -ErrorAction Stop -ItemType Directory -Path (Join-Path $HOME "lightnvr-backup-$(Get-Date -Format yyyyMMdd-HHmmss)")
 podman stop lightnvr
 if ($LASTEXITCODE -eq 0) {
     try {
@@ -525,7 +534,20 @@ only if you also want to **delete both volumes and all recordings**.
 # podman volume rm lightnvr-config lightnvr-data
 ```
 
-If you used port forwarding, open an elevated PowerShell and remove only the proxies you added in step 5.
+### Remove network rules
+
+In PowerShell **as Administrator**, follow the option you used in step 5.
+
+**Option A — mirrored networking.** Remove only the rules you created.
+
+```powershell
+Remove-NetFirewallHyperVRule -Name 'LightNVR-HTTP'
+Remove-NetFirewallHyperVRule -Name 'LightNVR-RTSP'
+Remove-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-TCP'
+Remove-NetFirewallHyperVRule -Name 'LightNVR-WebRTC-UDP'
+```
+
+**Option B — NAT.** Remove only the port proxies and firewall rules you added.
 Use the same listen address you configured during setup.
 
 ```powershell
