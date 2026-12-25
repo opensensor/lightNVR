@@ -18,6 +18,7 @@
 #define _GNU_SOURCE
 #include "../../src/video/unified_detection_thread.c"
 
+#include <math.h>
 #include <sqlite3.h>
 
 #include "unity.h"
@@ -390,6 +391,21 @@ static void test_completed_size_includes_muxer_flush(void) {
     TEST_ASSERT_EQUAL_UINT64(st.st_size, atomic_load(&snapshot.recording_bytes_written));
 }
 
+static void test_writer_close_uses_catalog_start_and_media_duration(void) {
+    uint64_t id = start_test_clip();
+    time_t start = time(NULL) - 120;
+    TEST_ASSERT_EQUAL_INT(0, update_recording_start_time(id, start));
+    // Give the writer ownership of finalization as in continuous recording.
+    ctx->mp4_writer->current_recording_id = id;
+    int result = mp4_writer_close(ctx->mp4_writer);
+    ctx->mp4_writer = NULL;
+    TEST_ASSERT_EQUAL_INT(0, result);
+    double duration = get_mp4_file_duration_seconds(ctx->current_recording_path);
+    TEST_ASSERT_TRUE(duration > 0 && duration < 120);
+    TEST_ASSERT_EQUAL_INT64(start + (time_t)ceil(duration),
+                            scalar("SELECT end_time FROM recordings WHERE id=?", id));
+}
+
 static void test_failed_output_is_not_complete(void) {
     uint64_t id = start_test_clip();
     /* AVIO retains the first write error through trailer and close. */
@@ -503,7 +519,11 @@ static void test_start_recording_audio_variants(void) {
         TEST_ASSERT_EQUAL_INT(cases[i].has_audio, ctx->mp4_writer->has_audio != 0);
         TEST_ASSERT_EQUAL_INT(cases[i].pending, ctx->mp4_writer->pending_audio_codecpar != NULL);
         TEST_ASSERT_EQUAL_INT(1, ctx->mp4_writer->schedule_restricted);
-        TEST_ASSERT_EQUAL_INT(0, udt_stop_recording(ctx));
+        // No keyframe was fed, so the reserved file must stay incomplete.
+        uint64_t id = atomic_load(&ctx->current_recording_id);
+        TEST_ASSERT_NOT_EQUAL_UINT64(0, id);
+        TEST_ASSERT_LESS_THAN_INT(0, udt_stop_recording(ctx));
+        TEST_ASSERT_EQUAL_INT64(0, scalar("SELECT is_complete FROM recordings WHERE id=?", id));
         avformat_free_context(input);
         input = NULL;
     }
@@ -559,12 +579,10 @@ static void test_blocked_placement_does_not_start(void) {
 /* Stopping without a catalog id still records the clip; stopping with no
  * writer is a no-op. */
 static void test_stop_fallback_and_noop(void) {
-    build_input(AV_CODEC_ID_NONE);
     TEST_ASSERT_EQUAL_INT(0, udt_stop_recording(ctx));
     TEST_ASSERT_EQUAL_INT(-1, udt_stop_recording(NULL));
 
-    TEST_ASSERT_EQUAL_INT(0, udt_start_recording(ctx));
-    uint64_t original = atomic_load(&ctx->current_recording_id);
+    uint64_t original = start_test_clip();
     atomic_store(&ctx->current_recording_id, 0);
     int64_t before = scalar("SELECT count(*) FROM recordings", 0);
     TEST_ASSERT_EQUAL_INT(0, udt_stop_recording(ctx));
@@ -991,6 +1009,7 @@ int main(void) {
     RUN_TEST(test_detection_records_pcm_audio_with_voice_enhancement);
     RUN_TEST(test_external_trigger_cycle);
     RUN_TEST(test_completed_size_includes_muxer_flush);
+    RUN_TEST(test_writer_close_uses_catalog_start_and_media_duration);
     RUN_TEST(test_failed_output_is_not_complete);
     RUN_TEST(test_failed_catalog_update_keeps_media_without_completion);
     RUN_TEST(test_ignored_catalog_update_is_not_complete);
