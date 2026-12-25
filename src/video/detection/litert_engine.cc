@@ -683,7 +683,17 @@ extern "C" int litert_engine_detect(litert_engine_t *engine,
                               std::chrono::steady_clock::now() - t_start).count();
     log_debug("LiteRT: inference %.1f ms (%s)", inference_ms, e->canonical_path.c_str());
 
-    const int n = e->output_num_rows;
+    const TfLiteTensor *out_tensor = e->interpreter->output_tensor(0);
+    if (!out_tensor || !out_tensor->dims ||
+        out_tensor->dims->size != kExpectedOutputRank ||
+        out_tensor->dims->data[0] != 1 ||
+        out_tensor->dims->data[2] != kExpectedOutputCols ||
+        out_tensor->dims->data[1] < 0) {
+        log_error("LiteRT: unexpected output shape after Invoke for %s",
+                  e->canonical_path.c_str());
+        return -1;
+    }
+    const int n = out_tensor->dims->data[1];
     // Apply the same checks before inferring units and emitting detections.
     // Even a rejected class ID could otherwise rescale every valid box.
     struct Row { float x1, y1, x2, y2, conf, cls; };
