@@ -94,7 +94,7 @@ jobs:
           cache-to: type=gha,mode=max,scope=lightnvr-rs-transpile
 
       - name: Cache cargo registry
-        uses: actions/cache@v4
+        uses: actions/cache@v6
         with:
           path: ${{ runner.temp }}/cargo-home
           key: lightnvr-rs-cargo-${{ hashFiles('rust/Cargo.lock') }}

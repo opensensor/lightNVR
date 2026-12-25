@@ -27,6 +27,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import tomllib
 
 import repairs
 
@@ -254,11 +255,25 @@ Build (after `generate.py --native` has built the bundled static C libs):
 """
 
 
+def refresh_lockfile(crate):
+    """Upgrade known stale pins during regeneration, leaving newer locks untouched."""
+    updates = {
+        ("autocfg", "1.5.1"): "1.5.2",
+        ("cc", "1.11.1"): "1.15.0",
+        ("find-msvc-tools", "0.1.15"): "0.1.18",
+        ("libc", "0.2.191"): "0.2.192",
+    }
+    lock = crate / "Cargo.lock"
+    for (name, old), new in updates.items():
+        packages = tomllib.loads(lock.read_text())["package"]
+        if any(p["name"] == name and p["version"] == old for p in packages):
+            run(["cargo", "update", "-p", f"{name}@{old}", "--precise", new], cwd=crate)
+
+
 def assemble(out, results, raw_root):
     gen = out / "generated"
     gen.mkdir(parents=True)
     deps, attrs, modules, manifest = {}, set(), [], []
-    import tomllib
     for r in sorted((r for r in results if r["main"]), key=lambda r: r["file"]):
         rust = r["unit"] / "rust"
         deps.update(tomllib.loads((rust / "Cargo.toml").read_text())["dependencies"])
@@ -362,6 +377,8 @@ def main():
         assemble(staged, results, work)
         if (out / "Cargo.lock").exists():
             shutil.copy2(out / "Cargo.lock", staged / "Cargo.lock")
+            if not a.check:
+                refresh_lockfile(staged)
         if a.check:
             problems = compare(staged, out)
             for p in problems:
