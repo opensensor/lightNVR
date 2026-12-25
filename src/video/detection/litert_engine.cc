@@ -390,6 +390,21 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
         log_error("LiteRT: unsupported output dtype %s", tflite_type_name(e->output_type));
         return nullptr;
     }
+    if (e->output_type == kTfLiteUInt8 || e->output_type == kTfLiteInt8) {
+        if (!std::isfinite(out->params.scale) || out->params.scale <= 0.0f) {
+            log_error("LiteRT: invalid output quantization scale (%g) for dtype %s; expected finite, positive per-tensor scale",
+                      static_cast<double>(out->params.scale), tflite_type_name(e->output_type));
+            return nullptr;
+        }
+        if (out->quantization.type == kTfLiteAffineQuantization) {
+            const auto *aq = static_cast<const TfLiteAffineQuantization *>(out->quantization.params);
+            if (aq && aq->scale && aq->scale->size != 1) {
+                log_error("LiteRT: unsupported per-axis output quantization for dtype %s; expected per-tensor scale",
+                          tflite_type_name(e->output_type));
+                return nullptr;
+            }
+        }
+    }
     e->output_scale = out->params.scale;
     e->output_zp    = out->params.zero_point;
 
