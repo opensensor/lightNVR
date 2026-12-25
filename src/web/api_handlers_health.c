@@ -353,9 +353,14 @@ void handle_get_health(const http_request_t *req, http_response_t *res) {
     int count = 0;
     if (max_streams > 0) {
         snaps = calloc((size_t)max_streams, sizeof(stream_metrics_t));
-        if (snaps) {
-            count = metrics_snapshot_all(snaps, max_streams);
+        if (!snaps) {
+            api_phase_end(&phase);
+            cJSON_Delete(health);
+            http_response_set_json_error(
+                res, 500, "Failed to allocate runtime metrics snapshot");
+            return;
         }
+        count = metrics_snapshot_all(snaps, max_streams);
     }
     api_phase_end(&phase);
     phase = api_phase_begin(req, "camera inventory authorization");
