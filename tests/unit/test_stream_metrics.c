@@ -139,10 +139,17 @@ void test_recording_gap_is_counted_when_recording_stays_active(void) {
 
     metrics_set_recording_active(name, true);
     metrics_record_segment_complete(name, 100, 110, 1024);
+
+    TEST_ASSERT_EQUAL_INT(1, metrics_snapshot_all(&snapshot, 1));
+    TEST_ASSERT_EQUAL_UINT64(0, atomic_load(&snapshot.recording_gaps_total));
+    TEST_ASSERT_EQUAL_UINT64(1, atomic_load(&snapshot.recording_segments_total));
+    TEST_ASSERT_EQUAL_INT64(110, atomic_load(&snapshot.last_completed_segment_ts));
+    TEST_ASSERT_EQUAL_INT(1, atomic_load(&snapshot.recording_active));
+
     metrics_record_segment_complete(name, 400, 410, 1024);
 
     TEST_ASSERT_EQUAL_INT(1, metrics_snapshot_all(&snapshot, 1));
-    TEST_ASSERT_GREATER_THAN_UINT64(0, atomic_load(&snapshot.recording_gaps_total));
+    TEST_ASSERT_EQUAL_UINT64(1, atomic_load(&snapshot.recording_gaps_total));
     TEST_ASSERT_EQUAL_UINT64(2, atomic_load(&snapshot.recording_segments_total));
     TEST_ASSERT_EQUAL_INT64(410, atomic_load(&snapshot.last_completed_segment_ts));
     TEST_ASSERT_EQUAL_INT(1, atomic_load(&snapshot.recording_active));
