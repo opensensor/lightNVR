@@ -539,9 +539,10 @@ Request: `POST <url>` with `Content-Type: application/json`:
 `detection_threshold = 50` sends `"*": 50`).
 
 Response: the standard [DOODS2](https://github.com/snowzach/doods2) detect
-response. `top`/`left`/`bottom`/`right` are normalized 0-1 and `confidence` is
-0-100; LightNVR converts both to its internal 0-1 scale. A non-empty `error`
-field fails the request.
+response. `top`/`left`/`bottom`/`right` are normalized 0-1, and `confidence` is
+0-100; LightNVR keeps coordinates as normalized values and converts only
+`confidence` to its internal 0-1 scale. A non-empty `error` field fails the
+request.
 
 ### Memory Optimization
 
