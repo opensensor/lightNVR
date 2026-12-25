@@ -155,8 +155,17 @@ static void test_worker_exit_during_shutdown_is_reaped(void) {
     TEST_ASSERT_FALSE(g_health_thread_created);
     TEST_ASSERT_EQUAL_UINT(1, joins);
 }
+static void test_uptime_includes_time_before_first_request_and_survives_reinit(void) {
+    __real_usleep(20000);
+    double before = get_process_uptime_seconds();
+    TEST_ASSERT_TRUE(before >= 0.01);
+    init_health_check_system();
+    TEST_ASSERT_TRUE(get_process_uptime_seconds() >= before);
+}
+
 int main(void) {
     UNITY_BEGIN();
+    RUN_TEST(test_uptime_includes_time_before_first_request_and_survives_reinit);
     RUN_TEST(test_never_started_and_create_failure_do_not_join_invalid_thread);
     RUN_TEST(test_stop_wakes_interval_sleep_and_repeated_stop_joins_once);
     RUN_TEST(test_timed_out_probe_retains_ownership_until_exit_then_can_restart);

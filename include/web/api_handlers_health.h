@@ -56,8 +56,8 @@ void reset_health_metrics(void);
 /**
  * @brief Return LightNVR process uptime in seconds.
  *
- * Uses the startup timestamp shared with the health endpoint and clamps wall
- * clock adjustments so callers never receive a negative duration.
+ * Measures elapsed time from health initialization using CLOCK_MONOTONIC.
+ * Returns zero if the startup timestamp or current time is unavailable.
  */
 double get_process_uptime_seconds(void);
 

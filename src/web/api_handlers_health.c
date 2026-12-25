@@ -53,7 +53,6 @@ static atomic_bool g_is_healthy = true;
 static atomic_int g_failed_health_checks = 0;
 static atomic_int g_total_requests = 0;
 static atomic_int g_failed_requests = 0;
-static time_t g_start_time = 0;
 static struct timespec g_start_time_monotonic = {0, 0};
 static atomic_bool g_start_time_monotonic_initialized = false;
 
@@ -94,14 +93,8 @@ static pthread_mutex_t g_web_server_thread_mutex = PTHREAD_MUTEX_INITIALIZER;
 double get_process_uptime_seconds(void) {
     struct timespec now;
 
-    if (!atomic_load(&g_start_time_monotonic_initialized)) {
-        if (clock_gettime(CLOCK_MONOTONIC, &g_start_time_monotonic) != 0) {
-            return 0;
-        }
-        atomic_store(&g_start_time_monotonic_initialized, true);
-    }
-
-    if (clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
+    if (!atomic_load(&g_start_time_monotonic_initialized) ||
+        clock_gettime(CLOCK_MONOTONIC, &now) != 0) {
         return 0;
     }
 
@@ -839,7 +832,12 @@ void init_health_check_system(void) {
         pthread_mutex_unlock(&g_health_lifecycle_mutex);
         return;
     }
-    g_start_time = time(NULL);
+    // Publish the process baseline once under the lifecycle lock. A health
+    // worker restart must not reset uptime or race with concurrent readers.
+    if (!atomic_load(&g_start_time_monotonic_initialized) &&
+        clock_gettime(CLOCK_MONOTONIC, &g_start_time_monotonic) == 0) {
+        atomic_store(&g_start_time_monotonic_initialized, true);
+    }
     g_is_healthy = true;
     g_failed_health_checks = 0;
     g_total_requests = 0;
