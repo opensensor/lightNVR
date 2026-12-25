@@ -521,7 +521,11 @@ bool letterbox_rgb24(const uint8_t *src, int w, int h,
         return false;
     }
 
+    const float scale_x = static_cast<float>(new_w) / static_cast<float>(w);
+    const float scale_y = static_cast<float>(new_h) / static_cast<float>(h);
     params->scale = scale;
+    params->scale_x = scale_x;
+    params->scale_y = scale_y;
     params->pad_x = pad_x;
     params->pad_y = pad_y;
     params->new_w = new_w;
