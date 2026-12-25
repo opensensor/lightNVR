@@ -784,7 +784,16 @@ static void *health_check_thread_func(void *arg) {
                 g_server_needs_restart = true;
             }
 
-            if (g_server_needs_restart && !event_loop_running) {
+            bool needs_restart = g_server_needs_restart;
+            if (event_loop_running) {
+                if (needs_restart) {
+                    log_warn("Restart requested but web event loop is still running; "
+                             "skipping in-process restart to avoid stopping a live listener");
+                } else if (g_failed_health_checks >= 2) {
+                    log_warn("Health endpoint remains slow but the web event loop is alive; "
+                             "leaving the listener intact and retrying without an in-process restart");
+                }
+            } else if (needs_restart) {
                 log_warn("Web server event-loop thread exited, attempting restart");
 
                 if (restart_web_server()) {
@@ -792,12 +801,6 @@ static void *health_check_thread_func(void *arg) {
                 } else {
                     log_error("Web server restart failed");
                 }
-            } else if (g_server_needs_restart && event_loop_running) {
-                log_warn("Restart requested but web event loop is still running; "
-                         "skipping in-process restart to avoid stopping a live listener");
-            } else if (g_failed_health_checks >= 2) {
-                log_warn("Health endpoint remains slow but the web event loop is alive; "
-                         "leaving the listener intact and retrying without an in-process restart");
             }
         } else {
             // Reset restart attempts counter on successful health check
