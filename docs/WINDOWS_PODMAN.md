@@ -337,6 +337,7 @@ Description=LightNVR
 
 [Container]
 Image=ghcr.io/opensensor/lightnvr:latest
+ContainerName=lightnvr
 AutoUpdate=registry
 PublishPort=8080:8080
 PublishPort=8554:8554
