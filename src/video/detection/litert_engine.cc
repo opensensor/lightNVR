@@ -366,10 +366,14 @@ bool letterbox_rgb24(const uint8_t *src, int w, int h,
     // Scratch buffer for the resized image, then we blit into the
     // padded dst at (pad_x, pad_y).
     std::vector<uint8_t> resized(static_cast<size_t>(new_w) * new_h * 3);
-    const uint8_t *src_data[1]  = { src };
-    int            src_lines[1] = { w * 3 };
-    uint8_t       *dst_data[1]  = { resized.data() };
-    int            dst_lines[1] = { new_w * 3 };
+    const uint8_t *src_data[4]  = { nullptr, nullptr, nullptr, nullptr };
+    int            src_lines[4] = { 0, 0, 0, 0 };
+    uint8_t       *dst_data[4]  = { nullptr, nullptr, nullptr, nullptr };
+    int            dst_lines[4] = { 0, 0, 0, 0 };
+    src_data[0]  = src;
+    src_lines[0] = w * 3;
+    dst_data[0]  = resized.data();
+    dst_lines[0] = new_w * 3;
     sws_scale(sws, src_data, src_lines, 0, h, dst_data, dst_lines);
     sws_freeContext(sws);
 
