@@ -402,17 +402,27 @@ exit
 
 ## Updating
 
-For the Quadlet/systemd setup above, update through the user unit (not `podman stop/rm`):
+**Quadlet.** Run these commands from PowerShell to update only LightNVR. Use the
+same image tag as the unit.
 
 ```powershell
-# Pull the image tag referenced by the Quadlet file
 podman pull ghcr.io/opensensor/lightnvr:latest
+if ($LASTEXITCODE -eq 0) {
+    podman machine ssh podman-machine-default systemctl --user restart lightnvr.service
+}
+```
 
-# Recreate/restart via systemd user unit
-wsl -d podman-machine-default -- systemctl --user restart lightnvr
+Alternatively, run `podman machine ssh podman-machine-default podman auto-update`
+to update all eligible units for the machine user, including LightNVR.
 
-# Or, because the unit uses AutoUpdate=registry:
-wsl -d podman-machine-default -- podman auto-update --user
+**Standalone container.** If you used [step 6](#6-run-lightnvr) without Quadlet,
+pull the new image, stop and remove the old container, then repeat your original
+`podman run` command with the same volumes and port bindings.
+
+```powershell
+podman pull ghcr.io/opensensor/lightnvr:latest
+if ($LASTEXITCODE -eq 0) { podman stop lightnvr }
+if ($LASTEXITCODE -eq 0) { podman rm lightnvr }
 ```
 
 Your config and recordings are in the named volumes, so they survive. Pin a version tag
@@ -421,14 +431,46 @@ choose when to move.
 
 ## Backing up
 
-The database and recordings both live in `lightnvr-data`. For a **consistent SQLite backup**,
-stop the systemd user unit before copying the database directory, keep it stopped for the
-entire copy, then start it again:
+The database and recordings both live in `lightnvr-data`. To back up SQLite,
+keep LightNVR stopped while copying the entire database directory. This backup
+does not include recordings.
+
+**Quadlet.** Stopping the unit can remove the container. Open `podman machine ssh`
+and archive the database directly from the named volume in the Linux shell.
+
+```bash
+(
+    set -eu
+    umask 077
+    data=$(podman volume inspect --format '{{.Mountpoint}}' lightnvr-data)
+    systemctl --user stop lightnvr.service
+    trap 'systemctl --user start lightnvr.service' EXIT
+    archive=$(mktemp "$HOME/lightnvr-database.XXXXXXXX")
+    podman unshare tar -C "$data" -cf "$archive" database
+    mv "$archive" "$HOME/lightnvr-database.tar"
+)
+exit
+```
+
+After a successful backup, copy the archive to Windows from PowerShell.
 
 ```powershell
+podman machine cp podman-machine-default:~/lightnvr-database.tar "lightnvr-database-$(Get-Date -Format yyyyMMdd-HHmmss).tar"
+```
+
+**Standalone container.** Use PowerShell with a fresh backup directory.
+
+```powershell
+$Backup = New-Item -ErrorAction Stop -ItemType Directory -Path "C:\lightnvr-backup-$(Get-Date -Format yyyyMMdd-HHmmss)"
 podman stop lightnvr
-podman cp lightnvr:/var/lib/lightnvr/data/database C:\lightnvr-backup\
-podman start lightnvr
+if ($LASTEXITCODE -eq 0) {
+    try {
+        podman cp lightnvr:/var/lib/lightnvr/data/database $Backup.FullName
+        if ($LASTEXITCODE -ne 0) { throw "Database copy failed" }
+    } finally {
+        podman start lightnvr
+    }
+}
 ```
 
 Or browse the volume directly in Explorer through `\\wsl.localhost\podman-machine-default\`.
@@ -443,7 +485,7 @@ causes problems.
 |---|---|---|
 | `podman machine start` fails with a WSL error | WSL not updated | `wsl --update`, then retry |
 | Web UI works on the PC but not from a phone | Ports bind to 127.0.0.1 only | Mirrored mode, or `netsh portproxy` — [step 5](#5-choose-how-you-will-reach-the-web-ui) |
-| ONVIF discovery finds nothing | Multicast does not cross NAT | Set `LIGHTNVR_ONVIF_NETWORK` to your camera subnet, or switch to mirrored mode |
+| ONVIF discovery finds nothing | Multicast does not cross NAT | Set `LIGHTNVR_ONVIF_NETWORK` to your camera subnet in either mode |
 | Recording timestamps are wrong | Timezone not set | Pass `-e TZ=Your/Zone` |
 | "database is locked", corruption | Database on a `C:\` bind mount | Move to a named volume — [Storage](#storage-decide-this-before-you-start) |
 | Container killed unexpectedly | WSL VM memory too low | Raise `memory=` in `.wslconfig`, `wsl --shutdown`, restart |
@@ -462,27 +504,39 @@ For problems that are not Windows-specific, [TROUBLESHOOTING.md](TROUBLESHOOTING
 
 ## Uninstalling
 
+For Quadlet, remove the unit from the machine user’s systemd configuration.
+
 ```powershell
-podman stop lightnvr
-podman rm lightnvr
+podman machine ssh podman-machine-default systemctl --user stop lightnvr.service
+podman machine ssh podman-machine-default rm .config/containers/systemd/lightnvr.container
+podman machine ssh podman-machine-default systemctl --user daemon-reload
+```
+
+For the standalone container, run `podman stop lightnvr` and `podman rm lightnvr` instead.
+
+Only remove the volumes if you want to delete the configuration and recordings.
+Removing the entire Podman machine also deletes any other containers and volumes in it.
+
+```powershell
 podman volume rm lightnvr-config lightnvr-data   # deletes recordings
 podman machine stop
 podman machine rm podman-machine-default
 winget uninstall RedHat.Podman
 ```
 
-If you added port proxies, remove them (use the same listen address you configured during setup):
+In an elevated PowerShell, remove only the proxies you added in step 5.
+Use the same listen address you configured during setup.
 
 ```powershell
 # Primary web UI proxy (example address from setup)
 netsh interface portproxy delete v4tov4 listenport=8080 listenaddress=192.168.1.10
 
 # Remove any additional TCP proxies you added
-netsh interface portproxy delete v4tov4 listenport=8554 listenaddress=192.168.1.10
-netsh interface portproxy delete v4tov4 listenport=8899 listenaddress=192.168.1.10
+# netsh interface portproxy delete v4tov4 listenport=8554 listenaddress=192.168.1.10
+# netsh interface portproxy delete v4tov4 listenport=8555 listenaddress=192.168.1.10
 
 # Remove the firewall rule created for the proxy ports
-netsh advfirewall firewall delete rule name="LightNVR Port Proxy"
+Remove-NetFirewallRule -DisplayName "LightNVR Web UI (Private LAN)"
 ```
 
 ---
