@@ -303,7 +303,7 @@ std::unique_ptr<engine_impl> create_engine(const std::string &canon_path) {
         e->mem_bytes = e->model->allocation()->bytes();
     }
 
-    tflite::ops::builtin::BuiltinOpResolver resolver;
+    tflite::ops::builtin::BuiltinOpResolverWithoutDefaultDelegates resolver;
     tflite::InterpreterBuilder builder(*e->model, resolver);
     builder(&e->interpreter);
     if (!e->interpreter) {
@@ -462,7 +462,12 @@ bool letterbox_rgb24(const uint8_t *src, int w, int h,
     int            src_lines[4] = { w * 3 };
     uint8_t       *dst_data[4]  = { resized.data() };
     int            dst_lines[4] = { new_w * 3 };
-    sws_scale(*cached_sws, src_data, src_lines, 0, h, dst_data, dst_lines);
+    int scaled_h = sws_scale(*cached_sws, src_data, src_lines, 0, h, dst_data, dst_lines);
+    if (scaled_h != new_h) {
+        log_error("LiteRT: sws_scale failed/partial output (%dx%d -> %dx%d), got rows=%d",
+                  w, h, new_w, new_h, scaled_h);
+        return false;
+    }
 
     for (int row = 0; row < new_h; ++row) {
         uint8_t *dst_row = dst + ((pad_y + row) * model_w + pad_x) * 3;
@@ -509,8 +514,8 @@ void fill_input_tensor(engine_impl *e, const uint8_t *lb_rgb)
             float scale = (e->input_scale > 0.0f) ? e->input_scale : (1.0f / 255.0f);
             for (int i = 0; i < n; ++i) {
                 float v = lb_rgb[i] / 255.0f / scale + e->input_zp;
-                int q = static_cast<int>(std::lround(v));
-                p[i] = static_cast<int8_t>(std::clamp(q, -128, 127));
+                float v_sat = std::clamp(v, -128.0f, 127.0f);
+                p[i] = static_cast<int8_t>(std::lround(v_sat));
             }
             break;
         }
