@@ -168,7 +168,8 @@ networkingMode=mirrored
 
 Keep Hyper-V's default inbound policy restrictive. In PowerShell **as Administrator**,
 replace the example subnet with the network your trusted clients use. Run the
-shared settings first, then add only the rules you need.
+shared settings first, then add only the rules you need. If you also need network
+profile restrictions, enforce those with supported host firewall rules.
 
 ```powershell
 $LightNvrScope = @{
@@ -176,7 +177,6 @@ $LightNvrScope = @{
     Action          = 'Allow'
     VMCreatorId     = '{40E0AC32-46A5-438A-A0B2-2B479E8F2E90}'
     RemoteAddresses = '192.168.1.0/24'
-    Profiles        = 'Private'
 }
 
 # Web UI and API
