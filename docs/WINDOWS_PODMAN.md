@@ -203,7 +203,7 @@ Replace `192.168.1.0/24` with your actual camera network and set your timezone:
 podman run -d `
   --name lightnvr `
   --restart always `
-  -p 8080:8080 `
+  -p 127.0.0.1:8080:8080 `
   -p 8554:8554 `
   -p 8555:8555 `
   -p 8555:8555/udp `
@@ -226,9 +226,9 @@ podman logs -f lightnvr
 Then open **http://localhost:8080**.
 
 > **Change the password immediately.** The container ships with `admin` / `admin` and the
-> web server binds to `0.0.0.0`. Once you expose port 8080 to your LAN, those credentials
-> are all that stands in front of your cameras. LightNVR makes you replace it
-> on first login; do that before exposing the port.
+> web server binds to `0.0.0.0`. Keep the initial mapping on `127.0.0.1` only, complete
+> first login, and verify the password change before exposing port 8080 to your LAN.
+> Those credentials are all that stands in front of your cameras until you replace them.
 
 ### Ports, and which ones you actually need
 
