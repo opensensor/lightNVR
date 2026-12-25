@@ -19,6 +19,7 @@
 #include <sys/stat.h>
 #include <errno.h>
 #include <limits.h>
+#include <math.h>
 #include <signal.h>
 
 // Define PATH_MAX if not defined
@@ -265,6 +266,10 @@ int mp4_writer_close(mp4_writer_t *writer) {
     }
 
     // A detection clip may stop before its first keyframe initializes the muxer.
+    if (writer->reserved_output && !writer->is_initialized && status == 0) {
+        log_warn("Recording stopped before muxer initialization: %s", writer->output_path);
+        status = AVERROR_INVALIDDATA;
+    }
     int reserved_close = recording_file_close(&writer->reserved_output);
     if (reserved_close < 0) {
         if (status == 0) status = reserved_close;
@@ -276,55 +281,47 @@ int mp4_writer_close(mp4_writer_t *writer) {
      * 4-6. Now that the file is closed: stat size, read actual duration, *
      *      then update the database with accurate values.                *
      * ------------------------------------------------------------------ */
-    if (status == 0 && writer->current_recording_id > 0 && writer->output_path[0] != '\0') {
+    if (status == 0 &&
+        writer->current_recording_id > 0 &&
+        writer->output_path[0] != '\0') {
         struct stat st;
-        uint64_t size_bytes = 0;
-        bool stat_ok = (stat(writer->output_path, &st) == 0);
-
-        if (stat_ok) {
-            size_bytes = (uint64_t)st.st_size;
-            log_info("Final file size for %s: %llu bytes",
-                     writer->output_path, (unsigned long long)size_bytes);
-        } else {
+        // Continuous recording uses record_segment's own muxer, so the
+        // packet writer's is_initialized flag cannot establish completion.
+        if (stat(writer->output_path, &st) != 0) {
             int stat_error = errno;
             recording_io_report_failure(RECORDING_IO_RESOURCE_RECORDING,
                                         RECORDING_IO_OPERATION_FILESYSTEM,
                                         stat_error);
             log_warn("Failed to stat '%s' during close: %s",
                      writer->output_path, strerror(stat_error));
-        }
-
-        /* Use st.st_mtime as end_time baseline: after recording_file_close() this is the
-         * actual wall-clock moment the last byte was written to disk, and it does
-         * not depend on writer->creation_time matching the DB start_time.
-         *
-         * creation_time is set at rotation time while the DB start_time is
-         * recorded at the first keyframe, which can introduce a mismatch of up
-         * to one GOP interval. st.st_mtime avoids this drift entirely.
-         *
-         * get_mp4_file_duration_seconds() is still called for log diagnostics. */
-        time_t end_time = stat_ok ? st.st_mtime : time(NULL);
-        double dur = get_mp4_file_duration_seconds(writer->output_path);
-        if (dur >= 0.0) {
-            log_info("Actual MP4 duration for %s: %.1f s; end_time=%ld (from st.st_mtime)",
-                     writer->output_path, dur, (long)end_time);
+            status = AVERROR(stat_error);
+        } else if (st.st_size <= 0) {
+            log_warn("Leaving empty recording incomplete: %s", writer->output_path);
+            status = AVERROR_INVALIDDATA;
         } else {
-            log_warn("Could not read duration from '%s'; using %s end_time=%ld",
-                     writer->output_path, stat_ok ? "st.st_mtime" : "wall-clock",
-                     (long)end_time);
-        }
+            uint64_t size_bytes = (uint64_t)st.st_size;
+            time_t end_time = st.st_mtime;
+            double dur = get_mp4_file_duration_seconds(writer->output_path);
+            recording_metadata_t metadata;
+            // A delayed trailer can move mtime past the last frame. Round up
+            // fractional seconds so short clips retain a nonzero interval.
+            if (dur > 0 && get_recording_metadata_by_id(writer->current_recording_id, &metadata) == 0 &&
+                metadata.start_time > 0 && ceil(dur) <= difftime(st.st_mtime, metadata.start_time)) {
+                end_time = metadata.start_time + (time_t)ceil(dur);
+            }
 
-        int metadata_ret =
-            update_recording_metadata(writer->current_recording_id, end_time, size_bytes, true);
-        if (metadata_ret == 0) {
-            log_info("Marked recording (ID: %llu) as complete (dur=%.1fs, size=%llu bytes)",
-                     (unsigned long long)writer->current_recording_id, dur >= 0 ? dur : 0.0,
-                     (unsigned long long)size_bytes);
-            update_stream_storage_cache_add_recording(writer->stream_name, size_bytes);
-        } else {
-            log_error("Failed to mark recording (ID: %llu) complete; update result=%d",
-                      (unsigned long long)writer->current_recording_id, metadata_ret);
-            status = metadata_ret;
+            int metadata_ret =
+                update_recording_metadata(writer->current_recording_id, end_time, size_bytes, true);
+            if (metadata_ret == 0) {
+                log_info("Marked recording (ID: %llu) as complete (dur=%.1fs, size=%llu bytes)",
+                         (unsigned long long)writer->current_recording_id, dur >= 0 ? dur : 0.0,
+                         (unsigned long long)size_bytes);
+                update_stream_storage_cache_add_recording(writer->stream_name, size_bytes);
+            } else {
+                log_error("Failed to mark recording (ID: %llu) complete; update result=%d",
+                          (unsigned long long)writer->current_recording_id, metadata_ret);
+                status = metadata_ret;
+            }
         }
     }
 
