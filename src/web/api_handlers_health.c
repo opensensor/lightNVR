@@ -61,6 +61,8 @@ static atomic_bool g_server_needs_restart = false;
 static time_t g_last_restart_attempt = 0;
 static atomic_int g_restart_attempts = 0;
 static const int MAX_RESTART_ATTEMPTS = 5;
+// Coordination token for restart admission; increment when admission is withdrawn.
+static atomic_uint g_restart_admission_epoch = 0;
 static const int RESTART_COOLDOWN_SECONDS = 30;
 
 // Health check thread variables
@@ -703,8 +705,17 @@ static bool restart_web_server(void) {
     usleep(500000);  // 500ms
 
     // Re-check restart admission after delay: shutdown/stop may have been requested meanwhile
+    unsigned int admission_epoch = atomic_load(&g_restart_admission_epoch);
     if (!g_health_thread_running || is_shutdown_initiated() || !g_server_needs_restart) {
+        // Withdraw admission so any in-flight restart attempt can observe revocation.
+        atomic_fetch_add(&g_restart_admission_epoch, 1);
         log_warn("Aborting web server restart: shutdown/stop requested during restart delay");
+        return false;
+    }
+
+    // Ensure admission wasn't revoked after the check but before start.
+    if (atomic_load(&g_restart_admission_epoch) != admission_epoch) {
+        log_warn("Aborting web server restart: restart admission revoked before start");
         return false;
     }
 
