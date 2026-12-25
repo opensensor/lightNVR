@@ -399,7 +399,10 @@ void fill_input_tensor(engine_impl *e, const uint8_t *lb_rgb)
         }
         case kTfLiteUInt8: {
             uint8_t *p = e->interpreter->typed_input_tensor<uint8_t>(0);
-            if (e->input_scale > 0.0f && std::fabs(e->input_scale - 1.0f/255.0f) > 1e-6) {
+            const bool identity_u8 = (e->input_scale > 0.0f) &&
+                                     (std::fabs(e->input_scale - 1.0f/255.0f) <= 1e-6) &&
+                                     (e->input_zp == 0);
+            if (!identity_u8) {
                 // Non-identity uint8 quantization. q = pixel/255/scale + zp
                 for (int i = 0; i < n; ++i) {
                     float v = lb_rgb[i] / 255.0f / e->input_scale + e->input_zp;
