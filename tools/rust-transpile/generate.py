@@ -69,23 +69,10 @@ def clang():
 def configure(build):
     # Always configure from scratch: cached find_* results from another host,
     # image or checkout path would silently change the translated bytes.
-    # Only clear CMake configuration state so native artifacts in this build
-    # tree are preserved across --check / regeneration runs.
-    build.mkdir(parents=True, exist_ok=True)
-    for p in (
-        build / "CMakeCache.txt",
-        build / "CMakeFiles",
-        build / "cmake_install.cmake",
-        build / "Makefile",
-        build / "build.ninja",
-        build / ".ninja_deps",
-        build / ".ninja_log",
-    ):
-        if p.is_dir():
-            shutil.rmtree(p, ignore_errors=True)
-        else:
-            p.unlink(missing_ok=True)
-    cmd = ["cmake", "-S", REPO, "-B", build, "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
+    # Reset CMake's cache and metadata without deleting native archives.
+    if build.resolve() == REPO.resolve():
+        raise ValueError("Use an out-of-source build directory")
+    cmd = ["cmake", "--fresh", "-S", REPO, "-B", build, "-DCMAKE_EXPORT_COMPILE_COMMANDS=ON",
            f"-DCMAKE_C_COMPILER={clang()}"]
     cxx = shutil.which(f"clang++-{PINS['clang_major']}") or shutil.which("clang++")
     if cxx:
