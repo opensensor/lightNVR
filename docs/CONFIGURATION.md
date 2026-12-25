@@ -510,8 +510,11 @@ Request: `POST <url>` with `Content-Type: application/json`:
 
 ```json
 {"id": "<stream name>", "detector_name": "<detector_name>",
- "detect": {"*": <threshold x 100>}, "data": "<base64 JPEG>"}
+ "detect": {"*": 50}, "data": "<base64 JPEG>"}
 ```
+
+`detect["*"]` uses the same 0-100 scale as `detection_threshold` (for example,
+`detection_threshold = 50` sends `"*": 50`).
 
 Response: the standard [DOODS2](https://github.com/snowzach/doods2) detect
 response. `top`/`left`/`bottom`/`right` are normalized 0-1 and `confidence` is
