@@ -1991,11 +1991,11 @@ static void *unified_detection_thread_func(void *arg) {
                 break;
 
             case UDT_STATE_CONNECTING:
-                log_info("[%s] State: CONNECTING (attempt %d)", stream_name, ctx->reconnect_attempt + 1);
+                log_info("[%s] State: CONNECTING (attempt %d)", stream_name, atomic_load(&ctx->reconnect_attempt) + 1);
 
                 if (connect_to_stream(ctx) == 0) {
                     state = UDT_STATE_BUFFERING;
-                    ctx->reconnect_attempt = 0;
+                    atomic_store(&ctx->reconnect_attempt, 0);
                     // Intentionally *not* resetting reconnect_delay_ms here.
                     // RTSP handshake success doesn't mean the stream is
                     // healthy (go2rtc proxies an unplugged camera just
@@ -2017,7 +2017,7 @@ static void *unified_detection_thread_func(void *arg) {
                     ctx->first_video_pts = AV_NOPTS_VALUE;
                     ctx->stream_is_live = false;
                 } else {
-                    ctx->reconnect_attempt++;
+                    atomic_fetch_add(&ctx->reconnect_attempt, 1);
                     atomic_fetch_add(&ctx->consecutive_failures, 1);
 
                     // Exponential backoff with shutdown check every 500ms
