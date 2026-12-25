@@ -10,7 +10,7 @@
  * pulled in: these definitions satisfy its public symbols too. */
 #include "../../src/video/unified_detection_thread.c"
 
-typedef enum { STALL_OPEN, STALL_PROBE, STALL_READ, EMPTY_READ, REPEATED_EOF, EMPTY_VIDEO, AUDIO_ONLY, DECODER_EOF, REAL_IO } stall_stage_t;
+typedef enum { STALL_OPEN, STALL_PROBE, STALL_READ, EMPTY_READ, REPEATED_EOF, EMPTY_VIDEO, AUDIO_ONLY, NO_FRAME, DECODER_EOF, REAL_IO } stall_stage_t;
 static stall_stage_t stage;
 static unified_detection_ctx_t *test_ctx;
 static int opens, reads, interrupted;
@@ -89,6 +89,12 @@ int __wrap_avformat_open_input(AVFormatContext **input, const char *url,
 int __wrap_avformat_find_stream_info(AVFormatContext *input, AVDictionary **opts) {
     if (stage == STALL_PROBE) return stall(input);
     int ret = __real_avformat_find_stream_info(input, opts);
+    if (ret >= 0 && stage == AUDIO_ONLY) {
+        AVStream *audio = avformat_new_stream(input, NULL);
+        if (!audio) return AVERROR(ENOMEM);
+        audio->codecpar->codec_type = AVMEDIA_TYPE_AUDIO;
+        audio->codecpar->codec_id = AV_CODEC_ID_PCM_MULAW;
+    }
     if (ret >= 0 && override_rates) {
         for (unsigned i = 0; i < input->nb_streams; i++) {
             if (input->streams[i]->codecpar->codec_type == AVMEDIA_TYPE_VIDEO) {
@@ -103,7 +109,7 @@ int __wrap_avformat_find_stream_info(AVFormatContext *input, AVDictionary **opts
 int __wrap_av_read_frame(AVFormatContext *input, AVPacket *pkt) {
     ++reads;
     if (stage == REPEATED_EOF) return AVERROR_EOF;
-    if (stage == EMPTY_VIDEO || stage == AUDIO_ONLY || stage == DECODER_EOF) {
+    if (stage == EMPTY_VIDEO || stage == AUDIO_ONLY || stage == NO_FRAME || stage == DECODER_EOF) {
         if (reads > 2) stop_readers();
         clock_offset += 6LL * AV_TIME_BASE;
         if (stage != EMPTY_VIDEO && av_new_packet(pkt, 1) < 0) return AVERROR(ENOMEM);
@@ -123,6 +129,8 @@ int __wrap_av_read_frame(AVFormatContext *input, AVPacket *pkt) {
 
 int __real_avcodec_send_packet(AVCodecContext *decoder, const AVPacket *pkt);
 int __wrap_avcodec_send_packet(AVCodecContext *decoder, const AVPacket *pkt) {
+    // Simulate accepted packets with no output in the decoder queue.
+    if (stage == NO_FRAME) return 0;
     if (stage == DECODER_EOF) return AVERROR_EOF;
     return __real_avcodec_send_packet(decoder, pkt);
 }
@@ -196,6 +204,17 @@ static void check_secondary_reconnect(stall_stage_t scenario, int expected_reads
 
 static void test_secondary_empty_video(void) { check_secondary_reconnect(EMPTY_VIDEO, 2); }
 static void test_secondary_audio_only(void) { check_secondary_reconnect(AUDIO_ONLY, 2); }
+static void test_secondary_no_decoded_frames(void) { check_secondary_reconnect(NO_FRAME, 2); }
+
+static void test_main_audio_does_not_extend_video_deadline(void) {
+    stage = AUDIO_ONLY;
+    unified_detection_thread_func(test_ctx);
+    TEST_ASSERT_EQUAL_INT(2, reads);
+    TEST_ASSERT_EQUAL_INT(2, opens);
+    // The first packet was valid audio. The second exceeded the video deadline.
+    TEST_ASSERT_EQUAL_UINT64(1, test_ctx->total_packets_processed);
+}
+
 static void test_secondary_decoder_eof(void) { check_secondary_reconnect(DECODER_EOF, 1); }
 
 static void test_secondary_backoff_survives_empty_connections(void) {
@@ -321,6 +340,8 @@ int main(void) {
     RUN_TEST(test_secondary_backoff_survives_empty_connections);
     RUN_TEST(test_secondary_empty_video);
     RUN_TEST(test_secondary_audio_only);
+    RUN_TEST(test_secondary_no_decoded_frames);
+    RUN_TEST(test_main_audio_does_not_extend_video_deadline);
     RUN_TEST(test_secondary_decoder_eof);
     RUN_TEST(test_probe_cancellation_is_not_reported_as_success);
     RUN_TEST(test_clock_fps_is_replaced_in_health_metrics);
