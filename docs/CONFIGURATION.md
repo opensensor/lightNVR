@@ -496,7 +496,7 @@ delegate = xnnpack
 
 - `enabled`: Enable the in-process engine (default: false)
 - `threads`: Interpreter threads (default: 1, range 1-16)
-- `delegate`: `xnnpack` (default), `gpu` (requires `-DLITERT_WITH_GPU=ON`) or `none`. Unknown values fall back to `xnnpack`.
+- `delegate`: `xnnpack` (default), `gpu` (requires `-DLITERT_WITH_GPU=ON`) or `none`. Unknown values run on CPU without a delegate.
 
 #### Stream-level API overrides
 
