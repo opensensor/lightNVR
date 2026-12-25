@@ -152,11 +152,10 @@ another PC. Pick one of these two.
 
 ### Option A — Mirrored networking (recommended)
 
-WSL's mirrored mode makes the VM share the host's network interfaces. This gets you LAN
-access from other devices on your network. Note that with the Podman network used in
-this guide, you should not assume multicast ONVIF discovery will work by default; this
-guide relies on the unicast sweep flow for adding cameras in both networking modes. It
-requires Windows 11 22H2 or higher.
+On Windows 11 22H2 or later, WSL's mirrored mode lets other devices on your LAN
+reach published ports when the firewall allows it. Podman's isolated container
+network can still block multicast discovery. Use the unicast sweep described in
+[Adding cameras](#7-adding-cameras) in both networking modes.
 
 Add to `%UserProfile%\.wslconfig`:
 
@@ -209,12 +208,11 @@ netsh interface portproxy add v4tov4 listenport=8080 listenaddress=$ListenAddres
 New-NetFirewallRule -DisplayName "LightNVR Web UI (Private LAN)" -Direction Inbound -Protocol TCP -LocalPort 8080 -Profile Private -RemoteAddress $TrustedSubnet -Action Allow
 ```
 
-For every additional **TCP** port you forward, add both a `netsh interface portproxy`
-entry **and** a matching `New-NetFirewallRule` (Private profile, `-RemoteAddress
-$TrustedSubnet`) for that same port (for example, TCP 8555). `portproxy` does **not**
-forward UDP, so it will not expose WebRTC UDP on 8555. If you need UDP/WebRTC
-reachability, use **Option A (mirrored networking)** instead (or another UDP-capable
-forwarding solution).
+For each additional TCP port, such as 8555, add a port proxy and a matching
+firewall rule. Give the rule a unique display name, keep the Private profile,
+and use `-RemoteAddress $TrustedSubnet`. The proxy forwards TCP only. For WebRTC
+over UDP on 8555, use mirrored networking or another UDP-capable solution.
+
 With NAT, **ONVIF auto-discovery by multicast will not work** — see
 [Adding cameras](#7-adding-cameras).
 
@@ -518,13 +516,28 @@ podman machine ssh podman-machine-default systemctl --user daemon-reload
 
 For the standalone container, run `podman stop lightnvr` and `podman rm lightnvr` instead.
 
-### Remove only LightNVR (keep Podman machine)
+### Remove only LightNVR
 
-Keep your recordings by default: do **not** remove `lightnvr-data` unless you intend to delete data.
+Keep the named volumes to preserve your configuration and recordings. Uncomment the command
+only if you also want to **delete both volumes and all recordings**.
 
 ```powershell
-# Optional: delete LightNVR config + recordings
-podman volume rm lightnvr-config lightnvr-data   # deletes recordings
+# podman volume rm lightnvr-config lightnvr-data
+```
+
+If you used port forwarding, open an elevated PowerShell and remove only the proxies you added in step 5.
+Use the same listen address you configured during setup.
+
+```powershell
+# Primary web UI proxy (example address from setup)
+netsh interface portproxy delete v4tov4 listenport=8080 listenaddress=192.168.1.10
+
+# Remove any additional TCP proxies you added
+# netsh interface portproxy delete v4tov4 listenport=8554 listenaddress=192.168.1.10
+# netsh interface portproxy delete v4tov4 listenport=8555 listenaddress=192.168.1.10
+
+# Remove the web UI rule. Repeat with the names of any additional rules you created.
+Remove-NetFirewallRule -DisplayName "LightNVR Web UI (Private LAN)"
 ```
 
 ### Optional: remove Podman completely (destructive)
@@ -536,21 +549,6 @@ volumes in that machine (including unrelated workloads), even if you skipped vol
 podman machine stop
 podman machine rm podman-machine-default
 winget uninstall RedHat.Podman
-```
-
-In an elevated PowerShell, remove only the proxies you added in step 5.
-Use the same listen address you configured during setup.
-
-```powershell
-# Primary web UI proxy (example address from setup)
-netsh interface portproxy delete v4tov4 listenport=8080 listenaddress=192.168.1.10
-
-# Remove any additional TCP proxies you added
-# netsh interface portproxy delete v4tov4 listenport=8554 listenaddress=192.168.1.10
-# netsh interface portproxy delete v4tov4 listenport=8555 listenaddress=192.168.1.10
-
-# Remove the firewall rule created for the proxy ports
-Remove-NetFirewallRule -DisplayName "LightNVR Web UI (Private LAN)"
 ```
 
 ---
