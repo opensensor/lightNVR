@@ -190,17 +190,8 @@ DelegateChoice make_delegate(const char *requested) {
 #endif
     }
     if (strcmp(requested, "gpu") == 0) {
-#ifdef HAVE_LITERT_GPU
-        TfLiteGpuDelegateOptionsV2 opts = TfLiteGpuDelegateOptionsV2Default();
-        opts.inference_priority1 = TFLITE_GPU_INFERENCE_PRIORITY_MIN_LATENCY;
-        TfLiteDelegate *d = TfLiteGpuDelegateV2Create(&opts);
-        if (d) return {d, &TfLiteGpuDelegateV2Delete, "gpu"};
-        log_warn("LiteRT: GPU delegate create failed; falling back to CPU");
+        log_warn("LiteRT: delegate=gpu requested but disabled in shared-thread mode; using CPU");
         return empty;
-#else
-        log_warn("LiteRT: delegate=gpu requested but not compiled in; using CPU");
-        return empty;
-#endif
     }
     if (strcmp(requested, "none") == 0) return empty;
     log_warn("LiteRT: unknown delegate '%s'; using CPU", requested);
