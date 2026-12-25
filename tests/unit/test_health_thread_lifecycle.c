@@ -8,6 +8,7 @@ static pthread_mutex_t probe_mutex = PTHREAD_MUTEX_INITIALIZER;
 static pthread_cond_t probe_cond = PTHREAD_COND_INITIALIZER;
 static bool probe_entered, release_probe, interval_entered;
 static bool restart_delay_entered, release_restart, listener_started, restart_interval_entered;
+static bool sleep_wait_call_started;
 static bool fail_create, fast_stop;
 static unsigned creates, joins;
 static atomic_int server_restarts;
@@ -63,10 +64,14 @@ void __wrap_interruptible_sleep_wait(interruptible_sleep_t *sleep, int seconds) 
         seconds = 3600;
         restart_interval_entered = true;
     }
-    interval_entered = true;
+    sleep_wait_call_started = true;
     pthread_cond_broadcast(&probe_cond);
     pthread_mutex_unlock(&probe_mutex);
     __real_interruptible_sleep_wait(sleep, seconds);
+    pthread_mutex_lock(&probe_mutex);
+    interval_entered = true;
+    pthread_cond_broadcast(&probe_cond);
+    pthread_mutex_unlock(&probe_mutex);
 }
 CURLcode __wrap_curl_easy_perform(CURL *curl) {
     (void)curl;
