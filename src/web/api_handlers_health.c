@@ -49,7 +49,6 @@ static bool is_web_server_thread_running(void);
 static bool restart_web_server(void);
 
 // Global variables for health check
-static atomic_long g_last_health_check = 0;
 static atomic_bool g_is_healthy = true;
 static atomic_int g_failed_health_checks = 0;
 static atomic_int g_total_requests = 0;
@@ -184,8 +183,6 @@ static bool perform_health_check(void) {
             log_debug("Health check succeeded with response: %s", chunk.memory);
             success = true;
 
-            // Update last health check time
-            g_last_health_check = time(NULL);
             g_is_healthy = true;
             g_failed_health_checks = 0;
         } else {
@@ -261,7 +258,6 @@ void handle_get_health(const http_request_t *req, http_response_t *res) {
     log_info("Handling GET /api/health request");
 
     // Update last health check time
-    atomic_store(&g_last_health_check, (long)time(NULL));
 
     // Check for ?sparklines=true query parameter
     char sparklines_param[8] = {0};
@@ -784,7 +780,6 @@ void init_health_check_system(void) {
         return;
     }
     g_start_time = time(NULL);
-    g_last_health_check = g_start_time;
     g_is_healthy = true;
     g_failed_health_checks = 0;
     g_total_requests = 0;
