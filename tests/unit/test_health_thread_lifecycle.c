@@ -17,6 +17,9 @@ int __wrap_http_server_start(http_server_handle_t server) {
     server_restarts++;
     set_web_server_thread_id(pthread_self());
     pthread_mutex_lock(&probe_mutex);
+    // Park the worker on its next interval instead of spinning on failed
+    // probes or blocking inside curl while the test tries to join it.
+    interval_entered = false;
     listener_started = true;
     pthread_cond_broadcast(&probe_cond);
     pthread_mutex_unlock(&probe_mutex);
@@ -57,6 +60,7 @@ int __wrap_usleep(useconds_t duration) {
 void __real_interruptible_sleep_wait(interruptible_sleep_t *sleep, int seconds);
 void __wrap_interruptible_sleep_wait(interruptible_sleep_t *sleep, int seconds) {
     pthread_mutex_lock(&probe_mutex);
+    if (listener_started) seconds = 3600;
     interval_entered = true;
     pthread_cond_broadcast(&probe_cond);
     pthread_mutex_unlock(&probe_mutex);
@@ -194,18 +198,12 @@ static void test_failed_probe_restarts_stopped_listener(void) {
     set_web_server_thread_id(pthread_self());
     mark_web_server_thread_stopped();
     g_health_check_interval = 0;
-    release_probe = true;
-    release_restart = true;
+    release_probe = release_restart = true;
     start_health_check_thread();
     wait_for_worker(&listener_started);
-    pthread_mutex_lock(&probe_mutex);
-    release_probe = false;
-    pthread_mutex_unlock(&probe_mutex);
+    wait_for_worker(&interval_entered);
     stop_health_check_thread();
-    pthread_mutex_lock(&probe_mutex);
-    release_probe = true;
-    pthread_cond_broadcast(&probe_cond);
-    pthread_mutex_unlock(&probe_mutex);
+    TEST_ASSERT_EQUAL_UINT(1, joins);
     TEST_ASSERT_EQUAL_INT(2, server_restarts);  // One stop and one start.
     TEST_ASSERT_FALSE(check_server_restart_needed());
 }
