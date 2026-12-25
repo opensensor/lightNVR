@@ -314,20 +314,17 @@ int mp4_writer_close(mp4_writer_t *writer) {
                      (long)end_time);
         }
 
-        int metadata_updated =
+        int metadata_ret =
             update_recording_metadata(writer->current_recording_id, end_time, size_bytes, true);
-        if (metadata_updated > 0) {
+        if (metadata_ret == 0) {
             log_info("Marked recording (ID: %llu) as complete (dur=%.1fs, size=%llu bytes)",
                      (unsigned long long)writer->current_recording_id, dur >= 0 ? dur : 0.0,
                      (unsigned long long)size_bytes);
             update_stream_storage_cache_add_recording(writer->stream_name, size_bytes);
         } else {
             log_error("Failed to mark recording (ID: %llu) complete; update result=%d",
-                      (unsigned long long)writer->current_recording_id, metadata_updated);
-            recording_io_report_failure(RECORDING_IO_RESOURCE_RECORDING,
-                                        RECORDING_IO_OPERATION_DATABASE,
-                                        metadata_updated);
-            if (status == 0) status = -1;
+                      (unsigned long long)writer->current_recording_id, metadata_ret);
+            status = metadata_ret;
         }
     }
 
