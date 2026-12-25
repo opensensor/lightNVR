@@ -514,11 +514,21 @@ podman machine ssh podman-machine-default systemctl --user daemon-reload
 
 For the standalone container, run `podman stop lightnvr` and `podman rm lightnvr` instead.
 
-Only remove the volumes if you want to delete the configuration and recordings.
-Removing the entire Podman machine also deletes any other containers and volumes in it.
+### Remove only LightNVR (keep Podman machine)
+
+Keep your recordings by default: do **not** remove `lightnvr-data` unless you intend to delete data.
 
 ```powershell
+# Optional: delete LightNVR config + recordings
 podman volume rm lightnvr-config lightnvr-data   # deletes recordings
+```
+
+### Optional: remove Podman completely (destructive)
+
+**Back up any data you need first.** Removing the Podman machine deletes all containers and
+volumes in that machine (including unrelated workloads), even if you skipped volume removal above.
+
+```powershell
 podman machine stop
 podman machine rm podman-machine-default
 winget uninstall RedHat.Podman
