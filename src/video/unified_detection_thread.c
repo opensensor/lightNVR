@@ -2410,13 +2410,18 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
     // phantom detection-less recording.
     if (atomic_load(&ctx->detection_stream_connected)) {
         bool detected = false;
-        if (atomic_exchange(&ctx->detection_stream_result, 0)) {
-            detection_result_t result;
-            time_t result_ts;
-            pthread_mutex_lock(&ctx->detection_stream_result_mutex);
+        detection_result_t result;
+        time_t result_ts = 0;
+        bool have_result = false;
+        pthread_mutex_lock(&ctx->detection_stream_result_mutex);
+        if (ctx->detection_stream_result) {
             result = ctx->detection_stream_pending;
             result_ts = ctx->detection_stream_pending_ts;
-            pthread_mutex_unlock(&ctx->detection_stream_result_mutex);
+            ctx->detection_stream_result = 0;
+            have_result = true;
+        }
+        pthread_mutex_unlock(&ctx->detection_stream_result_mutex);
+        if (have_result) {
             log_info("[%s] Detection stream result: %d detection(s)",
                      ctx->stream_name, result.count);
             /* Stamp the DB write with the producer's detection time (when the
