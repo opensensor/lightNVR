@@ -2549,7 +2549,7 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
                 if (!ctx->mp4_writer->is_initialized && is_video && is_keyframe) {
                     int init_ret = mp4_writer_initialize(ctx->mp4_writer, pkt, input_stream);
                     if (init_ret < 0) {
-                        log_error("[%s] Failed to initialize MP4 writer during live recording", ctx->stream_name);
+                        return abort_detection_recording(ctx, init_ret);
                     } else {
                         log_info("[%s] MP4 writer initialized during live recording", ctx->stream_name);
                     }
