@@ -472,7 +472,7 @@ delegate = xnnpack
 - `threads`: Interpreter threads (default: 1, range 1-16)
 - `delegate`: `xnnpack` (default), `gpu` (requires `-DLITERT_WITH_GPU=ON`) or `none`. Unknown values fall back to `xnnpack`.
 
-### API Detection Settings
+#### Stream-level API overrides
 
 A stream whose only detection engine is an `api` engine may override `format`,
 `backend` and `detector_name` in that engine's `config` object via
