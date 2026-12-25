@@ -254,6 +254,14 @@ RUN if [ "$TARGETARCH/$TARGETVARIANT" = "arm/v7" ]; then \
       /opt/host-tools/bin/flatc --version; \
     fi
 
+# Fetch LiteRT's pinned TensorFlow headers before copying application sources.
+# Each retry reuses only files that pass the upstream SHA-256 checks.
+RUN cd /tmp/tflite-cmake && \
+    for delay in 0 2 5 10; do \
+      sleep "$delay"; \
+      cmake -P modules/Findtensorflow_headers.cmake && exit 0; \
+    done; exit 1
+
 # Copy current directory contents into container
 WORKDIR /opt
 COPY . .
@@ -337,8 +345,9 @@ RUN --mount=type=secret,id=sentry_auth_token,env=SENTRY_AUTH_TOKEN echo "Buildin
 # Clean any existing build files and build the application with go2rtc support
 RUN mkdir -p /etc/lightnvr /var/lib/lightnvr/data /var/log/lightnvr /var/run/lightnvr && \
     chmod -R 777 /var/lib/lightnvr /var/log/lightnvr /var/run/lightnvr && \
-    # Clean any existing build files
-    rm -rf build/ && \
+    # Seed LiteRT's download directory. Configure rechecks every hash.
+    rm -rf build/ && mkdir -p build/Release && \
+    cp -R /tmp/tflite-cmake/tensorflow_headers build/Release/ && \
     # Determine architecture-specific pkgconfig path
     case "$TARGETARCH/$TARGETVARIANT" in \
         amd64/) PKG_CONFIG_ARCH_PATH="/usr/lib/x86_64-linux-gnu/pkgconfig"; PKG_CONFIG_SYSROOT=""; TOOLCHAIN_FILE="" ;; \
