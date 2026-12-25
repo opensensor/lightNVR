@@ -2071,6 +2071,13 @@ static void *unified_detection_thread_func(void *arg) {
                     }
                 }
 
+                // Keep a monotonic inactivity deadline across empty reads/errors.
+                // Renew only after processing a non-empty media packet.
+                static __thread int64_t media_inactivity_deadline_us = 0;
+                if (media_inactivity_deadline_us == 0) {
+                    media_inactivity_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
+                }
+
                 // A wall-clock check after av_read_frame cannot interrupt a
                 // stalled read. Arm a monotonic deadline before entering FFmpeg.
                 ctx->input_io_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
@@ -2081,6 +2088,7 @@ static void *unified_detection_thread_func(void *arg) {
                 // backoff path as read errors, even if FFmpeg never blocks.
                 if (read_ret >= 0 && !read_timed_out && pkt->size > 0) {
                     atomic_store(&ctx->last_packet_time, (int_fast64_t)time(NULL));
+                    media_inactivity_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
                     if (!saw_real_packets) {
                         saw_real_packets = 1;
                         reconnect_delay_ms = BASE_RECONNECT_DELAY_MS;
@@ -2097,8 +2105,9 @@ static void *unified_detection_thread_func(void *arg) {
                     // Read error or empty packet: check for media inactivity.
                     time_t now = time(NULL);
                     time_t last = atomic_load(&ctx->last_packet_time);
+                    bool monotonic_inactive = av_gettime_relative() >= media_inactivity_deadline_us;
 
-                    if (read_timed_out || now - last >= MAX_PACKET_TIMEOUT_SEC) {
+                    if (read_timed_out || monotonic_inactive || now - last >= MAX_PACKET_TIMEOUT_SEC) {
                         if (!saw_real_packets) {
                             // Handshake succeeded but no real media packets
                             // ever arrived. Treat as a soft connection
@@ -2124,6 +2133,7 @@ static void *unified_detection_thread_func(void *arg) {
                             log_warn("[%s] %s, reconnecting", stream_name,
                                      read_timed_out ? "I/O deadline exceeded" : "Packet timeout");
                         }
+                        media_inactivity_deadline_us = 0;
                         disconnect_from_stream(ctx);
                         state = UDT_STATE_RECONNECTING;
                     } else {
