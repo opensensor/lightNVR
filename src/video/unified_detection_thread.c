@@ -2923,11 +2923,11 @@ static int flush_prebuffer_to_recording(unified_detection_ctx_t *ctx) {
     if (flushed >= 0) {
         log_info("[%s] Flushed %d packets to recording (%d written starting from keyframe)",
                  ctx->stream_name, flushed, flush_ctx.packets_written);
+        return 0;
     } else {
         log_warn("[%s] Failed to flush pre-buffer", ctx->stream_name);
+        return flushed;
     }
-
-    return 0;
 }
 
 /**
