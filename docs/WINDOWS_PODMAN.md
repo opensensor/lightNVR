@@ -207,10 +207,12 @@ netsh interface portproxy add v4tov4 listenport=8080 listenaddress=$ListenAddres
 New-NetFirewallRule -DisplayName "LightNVR Web UI (Private LAN)" -Direction Inbound -Protocol TCP -LocalPort 8080 -Profile Private -RemoteAddress $TrustedSubnet -Action Allow
 ```
 
-Repeat `netsh interface portproxy` only for other **TCP** ports you need (for example,
-RTSP on 8554 and TCP 8555). `portproxy` does **not** forward UDP, so it will not expose
-WebRTC UDP on 8555. If you need UDP/WebRTC reachability, use **Option A (mirrored
-networking)** instead (or another UDP-capable forwarding solution).
+For every additional **TCP** port you forward, add both a `netsh interface portproxy`
+entry **and** a matching `New-NetFirewallRule` (Private profile, `-RemoteAddress
+$TrustedSubnet`) for that same port (for example, TCP 8555). `portproxy` does **not**
+forward UDP, so it will not expose WebRTC UDP on 8555. If you need UDP/WebRTC
+reachability, use **Option A (mirrored networking)** instead (or another UDP-capable
+forwarding solution).
 With NAT, **ONVIF auto-discovery by multicast will not work** — see
 [Adding cameras](#7-adding-cameras).
 
