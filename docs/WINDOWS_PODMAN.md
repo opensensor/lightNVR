@@ -463,7 +463,7 @@ podman machine cp podman-machine-default:~/lightnvr-database.tar "lightnvr-datab
 **Standalone container.** Use PowerShell with a fresh backup directory.
 
 ```powershell
-$Backup = New-Item -ErrorAction Stop -ItemType Directory -Path "C:\lightnvr-backup-$(Get-Date -Format yyyyMMdd-HHmmss)"
+$Backup = New-Item -ErrorAction Stop -ItemType Directory -Path (Join-Path $HOME "lightnvr-backup-$(Get-Date -Format yyyyMMdd-HHmmss)")
 podman stop lightnvr
 if ($LASTEXITCODE -eq 0) {
     try {
