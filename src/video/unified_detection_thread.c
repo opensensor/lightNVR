@@ -111,6 +111,8 @@ static const int   DEFAULT_MOTION_COOLDOWN_SECS = 3;  // Seconds between success
 static unified_detection_ctx_t *detection_contexts[MAX_UNIFIED_DETECTION_THREADS] = {0};
 static pthread_mutex_t contexts_mutex = PTHREAD_MUTEX_INITIALIZER;
 static bool system_initialized = false;
+static bool shutdown_pending = false;  // Protected by contexts_mutex.
+static bool pool_cleanup_deferred = false;
 
 // Forward declarations
 static void *unified_detection_thread_func(void *arg);
@@ -480,12 +482,12 @@ static void extract_onvif_base_url(const char *stream_url, int onvif_port, char 
  * Initialize the unified detection thread system
  */
 int init_unified_detection_system(void) {
-    if (system_initialized) {
-        log_warn("Unified detection system already initialized");
-        return 0;
-    }
-
     pthread_mutex_lock(&contexts_mutex);
+    if (system_initialized) {
+        int result = shutdown_pending ? -1 : 0;
+        pthread_mutex_unlock(&contexts_mutex);
+        return result;
+    }
 
     // Clear all context slots
     memset(detection_contexts, 0, sizeof(detection_contexts));
@@ -509,7 +511,9 @@ int init_unified_detection_system(void) {
  * Shutdown the unified detection thread system
  */
 void shutdown_unified_detection_system(void) {
-    if (!system_initialized) {
+    pthread_mutex_lock(&contexts_mutex);
+    if (!system_initialized || shutdown_pending) {
+        pthread_mutex_unlock(&contexts_mutex);
         return;
     }
 
@@ -518,7 +522,7 @@ void shutdown_unified_detection_system(void) {
     // First pass: Signal all threads to stop (without holding the lock for long)
     int already_stopped_count = 0;
     int threads_to_stop = 0;
-    pthread_mutex_lock(&contexts_mutex);
+    shutdown_pending = true;
     for (int i = 0; i < MAX_UNIFIED_DETECTION_THREADS; i++) {
         if (detection_contexts[i]) {
             unified_detection_ctx_t *ctx = detection_contexts[i];
@@ -587,6 +591,14 @@ void shutdown_unified_detection_system(void) {
         if (detection_contexts[i]) {
             unified_detection_ctx_t *ctx = detection_contexts[i];
 
+            // A detached worker can still own its buffer, writer and helper
+            // threads after the deadline. Leave all of them to its exit path.
+            if (atomic_load(&ctx->state) != UDT_STATE_STOPPED) {
+                pool_cleanup_deferred = true;
+                log_warn("Deferring cleanup until %s exits", ctx->stream_name);
+                continue;
+            }
+
             log_info("Cleaning up unified detection context for %s", ctx->stream_name);
 
             // Stop the ONVIF detection thread before freeing ctx.
@@ -613,25 +625,20 @@ void shutdown_unified_detection_system(void) {
             }
             unload_runtime_models(ctx);
 
-            // Only destroy mutexes and free context if thread has stopped
-            if (atomic_load(&ctx->state) == UDT_STATE_STOPPED) {
-                pthread_mutex_destroy(&ctx->mutex);
-                pthread_mutex_destroy(&ctx->detection_stream_result_mutex);
-                free(ctx);
-                detection_contexts[i] = NULL;
-            } else {
-                log_warn("Deferring context free for %s - thread may still be running", ctx->stream_name);
-            }
+            pthread_mutex_destroy(&ctx->mutex);
+            pthread_mutex_destroy(&ctx->detection_stream_result_mutex);
+            free(ctx);
+            detection_contexts[i] = NULL;
         }
     }
 
-    // Cleanup packet buffer pool
-    cleanup_packet_buffer_pool();
-
-    system_initialized = false;
+    if (!pool_cleanup_deferred) {
+        cleanup_packet_buffer_pool();
+        system_initialized = false;
+        shutdown_pending = false;
+        log_info("Unified detection system shutdown complete");
+    }
     pthread_mutex_unlock(&contexts_mutex);
-
-    log_info("Unified detection system shutdown complete");
 }
 
 /**
@@ -1121,8 +1128,8 @@ static void *detection_stream_thread_func(void *arg) {
                         pthread_mutex_lock(&ctx->detection_stream_result_mutex);
                         ctx->detection_stream_pending = result;
                         ctx->detection_stream_pending_ts = now;
-                        pthread_mutex_unlock(&ctx->detection_stream_result_mutex);
                         atomic_store(&ctx->detection_stream_result, 1);
+                        pthread_mutex_unlock(&ctx->detection_stream_result_mutex);
                     }
                 }
                 av_frame_unref(frame);
@@ -1223,12 +1230,12 @@ int start_unified_detection_thread(const char *stream_name, const char *model_pa
         return -1;
     }
 
-    if (!system_initialized) {
-        log_error("Unified detection system not initialized");
+    pthread_mutex_lock(&contexts_mutex);
+    if (!system_initialized || shutdown_pending) {
+        pthread_mutex_unlock(&contexts_mutex);
+        log_error("Unified detection system unavailable");
         return -1;
     }
-
-    pthread_mutex_lock(&contexts_mutex);
 
     // Check if already running
     unified_detection_ctx_t *existing = find_context_by_name(stream_name);
@@ -1461,11 +1468,10 @@ int start_unified_detection_thread(const char *stream_name, const char *model_pa
         return -1;
     }
 
-    pthread_mutex_unlock(&contexts_mutex);
-
     log_info("Started unified detection thread for stream %s (model=%s, threshold=%.2f, interval=%d, pre-buffer=%ds, post-buffer=%ds, segment=%ds)",
              stream_name, ctx->model_path, ctx->detection_threshold, ctx->detection_interval,
              ctx->pre_buffer_seconds, ctx->post_buffer_seconds, ctx->segment_duration);
+    pthread_mutex_unlock(&contexts_mutex);
 
     return 0;
 }
@@ -1955,10 +1961,7 @@ static void *unified_detection_thread_func(void *arg) {
 
     if (!pkt || !frame) {
         log_error("[%s] Failed to allocate packet/frame", stream_name);
-        if (pkt) av_packet_free(&pkt);
-        if (frame) av_frame_free(&frame);
-        atomic_store(&ctx->state, UDT_STATE_STOPPED);
-        return NULL;
+        atomic_store(&ctx->running, 0);
     }
 
     // Main loop
@@ -2131,15 +2134,8 @@ static void *unified_detection_thread_func(void *arg) {
             case UDT_STATE_STOPPING:
                 log_info("[%s] State: STOPPING", stream_name);
 
-                // Close recording if active
-                if (ctx->mp4_writer) {
-                    udt_stop_recording(ctx);
-                }
-
-                // Disconnect
-                disconnect_from_stream(ctx);
-
-                state = UDT_STATE_STOPPED;
+                // Leave STOPPING visible until all thread-local cleanup is done.
+                atomic_store(&ctx->running, 0);
                 break;
 
             case UDT_STATE_STOPPED:
@@ -2185,30 +2181,31 @@ static void *unified_detection_thread_func(void *arg) {
     av_frame_free(&frame);
     unload_runtime_models(ctx);
 
+    // Retire the detached worker under the registry lock. The shutdown
+    // pass must never see STOPPED while the worker still uses its context.
+    pthread_mutex_lock(&contexts_mutex);
     atomic_store(&ctx->state, UDT_STATE_STOPPED);
-    log_info("[%s] Unified detection thread exiting", stream_name);
-
-    // During shutdown, the shutdown_unified_detection_system() will clean up
-    // During normal operation (stream disabled), we clean up here
-    if (!is_shutdown_initiated()) {
-        // Remove from contexts array
-        pthread_mutex_lock(&contexts_mutex);
-        for (int i = 0; i < MAX_UNIFIED_DETECTION_THREADS; i++) {
-            if (detection_contexts[i] == ctx) {
-                // Clean up resources
-                if (ctx->packet_buffer) {
-                    destroy_packet_buffer(ctx->packet_buffer);
-                }
-                pthread_mutex_destroy(&ctx->detection_stream_result_mutex);
-                pthread_mutex_destroy(&ctx->mutex);
-                free(ctx);
-                detection_contexts[i] = NULL;
-                break;
-            }
-        }
-        pthread_mutex_unlock(&contexts_mutex);
+    if (detection_contexts[ctx->slot_idx] == ctx) {
+        detection_contexts[ctx->slot_idx] = NULL;
+        if (ctx->packet_buffer) destroy_packet_buffer(ctx->packet_buffer);
+        pthread_mutex_destroy(&ctx->detection_stream_result_mutex);
+        pthread_mutex_destroy(&ctx->mutex);
+        free(ctx);
     }
-    // During shutdown, just exit - shutdown handler will clean up
+    if (pool_cleanup_deferred) {
+        bool last = true;
+        for (int i = 0; i < MAX_UNIFIED_DETECTION_THREADS; i++) {
+            if (detection_contexts[i]) last = false;
+        }
+        if (last) {
+            cleanup_packet_buffer_pool();
+            pool_cleanup_deferred = false;
+            shutdown_pending = false;
+            system_initialized = false;
+        }
+    }
+    pthread_mutex_unlock(&contexts_mutex);
+    log_info("[%s] Unified detection thread exiting", stream_name);
 
     return NULL;
 }
@@ -2439,16 +2436,17 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
 
     // If recording, write packet to MP4
     if (current_state == UDT_STATE_RECORDING || current_state == UDT_STATE_POST_BUFFER) {
-        // Enforce segment rotation for long-running active detections.
-        // Keep RECORDING state active, but close/reopen the writer at configured segment_duration.
-        if (current_state == UDT_STATE_RECORDING && g_config.segment_duration > 0 &&
-            ctx->recording_start_time > 0 &&
-            (now - ctx->recording_start_time) >= g_config.segment_duration) {
-            log_info("[%s] Segment duration reached (%d s), rotating detection recording",
-                     ctx->stream_name, g_config.segment_duration);
-            udt_stop_recording(ctx);
-            if (udt_start_recording(ctx, now) < 0) {
-                log_error("[%s] Failed to start rotated detection recording segment", ctx->stream_name);
+        // Start the next segment on a decodable frame. The normal write
+        // below supplies its first packet without replaying the pre-buffer.
+        if (current_state == UDT_STATE_RECORDING && is_keyframe &&
+            ctx->mp4_writer && ctx->mp4_writer->is_initialized &&
+            ctx->segment_duration > 0 &&
+            difftime(now, ctx->mp4_writer->creation_time) >= ctx->segment_duration) {
+            if (udt_stop_recording(ctx) < 0)
+                log_warn("[%s] Previous detection segment failed to finalize", ctx->stream_name);
+            if (udt_start_recording(ctx) < 0) {
+                atomic_store(&ctx->state, UDT_STATE_BUFFERING);
+                return -1;
             }
         }
 
@@ -2491,7 +2489,7 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
         // (UDT_STATE_POST_BUFFER → post_buffer_end_time expiry → udt_stop_recording).
         // A hard max_duration = pre+post cap was removed because it terminated recordings
         // while motion was still active, producing split clips instead of one coherent file.
-        // For very long events, segment_duration (default 900s) is enforced via writer rotation.
+        // Long events rotate at the first keyframe after segment_duration.
     }
 
     // --- External motion trigger (e.g. ONVIF event forwarded from a master stream) ---

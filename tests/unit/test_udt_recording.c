@@ -376,6 +376,33 @@ static void assert_no_completion(uint64_t id) {
     TEST_ASSERT_EQUAL_INT64(0, atomic_load(&snapshot.last_completed_segment_ts));
 }
 
+static void test_active_clip_rotates_on_keyframe(void) {
+    uint64_t first = start_test_clip();
+    ctx->mp4_writer->creation_time = time(NULL) - ctx->segment_duration;
+    feed(1);
+    TEST_ASSERT_EQUAL_UINT64(first, atomic_load(&ctx->current_recording_id));
+    feed_keyframe();
+    uint64_t second = atomic_load(&ctx->current_recording_id);
+    TEST_ASSERT_NOT_EQUAL_UINT64(0, second);
+    TEST_ASSERT_NOT_EQUAL_UINT64(first, second);
+    TEST_ASSERT_EQUAL_INT(UDT_STATE_RECORDING, state());
+    assert_complete_recording(first, 1);
+    feed(10);
+    TEST_ASSERT_EQUAL_INT(0, udt_stop_recording(ctx));
+    assert_complete_recording(second, 1);
+}
+
+static void test_main_detection_revives_post_buffer(void) {
+    uint64_t id = start_test_clip();
+    atomic_store(&ctx->state, UDT_STATE_POST_BUFFER);
+    atomic_store(&ctx->post_buffer_end_time, time(NULL) + 30);
+    atomic_store(&ctx->onvif_motion_detected, 1);
+    atomic_store(&ctx->last_detection_check_time, 0);
+    feed_keyframe();
+    TEST_ASSERT_EQUAL_INT(UDT_STATE_RECORDING, state());
+    TEST_ASSERT_EQUAL_UINT64(id, atomic_load(&ctx->current_recording_id));
+}
+
 static void test_completed_size_includes_muxer_flush(void) {
     uint64_t id = start_test_clip();
     char path[PATH_MAX];
@@ -657,6 +684,32 @@ static void test_registry_status_api(void) {
     TEST_ASSERT_EQUAL_INT(UDT_STATE_STOPPING, get_unified_detection_state(STREAM));
     TEST_ASSERT_FALSE(is_unified_detection_running(STREAM));
     TEST_ASSERT_EQUAL_INT(0, init_unified_detection_system());   /* already initialised */
+}
+
+/* Hold a worker at STOPPING until the shutdown deadline passes, then
+ * run its exit path synchronously to verify the last owner releases the pool. */
+static void test_shutdown_defers_live_worker_resources(void) {
+    unified_detection_ctx_t *late = calloc(1, sizeof(*late));
+    TEST_ASSERT_NOT_NULL(late);
+    safe_strcpy(late->stream_name, "late-worker", sizeof(late->stream_name), 0);
+    pthread_mutex_init(&late->mutex, NULL);
+    pthread_mutex_init(&late->detection_stream_result_mutex, NULL);
+    late->packet_buffer = create_packet_buffer(late->stream_name, 5, BUFFER_MODE_MEMORY);
+    TEST_ASSERT_NOT_NULL(late->packet_buffer);
+    int slot = find_empty_slot();
+    TEST_ASSERT_GREATER_OR_EQUAL_INT(0, slot);
+    late->slot_idx = slot;
+    atomic_store(&late->state, UDT_STATE_STOPPING);
+    detection_contexts[slot] = late;
+
+    shutdown_unified_detection_system();
+    TEST_ASSERT_EQUAL_PTR(late, detection_contexts[slot]);
+    TEST_ASSERT_TRUE(late->packet_buffer->active);
+    TEST_ASSERT_EQUAL_INT(-1, init_unified_detection_system());
+    unified_detection_thread_func(late);
+    TEST_ASSERT_NULL(detection_contexts[slot]);
+    TEST_ASSERT_FALSE(system_initialized);
+    TEST_ASSERT_EQUAL_INT(0, init_unified_detection_system());
 }
 
 /* Shutdown frees every registered context, closing a writer the thread left
@@ -1008,6 +1061,8 @@ int main(void) {
     RUN_TEST(test_onvif_follows_late_continuous_writer);
     RUN_TEST(test_detection_records_pcm_audio_with_voice_enhancement);
     RUN_TEST(test_external_trigger_cycle);
+    RUN_TEST(test_active_clip_rotates_on_keyframe);
+    RUN_TEST(test_main_detection_revives_post_buffer);
     RUN_TEST(test_completed_size_includes_muxer_flush);
     RUN_TEST(test_writer_close_uses_catalog_start_and_media_duration);
     RUN_TEST(test_failed_output_is_not_complete);
@@ -1026,6 +1081,7 @@ int main(void) {
     RUN_TEST(test_registry_status_api);
     RUN_TEST(test_thread_lifecycle_reads_local_source);
     RUN_TEST(test_shutdown_cleans_up_stopped_contexts);
+    RUN_TEST(test_shutdown_defers_live_worker_resources);
     RUN_TEST(test_detection_url_requests_audio_when_recording_it);
     RUN_TEST(test_detection_url_is_video_only_without_record_audio);
     RUN_TEST(test_detection_url_is_video_only_under_audio_policy);

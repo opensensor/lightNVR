@@ -193,7 +193,7 @@ typedef struct {
     // Producer → consumer protocol (single-slot, overwrite semantics):
     //   1. Thread detects → writes result to detection_stream_pending (mutex)
     //                     → sets detection_stream_result = 1 (atomic)
-    //   2. process_packet reads result via atomic_exchange(0) + mutex
+    //   2. process_packet copies the result and clears its flag under the same mutex
     //                     → calls report_detections + handle_recording_state
     //
     // detection_stream_connected is set to 1 only once the stream is
