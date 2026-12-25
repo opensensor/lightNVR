@@ -645,6 +645,7 @@ target_compile_definitions(test_detection_io_recovery PRIVATE
     TEST_RECORDING_PATH="${CMAKE_SOURCE_DIR}/tests/integration/fixtures/recording.mp4"
 )
 target_link_options(test_detection_io_recovery PRIVATE
+    "-Wl,--wrap=av_usleep"
     "-Wl,--wrap=avcodec_send_packet"
     "-Wl,--wrap=avformat_open_input" "-Wl,--wrap=avformat_find_stream_info"
     "-Wl,--wrap=av_read_frame" "-Wl,--wrap=av_gettime_relative"

@@ -1085,9 +1085,6 @@ static void *detection_stream_thread_func(void *arg) {
                      ctx->stream_name);
         }
 
-        // Reset backoff only after this connection shows useful video progress.
-        bool backoff_reset_for_this_connection = false;
-
         // Keep one deadline across empty and non-video reads. Start a fresh
         // window after processing video so inference time does not count as I/O.
         int64_t video_deadline_us = 0;
@@ -1133,6 +1130,8 @@ static void *detection_stream_thread_func(void *arg) {
             if (send_err < 0) continue;
 
             while (avcodec_receive_frame(dec_ctx, frame) == 0) {
+                // A successful handshake alone does not prove the source works.
+                reconnect_delay_ms = BASE_RECONNECT_DELAY_MS;
                 now = time(NULL);
                 if (now - last_check >= (time_t)ctx->detection_interval) {
                     last_check = now;
@@ -1989,6 +1988,7 @@ static void *unified_detection_thread_func(void *arg) {
     // interrupted-but-otherwise-healthy stream from one where the RTSP
     // handshake succeeded against a proxy but no media ever arrived.
     int saw_real_packets = 0;
+    int64_t media_deadline_us = 0;
     AVPacket *pkt = av_packet_alloc();
     AVFrame *frame = av_frame_alloc();
 
@@ -2022,6 +2022,7 @@ static void *unified_detection_thread_func(void *arg) {
                     // packet arrives, below. #402
                     atomic_store(&ctx->last_packet_time, (int_fast64_t)time(NULL));
                     saw_real_packets = 0;
+                    media_deadline_us = 0;
                     // Reset per-connection heartbeat counters so the log
                     // reports fresh numbers instead of carrying 700+ s of
                     // stale state across reconnects (#402).
@@ -2073,24 +2074,20 @@ static void *unified_detection_thread_func(void *arg) {
                     }
                 }
 
-                // Keep a monotonic inactivity deadline across empty reads/errors.
-                // Renew only after processing a non-empty media packet.
-                static __thread int64_t media_inactivity_deadline_us = 0;
-                if (media_inactivity_deadline_us == 0) {
-                    media_inactivity_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
-                }
-
-                // A wall-clock check after av_read_frame cannot interrupt a
-                // stalled read. Arm a monotonic deadline before entering FFmpeg.
-                ctx->input_io_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
+                // Empty reads and errors share the original monotonic deadline,
+                // including time spent blocked inside the next FFmpeg read.
+                if (!media_deadline_us) media_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
+                ctx->input_io_deadline_us = media_deadline_us;
                 int read_ret = av_read_frame(ctx->input_ctx, pkt);
                 bool read_timed_out = av_gettime_relative() >= ctx->input_io_deadline_us;
                 ctx->input_io_deadline_us = 0;
                 // Empty successful reads must follow the same inactivity and
                 // backoff path as read errors, even if FFmpeg never blocks.
-                if (read_ret >= 0 && !read_timed_out && pkt->size > 0) {
+                if (read_ret >= 0 && !read_timed_out && pkt->data && pkt->size > 0 &&
+                    (pkt->stream_index == ctx->video_stream_idx ||
+                     (ctx->audio_stream_idx >= 0 && pkt->stream_index == ctx->audio_stream_idx))) {
+                    media_deadline_us = 0;
                     atomic_store(&ctx->last_packet_time, (int_fast64_t)time(NULL));
-                    media_inactivity_deadline_us = av_gettime_relative() + READ_TIMEOUT_US;
                     if (!saw_real_packets) {
                         saw_real_packets = 1;
                         reconnect_delay_ms = BASE_RECONNECT_DELAY_MS;
@@ -2103,50 +2100,41 @@ static void *unified_detection_thread_func(void *arg) {
                     // Re-read state after process_packet as it may have changed
                     // (e.g., detection triggered -> RECORDING, or post-buffer expired -> BUFFERING)
                     state = atomic_load(&ctx->state);
-                } else {
-                    // Read error or empty packet: check for media inactivity.
-                    time_t now = time(NULL);
-                    time_t last = atomic_load(&ctx->last_packet_time);
-                    bool monotonic_inactive = av_gettime_relative() >= media_inactivity_deadline_us;
-
-                    if (read_timed_out || monotonic_inactive || now - last >= MAX_PACKET_TIMEOUT_SEC) {
-                        if (!saw_real_packets) {
-                            // Handshake succeeded but no real media packets
-                            // ever arrived. Treat as a soft connection
-                            // failure: apply the same exponential backoff
-                            // the failed-connect branch uses so we don't
-                            // tight-loop reconnecting to a go2rtc proxy
-                            // whose upstream camera is offline (#402).
-                            log_warn("[%s] Packet timeout with no media received; "
-                                     "backing off %d ms before reconnect",
-                                     stream_name, reconnect_delay_ms);
-                            atomic_fetch_add(&ctx->consecutive_failures, 1);
-                            int remaining_ms = reconnect_delay_ms;
-                            while (remaining_ms > 0 && atomic_load(&ctx->running) && !is_shutdown_initiated()) {
-                                int sleep_ms = remaining_ms > 500 ? 500 : remaining_ms;
-                                usleep(sleep_ms * 1000);
-                                remaining_ms -= sleep_ms;
-                            }
-                            reconnect_delay_ms = reconnect_delay_ms * 2;
-                            if (reconnect_delay_ms > MAX_RECONNECT_DELAY_MS) {
-                                reconnect_delay_ms = MAX_RECONNECT_DELAY_MS;
-                            }
-                        } else {
-                            log_warn("[%s] %s, reconnecting", stream_name,
-                                     read_timed_out ? "I/O deadline exceeded" : "Packet timeout");
+                } else if (read_timed_out) {
+                    if (!saw_real_packets) {
+                        // Handshake succeeded but no real media packets
+                        // ever arrived. Treat as a soft connection
+                        // failure: apply the same exponential backoff
+                        // the failed-connect branch uses so we don't
+                        // tight-loop reconnecting to a go2rtc proxy
+                        // whose upstream camera is offline (#402).
+                        log_warn("[%s] Packet timeout with no media received; "
+                                 "backing off %d ms before reconnect",
+                                 stream_name, reconnect_delay_ms);
+                        atomic_fetch_add(&ctx->consecutive_failures, 1);
+                        int remaining_ms = reconnect_delay_ms;
+                        while (remaining_ms > 0 && atomic_load(&ctx->running) && !is_shutdown_initiated()) {
+                            int sleep_ms = remaining_ms > 500 ? 500 : remaining_ms;
+                            usleep(sleep_ms * 1000);
+                            remaining_ms -= sleep_ms;
                         }
-                        media_inactivity_deadline_us = 0;
-                        disconnect_from_stream(ctx);
-                        state = UDT_STATE_RECONNECTING;
+                        reconnect_delay_ms = reconnect_delay_ms * 2;
+                        if (reconnect_delay_ms > MAX_RECONNECT_DELAY_MS) {
+                            reconnect_delay_ms = MAX_RECONNECT_DELAY_MS;
+                        }
                     } else {
-                        // Avoid busy-looping when av_read_frame returns immediately
-                        // (e.g. RTSP EOF or CSeq mismatch during a go2rtc session reset).
-                        // Without this sleep the loop spins at ~45k iterations/second,
-                        // flooding the log and burning CPU until MAX_PACKET_TIMEOUT_SEC
-                        // is reached.  10 ms still allows the timeout check to trigger
-                        // within one second of the actual deadline.
-                        av_usleep(10000);
+                        log_warn("[%s] Media deadline exceeded, reconnecting", stream_name);
                     }
+                    disconnect_from_stream(ctx);
+                    state = UDT_STATE_RECONNECTING;
+                } else {
+                    // Avoid busy-looping when av_read_frame returns immediately
+                    // (e.g. RTSP EOF or CSeq mismatch during a go2rtc session reset).
+                    // Without this sleep the loop spins at ~45k iterations/second,
+                    // flooding the log and burning CPU until MAX_PACKET_TIMEOUT_SEC
+                    // is reached.  10 ms still allows the timeout check to trigger
+                    // within one second of the actual deadline.
+                    av_usleep(10000);
                 }
                 av_packet_unref(pkt);
                 break;
