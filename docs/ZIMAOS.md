@@ -19,3 +19,34 @@ The container runs as UID:GID 10001:10001. If you choose bind mounts instead
 of named volumes, create the host directories and make them writable by that
 UID:GID before starting. See the [Docker deployment guide](DOCKER.md) for
 ownership migration and troubleshooting.
+
+## AI object detection
+
+LightNVR has built-in motion detection, but doesn't include an AI model. To
+detect people, cars and other objects, run
+[light-object-detect](https://github.com/opensensor/light-object-detect) as a
+second app. Import this as another Custom App:
+
+```yaml
+name: light-object-detect
+services:
+  light-object-detect:
+    image: ghcr.io/opensensor/light-object-detect:latest
+    restart: unless-stopped
+    ports:
+      - "8000:8000"
+```
+
+1. Open `http://YOUR-ZIMAOS-IP:8000/health` to check that it is running.
+2. In LightNVR, edit a camera and set **Detection Model** to **Custom API
+   detection**.
+3. Set the endpoint URL to `http://YOUR-ZIMAOS-IP:8000/api/v1/detect`. Don't use
+   `localhost`, which points to the LightNVR container itself.
+4. Set **Object Filter Mode** to include the objects you want, such as
+   `person, car`.
+
+The detection API has no login, so don't expose port 8000 to the internet.
+
+With **Built-in Motion Detection**, set **Object Filter Mode** to **None (detect
+all objects)** instead. Built-in motion only reports `motion`, so a list such as
+`person, car` discards every event.
