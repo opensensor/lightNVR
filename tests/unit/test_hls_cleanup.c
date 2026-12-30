@@ -46,6 +46,18 @@ int __wrap_av_read_frame(AVFormatContext *input, AVPacket *packet) {
     return __real_av_read_frame(input, packet);
 }
 
+static atomic_bool delay_first_disable;
+
+int __real_set_stream_callbacks_enabled(stream_state_manager_t *state, bool enabled);
+int __wrap_set_stream_callbacks_enabled(stream_state_manager_t *state, bool enabled) {
+    int result = __real_set_stream_callbacks_enabled(state, enabled);
+    // Let a paced worker observe disabled callbacks and clear running
+    // before the stop caller resumes, as can happen under CI load.
+    if (!enabled && atomic_exchange(&delay_first_disable, false))
+        usleep(40000);
+    return result;
+}
+
 int __real_sigaction(int sig, const struct sigaction *action,
                      struct sigaction *previous);
 
@@ -251,6 +263,7 @@ void test_parallel_unified_stream_shutdown_and_restart(void) {
     TEST_ASSERT_EQUAL_INT(0, init_stream_state_manager(4));
     TEST_ASSERT_EQUAL_INT(0, init_stream_manager(4));
     atomic_store(&pace_input, true);
+    atomic_store(&delay_first_disable, true);
     for (int camera = 0; camera < CAMERAS; ++camera) {
         snprintf(tasks[camera].name, sizeof(tasks[camera].name), "lifecycle-%d", camera);
         stream_config_t config = {0};

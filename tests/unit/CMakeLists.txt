@@ -567,6 +567,7 @@ target_compile_definitions(test_hls_cleanup PRIVATE
 )
 target_link_options(test_hls_cleanup PRIVATE
     "-Wl,--wrap=alarm" "-Wl,--wrap=sigaction" "-Wl,--wrap=av_read_frame"
+    "-Wl,--wrap=set_stream_callbacks_enabled"
 )
 set_tests_properties(test_hls_cleanup PROPERTIES TIMEOUT 30)
 add_layer3_test(test_hls_reconnect_backoff)

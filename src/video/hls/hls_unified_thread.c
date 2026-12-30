@@ -2233,26 +2233,6 @@ int stop_hls_unified_stream(const char *stream_name) {
 
     // Get the stream state manager
     stream_state_manager_t *state = get_stream_state_by_name(stream_name);
-    if (state) {
-        // Only disable callbacks if we're actually stopping the stream
-        bool ctx_found = false;
-        pthread_mutex_lock(&unified_contexts_mutex);
-        for (int i = 0; i < g_config.max_streams; i++) {
-            if (unified_contexts[i] && strcmp(unified_contexts[i]->stream_name, stream_name) == 0) {
-                ctx_found = true;
-                break;
-            }
-        }
-        pthread_mutex_unlock(&unified_contexts_mutex);
-
-        if (ctx_found) {
-            // Disable callbacks to prevent new packets from being processed
-            set_stream_callbacks_enabled(state, false);
-            log_info("Disabled callbacks for stream %s during HLS shutdown", stream_name);
-        } else {
-            log_info("Stream %s not found in HLS contexts, not disabling callbacks", stream_name);
-        }
-    }
 
     // Find the stream context with mutex protection
     pthread_mutex_lock(&unified_contexts_mutex);
@@ -2305,7 +2285,9 @@ int stop_hls_unified_stream(const char *stream_name) {
         return 0;
     }
 
-    // Mark as stopping in the global stopping list to prevent race conditions
+    // mark_stream_stopping disables callbacks, which lets the worker clear
+    // running. Do this only after the check above so this caller still
+    // removes the context before a restart can reuse the stopped worker.
     mark_stream_stopping(stream_name);
 
     // Now mark as not running using atomic store for thread safety
