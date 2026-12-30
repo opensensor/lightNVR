@@ -588,6 +588,30 @@ static void test_ignored_catalog_update_is_not_complete(void) {
     TEST_ASSERT_LESS_THAN_INT(0, result);
 }
 
+static void test_post_buffer_output_error_is_returned(void) {
+    uint64_t id = start_test_clip();
+    atomic_store(&ctx->state, UDT_STATE_POST_BUFFER);
+    atomic_store(&ctx->post_buffer_end_time, 0);
+    ctx->mp4_writer->output_ctx->pb->error = AVERROR(ENOSPC);
+    int result = process_packet(ctx, video_packets[cursor]);
+    TEST_ASSERT_LESS_THAN_INT(0, result);
+    TEST_ASSERT_EQUAL_INT(UDT_STATE_BUFFERING, state());
+    assert_no_completion(id);
+}
+
+static void test_post_buffer_catalog_error_is_returned(void) {
+    uint64_t id = start_test_clip();
+    atomic_store(&ctx->state, UDT_STATE_POST_BUFFER);
+    atomic_store(&ctx->post_buffer_end_time, 0);
+    sql("CREATE TEMP TRIGGER reject_completion BEFORE UPDATE OF is_complete ON recordings "
+        "WHEN NEW.is_complete = 1 BEGIN SELECT RAISE(ABORT, 'test catalog failure'); END;");
+    int result = process_packet(ctx, video_packets[cursor]);
+    sql("DROP TRIGGER reject_completion;");
+    TEST_ASSERT_LESS_THAN_INT(0, result);
+    TEST_ASSERT_EQUAL_INT(UDT_STATE_BUFFERING, state());
+    assert_no_completion(id);
+}
+
 static void hand_off_detection(void) {
     pthread_mutex_lock(&ctx->detection_stream_result_mutex);
     memset(&ctx->detection_stream_pending, 0, sizeof(ctx->detection_stream_pending));
@@ -1322,6 +1346,8 @@ int main(void) {
     RUN_TEST(test_failed_output_is_not_complete);
     RUN_TEST(test_failed_catalog_update_keeps_media_without_completion);
     RUN_TEST(test_ignored_catalog_update_is_not_complete);
+    RUN_TEST(test_post_buffer_output_error_is_returned);
+    RUN_TEST(test_post_buffer_catalog_error_is_returned);
     RUN_TEST(test_detection_stream_hand_off);
     RUN_TEST(test_failed_secondary_prebuffer);
     RUN_TEST(test_onvif_onset_fast_path);

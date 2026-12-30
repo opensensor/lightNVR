@@ -2660,9 +2660,11 @@ static int process_packet(unified_detection_ctx_t *ctx, AVPacket *pkt) {
     // a main-stream keyframe arriving exactly at the post-buffer deadline.
     if (atomic_load(&ctx->state) == UDT_STATE_POST_BUFFER &&
         now >= (time_t)atomic_load(&ctx->post_buffer_end_time)) {
+        int rc = 0;
         log_info("[%s] Post-buffer complete, stopping recording", ctx->stream_name);
-        udt_stop_recording(ctx);
+        rc = udt_stop_recording(ctx);
         atomic_store(&ctx->state, UDT_STATE_BUFFERING);
+        if (rc < 0) return rc;
     }
 
     return 0;
@@ -3657,10 +3659,11 @@ static void report_detections(unified_detection_ctx_t *ctx,
  * Drive the recording state machine based on whether detection fired this
  * interval.  This is the single place where BUFFERING→RECORDING,
  * RECORDING→POST_BUFFER, and POST_BUFFER→RECORDING transitions happen for
- * the frame-based detection paths (main stream and detection stream).
+ * frame-based detection paths (main stream and detection stream), including
+ * ONVIF detections that are surfaced through run_detection_on_frame().
  *
- * ONVIF and cross-stream motion triggers follow the external_motion_trigger
- * path in process_packet and do not call this function.
+ * Externally forwarded cross-stream motion triggers follow the
+ * external_motion_trigger path in process_packet.
  */
 static int handle_recording_state(unified_detection_ctx_t *ctx,
                                    bool detected, time_t now) {
