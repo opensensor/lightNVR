@@ -1039,9 +1039,9 @@
     },
     {
       "c": "src/video/hls/hls_unified_thread.c",
-      "c_sha256": "099b40bb2f32002ebafca40d1b76c8058511762d71d1966f9a12be2bc8f5e357",
+      "c_sha256": "6ca0680a1fdd1b97996e2df05305bb0000b167e50db41b739c7d8a6c116e5e8c",
       "rust": "generated/src__video__hls__hls_unified_thread.rs",
-      "rust_sha256": "a8c5c505892bb7cd70b97fa28f0cd0267ec2bbe49a7d9cd6fb927c6a43ccf0e0",
+      "rust_sha256": "670ef832d62e30e2e6bda8cfcb61afbeec319fcc2d809244d950873ceeb9d382",
       "adapted": true
     },
     {

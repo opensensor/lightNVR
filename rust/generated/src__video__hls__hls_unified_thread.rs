@@ -13025,74 +13025,33 @@ pub unsafe extern "C" fn stop_hls_unified_stream(
         stream_name,
     );
     let mut state: *mut stream_state_manager_t = get_stream_state_by_name(stream_name);
-    if !state.is_null() {
-        let mut ctx_found: bool = r#false != 0;
-        pthread_mutex_lock(&raw mut unified_contexts_mutex);
-        let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-        while i < g_config.max_streams {
-            if !unified_contexts[i as usize].is_null()
-                && strcmp(
-                    &raw mut (**(&raw mut unified_contexts as *mut *mut hls_unified_thread_ctx_t)
-                        .offset(i as isize))
-                    .stream_name as *mut ::core::ffi::c_char,
-                    stream_name,
-                ) == 0 as ::core::ffi::c_int
-            {
-                ctx_found = r#true != 0;
-                break;
-            } else {
-                i += 1;
-            }
-        }
-        pthread_mutex_unlock(&raw mut unified_contexts_mutex);
-        if ctx_found {
-            set_stream_callbacks_enabled(state, r#false != 0);
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_INFO,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"Disabled callbacks for stream %s during HLS shutdown\0".as_ptr()
-                    as *const ::core::ffi::c_char,
-                stream_name,
-            );
-        } else {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_INFO,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"Stream %s not found in HLS contexts, not disabling callbacks\0".as_ptr()
-                    as *const ::core::ffi::c_char,
-                stream_name,
-            );
-        }
-    }
     pthread_mutex_lock(&raw mut unified_contexts_mutex);
     let mut ctx: *mut hls_unified_thread_ctx_t =
         ::core::ptr::null_mut::<hls_unified_thread_ctx_t>();
     let mut index: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
     let mut contexts_found: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
     let mut indices: [::core::ffi::c_int; 1024] = [0; 1024];
-    let mut i_0: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while i_0 < g_config.max_streams {
-        if !unified_contexts[i_0 as usize].is_null()
-            && (*unified_contexts[i_0 as usize]).stream_name[0usize] as ::core::ffi::c_int
+    let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    while i < g_config.max_streams {
+        if !unified_contexts[i as usize].is_null()
+            && (*unified_contexts[i as usize]).stream_name[0usize] as ::core::ffi::c_int
                 != '\0' as ::core::ffi::c_int
             && strcmp(
                 &raw mut (**(&raw mut unified_contexts as *mut *mut hls_unified_thread_ctx_t)
-                    .offset(i_0 as isize))
+                    .offset(i as isize))
                 .stream_name as *mut ::core::ffi::c_char,
                 stream_name,
             ) == 0 as ::core::ffi::c_int
         {
             if contexts_found == 0 as ::core::ffi::c_int {
-                ctx = unified_contexts[i_0 as usize];
-                index = i_0;
+                ctx = unified_contexts[i as usize];
+                index = i;
             }
-            indices[contexts_found as usize] = i_0;
+            indices[contexts_found as usize] = i;
             contexts_found += 1;
             found = 1 as ::core::ffi::c_int;
         }
-        i_0 += 1;
+        i += 1;
     }
     if contexts_found > 1 as ::core::ffi::c_int {
         _log_message_ctx(
@@ -13104,9 +13063,9 @@ pub unsafe extern "C" fn stop_hls_unified_stream(
             contexts_found,
             stream_name,
         );
-        let mut i_1: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
-        while i_1 < contexts_found {
-            let mut idx: ::core::ffi::c_int = indices[i_1 as usize];
+        let mut i_0: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
+        while i_0 < contexts_found {
+            let mut idx: ::core::ffi::c_int = indices[i_0 as usize];
             if !unified_contexts[idx as usize].is_null() && unified_contexts[idx as usize] != ctx {
                 _log_message_ctx(
                     log_level_t::LOG_LEVEL_INFO,
@@ -13114,7 +13073,7 @@ pub unsafe extern "C" fn stop_hls_unified_stream(
                     _log_stream_name,
                     b"Marking additional HLS context %d for stream %s as stopping\0".as_ptr()
                         as *const ::core::ffi::c_char,
-                    i_1,
+                    i_0,
                     stream_name,
                 );
                 ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
@@ -13124,7 +13083,7 @@ pub unsafe extern "C" fn stop_hls_unified_stream(
                     0 as ::core::ffi::c_int,
                 );
             }
-            i_1 += 1;
+            i_0 += 1;
         }
     }
     if found == 0 {
@@ -13286,15 +13245,15 @@ pub unsafe extern "C" fn stop_hls_unified_stream(
             }
             let mut ptr: *const ::core::ffi::c_uchar = ctx_to_free as *const ::core::ffi::c_uchar;
             let mut all_zeros: bool = r#true != 0;
-            let mut i_2: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-            while i_2 < 16 as ::core::ffi::c_int
-                && (i_2 as usize) < ::core::mem::size_of::<hls_unified_thread_ctx_t>()
+            let mut i_1: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+            while i_1 < 16 as ::core::ffi::c_int
+                && (i_1 as usize) < ::core::mem::size_of::<hls_unified_thread_ctx_t>()
             {
-                if *ptr.offset(i_2 as isize) as ::core::ffi::c_int != 0 as ::core::ffi::c_int {
+                if *ptr.offset(i_1 as isize) as ::core::ffi::c_int != 0 as ::core::ffi::c_int {
                     all_zeros = r#false != 0;
                     break;
                 } else {
-                    i_2 += 1;
+                    i_1 += 1;
                 }
             }
             if all_zeros {
@@ -13392,14 +13351,14 @@ pub unsafe extern "C" fn stop_hls_unified_stream(
         );
     }
     pthread_mutex_lock(&raw mut unified_contexts_mutex);
-    let mut i_3: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    while i_3 < g_config.max_streams {
-        if !unified_contexts[i_3 as usize].is_null()
-            && (*unified_contexts[i_3 as usize]).stream_name[0usize] as ::core::ffi::c_int
+    let mut i_2: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+    while i_2 < g_config.max_streams {
+        if !unified_contexts[i_2 as usize].is_null()
+            && (*unified_contexts[i_2 as usize]).stream_name[0usize] as ::core::ffi::c_int
                 != '\0' as ::core::ffi::c_int
             && strcmp(
                 &raw mut (**(&raw mut unified_contexts as *mut *mut hls_unified_thread_ctx_t)
-                    .offset(i_3 as isize))
+                    .offset(i_2 as isize))
                 .stream_name as *mut ::core::ffi::c_char,
                 stream_name,
             ) == 0 as ::core::ffi::c_int
@@ -13414,12 +13373,12 @@ pub unsafe extern "C" fn stop_hls_unified_stream(
             );
             ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
                 &raw mut (**(&raw mut unified_contexts as *mut *mut hls_unified_thread_ctx_t)
-                    .offset(i_3 as isize))
+                    .offset(i_2 as isize))
                 .running,
                 0 as ::core::ffi::c_int,
             );
-            let mut extra_ctx: *mut hls_unified_thread_ctx_t = unified_contexts[i_3 as usize];
-            unified_contexts[i_3 as usize] = ::core::ptr::null_mut::<hls_unified_thread_ctx_t>();
+            let mut extra_ctx: *mut hls_unified_thread_ctx_t = unified_contexts[i_2 as usize];
+            unified_contexts[i_2 as usize] = ::core::ptr::null_mut::<hls_unified_thread_ctx_t>();
             mark_context_as_freed(extra_ctx as *mut ::core::ffi::c_void);
             hls_guarded_free(extra_ctx as *mut ::core::ffi::c_void);
             _log_message_ctx(
@@ -13431,7 +13390,7 @@ pub unsafe extern "C" fn stop_hls_unified_stream(
                 stream_name,
             );
         }
-        i_3 += 1;
+        i_2 += 1;
     }
     pthread_mutex_unlock(&raw mut unified_contexts_mutex);
     unmark_stream_stopping(stream_name);
