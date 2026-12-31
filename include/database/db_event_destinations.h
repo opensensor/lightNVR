@@ -28,6 +28,13 @@
 #define EVENT_DESTINATION_VALIDATION_ERROR_MAX 256
 #define EVENT_DESTINATION_MAX_COUNT 64
 #define EVENT_DESTINATION_KEY_PREFIX "mqtt:"
+#define EVENT_DESTINATION_WEBHOOK_KEY_PREFIX "webhook:"
+#define EVENT_DESTINATION_WEBHOOK_URL_MAX 2048
+#define EVENT_DESTINATION_WEBHOOK_SECRET_MAX 256
+#define EVENT_DESTINATION_WEBHOOK_TIMEOUT_MIN 1000
+#define EVENT_DESTINATION_WEBHOOK_TIMEOUT_MAX 60000
+#define EVENT_DESTINATION_WEBHOOK_TIMEOUT_DEFAULT 10000
+#define EVENT_DESTINATION_WEBHOOK_SECRET_AAD "event_destinations.webhook_secret"
 #define EVENT_DESTINATION_DEFAULT_TOPIC_TEMPLATE \
     "lightnvr/v1/events/{type}/{subject_id}"
 #define EVENT_DESTINATION_STATUS_INSTALLATION_PLACEHOLDER \
@@ -57,6 +64,13 @@ typedef struct {
     int64_t revision;
     int64_t created_at;
     int64_t updated_at;
+    /* Webhook delivery (destination_type == "webhook"). The secret itself is
+     * never materialized in this struct; use db_event_destination_get_secret. */
+    char webhook_url[EVENT_DESTINATION_WEBHOOK_URL_MAX];
+    bool webhook_secret_configured;
+    int webhook_timeout_ms;
+    bool webhook_allow_private;
+    bool webhook_allow_insecure_http;
 } event_destination_t;
 
 typedef enum {
@@ -82,22 +96,46 @@ db_event_destination_result_t db_event_destination_get(
 db_event_destination_result_t db_event_destination_get_by_key(
     const char *key, event_destination_t *destination);
 
+/* For destination_type == "webhook", the `password` parameter carries the
+ * webhook secret: it is encrypted with secrets_crypto (AAD
+ * "event_destinations.webhook_secret") and stored in webhook_secret; the
+ * `password` column stays empty. MQTT destinations keep the legacy behavior.
+ * Passing NULL for `password` is treated as "" (no secret). */
 db_event_destination_result_t db_event_destination_create(
     event_destination_t *destination, const char *password);
+/* For webhook destinations, `replace_password` replaces the stored webhook
+ * secret (empty string clears it, storing SQL NULL); otherwise the stored
+ * secret is left unchanged. `password == NULL` with replace_password == true
+ * clears the secret. */
 db_event_destination_result_t db_event_destination_update(
     event_destination_t *destination, int64_t expected_revision,
     const char *password, bool replace_password);
 db_event_destination_result_t db_event_destination_delete(
     const char *uuid, int64_t expected_revision);
 
-/* Runtime-only credential load. Callers must zero the returned buffer. */
+/* Runtime-only credential load. Callers must zero the returned buffer.
+ * For webhook destinations prefer db_event_destination_get_secret(). */
 db_event_destination_result_t db_event_destination_get_password(
     const char *uuid, int64_t expected_revision, char *password,
     size_t password_size);
 
+/* Runtime-only webhook secret load. The stored value is decrypted with
+ * secrets_crypto (AAD "event_destinations.webhook_secret"); this function is
+ * the only place the plaintext leaves the database. Revision-checked like
+ * db_event_destination_get_password(). Callers must zero the buffer. */
+db_event_destination_result_t db_event_destination_get_secret(
+    const char *uuid, int64_t expected_revision, char *secret,
+    size_t secret_size);
+
 bool db_event_destination_key_exists(const char *key);
+/* MQTT key ("mqtt:<uuid>"); byte-identical to historical behavior. */
 int db_event_destination_make_key(
     const char *uuid, char key[EVENT_DESTINATION_KEY_MAX]);
+/* Key for the given destination_type ("mqtt" -> "mqtt:<uuid>",
+ * "webhook" -> "webhook:<uuid>"). Returns -1 for unknown types. */
+int db_event_destination_make_key_typed(
+    const char *destination_type, const char *uuid,
+    char key[EVENT_DESTINATION_KEY_MAX]);
 uint64_t db_event_destination_generation(void);
 
 #endif /* LIGHTNVR_DB_EVENT_DESTINATIONS_H */

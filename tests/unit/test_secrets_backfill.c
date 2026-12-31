@@ -204,19 +204,21 @@ static void test_backfill_encrypts_and_is_idempotent(void) {
     shutdown_database();
 }
 
-static void test_backfill_revisits_rewritten_rows(void) {
+static void test_backfill_revisits_rewritten_rows_and_counts_webhook_secrets(void) {
     open_fresh_db();
     seed_plaintext();
     TEST_ASSERT_EQUAL_INT(0, db_secrets_backfill_run_startup());
     sqlite3 *db = get_db_handle();
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db,
-        "UPDATE streams SET url='rtsp://example/main';", NULL, NULL, NULL));
+        "UPDATE streams SET url='rtsp://example/main';"
+        "UPDATE event_destinations SET webhook_secret='signing-secret';", NULL, NULL, NULL));
     TEST_ASSERT_EQUAL_INT(0, db_secrets_backfill_run_startup());
     assert_all_encrypted(db);
     assert_decrypts(db);
     db_secrets_scan_result_t scan;
     TEST_ASSERT_EQUAL_INT(0, db_secrets_scan_file(src_db, &scan));
     TEST_ASSERT_EQUAL_INT(0, scan.plaintext_count);
+    TEST_ASSERT_NOT_NULL(strstr(scan.tables_csv, "event_destinations.webhook_secret"));
 }
 
 static void test_backfill_resumes_after_partial_batch(void) {
@@ -504,7 +506,7 @@ int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_backfill_encrypts_and_is_idempotent);
     RUN_TEST(test_backfill_resumes_after_partial_batch);
-    RUN_TEST(test_backfill_revisits_rewritten_rows);
+    RUN_TEST(test_backfill_revisits_rewritten_rows_and_counts_webhook_secrets);
     RUN_TEST(test_backfill_large_batch);
     RUN_TEST(test_backfill_blocked_without_key);
     RUN_TEST(test_backup_refuses_without_key_and_writes_sidecar);

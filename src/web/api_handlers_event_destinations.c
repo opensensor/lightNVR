@@ -106,24 +106,34 @@ static bool set_json_response(http_response_t *res, int status,
     return true;
 }
 
+static bool destination_is_webhook(const event_destination_t *destination) {
+    return strcmp(destination->destination_type, "webhook") == 0;
+}
+
 static cJSON *destination_to_json(const event_destination_t *destination) {
+    bool is_webhook = destination_is_webhook(destination);
     cJSON *object = cJSON_CreateObject();
-    cJSON *broker = cJSON_CreateObject();
-    cJSON *authentication = cJSON_CreateObject();
-    cJSON *tls = cJSON_CreateObject();
-    if (!object || !broker || !authentication || !tls) {
+    cJSON *broker = is_webhook ? NULL : cJSON_CreateObject();
+    cJSON *authentication = is_webhook ? NULL : cJSON_CreateObject();
+    cJSON *tls = is_webhook ? NULL : cJSON_CreateObject();
+    cJSON *webhook = is_webhook ? cJSON_CreateObject() : NULL;
+    if (!object || (is_webhook ? !webhook
+                               : (!broker || !authentication || !tls))) {
         cJSON_Delete(object);
         cJSON_Delete(broker);
         cJSON_Delete(authentication);
         cJSON_Delete(tls);
+        cJSON_Delete(webhook);
         return NULL;
     }
     char key[EVENT_DESTINATION_KEY_MAX] = {0};
-    if (db_event_destination_make_key(destination->uuid, key) != 0) {
+    if (db_event_destination_make_key_typed(destination->destination_type,
+                                            destination->uuid, key) != 0) {
         cJSON_Delete(object);
         cJSON_Delete(broker);
         cJSON_Delete(authentication);
         cJSON_Delete(tls);
+        cJSON_Delete(webhook);
         return NULL;
     }
     cJSON_AddStringToObject(object, "uuid", destination->uuid);
@@ -134,29 +144,42 @@ static cJSON *destination_to_json(const event_destination_t *destination) {
     cJSON_AddStringToObject(object, "type", destination->destination_type);
     cJSON_AddBoolToObject(object, "managed", true);
 
-    cJSON_AddStringToObject(broker, "host", destination->broker_host);
-    cJSON_AddNumberToObject(broker, "port", destination->broker_port);
-    cJSON_AddStringToObject(broker, "client_id", destination->client_id);
-    cJSON_AddStringToObject(broker, "topic_template",
-                           destination->topic_template);
-    cJSON_AddStringToObject(broker, "status_topic_template",
-                           destination->status_topic_template);
-    cJSON_AddNumberToObject(broker, "keepalive_seconds",
-                            destination->keepalive_seconds);
-    cJSON_AddNumberToObject(broker, "qos", destination->qos);
-    cJSON_AddItemToObject(object, "broker", broker);
+    if (is_webhook) {
+        cJSON_AddStringToObject(webhook, "url", destination->webhook_url);
+        cJSON_AddNumberToObject(webhook, "timeout_ms",
+                                destination->webhook_timeout_ms);
+        cJSON_AddBoolToObject(webhook, "allow_private",
+                              destination->webhook_allow_private);
+        cJSON_AddBoolToObject(webhook, "allow_insecure_http",
+                              destination->webhook_allow_insecure_http);
+        cJSON_AddBoolToObject(webhook, "secret_configured",
+                              destination->webhook_secret_configured);
+        cJSON_AddItemToObject(object, "webhook", webhook);
+    } else {
+        cJSON_AddStringToObject(broker, "host", destination->broker_host);
+        cJSON_AddNumberToObject(broker, "port", destination->broker_port);
+        cJSON_AddStringToObject(broker, "client_id", destination->client_id);
+        cJSON_AddStringToObject(broker, "topic_template",
+                                destination->topic_template);
+        cJSON_AddStringToObject(broker, "status_topic_template",
+                                destination->status_topic_template);
+        cJSON_AddNumberToObject(broker, "keepalive_seconds",
+                                destination->keepalive_seconds);
+        cJSON_AddNumberToObject(broker, "qos", destination->qos);
+        cJSON_AddItemToObject(object, "broker", broker);
 
-    cJSON_AddStringToObject(authentication, "username",
-                           destination->username);
-    cJSON_AddBoolToObject(authentication, "password_configured",
-                          destination->password_configured);
-    cJSON_AddItemToObject(object, "authentication", authentication);
+        cJSON_AddStringToObject(authentication, "username",
+                                destination->username);
+        cJSON_AddBoolToObject(authentication, "password_configured",
+                              destination->password_configured);
+        cJSON_AddItemToObject(object, "authentication", authentication);
 
-    cJSON_AddStringToObject(tls, "mode", destination->tls_mode);
-    cJSON_AddStringToObject(tls, "ca_file", destination->ca_file);
-    cJSON_AddStringToObject(tls, "cert_file", destination->cert_file);
-    cJSON_AddStringToObject(tls, "key_file", destination->key_file);
-    cJSON_AddItemToObject(object, "tls", tls);
+        cJSON_AddStringToObject(tls, "mode", destination->tls_mode);
+        cJSON_AddStringToObject(tls, "ca_file", destination->ca_file);
+        cJSON_AddStringToObject(tls, "cert_file", destination->cert_file);
+        cJSON_AddStringToObject(tls, "key_file", destination->key_file);
+        cJSON_AddItemToObject(object, "tls", tls);
+    }
 
     cJSON_AddNumberToObject(object, "revision", (double)destination->revision);
     cJSON_AddNumberToObject(object, "created_at",
@@ -250,6 +273,8 @@ static bool initialize_defaults(event_destination_t *destination) {
                 sizeof(destination->tls_mode), 0);
     destination->keepalive_seconds = 60;
     destination->qos = 1;
+    destination->webhook_timeout_ms =
+        EVENT_DESTINATION_WEBHOOK_TIMEOUT_DEFAULT;
     return true;
 }
 
@@ -321,6 +346,86 @@ static bool apply_tls(const cJSON *tls, event_destination_t *destination,
                           sizeof(destination->key_file), res);
 }
 
+static bool apply_webhook(const cJSON *webhook,
+                          event_destination_t *destination,
+                          char password[EVENT_DESTINATION_PASSWORD_MAX],
+                          bool *replace_password, bool creating,
+                          http_response_t *res) {
+    const char *const fields[] = {
+        "url", "secret", "timeout_ms", "allow_private",
+        "allow_insecure_http"
+    };
+    if (!object_has_only(webhook, fields, 5, "webhook", res)) return false;
+
+    const cJSON *url = cJSON_GetObjectItemCaseSensitive(webhook, "url");
+    if (url) {
+        if (!cJSON_IsString(url) || !url->valuestring ||
+            url->valuestring[0] == '\0' ||
+            strlen(url->valuestring) >= EVENT_DESTINATION_WEBHOOK_URL_MAX) {
+            http_response_set_json_error(
+                res, 400,
+                "webhook.url must be a non-empty string of at most 2047 bytes");
+            return false;
+        }
+        safe_strcpy(destination->webhook_url, url->valuestring,
+                    sizeof(destination->webhook_url), 0);
+    } else if (creating) {
+        http_response_set_json_error(res, 400,
+                                     "webhook.url is required");
+        return false;
+    }
+
+    const cJSON *timeout = cJSON_GetObjectItemCaseSensitive(webhook, "timeout_ms");
+    if (timeout) {
+        if (!cJSON_IsNumber(timeout) ||
+            timeout->valuedouble != (double)timeout->valueint ||
+            timeout->valueint < EVENT_DESTINATION_WEBHOOK_TIMEOUT_MIN ||
+            timeout->valueint > EVENT_DESTINATION_WEBHOOK_TIMEOUT_MAX) {
+            http_response_set_json_error(
+                res, 400,
+                "webhook.timeout_ms must be an integer from 1000 to 60000");
+            return false;
+        }
+        destination->webhook_timeout_ms = timeout->valueint;
+    }
+
+    const char *const bool_fields[] = {"allow_private", "allow_insecure_http"};
+    bool *const bool_targets[] = {&destination->webhook_allow_private,
+                                  &destination->webhook_allow_insecure_http};
+    for (size_t i = 0; i < 2; i++) {
+        const cJSON *flag = cJSON_GetObjectItemCaseSensitive(webhook,
+                                                             bool_fields[i]);
+        if (!flag) continue;
+        if (!cJSON_IsBool(flag)) {
+            char message[96];
+            snprintf(message, sizeof(message), "webhook.%s must be a boolean",
+                     bool_fields[i]);
+            http_response_set_json_error(res, 400, message);
+            return false;
+        }
+        *bool_targets[i] = cJSON_IsTrue(flag);
+    }
+
+    const cJSON *secret = cJSON_GetObjectItemCaseSensitive(webhook, "secret");
+    if (secret) {
+        if (cJSON_IsNull(secret)) {
+            password[0] = '\0';
+        } else if (cJSON_IsString(secret) && secret->valuestring &&
+                   strlen(secret->valuestring) <
+                       EVENT_DESTINATION_PASSWORD_MAX) {
+            safe_strcpy(password, secret->valuestring,
+                        EVENT_DESTINATION_PASSWORD_MAX, 0);
+        } else {
+            http_response_set_json_error(
+                res, 400, "webhook.secret must be a string or null");
+            return false;
+        }
+        *replace_password = true;
+        destination->webhook_secret_configured = password[0] != '\0';
+    }
+    return true;
+}
+
 static bool parse_positive_revision(const cJSON *revision, int64_t *value,
                                     http_response_t *res) {
     double number = cJSON_IsNumber(revision) ? revision->valuedouble : 0.0;
@@ -340,9 +445,9 @@ static bool apply_body(const cJSON *body, event_destination_t *destination,
                        bool *replace_password, http_response_t *res) {
     const char *const fields[] = {
         "name", "description", "enabled", "type", "broker",
-        "authentication", "tls", "revision"
+        "authentication", "tls", "webhook", "revision"
     };
-    if (!object_has_only(body, fields, 8, "request body", res)) return false;
+    if (!object_has_only(body, fields, 9, "request body", res)) return false;
     if (!copy_string_field(body, "name", destination->name,
                            sizeof(destination->name), res) ||
         !copy_string_field(body, "description", destination->description,
@@ -357,7 +462,9 @@ static bool apply_body(const cJSON *body, event_destination_t *destination,
     const cJSON *authentication =
         cJSON_GetObjectItemCaseSensitive(body, "authentication");
     const cJSON *tls = cJSON_GetObjectItemCaseSensitive(body, "tls");
+    const cJSON *webhook = cJSON_GetObjectItemCaseSensitive(body, "webhook");
     const cJSON *revision = cJSON_GetObjectItemCaseSensitive(body, "revision");
+    bool is_webhook = destination_is_webhook(destination);
     if (creating && !name) {
         http_response_set_json_error(res, 400,
                                      "Event destination name is required");
@@ -371,14 +478,42 @@ static bool apply_body(const cJSON *body, event_destination_t *destination,
         }
         destination->enabled = cJSON_IsTrue(enabled);
     }
-    if (creating && !broker) {
-        http_response_set_json_error(res, 400, "broker is required");
+    if (creating) {
+        if (is_webhook) {
+            if (!webhook) {
+                http_response_set_json_error(
+                    res, 400,
+                    "webhook is required for webhook destinations");
+                return false;
+            }
+        } else if (!broker) {
+            http_response_set_json_error(res, 400, "broker is required");
+            return false;
+        }
+    }
+    if (is_webhook && (broker || authentication || tls)) {
+        http_response_set_json_error(
+            res, 400,
+            "broker, authentication and tls are not valid for webhook "
+            "destinations");
         return false;
     }
-    if ((broker && !apply_broker(broker, destination, res)) ||
-        (authentication && !apply_authentication(
-            authentication, destination, password, replace_password, res)) ||
-        (tls && !apply_tls(tls, destination, res))) {
+    if (!is_webhook && webhook) {
+        http_response_set_json_error(
+            res, 400, "webhook is only valid for webhook destinations");
+        return false;
+    }
+    if (is_webhook) {
+        if (webhook &&
+            !apply_webhook(webhook, destination, password, replace_password,
+                           creating, res)) {
+            return false;
+        }
+    } else if ((broker && !apply_broker(broker, destination, res)) ||
+               (authentication && !apply_authentication(
+                   authentication, destination, password, replace_password,
+                   res)) ||
+               (tls && !apply_tls(tls, destination, res))) {
         return false;
     }
     if (creating) {
@@ -405,9 +540,16 @@ static bool apply_body(const cJSON *body, event_destination_t *destination,
 
 static void audit_destination(const http_request_t *req, const user_t *user,
                               const char *uuid, const char *operation,
-                              const char *outcome, const char *reason) {
+                              const char *outcome, const char *reason,
+                              const char *destination_type) {
     cJSON *context = cJSON_CreateObject();
-    if (context && reason) cJSON_AddStringToObject(context, "reason", reason);
+    if (context) {
+        if (reason) cJSON_AddStringToObject(context, "reason", reason);
+        if (destination_type) {
+            cJSON_AddStringToObject(context, "destination_type",
+                                    destination_type);
+        }
+    }
     audit_log_operation(req, user, "events.configure", "event_destination",
                         uuid, operation, outcome, context);
     cJSON_Delete(context);
@@ -481,7 +623,7 @@ void handle_post_event_destination(const http_request_t *req,
         cJSON_Delete(body);
         set_db_error(res, DB_EVENT_DESTINATION_ERROR, NULL);
         audit_destination(req, &user, NULL, "destination_create", "error",
-                          "default_generation_failed");
+                          "default_generation_failed", NULL);
         return;
     }
     int64_t unused_revision = 0;
@@ -492,7 +634,7 @@ void handle_post_event_destination(const http_request_t *req,
         cJSON_Delete(body);
         secure_zero_memory(password, sizeof(password));
         audit_destination(req, &user, NULL, "destination_create", "failure",
-                          "invalid_request");
+                          "invalid_request", destination.destination_type);
         return;
     }
     cJSON_Delete(body);
@@ -504,11 +646,12 @@ void handle_post_event_destination(const http_request_t *req,
         audit_destination(req, &user, NULL, "destination_create",
                           result == DB_EVENT_DESTINATION_ERROR
                               ? "error" : "failure",
-                          "persistence_failed");
+                          "persistence_failed",
+                          destination.destination_type);
         return;
     }
     audit_destination(req, &user, destination.uuid, "destination_create",
-                      "success", "created");
+                      "success", "created", destination.destination_type);
     set_json_response(res, 201, destination_to_json(&destination));
 }
 
@@ -550,7 +693,7 @@ void handle_put_event_destination(const http_request_t *req,
         cJSON_Delete(body);
         secure_zero_memory(password, sizeof(password));
         audit_destination(req, &user, uuid, "destination_update", "failure",
-                          "invalid_request");
+                          "invalid_request", destination.destination_type);
         return;
     }
     cJSON_Delete(body);
@@ -563,11 +706,12 @@ void handle_put_event_destination(const http_request_t *req,
             req, &user, uuid, "destination_update",
             result == DB_EVENT_DESTINATION_ERROR ? "error" : "failure",
             result == DB_EVENT_DESTINATION_STALE
-                ? "stale_revision" : "persistence_failed");
+                ? "stale_revision" : "persistence_failed",
+            destination.destination_type);
         return;
     }
     audit_destination(req, &user, uuid, "destination_update", "success",
-                      "updated");
+                      "updated", destination.destination_type);
     set_json_response(res, 200, destination_to_json(&destination));
 }
 
@@ -603,6 +747,12 @@ void handle_delete_event_destination(const http_request_t *req,
         !parse_delete_revision(req, &revision, res)) {
         return;
     }
+    event_destination_t preflight;
+    const char *destination_type = NULL;
+    if (db_event_destination_get(uuid, &preflight) ==
+        DB_EVENT_DESTINATION_OK) {
+        destination_type = preflight.destination_type;
+    }
     db_event_destination_result_t result =
         db_event_destination_delete(uuid, revision);
     if (result != DB_EVENT_DESTINATION_OK) {
@@ -613,10 +763,11 @@ void handle_delete_event_destination(const http_request_t *req,
             result == DB_EVENT_DESTINATION_STALE
                 ? "stale_revision"
                 : result == DB_EVENT_DESTINATION_IN_USE
-                    ? "destination_in_use" : "persistence_failed");
+                    ? "destination_in_use" : "persistence_failed",
+            destination_type);
         return;
     }
     audit_destination(req, &user, uuid, "destination_delete", "success",
-                      "deleted");
+                      "deleted", destination_type);
     http_response_set_json(res, 200, "{\"success\":true}");
 }

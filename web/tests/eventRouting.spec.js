@@ -88,6 +88,62 @@ describe('event routing workspace helpers', () => {
     expect(mapped.statusTopicTemplate).toBe('presence/{installation_uuid}');
   });
 
+  test('builds webhook destination payloads without broker fields', () => {
+    const draft = destinationToDraft({
+      uuid: 'webhook-1',
+      name: 'Hook',
+      enabled: true,
+      type: 'webhook',
+      webhook: {
+        url: 'https://hooks.example.test/ingest',
+        timeout_ms: 15000,
+        allow_private: false,
+        allow_insecure_http: false,
+        secret_configured: true,
+      },
+      revision: 3,
+    });
+    expect(draft.destinationType).toBe('webhook');
+    expect(draft.webhookUrl).toBe('https://hooks.example.test/ingest');
+    expect(draft.webhookSecretConfigured).toBe(true);
+    expect(draft.passwordConfigured).toBe(false);
+    const payload = buildDestinationPayload(draft, false);
+    expect(payload.type).toBe('webhook');
+    expect(payload).not.toHaveProperty('broker');
+    expect(payload).not.toHaveProperty('authentication');
+    expect(payload).not.toHaveProperty('tls');
+    expect(payload.webhook).toEqual({
+      url: 'https://hooks.example.test/ingest',
+      timeout_ms: 15000,
+      allow_private: false,
+      allow_insecure_http: false,
+    });
+    expect(payload.revision).toBe(3);
+    // Secret is write-only: omitted by default, null clears it.
+    const cleared = buildDestinationPayload({ ...draft, webhookSecretClear: true }, false);
+    expect(cleared.webhook.secret).toBeNull();
+    const replaced = buildDestinationPayload({ ...draft, webhookSecret: 'next-secret' }, false);
+    expect(replaced.webhook.secret).toBe('next-secret');
+  });
+
+  test('validates webhook destination drafts like the server does', () => {
+    const base = {
+      ...createDestinationDraft('01234567-89ab-cdef-0123-456789abcdef'),
+      destinationType: 'webhook',
+      name: 'Hook',
+      webhookUrl: 'https://hooks.example.test/ingest',
+    };
+    expect(validateDestinationDraft(base)).toBe('');
+    expect(validateDestinationDraft({ ...base, webhookUrl: '' })).toBe('webhook_url');
+    expect(validateDestinationDraft({ ...base, webhookUrl: 'http://hooks.example.test/x' })).toBe('webhook_url');
+    expect(validateDestinationDraft({ ...base, webhookUrl: 'http://hooks.example.test/x', webhookAllowInsecureHttp: true })).toBe('');
+    expect(validateDestinationDraft({ ...base, webhookUrl: 'https://user:pass@hooks.example.test/x' })).toBe('webhook_url');
+    expect(validateDestinationDraft({ ...base, webhookUrl: 'https://hooks.example.test/x#frag' })).toBe('webhook_url');
+    expect(validateDestinationDraft({ ...base, webhookTimeoutMs: 500 })).toBe('webhook_timeout');
+    expect(validateDestinationDraft({ ...base, webhookTimeoutMs: 60001 })).toBe('webhook_timeout');
+    expect(validateDestinationDraft({ ...base, webhookSecret: 'x'.repeat(256) })).toBe('webhook_secret');
+  });
+
   test('round trips a route draft and emits the complete versioned contract', () => {
     const route = {
       uuid: 'route-1',

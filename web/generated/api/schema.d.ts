@@ -4365,11 +4365,11 @@ export interface components {
             schema_version: 1;
         };
         EventDestination: {
-            authentication: {
+            authentication?: {
                 password_configured: boolean;
                 username: string;
             };
-            broker: {
+            broker?: {
                 client_id: string;
                 host: string;
                 keepalive_seconds: number;
@@ -4386,25 +4386,32 @@ export interface components {
             managed: true;
             name: string;
             revision: number;
-            tls: {
+            tls?: {
                 ca_file: string;
                 cert_file: string;
                 key_file: string;
                 /** @enum {string} */
                 mode: "disabled" | "system" | "custom_ca" | "mutual";
             };
-            /** @constant */
-            type: "mqtt";
+            /** @enum {string} */
+            type: "mqtt" | "webhook";
             updated_at: number;
             /** Format: uuid */
             uuid: string;
+            webhook?: {
+                allow_insecure_http: boolean;
+                allow_private: boolean;
+                secret_configured: boolean;
+                timeout_ms: number;
+                url: string;
+            };
         };
         EventDestinationCreate: {
             authentication?: {
                 password?: string | null;
                 username?: string;
             };
-            broker: {
+            broker?: {
                 client_id?: string;
                 host: string;
                 keepalive_seconds?: number;
@@ -4423,8 +4430,17 @@ export interface components {
                 /** @enum {string} */
                 mode?: "disabled" | "system" | "custom_ca" | "mutual";
             };
-            /** @constant */
-            type?: "mqtt";
+            /** @enum {string} */
+            type?: "mqtt" | "webhook";
+            webhook?: {
+                /** @default false */
+                allow_insecure_http?: boolean;
+                /** @default false */
+                allow_private?: boolean;
+                secret?: string | null;
+                timeout_ms?: number;
+                url?: string;
+            };
         };
         EventDestinations: {
             count: number;
@@ -4464,8 +4480,17 @@ export interface components {
                 /** @enum {string} */
                 mode?: "disabled" | "system" | "custom_ca" | "mutual";
             };
-            /** @constant */
-            type?: "mqtt";
+            /** @enum {string} */
+            type?: "mqtt" | "webhook";
+            webhook?: {
+                /** @default false */
+                allow_insecure_http?: boolean;
+                /** @default false */
+                allow_private?: boolean;
+                secret?: string | null;
+                timeout_ms?: number;
+                url?: string;
+            };
         };
         EventMutationAck: {
             /** @constant */

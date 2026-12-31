@@ -14761,7 +14761,33 @@ var __contract_EventDestination = validate289, schema315 = {
     },
     type: {
       type: "string",
-      const: "mqtt"
+      enum: [ "mqtt", "webhook" ]
+    },
+    webhook: {
+      type: "object",
+      properties: {
+        url: {
+          type: "string",
+          maxLength: 2047,
+          minLength: 1
+        },
+        timeout_ms: {
+          type: "integer",
+          minimum: 1e3,
+          maximum: 6e4
+        },
+        allow_private: {
+          type: "boolean"
+        },
+        allow_insecure_http: {
+          type: "boolean"
+        },
+        secret_configured: {
+          type: "boolean"
+        }
+      },
+      required: [ "url", "timeout_ms", "allow_private", "allow_insecure_http", "secret_configured" ],
+      additionalProperties: !1
     },
     broker: {
       type: "object",
@@ -14859,7 +14885,7 @@ var __contract_EventDestination = validate289, schema315 = {
       minimum: 0
     }
   },
-  required: [ "uuid", "key", "name", "description", "enabled", "type", "broker", "authentication", "tls", "managed", "revision", "created_at", "updated_at" ],
+  required: [ "uuid", "key", "name", "description", "enabled", "type", "managed", "revision", "created_at", "updated_at" ],
   additionalProperties: !1
 }, formats6 = /^(?:urn:uuid:)?[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}$/i;
 
@@ -14920,30 +14946,6 @@ function validate289(data, {instancePath: instancePath = "", parentData: parentD
     keyword: "required",
     params: {
       missingProperty: "type"
-    }
-  } ], !1;
-  if (void 0 === data.broker) return validate289.errors = [ {
-    instancePath: instancePath,
-    schemaPath: "#/required",
-    keyword: "required",
-    params: {
-      missingProperty: "broker"
-    }
-  } ], !1;
-  if (void 0 === data.authentication) return validate289.errors = [ {
-    instancePath: instancePath,
-    schemaPath: "#/required",
-    keyword: "required",
-    params: {
-      missingProperty: "authentication"
-    }
-  } ], !1;
-  if (void 0 === data.tls) return validate289.errors = [ {
-    instancePath: instancePath,
-    schemaPath: "#/required",
-    keyword: "required",
-    params: {
-      missingProperty: "tls"
     }
   } ], !1;
   if (void 0 === data.managed) return validate289.errors = [ {
@@ -15120,117 +15122,101 @@ function validate289(data, {instancePath: instancePath = "", parentData: parentD
                       type: "string"
                     }
                   } ], !1;
-                  if ("mqtt" !== data5) return validate289.errors = [ {
+                  if ("mqtt" !== data5 && "webhook" !== data5) return validate289.errors = [ {
                     instancePath: instancePath + "/type",
-                    schemaPath: "#/properties/type/const",
-                    keyword: "const",
+                    schemaPath: "#/properties/type/enum",
+                    keyword: "enum",
                     params: {
-                      allowedValue: "mqtt"
+                      allowedValues: schema315.properties.type.enum
                     }
                   } ], !1;
                   var valid5 = 0 === _errs12;
                 } else valid5 = !0;
                 if (valid5) {
-                  if (void 0 !== data.broker) {
-                    let data6 = data.broker, _errs14 = 0;
+                  if (void 0 !== data.webhook) {
+                    let data6 = data.webhook, _errs14 = 0;
                     if (0 === _errs14) {
                       if (!data6 || "object" != typeof data6 || Array.isArray(data6)) return validate289.errors = [ {
-                        instancePath: instancePath + "/broker",
-                        schemaPath: "#/properties/broker/type",
+                        instancePath: instancePath + "/webhook",
+                        schemaPath: "#/properties/webhook/type",
                         keyword: "type",
                         params: {
                           type: "object"
                         }
                       } ], !1;
-                      if (void 0 === data6.host) return validate289.errors = [ {
-                        instancePath: instancePath + "/broker",
-                        schemaPath: "#/properties/broker/required",
+                      if (void 0 === data6.url) return validate289.errors = [ {
+                        instancePath: instancePath + "/webhook",
+                        schemaPath: "#/properties/webhook/required",
                         keyword: "required",
                         params: {
-                          missingProperty: "host"
+                          missingProperty: "url"
                         }
                       } ], !1;
-                      if (void 0 === data6.port) return validate289.errors = [ {
-                        instancePath: instancePath + "/broker",
-                        schemaPath: "#/properties/broker/required",
+                      if (void 0 === data6.timeout_ms) return validate289.errors = [ {
+                        instancePath: instancePath + "/webhook",
+                        schemaPath: "#/properties/webhook/required",
                         keyword: "required",
                         params: {
-                          missingProperty: "port"
+                          missingProperty: "timeout_ms"
                         }
                       } ], !1;
-                      if (void 0 === data6.client_id) return validate289.errors = [ {
-                        instancePath: instancePath + "/broker",
-                        schemaPath: "#/properties/broker/required",
+                      if (void 0 === data6.allow_private) return validate289.errors = [ {
+                        instancePath: instancePath + "/webhook",
+                        schemaPath: "#/properties/webhook/required",
                         keyword: "required",
                         params: {
-                          missingProperty: "client_id"
+                          missingProperty: "allow_private"
                         }
                       } ], !1;
-                      if (void 0 === data6.topic_template) return validate289.errors = [ {
-                        instancePath: instancePath + "/broker",
-                        schemaPath: "#/properties/broker/required",
+                      if (void 0 === data6.allow_insecure_http) return validate289.errors = [ {
+                        instancePath: instancePath + "/webhook",
+                        schemaPath: "#/properties/webhook/required",
                         keyword: "required",
                         params: {
-                          missingProperty: "topic_template"
+                          missingProperty: "allow_insecure_http"
                         }
                       } ], !1;
-                      if (void 0 === data6.status_topic_template) return validate289.errors = [ {
-                        instancePath: instancePath + "/broker",
-                        schemaPath: "#/properties/broker/required",
+                      if (void 0 === data6.secret_configured) return validate289.errors = [ {
+                        instancePath: instancePath + "/webhook",
+                        schemaPath: "#/properties/webhook/required",
                         keyword: "required",
                         params: {
-                          missingProperty: "status_topic_template"
-                        }
-                      } ], !1;
-                      if (void 0 === data6.keepalive_seconds) return validate289.errors = [ {
-                        instancePath: instancePath + "/broker",
-                        schemaPath: "#/properties/broker/required",
-                        keyword: "required",
-                        params: {
-                          missingProperty: "keepalive_seconds"
-                        }
-                      } ], !1;
-                      if (void 0 === data6.qos) return validate289.errors = [ {
-                        instancePath: instancePath + "/broker",
-                        schemaPath: "#/properties/broker/required",
-                        keyword: "required",
-                        params: {
-                          missingProperty: "qos"
+                          missingProperty: "secret_configured"
                         }
                       } ], !1;
                       {
                         let _errs16 = 0;
-                        for (let key1 in data6) if ("host" !== key1 && "port" !== key1 && "client_id" !== key1 && "topic_template" !== key1 && "status_topic_template" !== key1 && "keepalive_seconds" !== key1 && "qos" !== key1) return validate289.errors = [ {
-                          instancePath: instancePath + "/broker",
-                          schemaPath: "#/properties/broker/additionalProperties",
+                        for (let key1 in data6) if ("url" !== key1 && "timeout_ms" !== key1 && "allow_private" !== key1 && "allow_insecure_http" !== key1 && "secret_configured" !== key1) return validate289.errors = [ {
+                          instancePath: instancePath + "/webhook",
+                          schemaPath: "#/properties/webhook/additionalProperties",
                           keyword: "additionalProperties",
                           params: {
                             additionalProperty: key1
                           }
                         } ], !1;
                         if (0 === _errs16) {
-                          if (void 0 !== data6.host) {
-                            let data7 = data6.host, _errs17 = 0;
+                          if (void 0 !== data6.url) {
+                            let data7 = data6.url, _errs17 = 0;
                             if (0 === _errs17) {
                               if ("string" != typeof data7) return validate289.errors = [ {
-                                instancePath: instancePath + "/broker/host",
-                                schemaPath: "#/properties/broker/properties/host/type",
+                                instancePath: instancePath + "/webhook/url",
+                                schemaPath: "#/properties/webhook/properties/url/type",
                                 keyword: "type",
                                 params: {
                                   type: "string"
                                 }
                               } ], !1;
-                              if (func1(data7) > 255) return validate289.errors = [ {
-                                instancePath: instancePath + "/broker/host",
-                                schemaPath: "#/properties/broker/properties/host/maxLength",
+                              if (func1(data7) > 2047) return validate289.errors = [ {
+                                instancePath: instancePath + "/webhook/url",
+                                schemaPath: "#/properties/webhook/properties/url/maxLength",
                                 keyword: "maxLength",
                                 params: {
-                                  limit: 255
+                                  limit: 2047
                                 }
                               } ], !1;
                               if (func1(data7) < 1) return validate289.errors = [ {
-                                instancePath: instancePath + "/broker/host",
-                                schemaPath: "#/properties/broker/properties/host/minLength",
+                                instancePath: instancePath + "/webhook/url",
+                                schemaPath: "#/properties/webhook/properties/url/minLength",
                                 keyword: "minLength",
                                 params: {
                                   limit: 1
@@ -15240,189 +15226,72 @@ function validate289(data, {instancePath: instancePath = "", parentData: parentD
                             var valid7 = 0 === _errs17;
                           } else valid7 = !0;
                           if (valid7) {
-                            if (void 0 !== data6.port) {
-                              let data8 = data6.port, _errs19 = 0;
+                            if (void 0 !== data6.timeout_ms) {
+                              let data8 = data6.timeout_ms, _errs19 = 0;
                               if ("number" != typeof data8 || data8 % 1 || isNaN(data8) || !isFinite(data8)) return validate289.errors = [ {
-                                instancePath: instancePath + "/broker/port",
-                                schemaPath: "#/properties/broker/properties/port/type",
+                                instancePath: instancePath + "/webhook/timeout_ms",
+                                schemaPath: "#/properties/webhook/properties/timeout_ms/type",
                                 keyword: "type",
                                 params: {
                                   type: "integer"
                                 }
                               } ], !1;
                               if (0 === _errs19 && "number" == typeof data8 && isFinite(data8)) {
-                                if (data8 > 65535 || isNaN(data8)) return validate289.errors = [ {
-                                  instancePath: instancePath + "/broker/port",
-                                  schemaPath: "#/properties/broker/properties/port/maximum",
+                                if (data8 > 6e4 || isNaN(data8)) return validate289.errors = [ {
+                                  instancePath: instancePath + "/webhook/timeout_ms",
+                                  schemaPath: "#/properties/webhook/properties/timeout_ms/maximum",
                                   keyword: "maximum",
                                   params: {
                                     comparison: "<=",
-                                    limit: 65535
+                                    limit: 6e4
                                   }
                                 } ], !1;
-                                if (data8 < 1 || isNaN(data8)) return validate289.errors = [ {
-                                  instancePath: instancePath + "/broker/port",
-                                  schemaPath: "#/properties/broker/properties/port/minimum",
+                                if (data8 < 1e3 || isNaN(data8)) return validate289.errors = [ {
+                                  instancePath: instancePath + "/webhook/timeout_ms",
+                                  schemaPath: "#/properties/webhook/properties/timeout_ms/minimum",
                                   keyword: "minimum",
                                   params: {
                                     comparison: ">=",
-                                    limit: 1
+                                    limit: 1e3
                                   }
                                 } ], !1;
                               }
                               var valid8 = 0 === _errs19;
                             } else valid8 = !0;
                             if (valid8) {
-                              if (void 0 !== data6.client_id) {
-                                let data9 = data6.client_id, _errs21 = 0;
-                                if (0 === _errs21) {
-                                  if ("string" != typeof data9) return validate289.errors = [ {
-                                    instancePath: instancePath + "/broker/client_id",
-                                    schemaPath: "#/properties/broker/properties/client_id/type",
-                                    keyword: "type",
-                                    params: {
-                                      type: "string"
-                                    }
-                                  } ], !1;
-                                  if (func1(data9) > 127) return validate289.errors = [ {
-                                    instancePath: instancePath + "/broker/client_id",
-                                    schemaPath: "#/properties/broker/properties/client_id/maxLength",
-                                    keyword: "maxLength",
-                                    params: {
-                                      limit: 127
-                                    }
-                                  } ], !1;
-                                  if (func1(data9) < 1) return validate289.errors = [ {
-                                    instancePath: instancePath + "/broker/client_id",
-                                    schemaPath: "#/properties/broker/properties/client_id/minLength",
-                                    keyword: "minLength",
-                                    params: {
-                                      limit: 1
-                                    }
-                                  } ], !1;
-                                }
+                              if (void 0 !== data6.allow_private) {
+                                let _errs21 = 0;
+                                if ("boolean" != typeof data6.allow_private) return validate289.errors = [ {
+                                  instancePath: instancePath + "/webhook/allow_private",
+                                  schemaPath: "#/properties/webhook/properties/allow_private/type",
+                                  keyword: "type",
+                                  params: {
+                                    type: "boolean"
+                                  }
+                                } ], !1;
                                 var valid9 = 0 === _errs21;
                               } else valid9 = !0;
                               if (valid9) {
-                                if (void 0 !== data6.topic_template) {
-                                  let data10 = data6.topic_template, _errs23 = 0;
-                                  if (0 === _errs23) {
-                                    if ("string" != typeof data10) return validate289.errors = [ {
-                                      instancePath: instancePath + "/broker/topic_template",
-                                      schemaPath: "#/properties/broker/properties/topic_template/type",
-                                      keyword: "type",
-                                      params: {
-                                        type: "string"
-                                      }
-                                    } ], !1;
-                                    if (func1(data10) > 511) return validate289.errors = [ {
-                                      instancePath: instancePath + "/broker/topic_template",
-                                      schemaPath: "#/properties/broker/properties/topic_template/maxLength",
-                                      keyword: "maxLength",
-                                      params: {
-                                        limit: 511
-                                      }
-                                    } ], !1;
-                                    if (func1(data10) < 1) return validate289.errors = [ {
-                                      instancePath: instancePath + "/broker/topic_template",
-                                      schemaPath: "#/properties/broker/properties/topic_template/minLength",
-                                      keyword: "minLength",
-                                      params: {
-                                        limit: 1
-                                      }
-                                    } ], !1;
-                                  }
+                                if (void 0 !== data6.allow_insecure_http) {
+                                  let _errs23 = 0;
+                                  if ("boolean" != typeof data6.allow_insecure_http) return validate289.errors = [ {
+                                    instancePath: instancePath + "/webhook/allow_insecure_http",
+                                    schemaPath: "#/properties/webhook/properties/allow_insecure_http/type",
+                                    keyword: "type",
+                                    params: {
+                                      type: "boolean"
+                                    }
+                                  } ], !1;
                                   var valid10 = 0 === _errs23;
                                 } else valid10 = !0;
-                                if (valid10) {
-                                  if (void 0 !== data6.status_topic_template) {
-                                    let data11 = data6.status_topic_template, _errs25 = 0;
-                                    if (0 === _errs25) {
-                                      if ("string" != typeof data11) return validate289.errors = [ {
-                                        instancePath: instancePath + "/broker/status_topic_template",
-                                        schemaPath: "#/properties/broker/properties/status_topic_template/type",
-                                        keyword: "type",
-                                        params: {
-                                          type: "string"
-                                        }
-                                      } ], !1;
-                                      if (func1(data11) > 511) return validate289.errors = [ {
-                                        instancePath: instancePath + "/broker/status_topic_template",
-                                        schemaPath: "#/properties/broker/properties/status_topic_template/maxLength",
-                                        keyword: "maxLength",
-                                        params: {
-                                          limit: 511
-                                        }
-                                      } ], !1;
-                                    }
-                                    var valid11 = 0 === _errs25;
-                                  } else valid11 = !0;
-                                  if (valid11) {
-                                    if (void 0 !== data6.keepalive_seconds) {
-                                      let data12 = data6.keepalive_seconds, _errs27 = 0;
-                                      if ("number" != typeof data12 || data12 % 1 || isNaN(data12) || !isFinite(data12)) return validate289.errors = [ {
-                                        instancePath: instancePath + "/broker/keepalive_seconds",
-                                        schemaPath: "#/properties/broker/properties/keepalive_seconds/type",
-                                        keyword: "type",
-                                        params: {
-                                          type: "integer"
-                                        }
-                                      } ], !1;
-                                      if (0 === _errs27 && "number" == typeof data12 && isFinite(data12)) {
-                                        if (data12 > 3600 || isNaN(data12)) return validate289.errors = [ {
-                                          instancePath: instancePath + "/broker/keepalive_seconds",
-                                          schemaPath: "#/properties/broker/properties/keepalive_seconds/maximum",
-                                          keyword: "maximum",
-                                          params: {
-                                            comparison: "<=",
-                                            limit: 3600
-                                          }
-                                        } ], !1;
-                                        if (data12 < 5 || isNaN(data12)) return validate289.errors = [ {
-                                          instancePath: instancePath + "/broker/keepalive_seconds",
-                                          schemaPath: "#/properties/broker/properties/keepalive_seconds/minimum",
-                                          keyword: "minimum",
-                                          params: {
-                                            comparison: ">=",
-                                            limit: 5
-                                          }
-                                        } ], !1;
-                                      }
-                                      var valid12 = 0 === _errs27;
-                                    } else valid12 = !0;
-                                    if (valid12 && void 0 !== data6.qos) {
-                                      let data13 = data6.qos, _errs29 = 0;
-                                      if ("number" != typeof data13 || data13 % 1 || isNaN(data13) || !isFinite(data13)) return validate289.errors = [ {
-                                        instancePath: instancePath + "/broker/qos",
-                                        schemaPath: "#/properties/broker/properties/qos/type",
-                                        keyword: "type",
-                                        params: {
-                                          type: "integer"
-                                        }
-                                      } ], !1;
-                                      if (0 === _errs29 && "number" == typeof data13 && isFinite(data13)) {
-                                        if (data13 > 2 || isNaN(data13)) return validate289.errors = [ {
-                                          instancePath: instancePath + "/broker/qos",
-                                          schemaPath: "#/properties/broker/properties/qos/maximum",
-                                          keyword: "maximum",
-                                          params: {
-                                            comparison: "<=",
-                                            limit: 2
-                                          }
-                                        } ], !1;
-                                        if (data13 < 0 || isNaN(data13)) return validate289.errors = [ {
-                                          instancePath: instancePath + "/broker/qos",
-                                          schemaPath: "#/properties/broker/properties/qos/minimum",
-                                          keyword: "minimum",
-                                          params: {
-                                            comparison: ">=",
-                                            limit: 0
-                                          }
-                                        } ], !1;
-                                      }
-                                    }
+                                if (valid10 && void 0 !== data6.secret_configured && "boolean" != typeof data6.secret_configured) return validate289.errors = [ {
+                                  instancePath: instancePath + "/webhook/secret_configured",
+                                  schemaPath: "#/properties/webhook/properties/secret_configured/type",
+                                  keyword: "type",
+                                  params: {
+                                    type: "boolean"
                                   }
-                                }
+                                } ], !1;
                               }
                             }
                           }
@@ -15432,321 +15301,623 @@ function validate289(data, {instancePath: instancePath = "", parentData: parentD
                     var valid6 = 0 === _errs14;
                   } else valid6 = !0;
                   if (valid6) {
-                    if (void 0 !== data.authentication) {
-                      let data14 = data.authentication, _errs31 = 0;
-                      if (0 === _errs31) {
-                        if (!data14 || "object" != typeof data14 || Array.isArray(data14)) return validate289.errors = [ {
-                          instancePath: instancePath + "/authentication",
-                          schemaPath: "#/properties/authentication/type",
+                    if (void 0 !== data.broker) {
+                      let data12 = data.broker, _errs27 = 0;
+                      if (0 === _errs27) {
+                        if (!data12 || "object" != typeof data12 || Array.isArray(data12)) return validate289.errors = [ {
+                          instancePath: instancePath + "/broker",
+                          schemaPath: "#/properties/broker/type",
                           keyword: "type",
                           params: {
                             type: "object"
                           }
                         } ], !1;
-                        if (void 0 === data14.username) return validate289.errors = [ {
-                          instancePath: instancePath + "/authentication",
-                          schemaPath: "#/properties/authentication/required",
+                        if (void 0 === data12.host) return validate289.errors = [ {
+                          instancePath: instancePath + "/broker",
+                          schemaPath: "#/properties/broker/required",
                           keyword: "required",
                           params: {
-                            missingProperty: "username"
+                            missingProperty: "host"
                           }
                         } ], !1;
-                        if (void 0 === data14.password_configured) return validate289.errors = [ {
-                          instancePath: instancePath + "/authentication",
-                          schemaPath: "#/properties/authentication/required",
+                        if (void 0 === data12.port) return validate289.errors = [ {
+                          instancePath: instancePath + "/broker",
+                          schemaPath: "#/properties/broker/required",
                           keyword: "required",
                           params: {
-                            missingProperty: "password_configured"
+                            missingProperty: "port"
+                          }
+                        } ], !1;
+                        if (void 0 === data12.client_id) return validate289.errors = [ {
+                          instancePath: instancePath + "/broker",
+                          schemaPath: "#/properties/broker/required",
+                          keyword: "required",
+                          params: {
+                            missingProperty: "client_id"
+                          }
+                        } ], !1;
+                        if (void 0 === data12.topic_template) return validate289.errors = [ {
+                          instancePath: instancePath + "/broker",
+                          schemaPath: "#/properties/broker/required",
+                          keyword: "required",
+                          params: {
+                            missingProperty: "topic_template"
+                          }
+                        } ], !1;
+                        if (void 0 === data12.status_topic_template) return validate289.errors = [ {
+                          instancePath: instancePath + "/broker",
+                          schemaPath: "#/properties/broker/required",
+                          keyword: "required",
+                          params: {
+                            missingProperty: "status_topic_template"
+                          }
+                        } ], !1;
+                        if (void 0 === data12.keepalive_seconds) return validate289.errors = [ {
+                          instancePath: instancePath + "/broker",
+                          schemaPath: "#/properties/broker/required",
+                          keyword: "required",
+                          params: {
+                            missingProperty: "keepalive_seconds"
+                          }
+                        } ], !1;
+                        if (void 0 === data12.qos) return validate289.errors = [ {
+                          instancePath: instancePath + "/broker",
+                          schemaPath: "#/properties/broker/required",
+                          keyword: "required",
+                          params: {
+                            missingProperty: "qos"
                           }
                         } ], !1;
                         {
-                          let _errs33 = 0;
-                          for (let key2 in data14) if ("username" !== key2 && "password_configured" !== key2) return validate289.errors = [ {
-                            instancePath: instancePath + "/authentication",
-                            schemaPath: "#/properties/authentication/additionalProperties",
+                          let _errs29 = 0;
+                          for (let key2 in data12) if ("host" !== key2 && "port" !== key2 && "client_id" !== key2 && "topic_template" !== key2 && "status_topic_template" !== key2 && "keepalive_seconds" !== key2 && "qos" !== key2) return validate289.errors = [ {
+                            instancePath: instancePath + "/broker",
+                            schemaPath: "#/properties/broker/additionalProperties",
                             keyword: "additionalProperties",
                             params: {
                               additionalProperty: key2
                             }
                           } ], !1;
-                          if (0 === _errs33) {
-                            if (void 0 !== data14.username) {
-                              let data15 = data14.username, _errs34 = 0;
-                              if (0 === _errs34) {
-                                if ("string" != typeof data15) return validate289.errors = [ {
-                                  instancePath: instancePath + "/authentication/username",
-                                  schemaPath: "#/properties/authentication/properties/username/type",
+                          if (0 === _errs29) {
+                            if (void 0 !== data12.host) {
+                              let data13 = data12.host, _errs30 = 0;
+                              if (0 === _errs30) {
+                                if ("string" != typeof data13) return validate289.errors = [ {
+                                  instancePath: instancePath + "/broker/host",
+                                  schemaPath: "#/properties/broker/properties/host/type",
                                   keyword: "type",
                                   params: {
                                     type: "string"
                                   }
                                 } ], !1;
-                                if (func1(data15) > 127) return validate289.errors = [ {
-                                  instancePath: instancePath + "/authentication/username",
-                                  schemaPath: "#/properties/authentication/properties/username/maxLength",
+                                if (func1(data13) > 255) return validate289.errors = [ {
+                                  instancePath: instancePath + "/broker/host",
+                                  schemaPath: "#/properties/broker/properties/host/maxLength",
                                   keyword: "maxLength",
                                   params: {
-                                    limit: 127
+                                    limit: 255
+                                  }
+                                } ], !1;
+                                if (func1(data13) < 1) return validate289.errors = [ {
+                                  instancePath: instancePath + "/broker/host",
+                                  schemaPath: "#/properties/broker/properties/host/minLength",
+                                  keyword: "minLength",
+                                  params: {
+                                    limit: 1
                                   }
                                 } ], !1;
                               }
-                              var valid15 = 0 === _errs34;
-                            } else valid15 = !0;
-                            if (valid15 && void 0 !== data14.password_configured && "boolean" != typeof data14.password_configured) return validate289.errors = [ {
-                              instancePath: instancePath + "/authentication/password_configured",
-                              schemaPath: "#/properties/authentication/properties/password_configured/type",
-                              keyword: "type",
-                              params: {
-                                type: "boolean"
-                              }
-                            } ], !1;
-                          }
-                        }
-                      }
-                      var valid14 = 0 === _errs31;
-                    } else valid14 = !0;
-                    if (valid14) {
-                      if (void 0 !== data.tls) {
-                        let data17 = data.tls, _errs38 = 0;
-                        if (0 === _errs38) {
-                          if (!data17 || "object" != typeof data17 || Array.isArray(data17)) return validate289.errors = [ {
-                            instancePath: instancePath + "/tls",
-                            schemaPath: "#/properties/tls/type",
-                            keyword: "type",
-                            params: {
-                              type: "object"
-                            }
-                          } ], !1;
-                          if (void 0 === data17.mode) return validate289.errors = [ {
-                            instancePath: instancePath + "/tls",
-                            schemaPath: "#/properties/tls/required",
-                            keyword: "required",
-                            params: {
-                              missingProperty: "mode"
-                            }
-                          } ], !1;
-                          if (void 0 === data17.ca_file) return validate289.errors = [ {
-                            instancePath: instancePath + "/tls",
-                            schemaPath: "#/properties/tls/required",
-                            keyword: "required",
-                            params: {
-                              missingProperty: "ca_file"
-                            }
-                          } ], !1;
-                          if (void 0 === data17.cert_file) return validate289.errors = [ {
-                            instancePath: instancePath + "/tls",
-                            schemaPath: "#/properties/tls/required",
-                            keyword: "required",
-                            params: {
-                              missingProperty: "cert_file"
-                            }
-                          } ], !1;
-                          if (void 0 === data17.key_file) return validate289.errors = [ {
-                            instancePath: instancePath + "/tls",
-                            schemaPath: "#/properties/tls/required",
-                            keyword: "required",
-                            params: {
-                              missingProperty: "key_file"
-                            }
-                          } ], !1;
-                          {
-                            let _errs40 = 0;
-                            for (let key3 in data17) if ("mode" !== key3 && "ca_file" !== key3 && "cert_file" !== key3 && "key_file" !== key3) return validate289.errors = [ {
-                              instancePath: instancePath + "/tls",
-                              schemaPath: "#/properties/tls/additionalProperties",
-                              keyword: "additionalProperties",
-                              params: {
-                                additionalProperty: key3
-                              }
-                            } ], !1;
-                            if (0 === _errs40) {
-                              if (void 0 !== data17.mode) {
-                                let data18 = data17.mode, _errs41 = 0;
-                                if ("string" != typeof data18) return validate289.errors = [ {
-                                  instancePath: instancePath + "/tls/mode",
-                                  schemaPath: "#/properties/tls/properties/mode/type",
+                              var valid13 = 0 === _errs30;
+                            } else valid13 = !0;
+                            if (valid13) {
+                              if (void 0 !== data12.port) {
+                                let data14 = data12.port, _errs32 = 0;
+                                if ("number" != typeof data14 || data14 % 1 || isNaN(data14) || !isFinite(data14)) return validate289.errors = [ {
+                                  instancePath: instancePath + "/broker/port",
+                                  schemaPath: "#/properties/broker/properties/port/type",
                                   keyword: "type",
                                   params: {
-                                    type: "string"
+                                    type: "integer"
                                   }
                                 } ], !1;
-                                if ("disabled" !== data18 && "system" !== data18 && "custom_ca" !== data18 && "mutual" !== data18) return validate289.errors = [ {
-                                  instancePath: instancePath + "/tls/mode",
-                                  schemaPath: "#/properties/tls/properties/mode/enum",
-                                  keyword: "enum",
-                                  params: {
-                                    allowedValues: schema315.properties.tls.properties.mode.enum
-                                  }
-                                } ], !1;
-                                var valid18 = 0 === _errs41;
-                              } else valid18 = !0;
-                              if (valid18) {
-                                if (void 0 !== data17.ca_file) {
-                                  let data19 = data17.ca_file, _errs43 = 0;
-                                  if (0 === _errs43) {
-                                    if ("string" != typeof data19) return validate289.errors = [ {
-                                      instancePath: instancePath + "/tls/ca_file",
-                                      schemaPath: "#/properties/tls/properties/ca_file/type",
+                                if (0 === _errs32 && "number" == typeof data14 && isFinite(data14)) {
+                                  if (data14 > 65535 || isNaN(data14)) return validate289.errors = [ {
+                                    instancePath: instancePath + "/broker/port",
+                                    schemaPath: "#/properties/broker/properties/port/maximum",
+                                    keyword: "maximum",
+                                    params: {
+                                      comparison: "<=",
+                                      limit: 65535
+                                    }
+                                  } ], !1;
+                                  if (data14 < 1 || isNaN(data14)) return validate289.errors = [ {
+                                    instancePath: instancePath + "/broker/port",
+                                    schemaPath: "#/properties/broker/properties/port/minimum",
+                                    keyword: "minimum",
+                                    params: {
+                                      comparison: ">=",
+                                      limit: 1
+                                    }
+                                  } ], !1;
+                                }
+                                var valid14 = 0 === _errs32;
+                              } else valid14 = !0;
+                              if (valid14) {
+                                if (void 0 !== data12.client_id) {
+                                  let data15 = data12.client_id, _errs34 = 0;
+                                  if (0 === _errs34) {
+                                    if ("string" != typeof data15) return validate289.errors = [ {
+                                      instancePath: instancePath + "/broker/client_id",
+                                      schemaPath: "#/properties/broker/properties/client_id/type",
                                       keyword: "type",
                                       params: {
                                         type: "string"
                                       }
                                     } ], !1;
-                                    if (func1(data19) > 511) return validate289.errors = [ {
-                                      instancePath: instancePath + "/tls/ca_file",
-                                      schemaPath: "#/properties/tls/properties/ca_file/maxLength",
+                                    if (func1(data15) > 127) return validate289.errors = [ {
+                                      instancePath: instancePath + "/broker/client_id",
+                                      schemaPath: "#/properties/broker/properties/client_id/maxLength",
                                       keyword: "maxLength",
                                       params: {
-                                        limit: 511
+                                        limit: 127
+                                      }
+                                    } ], !1;
+                                    if (func1(data15) < 1) return validate289.errors = [ {
+                                      instancePath: instancePath + "/broker/client_id",
+                                      schemaPath: "#/properties/broker/properties/client_id/minLength",
+                                      keyword: "minLength",
+                                      params: {
+                                        limit: 1
                                       }
                                     } ], !1;
                                   }
-                                  var valid19 = 0 === _errs43;
-                                } else valid19 = !0;
-                                if (valid19) {
-                                  if (void 0 !== data17.cert_file) {
-                                    let data20 = data17.cert_file, _errs45 = 0;
-                                    if (0 === _errs45) {
-                                      if ("string" != typeof data20) return validate289.errors = [ {
-                                        instancePath: instancePath + "/tls/cert_file",
-                                        schemaPath: "#/properties/tls/properties/cert_file/type",
+                                  var valid15 = 0 === _errs34;
+                                } else valid15 = !0;
+                                if (valid15) {
+                                  if (void 0 !== data12.topic_template) {
+                                    let data16 = data12.topic_template, _errs36 = 0;
+                                    if (0 === _errs36) {
+                                      if ("string" != typeof data16) return validate289.errors = [ {
+                                        instancePath: instancePath + "/broker/topic_template",
+                                        schemaPath: "#/properties/broker/properties/topic_template/type",
                                         keyword: "type",
                                         params: {
                                           type: "string"
                                         }
                                       } ], !1;
-                                      if (func1(data20) > 511) return validate289.errors = [ {
-                                        instancePath: instancePath + "/tls/cert_file",
-                                        schemaPath: "#/properties/tls/properties/cert_file/maxLength",
+                                      if (func1(data16) > 511) return validate289.errors = [ {
+                                        instancePath: instancePath + "/broker/topic_template",
+                                        schemaPath: "#/properties/broker/properties/topic_template/maxLength",
+                                        keyword: "maxLength",
+                                        params: {
+                                          limit: 511
+                                        }
+                                      } ], !1;
+                                      if (func1(data16) < 1) return validate289.errors = [ {
+                                        instancePath: instancePath + "/broker/topic_template",
+                                        schemaPath: "#/properties/broker/properties/topic_template/minLength",
+                                        keyword: "minLength",
+                                        params: {
+                                          limit: 1
+                                        }
+                                      } ], !1;
+                                    }
+                                    var valid16 = 0 === _errs36;
+                                  } else valid16 = !0;
+                                  if (valid16) {
+                                    if (void 0 !== data12.status_topic_template) {
+                                      let data17 = data12.status_topic_template, _errs38 = 0;
+                                      if (0 === _errs38) {
+                                        if ("string" != typeof data17) return validate289.errors = [ {
+                                          instancePath: instancePath + "/broker/status_topic_template",
+                                          schemaPath: "#/properties/broker/properties/status_topic_template/type",
+                                          keyword: "type",
+                                          params: {
+                                            type: "string"
+                                          }
+                                        } ], !1;
+                                        if (func1(data17) > 511) return validate289.errors = [ {
+                                          instancePath: instancePath + "/broker/status_topic_template",
+                                          schemaPath: "#/properties/broker/properties/status_topic_template/maxLength",
+                                          keyword: "maxLength",
+                                          params: {
+                                            limit: 511
+                                          }
+                                        } ], !1;
+                                      }
+                                      var valid17 = 0 === _errs38;
+                                    } else valid17 = !0;
+                                    if (valid17) {
+                                      if (void 0 !== data12.keepalive_seconds) {
+                                        let data18 = data12.keepalive_seconds, _errs40 = 0;
+                                        if ("number" != typeof data18 || data18 % 1 || isNaN(data18) || !isFinite(data18)) return validate289.errors = [ {
+                                          instancePath: instancePath + "/broker/keepalive_seconds",
+                                          schemaPath: "#/properties/broker/properties/keepalive_seconds/type",
+                                          keyword: "type",
+                                          params: {
+                                            type: "integer"
+                                          }
+                                        } ], !1;
+                                        if (0 === _errs40 && "number" == typeof data18 && isFinite(data18)) {
+                                          if (data18 > 3600 || isNaN(data18)) return validate289.errors = [ {
+                                            instancePath: instancePath + "/broker/keepalive_seconds",
+                                            schemaPath: "#/properties/broker/properties/keepalive_seconds/maximum",
+                                            keyword: "maximum",
+                                            params: {
+                                              comparison: "<=",
+                                              limit: 3600
+                                            }
+                                          } ], !1;
+                                          if (data18 < 5 || isNaN(data18)) return validate289.errors = [ {
+                                            instancePath: instancePath + "/broker/keepalive_seconds",
+                                            schemaPath: "#/properties/broker/properties/keepalive_seconds/minimum",
+                                            keyword: "minimum",
+                                            params: {
+                                              comparison: ">=",
+                                              limit: 5
+                                            }
+                                          } ], !1;
+                                        }
+                                        var valid18 = 0 === _errs40;
+                                      } else valid18 = !0;
+                                      if (valid18 && void 0 !== data12.qos) {
+                                        let data19 = data12.qos, _errs42 = 0;
+                                        if ("number" != typeof data19 || data19 % 1 || isNaN(data19) || !isFinite(data19)) return validate289.errors = [ {
+                                          instancePath: instancePath + "/broker/qos",
+                                          schemaPath: "#/properties/broker/properties/qos/type",
+                                          keyword: "type",
+                                          params: {
+                                            type: "integer"
+                                          }
+                                        } ], !1;
+                                        if (0 === _errs42 && "number" == typeof data19 && isFinite(data19)) {
+                                          if (data19 > 2 || isNaN(data19)) return validate289.errors = [ {
+                                            instancePath: instancePath + "/broker/qos",
+                                            schemaPath: "#/properties/broker/properties/qos/maximum",
+                                            keyword: "maximum",
+                                            params: {
+                                              comparison: "<=",
+                                              limit: 2
+                                            }
+                                          } ], !1;
+                                          if (data19 < 0 || isNaN(data19)) return validate289.errors = [ {
+                                            instancePath: instancePath + "/broker/qos",
+                                            schemaPath: "#/properties/broker/properties/qos/minimum",
+                                            keyword: "minimum",
+                                            params: {
+                                              comparison: ">=",
+                                              limit: 0
+                                            }
+                                          } ], !1;
+                                        }
+                                      }
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                      var valid12 = 0 === _errs27;
+                    } else valid12 = !0;
+                    if (valid12) {
+                      if (void 0 !== data.authentication) {
+                        let data20 = data.authentication, _errs44 = 0;
+                        if (0 === _errs44) {
+                          if (!data20 || "object" != typeof data20 || Array.isArray(data20)) return validate289.errors = [ {
+                            instancePath: instancePath + "/authentication",
+                            schemaPath: "#/properties/authentication/type",
+                            keyword: "type",
+                            params: {
+                              type: "object"
+                            }
+                          } ], !1;
+                          if (void 0 === data20.username) return validate289.errors = [ {
+                            instancePath: instancePath + "/authentication",
+                            schemaPath: "#/properties/authentication/required",
+                            keyword: "required",
+                            params: {
+                              missingProperty: "username"
+                            }
+                          } ], !1;
+                          if (void 0 === data20.password_configured) return validate289.errors = [ {
+                            instancePath: instancePath + "/authentication",
+                            schemaPath: "#/properties/authentication/required",
+                            keyword: "required",
+                            params: {
+                              missingProperty: "password_configured"
+                            }
+                          } ], !1;
+                          {
+                            let _errs46 = 0;
+                            for (let key3 in data20) if ("username" !== key3 && "password_configured" !== key3) return validate289.errors = [ {
+                              instancePath: instancePath + "/authentication",
+                              schemaPath: "#/properties/authentication/additionalProperties",
+                              keyword: "additionalProperties",
+                              params: {
+                                additionalProperty: key3
+                              }
+                            } ], !1;
+                            if (0 === _errs46) {
+                              if (void 0 !== data20.username) {
+                                let data21 = data20.username, _errs47 = 0;
+                                if (0 === _errs47) {
+                                  if ("string" != typeof data21) return validate289.errors = [ {
+                                    instancePath: instancePath + "/authentication/username",
+                                    schemaPath: "#/properties/authentication/properties/username/type",
+                                    keyword: "type",
+                                    params: {
+                                      type: "string"
+                                    }
+                                  } ], !1;
+                                  if (func1(data21) > 127) return validate289.errors = [ {
+                                    instancePath: instancePath + "/authentication/username",
+                                    schemaPath: "#/properties/authentication/properties/username/maxLength",
+                                    keyword: "maxLength",
+                                    params: {
+                                      limit: 127
+                                    }
+                                  } ], !1;
+                                }
+                                var valid21 = 0 === _errs47;
+                              } else valid21 = !0;
+                              if (valid21 && void 0 !== data20.password_configured && "boolean" != typeof data20.password_configured) return validate289.errors = [ {
+                                instancePath: instancePath + "/authentication/password_configured",
+                                schemaPath: "#/properties/authentication/properties/password_configured/type",
+                                keyword: "type",
+                                params: {
+                                  type: "boolean"
+                                }
+                              } ], !1;
+                            }
+                          }
+                        }
+                        var valid20 = 0 === _errs44;
+                      } else valid20 = !0;
+                      if (valid20) {
+                        if (void 0 !== data.tls) {
+                          let data23 = data.tls, _errs51 = 0;
+                          if (0 === _errs51) {
+                            if (!data23 || "object" != typeof data23 || Array.isArray(data23)) return validate289.errors = [ {
+                              instancePath: instancePath + "/tls",
+                              schemaPath: "#/properties/tls/type",
+                              keyword: "type",
+                              params: {
+                                type: "object"
+                              }
+                            } ], !1;
+                            if (void 0 === data23.mode) return validate289.errors = [ {
+                              instancePath: instancePath + "/tls",
+                              schemaPath: "#/properties/tls/required",
+                              keyword: "required",
+                              params: {
+                                missingProperty: "mode"
+                              }
+                            } ], !1;
+                            if (void 0 === data23.ca_file) return validate289.errors = [ {
+                              instancePath: instancePath + "/tls",
+                              schemaPath: "#/properties/tls/required",
+                              keyword: "required",
+                              params: {
+                                missingProperty: "ca_file"
+                              }
+                            } ], !1;
+                            if (void 0 === data23.cert_file) return validate289.errors = [ {
+                              instancePath: instancePath + "/tls",
+                              schemaPath: "#/properties/tls/required",
+                              keyword: "required",
+                              params: {
+                                missingProperty: "cert_file"
+                              }
+                            } ], !1;
+                            if (void 0 === data23.key_file) return validate289.errors = [ {
+                              instancePath: instancePath + "/tls",
+                              schemaPath: "#/properties/tls/required",
+                              keyword: "required",
+                              params: {
+                                missingProperty: "key_file"
+                              }
+                            } ], !1;
+                            {
+                              let _errs53 = 0;
+                              for (let key4 in data23) if ("mode" !== key4 && "ca_file" !== key4 && "cert_file" !== key4 && "key_file" !== key4) return validate289.errors = [ {
+                                instancePath: instancePath + "/tls",
+                                schemaPath: "#/properties/tls/additionalProperties",
+                                keyword: "additionalProperties",
+                                params: {
+                                  additionalProperty: key4
+                                }
+                              } ], !1;
+                              if (0 === _errs53) {
+                                if (void 0 !== data23.mode) {
+                                  let data24 = data23.mode, _errs54 = 0;
+                                  if ("string" != typeof data24) return validate289.errors = [ {
+                                    instancePath: instancePath + "/tls/mode",
+                                    schemaPath: "#/properties/tls/properties/mode/type",
+                                    keyword: "type",
+                                    params: {
+                                      type: "string"
+                                    }
+                                  } ], !1;
+                                  if ("disabled" !== data24 && "system" !== data24 && "custom_ca" !== data24 && "mutual" !== data24) return validate289.errors = [ {
+                                    instancePath: instancePath + "/tls/mode",
+                                    schemaPath: "#/properties/tls/properties/mode/enum",
+                                    keyword: "enum",
+                                    params: {
+                                      allowedValues: schema315.properties.tls.properties.mode.enum
+                                    }
+                                  } ], !1;
+                                  var valid24 = 0 === _errs54;
+                                } else valid24 = !0;
+                                if (valid24) {
+                                  if (void 0 !== data23.ca_file) {
+                                    let data25 = data23.ca_file, _errs56 = 0;
+                                    if (0 === _errs56) {
+                                      if ("string" != typeof data25) return validate289.errors = [ {
+                                        instancePath: instancePath + "/tls/ca_file",
+                                        schemaPath: "#/properties/tls/properties/ca_file/type",
+                                        keyword: "type",
+                                        params: {
+                                          type: "string"
+                                        }
+                                      } ], !1;
+                                      if (func1(data25) > 511) return validate289.errors = [ {
+                                        instancePath: instancePath + "/tls/ca_file",
+                                        schemaPath: "#/properties/tls/properties/ca_file/maxLength",
                                         keyword: "maxLength",
                                         params: {
                                           limit: 511
                                         }
                                       } ], !1;
                                     }
-                                    var valid20 = 0 === _errs45;
-                                  } else valid20 = !0;
-                                  if (valid20 && void 0 !== data17.key_file) {
-                                    let data21 = data17.key_file;
-                                    if ("string" != typeof data21) return validate289.errors = [ {
-                                      instancePath: instancePath + "/tls/key_file",
-                                      schemaPath: "#/properties/tls/properties/key_file/type",
-                                      keyword: "type",
-                                      params: {
-                                        type: "string"
+                                    var valid25 = 0 === _errs56;
+                                  } else valid25 = !0;
+                                  if (valid25) {
+                                    if (void 0 !== data23.cert_file) {
+                                      let data26 = data23.cert_file, _errs58 = 0;
+                                      if (0 === _errs58) {
+                                        if ("string" != typeof data26) return validate289.errors = [ {
+                                          instancePath: instancePath + "/tls/cert_file",
+                                          schemaPath: "#/properties/tls/properties/cert_file/type",
+                                          keyword: "type",
+                                          params: {
+                                            type: "string"
+                                          }
+                                        } ], !1;
+                                        if (func1(data26) > 511) return validate289.errors = [ {
+                                          instancePath: instancePath + "/tls/cert_file",
+                                          schemaPath: "#/properties/tls/properties/cert_file/maxLength",
+                                          keyword: "maxLength",
+                                          params: {
+                                            limit: 511
+                                          }
+                                        } ], !1;
                                       }
-                                    } ], !1;
-                                    if (func1(data21) > 511) return validate289.errors = [ {
-                                      instancePath: instancePath + "/tls/key_file",
-                                      schemaPath: "#/properties/tls/properties/key_file/maxLength",
-                                      keyword: "maxLength",
-                                      params: {
-                                        limit: 511
-                                      }
-                                    } ], !1;
+                                      var valid26 = 0 === _errs58;
+                                    } else valid26 = !0;
+                                    if (valid26 && void 0 !== data23.key_file) {
+                                      let data27 = data23.key_file;
+                                      if ("string" != typeof data27) return validate289.errors = [ {
+                                        instancePath: instancePath + "/tls/key_file",
+                                        schemaPath: "#/properties/tls/properties/key_file/type",
+                                        keyword: "type",
+                                        params: {
+                                          type: "string"
+                                        }
+                                      } ], !1;
+                                      if (func1(data27) > 511) return validate289.errors = [ {
+                                        instancePath: instancePath + "/tls/key_file",
+                                        schemaPath: "#/properties/tls/properties/key_file/maxLength",
+                                        keyword: "maxLength",
+                                        params: {
+                                          limit: 511
+                                        }
+                                      } ], !1;
+                                    }
                                   }
                                 }
                               }
                             }
                           }
-                        }
-                        var valid17 = 0 === _errs38;
-                      } else valid17 = !0;
-                      if (valid17) {
-                        if (void 0 !== data.managed) {
-                          let data22 = data.managed, _errs49 = 0;
-                          if ("boolean" != typeof data22) return validate289.errors = [ {
-                            instancePath: instancePath + "/managed",
-                            schemaPath: "#/properties/managed/type",
-                            keyword: "type",
-                            params: {
-                              type: "boolean"
-                            }
-                          } ], !1;
-                          if (!0 !== data22) return validate289.errors = [ {
-                            instancePath: instancePath + "/managed",
-                            schemaPath: "#/properties/managed/const",
-                            keyword: "const",
-                            params: {
-                              allowedValue: !0
-                            }
-                          } ], !1;
-                          var valid22 = 0 === _errs49;
-                        } else valid22 = !0;
-                        if (valid22) {
-                          if (void 0 !== data.revision) {
-                            let data23 = data.revision, _errs51 = 0;
-                            if ("number" != typeof data23 || data23 % 1 || isNaN(data23) || !isFinite(data23)) return validate289.errors = [ {
-                              instancePath: instancePath + "/revision",
-                              schemaPath: "#/properties/revision/type",
+                          var valid23 = 0 === _errs51;
+                        } else valid23 = !0;
+                        if (valid23) {
+                          if (void 0 !== data.managed) {
+                            let data28 = data.managed, _errs62 = 0;
+                            if ("boolean" != typeof data28) return validate289.errors = [ {
+                              instancePath: instancePath + "/managed",
+                              schemaPath: "#/properties/managed/type",
                               keyword: "type",
                               params: {
-                                type: "integer"
+                                type: "boolean"
                               }
                             } ], !1;
-                            if (0 === _errs51 && "number" == typeof data23 && isFinite(data23)) {
-                              if (data23 > 9007199254740991 || isNaN(data23)) return validate289.errors = [ {
+                            if (!0 !== data28) return validate289.errors = [ {
+                              instancePath: instancePath + "/managed",
+                              schemaPath: "#/properties/managed/const",
+                              keyword: "const",
+                              params: {
+                                allowedValue: !0
+                              }
+                            } ], !1;
+                            var valid28 = 0 === _errs62;
+                          } else valid28 = !0;
+                          if (valid28) {
+                            if (void 0 !== data.revision) {
+                              let data29 = data.revision, _errs64 = 0;
+                              if ("number" != typeof data29 || data29 % 1 || isNaN(data29) || !isFinite(data29)) return validate289.errors = [ {
                                 instancePath: instancePath + "/revision",
-                                schemaPath: "#/properties/revision/maximum",
-                                keyword: "maximum",
-                                params: {
-                                  comparison: "<=",
-                                  limit: 9007199254740991
-                                }
-                              } ], !1;
-                              if (data23 < 1 || isNaN(data23)) return validate289.errors = [ {
-                                instancePath: instancePath + "/revision",
-                                schemaPath: "#/properties/revision/minimum",
-                                keyword: "minimum",
-                                params: {
-                                  comparison: ">=",
-                                  limit: 1
-                                }
-                              } ], !1;
-                            }
-                            var valid23 = 0 === _errs51;
-                          } else valid23 = !0;
-                          if (valid23) {
-                            if (void 0 !== data.created_at) {
-                              let data24 = data.created_at, _errs53 = 0;
-                              if ("number" != typeof data24 || data24 % 1 || isNaN(data24) || !isFinite(data24)) return validate289.errors = [ {
-                                instancePath: instancePath + "/created_at",
-                                schemaPath: "#/properties/created_at/type",
+                                schemaPath: "#/properties/revision/type",
                                 keyword: "type",
                                 params: {
                                   type: "integer"
                                 }
                               } ], !1;
-                              if (0 === _errs53 && "number" == typeof data24 && isFinite(data24) && (data24 < 0 || isNaN(data24))) return validate289.errors = [ {
-                                instancePath: instancePath + "/created_at",
-                                schemaPath: "#/properties/created_at/minimum",
-                                keyword: "minimum",
-                                params: {
-                                  comparison: ">=",
-                                  limit: 0
-                                }
-                              } ], !1;
-                              var valid24 = 0 === _errs53;
-                            } else valid24 = !0;
-                            if (valid24 && void 0 !== data.updated_at) {
-                              let data25 = data.updated_at, _errs55 = 0;
-                              if ("number" != typeof data25 || data25 % 1 || isNaN(data25) || !isFinite(data25)) return validate289.errors = [ {
-                                instancePath: instancePath + "/updated_at",
-                                schemaPath: "#/properties/updated_at/type",
-                                keyword: "type",
-                                params: {
-                                  type: "integer"
-                                }
-                              } ], !1;
-                              if (0 === _errs55 && "number" == typeof data25 && isFinite(data25) && (data25 < 0 || isNaN(data25))) return validate289.errors = [ {
-                                instancePath: instancePath + "/updated_at",
-                                schemaPath: "#/properties/updated_at/minimum",
-                                keyword: "minimum",
-                                params: {
-                                  comparison: ">=",
-                                  limit: 0
-                                }
-                              } ], !1;
+                              if (0 === _errs64 && "number" == typeof data29 && isFinite(data29)) {
+                                if (data29 > 9007199254740991 || isNaN(data29)) return validate289.errors = [ {
+                                  instancePath: instancePath + "/revision",
+                                  schemaPath: "#/properties/revision/maximum",
+                                  keyword: "maximum",
+                                  params: {
+                                    comparison: "<=",
+                                    limit: 9007199254740991
+                                  }
+                                } ], !1;
+                                if (data29 < 1 || isNaN(data29)) return validate289.errors = [ {
+                                  instancePath: instancePath + "/revision",
+                                  schemaPath: "#/properties/revision/minimum",
+                                  keyword: "minimum",
+                                  params: {
+                                    comparison: ">=",
+                                    limit: 1
+                                  }
+                                } ], !1;
+                              }
+                              var valid29 = 0 === _errs64;
+                            } else valid29 = !0;
+                            if (valid29) {
+                              if (void 0 !== data.created_at) {
+                                let data30 = data.created_at, _errs66 = 0;
+                                if ("number" != typeof data30 || data30 % 1 || isNaN(data30) || !isFinite(data30)) return validate289.errors = [ {
+                                  instancePath: instancePath + "/created_at",
+                                  schemaPath: "#/properties/created_at/type",
+                                  keyword: "type",
+                                  params: {
+                                    type: "integer"
+                                  }
+                                } ], !1;
+                                if (0 === _errs66 && "number" == typeof data30 && isFinite(data30) && (data30 < 0 || isNaN(data30))) return validate289.errors = [ {
+                                  instancePath: instancePath + "/created_at",
+                                  schemaPath: "#/properties/created_at/minimum",
+                                  keyword: "minimum",
+                                  params: {
+                                    comparison: ">=",
+                                    limit: 0
+                                  }
+                                } ], !1;
+                                var valid30 = 0 === _errs66;
+                              } else valid30 = !0;
+                              if (valid30 && void 0 !== data.updated_at) {
+                                let data31 = data.updated_at, _errs68 = 0;
+                                if ("number" != typeof data31 || data31 % 1 || isNaN(data31) || !isFinite(data31)) return validate289.errors = [ {
+                                  instancePath: instancePath + "/updated_at",
+                                  schemaPath: "#/properties/updated_at/type",
+                                  keyword: "type",
+                                  params: {
+                                    type: "integer"
+                                  }
+                                } ], !1;
+                                if (0 === _errs68 && "number" == typeof data31 && isFinite(data31) && (data31 < 0 || isNaN(data31))) return validate289.errors = [ {
+                                  instancePath: instancePath + "/updated_at",
+                                  schemaPath: "#/properties/updated_at/minimum",
+                                  keyword: "minimum",
+                                  params: {
+                                    comparison: ">=",
+                                    limit: 0
+                                  }
+                                } ], !1;
+                              }
                             }
                           }
                         }
@@ -15787,7 +15958,35 @@ var __contract_EventDestinationCreate = validate291, schema318 = {
     },
     type: {
       type: "string",
-      const: "mqtt"
+      enum: [ "mqtt", "webhook" ]
+    },
+    webhook: {
+      type: "object",
+      properties: {
+        url: {
+          type: "string",
+          maxLength: 2047,
+          minLength: 1
+        },
+        secret: {
+          type: [ "string", "null" ],
+          maxLength: 255
+        },
+        timeout_ms: {
+          type: "integer",
+          minimum: 1e3,
+          maximum: 6e4
+        },
+        allow_private: {
+          type: "boolean",
+          default: !1
+        },
+        allow_insecure_http: {
+          type: "boolean",
+          default: !1
+        }
+      },
+      additionalProperties: !1
     },
     broker: {
       type: "object",
@@ -15869,7 +16068,7 @@ var __contract_EventDestinationCreate = validate291, schema318 = {
       additionalProperties: !1
     }
   },
-  required: [ "name", "broker" ],
+  required: [ "name" ],
   additionalProperties: !1
 };
 
@@ -15892,17 +16091,9 @@ function validate291(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "name"
     }
   } ], !1;
-  if (void 0 === data.broker) return validate291.errors = [ {
-    instancePath: instancePath,
-    schemaPath: "#/required",
-    keyword: "required",
-    params: {
-      missingProperty: "broker"
-    }
-  } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if ("name" !== key0 && "description" !== key0 && "enabled" !== key0 && "type" !== key0 && "broker" !== key0 && "authentication" !== key0 && "tls" !== key0) return validate291.errors = [ {
+    for (let key0 in data) if ("name" !== key0 && "description" !== key0 && "enabled" !== key0 && "type" !== key0 && "webhook" !== key0 && "broker" !== key0 && "authentication" !== key0 && "tls" !== key0) return validate291.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -15988,69 +16179,61 @@ function validate291(data, {instancePath: instancePath = "", parentData: parentD
                   type: "string"
                 }
               } ], !1;
-              if ("mqtt" !== data3) return validate291.errors = [ {
+              if ("mqtt" !== data3 && "webhook" !== data3) return validate291.errors = [ {
                 instancePath: instancePath + "/type",
-                schemaPath: "#/properties/type/const",
-                keyword: "const",
+                schemaPath: "#/properties/type/enum",
+                keyword: "enum",
                 params: {
-                  allowedValue: "mqtt"
+                  allowedValues: schema318.properties.type.enum
                 }
               } ], !1;
               var valid3 = 0 === _errs8;
             } else valid3 = !0;
             if (valid3) {
-              if (void 0 !== data.broker) {
-                let data4 = data.broker, _errs10 = 0;
+              if (void 0 !== data.webhook) {
+                let data4 = data.webhook, _errs10 = 0;
                 if (0 === _errs10) {
                   if (!data4 || "object" != typeof data4 || Array.isArray(data4)) return validate291.errors = [ {
-                    instancePath: instancePath + "/broker",
-                    schemaPath: "#/properties/broker/type",
+                    instancePath: instancePath + "/webhook",
+                    schemaPath: "#/properties/webhook/type",
                     keyword: "type",
                     params: {
                       type: "object"
                     }
                   } ], !1;
-                  if (void 0 === data4.host) return validate291.errors = [ {
-                    instancePath: instancePath + "/broker",
-                    schemaPath: "#/properties/broker/required",
-                    keyword: "required",
-                    params: {
-                      missingProperty: "host"
-                    }
-                  } ], !1;
                   {
                     let _errs12 = 0;
-                    for (let key1 in data4) if ("host" !== key1 && "port" !== key1 && "client_id" !== key1 && "topic_template" !== key1 && "status_topic_template" !== key1 && "keepalive_seconds" !== key1 && "qos" !== key1) return validate291.errors = [ {
-                      instancePath: instancePath + "/broker",
-                      schemaPath: "#/properties/broker/additionalProperties",
+                    for (let key1 in data4) if ("url" !== key1 && "secret" !== key1 && "timeout_ms" !== key1 && "allow_private" !== key1 && "allow_insecure_http" !== key1) return validate291.errors = [ {
+                      instancePath: instancePath + "/webhook",
+                      schemaPath: "#/properties/webhook/additionalProperties",
                       keyword: "additionalProperties",
                       params: {
                         additionalProperty: key1
                       }
                     } ], !1;
                     if (0 === _errs12) {
-                      if (void 0 !== data4.host) {
-                        let data5 = data4.host, _errs13 = 0;
+                      if (void 0 !== data4.url) {
+                        let data5 = data4.url, _errs13 = 0;
                         if (0 === _errs13) {
                           if ("string" != typeof data5) return validate291.errors = [ {
-                            instancePath: instancePath + "/broker/host",
-                            schemaPath: "#/properties/broker/properties/host/type",
+                            instancePath: instancePath + "/webhook/url",
+                            schemaPath: "#/properties/webhook/properties/url/type",
                             keyword: "type",
                             params: {
                               type: "string"
                             }
                           } ], !1;
-                          if (func1(data5) > 255) return validate291.errors = [ {
-                            instancePath: instancePath + "/broker/host",
-                            schemaPath: "#/properties/broker/properties/host/maxLength",
+                          if (func1(data5) > 2047) return validate291.errors = [ {
+                            instancePath: instancePath + "/webhook/url",
+                            schemaPath: "#/properties/webhook/properties/url/maxLength",
                             keyword: "maxLength",
                             params: {
-                              limit: 255
+                              limit: 2047
                             }
                           } ], !1;
                           if (func1(data5) < 1) return validate291.errors = [ {
-                            instancePath: instancePath + "/broker/host",
-                            schemaPath: "#/properties/broker/properties/host/minLength",
+                            instancePath: instancePath + "/webhook/url",
+                            schemaPath: "#/properties/webhook/properties/url/minLength",
                             keyword: "minLength",
                             params: {
                               limit: 1
@@ -16060,189 +16243,80 @@ function validate291(data, {instancePath: instancePath = "", parentData: parentD
                         var valid5 = 0 === _errs13;
                       } else valid5 = !0;
                       if (valid5) {
-                        if (void 0 !== data4.port) {
-                          let data6 = data4.port, _errs15 = 0;
-                          if ("number" != typeof data6 || data6 % 1 || isNaN(data6) || !isFinite(data6)) return validate291.errors = [ {
-                            instancePath: instancePath + "/broker/port",
-                            schemaPath: "#/properties/broker/properties/port/type",
+                        if (void 0 !== data4.secret) {
+                          let data6 = data4.secret, _errs15 = 0;
+                          if ("string" != typeof data6 && null !== data6) return validate291.errors = [ {
+                            instancePath: instancePath + "/webhook/secret",
+                            schemaPath: "#/properties/webhook/properties/secret/type",
                             keyword: "type",
                             params: {
-                              type: "integer"
+                              type: schema318.properties.webhook.properties.secret.type
                             }
                           } ], !1;
-                          if (0 === _errs15 && "number" == typeof data6 && isFinite(data6)) {
-                            if (data6 > 65535 || isNaN(data6)) return validate291.errors = [ {
-                              instancePath: instancePath + "/broker/port",
-                              schemaPath: "#/properties/broker/properties/port/maximum",
-                              keyword: "maximum",
-                              params: {
-                                comparison: "<=",
-                                limit: 65535
-                              }
-                            } ], !1;
-                            if (data6 < 1 || isNaN(data6)) return validate291.errors = [ {
-                              instancePath: instancePath + "/broker/port",
-                              schemaPath: "#/properties/broker/properties/port/minimum",
-                              keyword: "minimum",
-                              params: {
-                                comparison: ">=",
-                                limit: 1
-                              }
-                            } ], !1;
-                          }
+                          if (0 === _errs15 && "string" == typeof data6 && func1(data6) > 255) return validate291.errors = [ {
+                            instancePath: instancePath + "/webhook/secret",
+                            schemaPath: "#/properties/webhook/properties/secret/maxLength",
+                            keyword: "maxLength",
+                            params: {
+                              limit: 255
+                            }
+                          } ], !1;
                           var valid6 = 0 === _errs15;
                         } else valid6 = !0;
                         if (valid6) {
-                          if (void 0 !== data4.client_id) {
-                            let data7 = data4.client_id, _errs17 = 0;
-                            if (0 === _errs17) {
-                              if ("string" != typeof data7) return validate291.errors = [ {
-                                instancePath: instancePath + "/broker/client_id",
-                                schemaPath: "#/properties/broker/properties/client_id/type",
-                                keyword: "type",
+                          if (void 0 !== data4.timeout_ms) {
+                            let data7 = data4.timeout_ms, _errs17 = 0;
+                            if ("number" != typeof data7 || data7 % 1 || isNaN(data7) || !isFinite(data7)) return validate291.errors = [ {
+                              instancePath: instancePath + "/webhook/timeout_ms",
+                              schemaPath: "#/properties/webhook/properties/timeout_ms/type",
+                              keyword: "type",
+                              params: {
+                                type: "integer"
+                              }
+                            } ], !1;
+                            if (0 === _errs17 && "number" == typeof data7 && isFinite(data7)) {
+                              if (data7 > 6e4 || isNaN(data7)) return validate291.errors = [ {
+                                instancePath: instancePath + "/webhook/timeout_ms",
+                                schemaPath: "#/properties/webhook/properties/timeout_ms/maximum",
+                                keyword: "maximum",
                                 params: {
-                                  type: "string"
+                                  comparison: "<=",
+                                  limit: 6e4
                                 }
                               } ], !1;
-                              if (func1(data7) > 127) return validate291.errors = [ {
-                                instancePath: instancePath + "/broker/client_id",
-                                schemaPath: "#/properties/broker/properties/client_id/maxLength",
-                                keyword: "maxLength",
+                              if (data7 < 1e3 || isNaN(data7)) return validate291.errors = [ {
+                                instancePath: instancePath + "/webhook/timeout_ms",
+                                schemaPath: "#/properties/webhook/properties/timeout_ms/minimum",
+                                keyword: "minimum",
                                 params: {
-                                  limit: 127
-                                }
-                              } ], !1;
-                              if (func1(data7) < 1) return validate291.errors = [ {
-                                instancePath: instancePath + "/broker/client_id",
-                                schemaPath: "#/properties/broker/properties/client_id/minLength",
-                                keyword: "minLength",
-                                params: {
-                                  limit: 1
+                                  comparison: ">=",
+                                  limit: 1e3
                                 }
                               } ], !1;
                             }
                             var valid7 = 0 === _errs17;
                           } else valid7 = !0;
                           if (valid7) {
-                            if (void 0 !== data4.topic_template) {
-                              let data8 = data4.topic_template, _errs19 = 0;
-                              if (0 === _errs19) {
-                                if ("string" != typeof data8) return validate291.errors = [ {
-                                  instancePath: instancePath + "/broker/topic_template",
-                                  schemaPath: "#/properties/broker/properties/topic_template/type",
-                                  keyword: "type",
-                                  params: {
-                                    type: "string"
-                                  }
-                                } ], !1;
-                                if (func1(data8) > 511) return validate291.errors = [ {
-                                  instancePath: instancePath + "/broker/topic_template",
-                                  schemaPath: "#/properties/broker/properties/topic_template/maxLength",
-                                  keyword: "maxLength",
-                                  params: {
-                                    limit: 511
-                                  }
-                                } ], !1;
-                                if (func1(data8) < 1) return validate291.errors = [ {
-                                  instancePath: instancePath + "/broker/topic_template",
-                                  schemaPath: "#/properties/broker/properties/topic_template/minLength",
-                                  keyword: "minLength",
-                                  params: {
-                                    limit: 1
-                                  }
-                                } ], !1;
-                              }
+                            if (void 0 !== data4.allow_private) {
+                              let _errs19 = 0;
+                              if ("boolean" != typeof data4.allow_private) return validate291.errors = [ {
+                                instancePath: instancePath + "/webhook/allow_private",
+                                schemaPath: "#/properties/webhook/properties/allow_private/type",
+                                keyword: "type",
+                                params: {
+                                  type: "boolean"
+                                }
+                              } ], !1;
                               var valid8 = 0 === _errs19;
                             } else valid8 = !0;
-                            if (valid8) {
-                              if (void 0 !== data4.status_topic_template) {
-                                let data9 = data4.status_topic_template, _errs21 = 0;
-                                if (0 === _errs21) {
-                                  if ("string" != typeof data9) return validate291.errors = [ {
-                                    instancePath: instancePath + "/broker/status_topic_template",
-                                    schemaPath: "#/properties/broker/properties/status_topic_template/type",
-                                    keyword: "type",
-                                    params: {
-                                      type: "string"
-                                    }
-                                  } ], !1;
-                                  if (func1(data9) > 511) return validate291.errors = [ {
-                                    instancePath: instancePath + "/broker/status_topic_template",
-                                    schemaPath: "#/properties/broker/properties/status_topic_template/maxLength",
-                                    keyword: "maxLength",
-                                    params: {
-                                      limit: 511
-                                    }
-                                  } ], !1;
-                                }
-                                var valid9 = 0 === _errs21;
-                              } else valid9 = !0;
-                              if (valid9) {
-                                if (void 0 !== data4.keepalive_seconds) {
-                                  let data10 = data4.keepalive_seconds, _errs23 = 0;
-                                  if ("number" != typeof data10 || data10 % 1 || isNaN(data10) || !isFinite(data10)) return validate291.errors = [ {
-                                    instancePath: instancePath + "/broker/keepalive_seconds",
-                                    schemaPath: "#/properties/broker/properties/keepalive_seconds/type",
-                                    keyword: "type",
-                                    params: {
-                                      type: "integer"
-                                    }
-                                  } ], !1;
-                                  if (0 === _errs23 && "number" == typeof data10 && isFinite(data10)) {
-                                    if (data10 > 3600 || isNaN(data10)) return validate291.errors = [ {
-                                      instancePath: instancePath + "/broker/keepalive_seconds",
-                                      schemaPath: "#/properties/broker/properties/keepalive_seconds/maximum",
-                                      keyword: "maximum",
-                                      params: {
-                                        comparison: "<=",
-                                        limit: 3600
-                                      }
-                                    } ], !1;
-                                    if (data10 < 5 || isNaN(data10)) return validate291.errors = [ {
-                                      instancePath: instancePath + "/broker/keepalive_seconds",
-                                      schemaPath: "#/properties/broker/properties/keepalive_seconds/minimum",
-                                      keyword: "minimum",
-                                      params: {
-                                        comparison: ">=",
-                                        limit: 5
-                                      }
-                                    } ], !1;
-                                  }
-                                  var valid10 = 0 === _errs23;
-                                } else valid10 = !0;
-                                if (valid10 && void 0 !== data4.qos) {
-                                  let data11 = data4.qos, _errs25 = 0;
-                                  if ("number" != typeof data11 || data11 % 1 || isNaN(data11) || !isFinite(data11)) return validate291.errors = [ {
-                                    instancePath: instancePath + "/broker/qos",
-                                    schemaPath: "#/properties/broker/properties/qos/type",
-                                    keyword: "type",
-                                    params: {
-                                      type: "integer"
-                                    }
-                                  } ], !1;
-                                  if (0 === _errs25 && "number" == typeof data11 && isFinite(data11)) {
-                                    if (data11 > 2 || isNaN(data11)) return validate291.errors = [ {
-                                      instancePath: instancePath + "/broker/qos",
-                                      schemaPath: "#/properties/broker/properties/qos/maximum",
-                                      keyword: "maximum",
-                                      params: {
-                                        comparison: "<=",
-                                        limit: 2
-                                      }
-                                    } ], !1;
-                                    if (data11 < 0 || isNaN(data11)) return validate291.errors = [ {
-                                      instancePath: instancePath + "/broker/qos",
-                                      schemaPath: "#/properties/broker/properties/qos/minimum",
-                                      keyword: "minimum",
-                                      params: {
-                                        comparison: ">=",
-                                        limit: 0
-                                      }
-                                    } ], !1;
-                                  }
-                                }
+                            if (valid8 && void 0 !== data4.allow_insecure_http && "boolean" != typeof data4.allow_insecure_http) return validate291.errors = [ {
+                              instancePath: instancePath + "/webhook/allow_insecure_http",
+                              schemaPath: "#/properties/webhook/properties/allow_insecure_http/type",
+                              keyword: "type",
+                              params: {
+                                type: "boolean"
                               }
-                            }
+                            } ], !1;
                           }
                         }
                       }
@@ -16252,179 +16326,433 @@ function validate291(data, {instancePath: instancePath = "", parentData: parentD
                 var valid4 = 0 === _errs10;
               } else valid4 = !0;
               if (valid4) {
-                if (void 0 !== data.authentication) {
-                  let data12 = data.authentication, _errs27 = 0;
-                  if (0 === _errs27) {
-                    if (!data12 || "object" != typeof data12 || Array.isArray(data12)) return validate291.errors = [ {
-                      instancePath: instancePath + "/authentication",
-                      schemaPath: "#/properties/authentication/type",
+                if (void 0 !== data.broker) {
+                  let data10 = data.broker, _errs23 = 0;
+                  if (0 === _errs23) {
+                    if (!data10 || "object" != typeof data10 || Array.isArray(data10)) return validate291.errors = [ {
+                      instancePath: instancePath + "/broker",
+                      schemaPath: "#/properties/broker/type",
+                      keyword: "type",
+                      params: {
+                        type: "object"
+                      }
+                    } ], !1;
+                    if (void 0 === data10.host) return validate291.errors = [ {
+                      instancePath: instancePath + "/broker",
+                      schemaPath: "#/properties/broker/required",
+                      keyword: "required",
+                      params: {
+                        missingProperty: "host"
+                      }
+                    } ], !1;
+                    {
+                      let _errs25 = 0;
+                      for (let key2 in data10) if ("host" !== key2 && "port" !== key2 && "client_id" !== key2 && "topic_template" !== key2 && "status_topic_template" !== key2 && "keepalive_seconds" !== key2 && "qos" !== key2) return validate291.errors = [ {
+                        instancePath: instancePath + "/broker",
+                        schemaPath: "#/properties/broker/additionalProperties",
+                        keyword: "additionalProperties",
+                        params: {
+                          additionalProperty: key2
+                        }
+                      } ], !1;
+                      if (0 === _errs25) {
+                        if (void 0 !== data10.host) {
+                          let data11 = data10.host, _errs26 = 0;
+                          if (0 === _errs26) {
+                            if ("string" != typeof data11) return validate291.errors = [ {
+                              instancePath: instancePath + "/broker/host",
+                              schemaPath: "#/properties/broker/properties/host/type",
+                              keyword: "type",
+                              params: {
+                                type: "string"
+                              }
+                            } ], !1;
+                            if (func1(data11) > 255) return validate291.errors = [ {
+                              instancePath: instancePath + "/broker/host",
+                              schemaPath: "#/properties/broker/properties/host/maxLength",
+                              keyword: "maxLength",
+                              params: {
+                                limit: 255
+                              }
+                            } ], !1;
+                            if (func1(data11) < 1) return validate291.errors = [ {
+                              instancePath: instancePath + "/broker/host",
+                              schemaPath: "#/properties/broker/properties/host/minLength",
+                              keyword: "minLength",
+                              params: {
+                                limit: 1
+                              }
+                            } ], !1;
+                          }
+                          var valid11 = 0 === _errs26;
+                        } else valid11 = !0;
+                        if (valid11) {
+                          if (void 0 !== data10.port) {
+                            let data12 = data10.port, _errs28 = 0;
+                            if ("number" != typeof data12 || data12 % 1 || isNaN(data12) || !isFinite(data12)) return validate291.errors = [ {
+                              instancePath: instancePath + "/broker/port",
+                              schemaPath: "#/properties/broker/properties/port/type",
+                              keyword: "type",
+                              params: {
+                                type: "integer"
+                              }
+                            } ], !1;
+                            if (0 === _errs28 && "number" == typeof data12 && isFinite(data12)) {
+                              if (data12 > 65535 || isNaN(data12)) return validate291.errors = [ {
+                                instancePath: instancePath + "/broker/port",
+                                schemaPath: "#/properties/broker/properties/port/maximum",
+                                keyword: "maximum",
+                                params: {
+                                  comparison: "<=",
+                                  limit: 65535
+                                }
+                              } ], !1;
+                              if (data12 < 1 || isNaN(data12)) return validate291.errors = [ {
+                                instancePath: instancePath + "/broker/port",
+                                schemaPath: "#/properties/broker/properties/port/minimum",
+                                keyword: "minimum",
+                                params: {
+                                  comparison: ">=",
+                                  limit: 1
+                                }
+                              } ], !1;
+                            }
+                            var valid12 = 0 === _errs28;
+                          } else valid12 = !0;
+                          if (valid12) {
+                            if (void 0 !== data10.client_id) {
+                              let data13 = data10.client_id, _errs30 = 0;
+                              if (0 === _errs30) {
+                                if ("string" != typeof data13) return validate291.errors = [ {
+                                  instancePath: instancePath + "/broker/client_id",
+                                  schemaPath: "#/properties/broker/properties/client_id/type",
+                                  keyword: "type",
+                                  params: {
+                                    type: "string"
+                                  }
+                                } ], !1;
+                                if (func1(data13) > 127) return validate291.errors = [ {
+                                  instancePath: instancePath + "/broker/client_id",
+                                  schemaPath: "#/properties/broker/properties/client_id/maxLength",
+                                  keyword: "maxLength",
+                                  params: {
+                                    limit: 127
+                                  }
+                                } ], !1;
+                                if (func1(data13) < 1) return validate291.errors = [ {
+                                  instancePath: instancePath + "/broker/client_id",
+                                  schemaPath: "#/properties/broker/properties/client_id/minLength",
+                                  keyword: "minLength",
+                                  params: {
+                                    limit: 1
+                                  }
+                                } ], !1;
+                              }
+                              var valid13 = 0 === _errs30;
+                            } else valid13 = !0;
+                            if (valid13) {
+                              if (void 0 !== data10.topic_template) {
+                                let data14 = data10.topic_template, _errs32 = 0;
+                                if (0 === _errs32) {
+                                  if ("string" != typeof data14) return validate291.errors = [ {
+                                    instancePath: instancePath + "/broker/topic_template",
+                                    schemaPath: "#/properties/broker/properties/topic_template/type",
+                                    keyword: "type",
+                                    params: {
+                                      type: "string"
+                                    }
+                                  } ], !1;
+                                  if (func1(data14) > 511) return validate291.errors = [ {
+                                    instancePath: instancePath + "/broker/topic_template",
+                                    schemaPath: "#/properties/broker/properties/topic_template/maxLength",
+                                    keyword: "maxLength",
+                                    params: {
+                                      limit: 511
+                                    }
+                                  } ], !1;
+                                  if (func1(data14) < 1) return validate291.errors = [ {
+                                    instancePath: instancePath + "/broker/topic_template",
+                                    schemaPath: "#/properties/broker/properties/topic_template/minLength",
+                                    keyword: "minLength",
+                                    params: {
+                                      limit: 1
+                                    }
+                                  } ], !1;
+                                }
+                                var valid14 = 0 === _errs32;
+                              } else valid14 = !0;
+                              if (valid14) {
+                                if (void 0 !== data10.status_topic_template) {
+                                  let data15 = data10.status_topic_template, _errs34 = 0;
+                                  if (0 === _errs34) {
+                                    if ("string" != typeof data15) return validate291.errors = [ {
+                                      instancePath: instancePath + "/broker/status_topic_template",
+                                      schemaPath: "#/properties/broker/properties/status_topic_template/type",
+                                      keyword: "type",
+                                      params: {
+                                        type: "string"
+                                      }
+                                    } ], !1;
+                                    if (func1(data15) > 511) return validate291.errors = [ {
+                                      instancePath: instancePath + "/broker/status_topic_template",
+                                      schemaPath: "#/properties/broker/properties/status_topic_template/maxLength",
+                                      keyword: "maxLength",
+                                      params: {
+                                        limit: 511
+                                      }
+                                    } ], !1;
+                                  }
+                                  var valid15 = 0 === _errs34;
+                                } else valid15 = !0;
+                                if (valid15) {
+                                  if (void 0 !== data10.keepalive_seconds) {
+                                    let data16 = data10.keepalive_seconds, _errs36 = 0;
+                                    if ("number" != typeof data16 || data16 % 1 || isNaN(data16) || !isFinite(data16)) return validate291.errors = [ {
+                                      instancePath: instancePath + "/broker/keepalive_seconds",
+                                      schemaPath: "#/properties/broker/properties/keepalive_seconds/type",
+                                      keyword: "type",
+                                      params: {
+                                        type: "integer"
+                                      }
+                                    } ], !1;
+                                    if (0 === _errs36 && "number" == typeof data16 && isFinite(data16)) {
+                                      if (data16 > 3600 || isNaN(data16)) return validate291.errors = [ {
+                                        instancePath: instancePath + "/broker/keepalive_seconds",
+                                        schemaPath: "#/properties/broker/properties/keepalive_seconds/maximum",
+                                        keyword: "maximum",
+                                        params: {
+                                          comparison: "<=",
+                                          limit: 3600
+                                        }
+                                      } ], !1;
+                                      if (data16 < 5 || isNaN(data16)) return validate291.errors = [ {
+                                        instancePath: instancePath + "/broker/keepalive_seconds",
+                                        schemaPath: "#/properties/broker/properties/keepalive_seconds/minimum",
+                                        keyword: "minimum",
+                                        params: {
+                                          comparison: ">=",
+                                          limit: 5
+                                        }
+                                      } ], !1;
+                                    }
+                                    var valid16 = 0 === _errs36;
+                                  } else valid16 = !0;
+                                  if (valid16 && void 0 !== data10.qos) {
+                                    let data17 = data10.qos, _errs38 = 0;
+                                    if ("number" != typeof data17 || data17 % 1 || isNaN(data17) || !isFinite(data17)) return validate291.errors = [ {
+                                      instancePath: instancePath + "/broker/qos",
+                                      schemaPath: "#/properties/broker/properties/qos/type",
+                                      keyword: "type",
+                                      params: {
+                                        type: "integer"
+                                      }
+                                    } ], !1;
+                                    if (0 === _errs38 && "number" == typeof data17 && isFinite(data17)) {
+                                      if (data17 > 2 || isNaN(data17)) return validate291.errors = [ {
+                                        instancePath: instancePath + "/broker/qos",
+                                        schemaPath: "#/properties/broker/properties/qos/maximum",
+                                        keyword: "maximum",
+                                        params: {
+                                          comparison: "<=",
+                                          limit: 2
+                                        }
+                                      } ], !1;
+                                      if (data17 < 0 || isNaN(data17)) return validate291.errors = [ {
+                                        instancePath: instancePath + "/broker/qos",
+                                        schemaPath: "#/properties/broker/properties/qos/minimum",
+                                        keyword: "minimum",
+                                        params: {
+                                          comparison: ">=",
+                                          limit: 0
+                                        }
+                                      } ], !1;
+                                    }
+                                  }
+                                }
+                              }
+                            }
+                          }
+                        }
+                      }
+                    }
+                  }
+                  var valid10 = 0 === _errs23;
+                } else valid10 = !0;
+                if (valid10) {
+                  if (void 0 !== data.authentication) {
+                    let data18 = data.authentication, _errs40 = 0;
+                    if (0 === _errs40) {
+                      if (!data18 || "object" != typeof data18 || Array.isArray(data18)) return validate291.errors = [ {
+                        instancePath: instancePath + "/authentication",
+                        schemaPath: "#/properties/authentication/type",
+                        keyword: "type",
+                        params: {
+                          type: "object"
+                        }
+                      } ], !1;
+                      {
+                        let _errs42 = 0;
+                        for (let key3 in data18) if ("username" !== key3 && "password" !== key3) return validate291.errors = [ {
+                          instancePath: instancePath + "/authentication",
+                          schemaPath: "#/properties/authentication/additionalProperties",
+                          keyword: "additionalProperties",
+                          params: {
+                            additionalProperty: key3
+                          }
+                        } ], !1;
+                        if (0 === _errs42) {
+                          if (void 0 !== data18.username) {
+                            let data19 = data18.username, _errs43 = 0;
+                            if (0 === _errs43) {
+                              if ("string" != typeof data19) return validate291.errors = [ {
+                                instancePath: instancePath + "/authentication/username",
+                                schemaPath: "#/properties/authentication/properties/username/type",
+                                keyword: "type",
+                                params: {
+                                  type: "string"
+                                }
+                              } ], !1;
+                              if (func1(data19) > 127) return validate291.errors = [ {
+                                instancePath: instancePath + "/authentication/username",
+                                schemaPath: "#/properties/authentication/properties/username/maxLength",
+                                keyword: "maxLength",
+                                params: {
+                                  limit: 127
+                                }
+                              } ], !1;
+                            }
+                            var valid19 = 0 === _errs43;
+                          } else valid19 = !0;
+                          if (valid19 && void 0 !== data18.password) {
+                            let data20 = data18.password, _errs45 = 0;
+                            if ("string" != typeof data20 && null !== data20) return validate291.errors = [ {
+                              instancePath: instancePath + "/authentication/password",
+                              schemaPath: "#/properties/authentication/properties/password/type",
+                              keyword: "type",
+                              params: {
+                                type: schema318.properties.authentication.properties.password.type
+                              }
+                            } ], !1;
+                            if (0 === _errs45 && "string" == typeof data20 && func1(data20) > 255) return validate291.errors = [ {
+                              instancePath: instancePath + "/authentication/password",
+                              schemaPath: "#/properties/authentication/properties/password/maxLength",
+                              keyword: "maxLength",
+                              params: {
+                                limit: 255
+                              }
+                            } ], !1;
+                          }
+                        }
+                      }
+                    }
+                    var valid18 = 0 === _errs40;
+                  } else valid18 = !0;
+                  if (valid18 && void 0 !== data.tls) {
+                    let data21 = data.tls;
+                    if (!data21 || "object" != typeof data21 || Array.isArray(data21)) return validate291.errors = [ {
+                      instancePath: instancePath + "/tls",
+                      schemaPath: "#/properties/tls/type",
                       keyword: "type",
                       params: {
                         type: "object"
                       }
                     } ], !1;
                     {
-                      let _errs29 = 0;
-                      for (let key2 in data12) if ("username" !== key2 && "password" !== key2) return validate291.errors = [ {
-                        instancePath: instancePath + "/authentication",
-                        schemaPath: "#/properties/authentication/additionalProperties",
+                      let _errs49 = 0;
+                      for (let key4 in data21) if ("mode" !== key4 && "ca_file" !== key4 && "cert_file" !== key4 && "key_file" !== key4) return validate291.errors = [ {
+                        instancePath: instancePath + "/tls",
+                        schemaPath: "#/properties/tls/additionalProperties",
                         keyword: "additionalProperties",
                         params: {
-                          additionalProperty: key2
+                          additionalProperty: key4
                         }
                       } ], !1;
-                      if (0 === _errs29) {
-                        if (void 0 !== data12.username) {
-                          let data13 = data12.username, _errs30 = 0;
-                          if (0 === _errs30) {
-                            if ("string" != typeof data13) return validate291.errors = [ {
-                              instancePath: instancePath + "/authentication/username",
-                              schemaPath: "#/properties/authentication/properties/username/type",
-                              keyword: "type",
-                              params: {
-                                type: "string"
-                              }
-                            } ], !1;
-                            if (func1(data13) > 127) return validate291.errors = [ {
-                              instancePath: instancePath + "/authentication/username",
-                              schemaPath: "#/properties/authentication/properties/username/maxLength",
-                              keyword: "maxLength",
-                              params: {
-                                limit: 127
-                              }
-                            } ], !1;
-                          }
-                          var valid13 = 0 === _errs30;
-                        } else valid13 = !0;
-                        if (valid13 && void 0 !== data12.password) {
-                          let data14 = data12.password, _errs32 = 0;
-                          if ("string" != typeof data14 && null !== data14) return validate291.errors = [ {
-                            instancePath: instancePath + "/authentication/password",
-                            schemaPath: "#/properties/authentication/properties/password/type",
+                      if (0 === _errs49) {
+                        if (void 0 !== data21.mode) {
+                          let data22 = data21.mode, _errs50 = 0;
+                          if ("string" != typeof data22) return validate291.errors = [ {
+                            instancePath: instancePath + "/tls/mode",
+                            schemaPath: "#/properties/tls/properties/mode/type",
                             keyword: "type",
                             params: {
-                              type: schema318.properties.authentication.properties.password.type
+                              type: "string"
                             }
                           } ], !1;
-                          if (0 === _errs32 && "string" == typeof data14 && func1(data14) > 255) return validate291.errors = [ {
-                            instancePath: instancePath + "/authentication/password",
-                            schemaPath: "#/properties/authentication/properties/password/maxLength",
-                            keyword: "maxLength",
+                          if ("disabled" !== data22 && "system" !== data22 && "custom_ca" !== data22 && "mutual" !== data22) return validate291.errors = [ {
+                            instancePath: instancePath + "/tls/mode",
+                            schemaPath: "#/properties/tls/properties/mode/enum",
+                            keyword: "enum",
                             params: {
-                              limit: 255
+                              allowedValues: schema318.properties.tls.properties.mode.enum
                             }
                           } ], !1;
-                        }
-                      }
-                    }
-                  }
-                  var valid12 = 0 === _errs27;
-                } else valid12 = !0;
-                if (valid12 && void 0 !== data.tls) {
-                  let data15 = data.tls;
-                  if (!data15 || "object" != typeof data15 || Array.isArray(data15)) return validate291.errors = [ {
-                    instancePath: instancePath + "/tls",
-                    schemaPath: "#/properties/tls/type",
-                    keyword: "type",
-                    params: {
-                      type: "object"
-                    }
-                  } ], !1;
-                  {
-                    let _errs36 = 0;
-                    for (let key3 in data15) if ("mode" !== key3 && "ca_file" !== key3 && "cert_file" !== key3 && "key_file" !== key3) return validate291.errors = [ {
-                      instancePath: instancePath + "/tls",
-                      schemaPath: "#/properties/tls/additionalProperties",
-                      keyword: "additionalProperties",
-                      params: {
-                        additionalProperty: key3
-                      }
-                    } ], !1;
-                    if (0 === _errs36) {
-                      if (void 0 !== data15.mode) {
-                        let data16 = data15.mode, _errs37 = 0;
-                        if ("string" != typeof data16) return validate291.errors = [ {
-                          instancePath: instancePath + "/tls/mode",
-                          schemaPath: "#/properties/tls/properties/mode/type",
-                          keyword: "type",
-                          params: {
-                            type: "string"
-                          }
-                        } ], !1;
-                        if ("disabled" !== data16 && "system" !== data16 && "custom_ca" !== data16 && "mutual" !== data16) return validate291.errors = [ {
-                          instancePath: instancePath + "/tls/mode",
-                          schemaPath: "#/properties/tls/properties/mode/enum",
-                          keyword: "enum",
-                          params: {
-                            allowedValues: schema318.properties.tls.properties.mode.enum
-                          }
-                        } ], !1;
-                        var valid16 = 0 === _errs37;
-                      } else valid16 = !0;
-                      if (valid16) {
-                        if (void 0 !== data15.ca_file) {
-                          let data17 = data15.ca_file, _errs39 = 0;
-                          if (0 === _errs39) {
-                            if ("string" != typeof data17) return validate291.errors = [ {
-                              instancePath: instancePath + "/tls/ca_file",
-                              schemaPath: "#/properties/tls/properties/ca_file/type",
-                              keyword: "type",
-                              params: {
-                                type: "string"
-                              }
-                            } ], !1;
-                            if (func1(data17) > 511) return validate291.errors = [ {
-                              instancePath: instancePath + "/tls/ca_file",
-                              schemaPath: "#/properties/tls/properties/ca_file/maxLength",
-                              keyword: "maxLength",
-                              params: {
-                                limit: 511
-                              }
-                            } ], !1;
-                          }
-                          var valid17 = 0 === _errs39;
-                        } else valid17 = !0;
-                        if (valid17) {
-                          if (void 0 !== data15.cert_file) {
-                            let data18 = data15.cert_file, _errs41 = 0;
-                            if (0 === _errs41) {
-                              if ("string" != typeof data18) return validate291.errors = [ {
-                                instancePath: instancePath + "/tls/cert_file",
-                                schemaPath: "#/properties/tls/properties/cert_file/type",
+                          var valid22 = 0 === _errs50;
+                        } else valid22 = !0;
+                        if (valid22) {
+                          if (void 0 !== data21.ca_file) {
+                            let data23 = data21.ca_file, _errs52 = 0;
+                            if (0 === _errs52) {
+                              if ("string" != typeof data23) return validate291.errors = [ {
+                                instancePath: instancePath + "/tls/ca_file",
+                                schemaPath: "#/properties/tls/properties/ca_file/type",
                                 keyword: "type",
                                 params: {
                                   type: "string"
                                 }
                               } ], !1;
-                              if (func1(data18) > 511) return validate291.errors = [ {
-                                instancePath: instancePath + "/tls/cert_file",
-                                schemaPath: "#/properties/tls/properties/cert_file/maxLength",
+                              if (func1(data23) > 511) return validate291.errors = [ {
+                                instancePath: instancePath + "/tls/ca_file",
+                                schemaPath: "#/properties/tls/properties/ca_file/maxLength",
                                 keyword: "maxLength",
                                 params: {
                                   limit: 511
                                 }
                               } ], !1;
                             }
-                            var valid18 = 0 === _errs41;
-                          } else valid18 = !0;
-                          if (valid18 && void 0 !== data15.key_file) {
-                            let data19 = data15.key_file;
-                            if ("string" != typeof data19) return validate291.errors = [ {
-                              instancePath: instancePath + "/tls/key_file",
-                              schemaPath: "#/properties/tls/properties/key_file/type",
-                              keyword: "type",
-                              params: {
-                                type: "string"
+                            var valid23 = 0 === _errs52;
+                          } else valid23 = !0;
+                          if (valid23) {
+                            if (void 0 !== data21.cert_file) {
+                              let data24 = data21.cert_file, _errs54 = 0;
+                              if (0 === _errs54) {
+                                if ("string" != typeof data24) return validate291.errors = [ {
+                                  instancePath: instancePath + "/tls/cert_file",
+                                  schemaPath: "#/properties/tls/properties/cert_file/type",
+                                  keyword: "type",
+                                  params: {
+                                    type: "string"
+                                  }
+                                } ], !1;
+                                if (func1(data24) > 511) return validate291.errors = [ {
+                                  instancePath: instancePath + "/tls/cert_file",
+                                  schemaPath: "#/properties/tls/properties/cert_file/maxLength",
+                                  keyword: "maxLength",
+                                  params: {
+                                    limit: 511
+                                  }
+                                } ], !1;
                               }
-                            } ], !1;
-                            if (func1(data19) > 511) return validate291.errors = [ {
-                              instancePath: instancePath + "/tls/key_file",
-                              schemaPath: "#/properties/tls/properties/key_file/maxLength",
-                              keyword: "maxLength",
-                              params: {
-                                limit: 511
-                              }
-                            } ], !1;
+                              var valid24 = 0 === _errs54;
+                            } else valid24 = !0;
+                            if (valid24 && void 0 !== data21.key_file) {
+                              let data25 = data21.key_file;
+                              if ("string" != typeof data25) return validate291.errors = [ {
+                                instancePath: instancePath + "/tls/key_file",
+                                schemaPath: "#/properties/tls/properties/key_file/type",
+                                keyword: "type",
+                                params: {
+                                  type: "string"
+                                }
+                              } ], !1;
+                              if (func1(data25) > 511) return validate291.errors = [ {
+                                instancePath: instancePath + "/tls/key_file",
+                                schemaPath: "#/properties/tls/properties/key_file/maxLength",
+                                keyword: "maxLength",
+                                params: {
+                                  limit: 511
+                                }
+                              } ], !1;
+                            }
                           }
                         }
                       }
@@ -16464,7 +16792,35 @@ var __contract_EventDestinationUpdate = validate292, schema319 = {
     },
     type: {
       type: "string",
-      const: "mqtt"
+      enum: [ "mqtt", "webhook" ]
+    },
+    webhook: {
+      type: "object",
+      properties: {
+        url: {
+          type: "string",
+          maxLength: 2047,
+          minLength: 1
+        },
+        secret: {
+          type: [ "string", "null" ],
+          maxLength: 255
+        },
+        timeout_ms: {
+          type: "integer",
+          minimum: 1e3,
+          maximum: 6e4
+        },
+        allow_private: {
+          type: "boolean",
+          default: !1
+        },
+        allow_insecure_http: {
+          type: "boolean",
+          default: !1
+        }
+      },
+      additionalProperties: !1
     },
     broker: {
       type: "object",
@@ -16576,7 +16932,7 @@ function validate292(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if ("name" !== key0 && "description" !== key0 && "enabled" !== key0 && "type" !== key0 && "broker" !== key0 && "authentication" !== key0 && "tls" !== key0 && "revision" !== key0) return validate292.errors = [ {
+    for (let key0 in data) if (!func7.call(schema319.properties, key0)) return validate292.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -16662,23 +17018,23 @@ function validate292(data, {instancePath: instancePath = "", parentData: parentD
                   type: "string"
                 }
               } ], !1;
-              if ("mqtt" !== data3) return validate292.errors = [ {
+              if ("mqtt" !== data3 && "webhook" !== data3) return validate292.errors = [ {
                 instancePath: instancePath + "/type",
-                schemaPath: "#/properties/type/const",
-                keyword: "const",
+                schemaPath: "#/properties/type/enum",
+                keyword: "enum",
                 params: {
-                  allowedValue: "mqtt"
+                  allowedValues: schema319.properties.type.enum
                 }
               } ], !1;
               var valid3 = 0 === _errs8;
             } else valid3 = !0;
             if (valid3) {
-              if (void 0 !== data.broker) {
-                let data4 = data.broker, _errs10 = 0;
+              if (void 0 !== data.webhook) {
+                let data4 = data.webhook, _errs10 = 0;
                 if (0 === _errs10) {
                   if (!data4 || "object" != typeof data4 || Array.isArray(data4)) return validate292.errors = [ {
-                    instancePath: instancePath + "/broker",
-                    schemaPath: "#/properties/broker/type",
+                    instancePath: instancePath + "/webhook",
+                    schemaPath: "#/properties/webhook/type",
                     keyword: "type",
                     params: {
                       type: "object"
@@ -16686,37 +17042,37 @@ function validate292(data, {instancePath: instancePath = "", parentData: parentD
                   } ], !1;
                   {
                     let _errs12 = 0;
-                    for (let key1 in data4) if ("host" !== key1 && "port" !== key1 && "client_id" !== key1 && "topic_template" !== key1 && "status_topic_template" !== key1 && "keepalive_seconds" !== key1 && "qos" !== key1) return validate292.errors = [ {
-                      instancePath: instancePath + "/broker",
-                      schemaPath: "#/properties/broker/additionalProperties",
+                    for (let key1 in data4) if ("url" !== key1 && "secret" !== key1 && "timeout_ms" !== key1 && "allow_private" !== key1 && "allow_insecure_http" !== key1) return validate292.errors = [ {
+                      instancePath: instancePath + "/webhook",
+                      schemaPath: "#/properties/webhook/additionalProperties",
                       keyword: "additionalProperties",
                       params: {
                         additionalProperty: key1
                       }
                     } ], !1;
                     if (0 === _errs12) {
-                      if (void 0 !== data4.host) {
-                        let data5 = data4.host, _errs13 = 0;
+                      if (void 0 !== data4.url) {
+                        let data5 = data4.url, _errs13 = 0;
                         if (0 === _errs13) {
                           if ("string" != typeof data5) return validate292.errors = [ {
-                            instancePath: instancePath + "/broker/host",
-                            schemaPath: "#/properties/broker/properties/host/type",
+                            instancePath: instancePath + "/webhook/url",
+                            schemaPath: "#/properties/webhook/properties/url/type",
                             keyword: "type",
                             params: {
                               type: "string"
                             }
                           } ], !1;
-                          if (func1(data5) > 255) return validate292.errors = [ {
-                            instancePath: instancePath + "/broker/host",
-                            schemaPath: "#/properties/broker/properties/host/maxLength",
+                          if (func1(data5) > 2047) return validate292.errors = [ {
+                            instancePath: instancePath + "/webhook/url",
+                            schemaPath: "#/properties/webhook/properties/url/maxLength",
                             keyword: "maxLength",
                             params: {
-                              limit: 255
+                              limit: 2047
                             }
                           } ], !1;
                           if (func1(data5) < 1) return validate292.errors = [ {
-                            instancePath: instancePath + "/broker/host",
-                            schemaPath: "#/properties/broker/properties/host/minLength",
+                            instancePath: instancePath + "/webhook/url",
+                            schemaPath: "#/properties/webhook/properties/url/minLength",
                             keyword: "minLength",
                             params: {
                               limit: 1
@@ -16726,189 +17082,80 @@ function validate292(data, {instancePath: instancePath = "", parentData: parentD
                         var valid5 = 0 === _errs13;
                       } else valid5 = !0;
                       if (valid5) {
-                        if (void 0 !== data4.port) {
-                          let data6 = data4.port, _errs15 = 0;
-                          if ("number" != typeof data6 || data6 % 1 || isNaN(data6) || !isFinite(data6)) return validate292.errors = [ {
-                            instancePath: instancePath + "/broker/port",
-                            schemaPath: "#/properties/broker/properties/port/type",
+                        if (void 0 !== data4.secret) {
+                          let data6 = data4.secret, _errs15 = 0;
+                          if ("string" != typeof data6 && null !== data6) return validate292.errors = [ {
+                            instancePath: instancePath + "/webhook/secret",
+                            schemaPath: "#/properties/webhook/properties/secret/type",
                             keyword: "type",
                             params: {
-                              type: "integer"
+                              type: schema319.properties.webhook.properties.secret.type
                             }
                           } ], !1;
-                          if (0 === _errs15 && "number" == typeof data6 && isFinite(data6)) {
-                            if (data6 > 65535 || isNaN(data6)) return validate292.errors = [ {
-                              instancePath: instancePath + "/broker/port",
-                              schemaPath: "#/properties/broker/properties/port/maximum",
-                              keyword: "maximum",
-                              params: {
-                                comparison: "<=",
-                                limit: 65535
-                              }
-                            } ], !1;
-                            if (data6 < 1 || isNaN(data6)) return validate292.errors = [ {
-                              instancePath: instancePath + "/broker/port",
-                              schemaPath: "#/properties/broker/properties/port/minimum",
-                              keyword: "minimum",
-                              params: {
-                                comparison: ">=",
-                                limit: 1
-                              }
-                            } ], !1;
-                          }
+                          if (0 === _errs15 && "string" == typeof data6 && func1(data6) > 255) return validate292.errors = [ {
+                            instancePath: instancePath + "/webhook/secret",
+                            schemaPath: "#/properties/webhook/properties/secret/maxLength",
+                            keyword: "maxLength",
+                            params: {
+                              limit: 255
+                            }
+                          } ], !1;
                           var valid6 = 0 === _errs15;
                         } else valid6 = !0;
                         if (valid6) {
-                          if (void 0 !== data4.client_id) {
-                            let data7 = data4.client_id, _errs17 = 0;
-                            if (0 === _errs17) {
-                              if ("string" != typeof data7) return validate292.errors = [ {
-                                instancePath: instancePath + "/broker/client_id",
-                                schemaPath: "#/properties/broker/properties/client_id/type",
-                                keyword: "type",
+                          if (void 0 !== data4.timeout_ms) {
+                            let data7 = data4.timeout_ms, _errs17 = 0;
+                            if ("number" != typeof data7 || data7 % 1 || isNaN(data7) || !isFinite(data7)) return validate292.errors = [ {
+                              instancePath: instancePath + "/webhook/timeout_ms",
+                              schemaPath: "#/properties/webhook/properties/timeout_ms/type",
+                              keyword: "type",
+                              params: {
+                                type: "integer"
+                              }
+                            } ], !1;
+                            if (0 === _errs17 && "number" == typeof data7 && isFinite(data7)) {
+                              if (data7 > 6e4 || isNaN(data7)) return validate292.errors = [ {
+                                instancePath: instancePath + "/webhook/timeout_ms",
+                                schemaPath: "#/properties/webhook/properties/timeout_ms/maximum",
+                                keyword: "maximum",
                                 params: {
-                                  type: "string"
+                                  comparison: "<=",
+                                  limit: 6e4
                                 }
                               } ], !1;
-                              if (func1(data7) > 127) return validate292.errors = [ {
-                                instancePath: instancePath + "/broker/client_id",
-                                schemaPath: "#/properties/broker/properties/client_id/maxLength",
-                                keyword: "maxLength",
+                              if (data7 < 1e3 || isNaN(data7)) return validate292.errors = [ {
+                                instancePath: instancePath + "/webhook/timeout_ms",
+                                schemaPath: "#/properties/webhook/properties/timeout_ms/minimum",
+                                keyword: "minimum",
                                 params: {
-                                  limit: 127
-                                }
-                              } ], !1;
-                              if (func1(data7) < 1) return validate292.errors = [ {
-                                instancePath: instancePath + "/broker/client_id",
-                                schemaPath: "#/properties/broker/properties/client_id/minLength",
-                                keyword: "minLength",
-                                params: {
-                                  limit: 1
+                                  comparison: ">=",
+                                  limit: 1e3
                                 }
                               } ], !1;
                             }
                             var valid7 = 0 === _errs17;
                           } else valid7 = !0;
                           if (valid7) {
-                            if (void 0 !== data4.topic_template) {
-                              let data8 = data4.topic_template, _errs19 = 0;
-                              if (0 === _errs19) {
-                                if ("string" != typeof data8) return validate292.errors = [ {
-                                  instancePath: instancePath + "/broker/topic_template",
-                                  schemaPath: "#/properties/broker/properties/topic_template/type",
-                                  keyword: "type",
-                                  params: {
-                                    type: "string"
-                                  }
-                                } ], !1;
-                                if (func1(data8) > 511) return validate292.errors = [ {
-                                  instancePath: instancePath + "/broker/topic_template",
-                                  schemaPath: "#/properties/broker/properties/topic_template/maxLength",
-                                  keyword: "maxLength",
-                                  params: {
-                                    limit: 511
-                                  }
-                                } ], !1;
-                                if (func1(data8) < 1) return validate292.errors = [ {
-                                  instancePath: instancePath + "/broker/topic_template",
-                                  schemaPath: "#/properties/broker/properties/topic_template/minLength",
-                                  keyword: "minLength",
-                                  params: {
-                                    limit: 1
-                                  }
-                                } ], !1;
-                              }
+                            if (void 0 !== data4.allow_private) {
+                              let _errs19 = 0;
+                              if ("boolean" != typeof data4.allow_private) return validate292.errors = [ {
+                                instancePath: instancePath + "/webhook/allow_private",
+                                schemaPath: "#/properties/webhook/properties/allow_private/type",
+                                keyword: "type",
+                                params: {
+                                  type: "boolean"
+                                }
+                              } ], !1;
                               var valid8 = 0 === _errs19;
                             } else valid8 = !0;
-                            if (valid8) {
-                              if (void 0 !== data4.status_topic_template) {
-                                let data9 = data4.status_topic_template, _errs21 = 0;
-                                if (0 === _errs21) {
-                                  if ("string" != typeof data9) return validate292.errors = [ {
-                                    instancePath: instancePath + "/broker/status_topic_template",
-                                    schemaPath: "#/properties/broker/properties/status_topic_template/type",
-                                    keyword: "type",
-                                    params: {
-                                      type: "string"
-                                    }
-                                  } ], !1;
-                                  if (func1(data9) > 511) return validate292.errors = [ {
-                                    instancePath: instancePath + "/broker/status_topic_template",
-                                    schemaPath: "#/properties/broker/properties/status_topic_template/maxLength",
-                                    keyword: "maxLength",
-                                    params: {
-                                      limit: 511
-                                    }
-                                  } ], !1;
-                                }
-                                var valid9 = 0 === _errs21;
-                              } else valid9 = !0;
-                              if (valid9) {
-                                if (void 0 !== data4.keepalive_seconds) {
-                                  let data10 = data4.keepalive_seconds, _errs23 = 0;
-                                  if ("number" != typeof data10 || data10 % 1 || isNaN(data10) || !isFinite(data10)) return validate292.errors = [ {
-                                    instancePath: instancePath + "/broker/keepalive_seconds",
-                                    schemaPath: "#/properties/broker/properties/keepalive_seconds/type",
-                                    keyword: "type",
-                                    params: {
-                                      type: "integer"
-                                    }
-                                  } ], !1;
-                                  if (0 === _errs23 && "number" == typeof data10 && isFinite(data10)) {
-                                    if (data10 > 3600 || isNaN(data10)) return validate292.errors = [ {
-                                      instancePath: instancePath + "/broker/keepalive_seconds",
-                                      schemaPath: "#/properties/broker/properties/keepalive_seconds/maximum",
-                                      keyword: "maximum",
-                                      params: {
-                                        comparison: "<=",
-                                        limit: 3600
-                                      }
-                                    } ], !1;
-                                    if (data10 < 5 || isNaN(data10)) return validate292.errors = [ {
-                                      instancePath: instancePath + "/broker/keepalive_seconds",
-                                      schemaPath: "#/properties/broker/properties/keepalive_seconds/minimum",
-                                      keyword: "minimum",
-                                      params: {
-                                        comparison: ">=",
-                                        limit: 5
-                                      }
-                                    } ], !1;
-                                  }
-                                  var valid10 = 0 === _errs23;
-                                } else valid10 = !0;
-                                if (valid10 && void 0 !== data4.qos) {
-                                  let data11 = data4.qos, _errs25 = 0;
-                                  if ("number" != typeof data11 || data11 % 1 || isNaN(data11) || !isFinite(data11)) return validate292.errors = [ {
-                                    instancePath: instancePath + "/broker/qos",
-                                    schemaPath: "#/properties/broker/properties/qos/type",
-                                    keyword: "type",
-                                    params: {
-                                      type: "integer"
-                                    }
-                                  } ], !1;
-                                  if (0 === _errs25 && "number" == typeof data11 && isFinite(data11)) {
-                                    if (data11 > 2 || isNaN(data11)) return validate292.errors = [ {
-                                      instancePath: instancePath + "/broker/qos",
-                                      schemaPath: "#/properties/broker/properties/qos/maximum",
-                                      keyword: "maximum",
-                                      params: {
-                                        comparison: "<=",
-                                        limit: 2
-                                      }
-                                    } ], !1;
-                                    if (data11 < 0 || isNaN(data11)) return validate292.errors = [ {
-                                      instancePath: instancePath + "/broker/qos",
-                                      schemaPath: "#/properties/broker/properties/qos/minimum",
-                                      keyword: "minimum",
-                                      params: {
-                                        comparison: ">=",
-                                        limit: 0
-                                      }
-                                    } ], !1;
-                                  }
-                                }
+                            if (valid8 && void 0 !== data4.allow_insecure_http && "boolean" != typeof data4.allow_insecure_http) return validate292.errors = [ {
+                              instancePath: instancePath + "/webhook/allow_insecure_http",
+                              schemaPath: "#/properties/webhook/properties/allow_insecure_http/type",
+                              keyword: "type",
+                              params: {
+                                type: "boolean"
                               }
-                            }
+                            } ], !1;
                           }
                         }
                       }
@@ -16918,218 +17165,464 @@ function validate292(data, {instancePath: instancePath = "", parentData: parentD
                 var valid4 = 0 === _errs10;
               } else valid4 = !0;
               if (valid4) {
-                if (void 0 !== data.authentication) {
-                  let data12 = data.authentication, _errs27 = 0;
-                  if (0 === _errs27) {
-                    if (!data12 || "object" != typeof data12 || Array.isArray(data12)) return validate292.errors = [ {
-                      instancePath: instancePath + "/authentication",
-                      schemaPath: "#/properties/authentication/type",
+                if (void 0 !== data.broker) {
+                  let data10 = data.broker, _errs23 = 0;
+                  if (0 === _errs23) {
+                    if (!data10 || "object" != typeof data10 || Array.isArray(data10)) return validate292.errors = [ {
+                      instancePath: instancePath + "/broker",
+                      schemaPath: "#/properties/broker/type",
                       keyword: "type",
                       params: {
                         type: "object"
                       }
                     } ], !1;
                     {
-                      let _errs29 = 0;
-                      for (let key2 in data12) if ("username" !== key2 && "password" !== key2) return validate292.errors = [ {
-                        instancePath: instancePath + "/authentication",
-                        schemaPath: "#/properties/authentication/additionalProperties",
+                      let _errs25 = 0;
+                      for (let key2 in data10) if ("host" !== key2 && "port" !== key2 && "client_id" !== key2 && "topic_template" !== key2 && "status_topic_template" !== key2 && "keepalive_seconds" !== key2 && "qos" !== key2) return validate292.errors = [ {
+                        instancePath: instancePath + "/broker",
+                        schemaPath: "#/properties/broker/additionalProperties",
                         keyword: "additionalProperties",
                         params: {
                           additionalProperty: key2
                         }
                       } ], !1;
-                      if (0 === _errs29) {
-                        if (void 0 !== data12.username) {
-                          let data13 = data12.username, _errs30 = 0;
-                          if (0 === _errs30) {
-                            if ("string" != typeof data13) return validate292.errors = [ {
-                              instancePath: instancePath + "/authentication/username",
-                              schemaPath: "#/properties/authentication/properties/username/type",
+                      if (0 === _errs25) {
+                        if (void 0 !== data10.host) {
+                          let data11 = data10.host, _errs26 = 0;
+                          if (0 === _errs26) {
+                            if ("string" != typeof data11) return validate292.errors = [ {
+                              instancePath: instancePath + "/broker/host",
+                              schemaPath: "#/properties/broker/properties/host/type",
                               keyword: "type",
                               params: {
                                 type: "string"
                               }
                             } ], !1;
-                            if (func1(data13) > 127) return validate292.errors = [ {
-                              instancePath: instancePath + "/authentication/username",
-                              schemaPath: "#/properties/authentication/properties/username/maxLength",
+                            if (func1(data11) > 255) return validate292.errors = [ {
+                              instancePath: instancePath + "/broker/host",
+                              schemaPath: "#/properties/broker/properties/host/maxLength",
                               keyword: "maxLength",
                               params: {
-                                limit: 127
+                                limit: 255
+                              }
+                            } ], !1;
+                            if (func1(data11) < 1) return validate292.errors = [ {
+                              instancePath: instancePath + "/broker/host",
+                              schemaPath: "#/properties/broker/properties/host/minLength",
+                              keyword: "minLength",
+                              params: {
+                                limit: 1
                               }
                             } ], !1;
                           }
-                          var valid13 = 0 === _errs30;
-                        } else valid13 = !0;
-                        if (valid13 && void 0 !== data12.password) {
-                          let data14 = data12.password, _errs32 = 0;
-                          if ("string" != typeof data14 && null !== data14) return validate292.errors = [ {
-                            instancePath: instancePath + "/authentication/password",
-                            schemaPath: "#/properties/authentication/properties/password/type",
-                            keyword: "type",
-                            params: {
-                              type: schema319.properties.authentication.properties.password.type
+                          var valid11 = 0 === _errs26;
+                        } else valid11 = !0;
+                        if (valid11) {
+                          if (void 0 !== data10.port) {
+                            let data12 = data10.port, _errs28 = 0;
+                            if ("number" != typeof data12 || data12 % 1 || isNaN(data12) || !isFinite(data12)) return validate292.errors = [ {
+                              instancePath: instancePath + "/broker/port",
+                              schemaPath: "#/properties/broker/properties/port/type",
+                              keyword: "type",
+                              params: {
+                                type: "integer"
+                              }
+                            } ], !1;
+                            if (0 === _errs28 && "number" == typeof data12 && isFinite(data12)) {
+                              if (data12 > 65535 || isNaN(data12)) return validate292.errors = [ {
+                                instancePath: instancePath + "/broker/port",
+                                schemaPath: "#/properties/broker/properties/port/maximum",
+                                keyword: "maximum",
+                                params: {
+                                  comparison: "<=",
+                                  limit: 65535
+                                }
+                              } ], !1;
+                              if (data12 < 1 || isNaN(data12)) return validate292.errors = [ {
+                                instancePath: instancePath + "/broker/port",
+                                schemaPath: "#/properties/broker/properties/port/minimum",
+                                keyword: "minimum",
+                                params: {
+                                  comparison: ">=",
+                                  limit: 1
+                                }
+                              } ], !1;
                             }
-                          } ], !1;
-                          if (0 === _errs32 && "string" == typeof data14 && func1(data14) > 255) return validate292.errors = [ {
-                            instancePath: instancePath + "/authentication/password",
-                            schemaPath: "#/properties/authentication/properties/password/maxLength",
-                            keyword: "maxLength",
-                            params: {
-                              limit: 255
+                            var valid12 = 0 === _errs28;
+                          } else valid12 = !0;
+                          if (valid12) {
+                            if (void 0 !== data10.client_id) {
+                              let data13 = data10.client_id, _errs30 = 0;
+                              if (0 === _errs30) {
+                                if ("string" != typeof data13) return validate292.errors = [ {
+                                  instancePath: instancePath + "/broker/client_id",
+                                  schemaPath: "#/properties/broker/properties/client_id/type",
+                                  keyword: "type",
+                                  params: {
+                                    type: "string"
+                                  }
+                                } ], !1;
+                                if (func1(data13) > 127) return validate292.errors = [ {
+                                  instancePath: instancePath + "/broker/client_id",
+                                  schemaPath: "#/properties/broker/properties/client_id/maxLength",
+                                  keyword: "maxLength",
+                                  params: {
+                                    limit: 127
+                                  }
+                                } ], !1;
+                                if (func1(data13) < 1) return validate292.errors = [ {
+                                  instancePath: instancePath + "/broker/client_id",
+                                  schemaPath: "#/properties/broker/properties/client_id/minLength",
+                                  keyword: "minLength",
+                                  params: {
+                                    limit: 1
+                                  }
+                                } ], !1;
+                              }
+                              var valid13 = 0 === _errs30;
+                            } else valid13 = !0;
+                            if (valid13) {
+                              if (void 0 !== data10.topic_template) {
+                                let data14 = data10.topic_template, _errs32 = 0;
+                                if (0 === _errs32) {
+                                  if ("string" != typeof data14) return validate292.errors = [ {
+                                    instancePath: instancePath + "/broker/topic_template",
+                                    schemaPath: "#/properties/broker/properties/topic_template/type",
+                                    keyword: "type",
+                                    params: {
+                                      type: "string"
+                                    }
+                                  } ], !1;
+                                  if (func1(data14) > 511) return validate292.errors = [ {
+                                    instancePath: instancePath + "/broker/topic_template",
+                                    schemaPath: "#/properties/broker/properties/topic_template/maxLength",
+                                    keyword: "maxLength",
+                                    params: {
+                                      limit: 511
+                                    }
+                                  } ], !1;
+                                  if (func1(data14) < 1) return validate292.errors = [ {
+                                    instancePath: instancePath + "/broker/topic_template",
+                                    schemaPath: "#/properties/broker/properties/topic_template/minLength",
+                                    keyword: "minLength",
+                                    params: {
+                                      limit: 1
+                                    }
+                                  } ], !1;
+                                }
+                                var valid14 = 0 === _errs32;
+                              } else valid14 = !0;
+                              if (valid14) {
+                                if (void 0 !== data10.status_topic_template) {
+                                  let data15 = data10.status_topic_template, _errs34 = 0;
+                                  if (0 === _errs34) {
+                                    if ("string" != typeof data15) return validate292.errors = [ {
+                                      instancePath: instancePath + "/broker/status_topic_template",
+                                      schemaPath: "#/properties/broker/properties/status_topic_template/type",
+                                      keyword: "type",
+                                      params: {
+                                        type: "string"
+                                      }
+                                    } ], !1;
+                                    if (func1(data15) > 511) return validate292.errors = [ {
+                                      instancePath: instancePath + "/broker/status_topic_template",
+                                      schemaPath: "#/properties/broker/properties/status_topic_template/maxLength",
+                                      keyword: "maxLength",
+                                      params: {
+                                        limit: 511
+                                      }
+                                    } ], !1;
+                                  }
+                                  var valid15 = 0 === _errs34;
+                                } else valid15 = !0;
+                                if (valid15) {
+                                  if (void 0 !== data10.keepalive_seconds) {
+                                    let data16 = data10.keepalive_seconds, _errs36 = 0;
+                                    if ("number" != typeof data16 || data16 % 1 || isNaN(data16) || !isFinite(data16)) return validate292.errors = [ {
+                                      instancePath: instancePath + "/broker/keepalive_seconds",
+                                      schemaPath: "#/properties/broker/properties/keepalive_seconds/type",
+                                      keyword: "type",
+                                      params: {
+                                        type: "integer"
+                                      }
+                                    } ], !1;
+                                    if (0 === _errs36 && "number" == typeof data16 && isFinite(data16)) {
+                                      if (data16 > 3600 || isNaN(data16)) return validate292.errors = [ {
+                                        instancePath: instancePath + "/broker/keepalive_seconds",
+                                        schemaPath: "#/properties/broker/properties/keepalive_seconds/maximum",
+                                        keyword: "maximum",
+                                        params: {
+                                          comparison: "<=",
+                                          limit: 3600
+                                        }
+                                      } ], !1;
+                                      if (data16 < 5 || isNaN(data16)) return validate292.errors = [ {
+                                        instancePath: instancePath + "/broker/keepalive_seconds",
+                                        schemaPath: "#/properties/broker/properties/keepalive_seconds/minimum",
+                                        keyword: "minimum",
+                                        params: {
+                                          comparison: ">=",
+                                          limit: 5
+                                        }
+                                      } ], !1;
+                                    }
+                                    var valid16 = 0 === _errs36;
+                                  } else valid16 = !0;
+                                  if (valid16 && void 0 !== data10.qos) {
+                                    let data17 = data10.qos, _errs38 = 0;
+                                    if ("number" != typeof data17 || data17 % 1 || isNaN(data17) || !isFinite(data17)) return validate292.errors = [ {
+                                      instancePath: instancePath + "/broker/qos",
+                                      schemaPath: "#/properties/broker/properties/qos/type",
+                                      keyword: "type",
+                                      params: {
+                                        type: "integer"
+                                      }
+                                    } ], !1;
+                                    if (0 === _errs38 && "number" == typeof data17 && isFinite(data17)) {
+                                      if (data17 > 2 || isNaN(data17)) return validate292.errors = [ {
+                                        instancePath: instancePath + "/broker/qos",
+                                        schemaPath: "#/properties/broker/properties/qos/maximum",
+                                        keyword: "maximum",
+                                        params: {
+                                          comparison: "<=",
+                                          limit: 2
+                                        }
+                                      } ], !1;
+                                      if (data17 < 0 || isNaN(data17)) return validate292.errors = [ {
+                                        instancePath: instancePath + "/broker/qos",
+                                        schemaPath: "#/properties/broker/properties/qos/minimum",
+                                        keyword: "minimum",
+                                        params: {
+                                          comparison: ">=",
+                                          limit: 0
+                                        }
+                                      } ], !1;
+                                    }
+                                  }
+                                }
+                              }
                             }
-                          } ], !1;
+                          }
                         }
                       }
                     }
                   }
-                  var valid12 = 0 === _errs27;
-                } else valid12 = !0;
-                if (valid12) {
-                  if (void 0 !== data.tls) {
-                    let data15 = data.tls, _errs34 = 0;
-                    if (0 === _errs34) {
-                      if (!data15 || "object" != typeof data15 || Array.isArray(data15)) return validate292.errors = [ {
-                        instancePath: instancePath + "/tls",
-                        schemaPath: "#/properties/tls/type",
+                  var valid10 = 0 === _errs23;
+                } else valid10 = !0;
+                if (valid10) {
+                  if (void 0 !== data.authentication) {
+                    let data18 = data.authentication, _errs40 = 0;
+                    if (0 === _errs40) {
+                      if (!data18 || "object" != typeof data18 || Array.isArray(data18)) return validate292.errors = [ {
+                        instancePath: instancePath + "/authentication",
+                        schemaPath: "#/properties/authentication/type",
                         keyword: "type",
                         params: {
                           type: "object"
                         }
                       } ], !1;
                       {
-                        let _errs36 = 0;
-                        for (let key3 in data15) if ("mode" !== key3 && "ca_file" !== key3 && "cert_file" !== key3 && "key_file" !== key3) return validate292.errors = [ {
-                          instancePath: instancePath + "/tls",
-                          schemaPath: "#/properties/tls/additionalProperties",
+                        let _errs42 = 0;
+                        for (let key3 in data18) if ("username" !== key3 && "password" !== key3) return validate292.errors = [ {
+                          instancePath: instancePath + "/authentication",
+                          schemaPath: "#/properties/authentication/additionalProperties",
                           keyword: "additionalProperties",
                           params: {
                             additionalProperty: key3
                           }
                         } ], !1;
-                        if (0 === _errs36) {
-                          if (void 0 !== data15.mode) {
-                            let data16 = data15.mode, _errs37 = 0;
-                            if ("string" != typeof data16) return validate292.errors = [ {
-                              instancePath: instancePath + "/tls/mode",
-                              schemaPath: "#/properties/tls/properties/mode/type",
+                        if (0 === _errs42) {
+                          if (void 0 !== data18.username) {
+                            let data19 = data18.username, _errs43 = 0;
+                            if (0 === _errs43) {
+                              if ("string" != typeof data19) return validate292.errors = [ {
+                                instancePath: instancePath + "/authentication/username",
+                                schemaPath: "#/properties/authentication/properties/username/type",
+                                keyword: "type",
+                                params: {
+                                  type: "string"
+                                }
+                              } ], !1;
+                              if (func1(data19) > 127) return validate292.errors = [ {
+                                instancePath: instancePath + "/authentication/username",
+                                schemaPath: "#/properties/authentication/properties/username/maxLength",
+                                keyword: "maxLength",
+                                params: {
+                                  limit: 127
+                                }
+                              } ], !1;
+                            }
+                            var valid19 = 0 === _errs43;
+                          } else valid19 = !0;
+                          if (valid19 && void 0 !== data18.password) {
+                            let data20 = data18.password, _errs45 = 0;
+                            if ("string" != typeof data20 && null !== data20) return validate292.errors = [ {
+                              instancePath: instancePath + "/authentication/password",
+                              schemaPath: "#/properties/authentication/properties/password/type",
                               keyword: "type",
                               params: {
-                                type: "string"
+                                type: schema319.properties.authentication.properties.password.type
                               }
                             } ], !1;
-                            if ("disabled" !== data16 && "system" !== data16 && "custom_ca" !== data16 && "mutual" !== data16) return validate292.errors = [ {
-                              instancePath: instancePath + "/tls/mode",
-                              schemaPath: "#/properties/tls/properties/mode/enum",
-                              keyword: "enum",
+                            if (0 === _errs45 && "string" == typeof data20 && func1(data20) > 255) return validate292.errors = [ {
+                              instancePath: instancePath + "/authentication/password",
+                              schemaPath: "#/properties/authentication/properties/password/maxLength",
+                              keyword: "maxLength",
                               params: {
-                                allowedValues: schema319.properties.tls.properties.mode.enum
+                                limit: 255
                               }
                             } ], !1;
-                            var valid16 = 0 === _errs37;
-                          } else valid16 = !0;
-                          if (valid16) {
-                            if (void 0 !== data15.ca_file) {
-                              let data17 = data15.ca_file, _errs39 = 0;
-                              if (0 === _errs39) {
-                                if ("string" != typeof data17) return validate292.errors = [ {
-                                  instancePath: instancePath + "/tls/ca_file",
-                                  schemaPath: "#/properties/tls/properties/ca_file/type",
-                                  keyword: "type",
-                                  params: {
-                                    type: "string"
-                                  }
-                                } ], !1;
-                                if (func1(data17) > 511) return validate292.errors = [ {
-                                  instancePath: instancePath + "/tls/ca_file",
-                                  schemaPath: "#/properties/tls/properties/ca_file/maxLength",
-                                  keyword: "maxLength",
-                                  params: {
-                                    limit: 511
-                                  }
-                                } ], !1;
-                              }
-                              var valid17 = 0 === _errs39;
-                            } else valid17 = !0;
-                            if (valid17) {
-                              if (void 0 !== data15.cert_file) {
-                                let data18 = data15.cert_file, _errs41 = 0;
-                                if (0 === _errs41) {
-                                  if ("string" != typeof data18) return validate292.errors = [ {
-                                    instancePath: instancePath + "/tls/cert_file",
-                                    schemaPath: "#/properties/tls/properties/cert_file/type",
+                          }
+                        }
+                      }
+                    }
+                    var valid18 = 0 === _errs40;
+                  } else valid18 = !0;
+                  if (valid18) {
+                    if (void 0 !== data.tls) {
+                      let data21 = data.tls, _errs47 = 0;
+                      if (0 === _errs47) {
+                        if (!data21 || "object" != typeof data21 || Array.isArray(data21)) return validate292.errors = [ {
+                          instancePath: instancePath + "/tls",
+                          schemaPath: "#/properties/tls/type",
+                          keyword: "type",
+                          params: {
+                            type: "object"
+                          }
+                        } ], !1;
+                        {
+                          let _errs49 = 0;
+                          for (let key4 in data21) if ("mode" !== key4 && "ca_file" !== key4 && "cert_file" !== key4 && "key_file" !== key4) return validate292.errors = [ {
+                            instancePath: instancePath + "/tls",
+                            schemaPath: "#/properties/tls/additionalProperties",
+                            keyword: "additionalProperties",
+                            params: {
+                              additionalProperty: key4
+                            }
+                          } ], !1;
+                          if (0 === _errs49) {
+                            if (void 0 !== data21.mode) {
+                              let data22 = data21.mode, _errs50 = 0;
+                              if ("string" != typeof data22) return validate292.errors = [ {
+                                instancePath: instancePath + "/tls/mode",
+                                schemaPath: "#/properties/tls/properties/mode/type",
+                                keyword: "type",
+                                params: {
+                                  type: "string"
+                                }
+                              } ], !1;
+                              if ("disabled" !== data22 && "system" !== data22 && "custom_ca" !== data22 && "mutual" !== data22) return validate292.errors = [ {
+                                instancePath: instancePath + "/tls/mode",
+                                schemaPath: "#/properties/tls/properties/mode/enum",
+                                keyword: "enum",
+                                params: {
+                                  allowedValues: schema319.properties.tls.properties.mode.enum
+                                }
+                              } ], !1;
+                              var valid22 = 0 === _errs50;
+                            } else valid22 = !0;
+                            if (valid22) {
+                              if (void 0 !== data21.ca_file) {
+                                let data23 = data21.ca_file, _errs52 = 0;
+                                if (0 === _errs52) {
+                                  if ("string" != typeof data23) return validate292.errors = [ {
+                                    instancePath: instancePath + "/tls/ca_file",
+                                    schemaPath: "#/properties/tls/properties/ca_file/type",
                                     keyword: "type",
                                     params: {
                                       type: "string"
                                     }
                                   } ], !1;
-                                  if (func1(data18) > 511) return validate292.errors = [ {
-                                    instancePath: instancePath + "/tls/cert_file",
-                                    schemaPath: "#/properties/tls/properties/cert_file/maxLength",
+                                  if (func1(data23) > 511) return validate292.errors = [ {
+                                    instancePath: instancePath + "/tls/ca_file",
+                                    schemaPath: "#/properties/tls/properties/ca_file/maxLength",
                                     keyword: "maxLength",
                                     params: {
                                       limit: 511
                                     }
                                   } ], !1;
                                 }
-                                var valid18 = 0 === _errs41;
-                              } else valid18 = !0;
-                              if (valid18 && void 0 !== data15.key_file) {
-                                let data19 = data15.key_file;
-                                if ("string" != typeof data19) return validate292.errors = [ {
-                                  instancePath: instancePath + "/tls/key_file",
-                                  schemaPath: "#/properties/tls/properties/key_file/type",
-                                  keyword: "type",
-                                  params: {
-                                    type: "string"
+                                var valid23 = 0 === _errs52;
+                              } else valid23 = !0;
+                              if (valid23) {
+                                if (void 0 !== data21.cert_file) {
+                                  let data24 = data21.cert_file, _errs54 = 0;
+                                  if (0 === _errs54) {
+                                    if ("string" != typeof data24) return validate292.errors = [ {
+                                      instancePath: instancePath + "/tls/cert_file",
+                                      schemaPath: "#/properties/tls/properties/cert_file/type",
+                                      keyword: "type",
+                                      params: {
+                                        type: "string"
+                                      }
+                                    } ], !1;
+                                    if (func1(data24) > 511) return validate292.errors = [ {
+                                      instancePath: instancePath + "/tls/cert_file",
+                                      schemaPath: "#/properties/tls/properties/cert_file/maxLength",
+                                      keyword: "maxLength",
+                                      params: {
+                                        limit: 511
+                                      }
+                                    } ], !1;
                                   }
-                                } ], !1;
-                                if (func1(data19) > 511) return validate292.errors = [ {
-                                  instancePath: instancePath + "/tls/key_file",
-                                  schemaPath: "#/properties/tls/properties/key_file/maxLength",
-                                  keyword: "maxLength",
-                                  params: {
-                                    limit: 511
-                                  }
-                                } ], !1;
+                                  var valid24 = 0 === _errs54;
+                                } else valid24 = !0;
+                                if (valid24 && void 0 !== data21.key_file) {
+                                  let data25 = data21.key_file;
+                                  if ("string" != typeof data25) return validate292.errors = [ {
+                                    instancePath: instancePath + "/tls/key_file",
+                                    schemaPath: "#/properties/tls/properties/key_file/type",
+                                    keyword: "type",
+                                    params: {
+                                      type: "string"
+                                    }
+                                  } ], !1;
+                                  if (func1(data25) > 511) return validate292.errors = [ {
+                                    instancePath: instancePath + "/tls/key_file",
+                                    schemaPath: "#/properties/tls/properties/key_file/maxLength",
+                                    keyword: "maxLength",
+                                    params: {
+                                      limit: 511
+                                    }
+                                  } ], !1;
+                                }
                               }
                             }
                           }
                         }
                       }
-                    }
-                    var valid15 = 0 === _errs34;
-                  } else valid15 = !0;
-                  if (valid15 && void 0 !== data.revision) {
-                    let data20 = data.revision, _errs45 = 0;
-                    if ("number" != typeof data20 || data20 % 1 || isNaN(data20) || !isFinite(data20)) return validate292.errors = [ {
-                      instancePath: instancePath + "/revision",
-                      schemaPath: "#/properties/revision/type",
-                      keyword: "type",
-                      params: {
-                        type: "integer"
+                      var valid21 = 0 === _errs47;
+                    } else valid21 = !0;
+                    if (valid21 && void 0 !== data.revision) {
+                      let data26 = data.revision, _errs58 = 0;
+                      if ("number" != typeof data26 || data26 % 1 || isNaN(data26) || !isFinite(data26)) return validate292.errors = [ {
+                        instancePath: instancePath + "/revision",
+                        schemaPath: "#/properties/revision/type",
+                        keyword: "type",
+                        params: {
+                          type: "integer"
+                        }
+                      } ], !1;
+                      if (0 === _errs58 && "number" == typeof data26 && isFinite(data26)) {
+                        if (data26 > 9007199254740991 || isNaN(data26)) return validate292.errors = [ {
+                          instancePath: instancePath + "/revision",
+                          schemaPath: "#/properties/revision/maximum",
+                          keyword: "maximum",
+                          params: {
+                            comparison: "<=",
+                            limit: 9007199254740991
+                          }
+                        } ], !1;
+                        if (data26 < 1 || isNaN(data26)) return validate292.errors = [ {
+                          instancePath: instancePath + "/revision",
+                          schemaPath: "#/properties/revision/minimum",
+                          keyword: "minimum",
+                          params: {
+                            comparison: ">=",
+                            limit: 1
+                          }
+                        } ], !1;
                       }
-                    } ], !1;
-                    if (0 === _errs45 && "number" == typeof data20 && isFinite(data20)) {
-                      if (data20 > 9007199254740991 || isNaN(data20)) return validate292.errors = [ {
-                        instancePath: instancePath + "/revision",
-                        schemaPath: "#/properties/revision/maximum",
-                        keyword: "maximum",
-                        params: {
-                          comparison: "<=",
-                          limit: 9007199254740991
-                        }
-                      } ], !1;
-                      if (data20 < 1 || isNaN(data20)) return validate292.errors = [ {
-                        instancePath: instancePath + "/revision",
-                        schemaPath: "#/properties/revision/minimum",
-                        keyword: "minimum",
-                        params: {
-                          comparison: ">=",
-                          limit: 1
-                        }
-                      } ], !1;
                     }
                   }
                 }
@@ -17442,30 +17935,6 @@ function validate290(data, {instancePath: instancePath = "", parentData: parentD
                   missingProperty: "type"
                 }
               } ], !1;
-              if (void 0 === data7.broker) return validate290.errors = [ {
-                instancePath: instancePath + "/destinations/" + i0,
-                schemaPath: "#/$defs/EventDestination/required",
-                keyword: "required",
-                params: {
-                  missingProperty: "broker"
-                }
-              } ], !1;
-              if (void 0 === data7.authentication) return validate290.errors = [ {
-                instancePath: instancePath + "/destinations/" + i0,
-                schemaPath: "#/$defs/EventDestination/required",
-                keyword: "required",
-                params: {
-                  missingProperty: "authentication"
-                }
-              } ], !1;
-              if (void 0 === data7.tls) return validate290.errors = [ {
-                instancePath: instancePath + "/destinations/" + i0,
-                schemaPath: "#/$defs/EventDestination/required",
-                keyword: "required",
-                params: {
-                  missingProperty: "tls"
-                }
-              } ], !1;
               if (void 0 === data7.managed) return validate290.errors = [ {
                 instancePath: instancePath + "/destinations/" + i0,
                 schemaPath: "#/$defs/EventDestination/required",
@@ -17640,117 +18109,101 @@ function validate290(data, {instancePath: instancePath = "", parentData: parentD
                                   type: "string"
                                 }
                               } ], !1;
-                              if ("mqtt" !== data13) return validate290.errors = [ {
+                              if ("mqtt" !== data13 && "webhook" !== data13) return validate290.errors = [ {
                                 instancePath: instancePath + "/destinations/" + i0 + "/type",
-                                schemaPath: "#/$defs/EventDestination/properties/type/const",
-                                keyword: "const",
+                                schemaPath: "#/$defs/EventDestination/properties/type/enum",
+                                keyword: "enum",
                                 params: {
-                                  allowedValue: "mqtt"
+                                  allowedValues: schema315.properties.type.enum
                                 }
                               } ], !1;
                               var valid14 = 0 === _errs31;
                             } else valid14 = !0;
                             if (valid14) {
-                              if (void 0 !== data7.broker) {
-                                let data14 = data7.broker, _errs33 = 0;
+                              if (void 0 !== data7.webhook) {
+                                let data14 = data7.webhook, _errs33 = 0;
                                 if (0 === _errs33) {
                                   if (!data14 || "object" != typeof data14 || Array.isArray(data14)) return validate290.errors = [ {
-                                    instancePath: instancePath + "/destinations/" + i0 + "/broker",
-                                    schemaPath: "#/$defs/EventDestination/properties/broker/type",
+                                    instancePath: instancePath + "/destinations/" + i0 + "/webhook",
+                                    schemaPath: "#/$defs/EventDestination/properties/webhook/type",
                                     keyword: "type",
                                     params: {
                                       type: "object"
                                     }
                                   } ], !1;
-                                  if (void 0 === data14.host) return validate290.errors = [ {
-                                    instancePath: instancePath + "/destinations/" + i0 + "/broker",
-                                    schemaPath: "#/$defs/EventDestination/properties/broker/required",
+                                  if (void 0 === data14.url) return validate290.errors = [ {
+                                    instancePath: instancePath + "/destinations/" + i0 + "/webhook",
+                                    schemaPath: "#/$defs/EventDestination/properties/webhook/required",
                                     keyword: "required",
                                     params: {
-                                      missingProperty: "host"
+                                      missingProperty: "url"
                                     }
                                   } ], !1;
-                                  if (void 0 === data14.port) return validate290.errors = [ {
-                                    instancePath: instancePath + "/destinations/" + i0 + "/broker",
-                                    schemaPath: "#/$defs/EventDestination/properties/broker/required",
+                                  if (void 0 === data14.timeout_ms) return validate290.errors = [ {
+                                    instancePath: instancePath + "/destinations/" + i0 + "/webhook",
+                                    schemaPath: "#/$defs/EventDestination/properties/webhook/required",
                                     keyword: "required",
                                     params: {
-                                      missingProperty: "port"
+                                      missingProperty: "timeout_ms"
                                     }
                                   } ], !1;
-                                  if (void 0 === data14.client_id) return validate290.errors = [ {
-                                    instancePath: instancePath + "/destinations/" + i0 + "/broker",
-                                    schemaPath: "#/$defs/EventDestination/properties/broker/required",
+                                  if (void 0 === data14.allow_private) return validate290.errors = [ {
+                                    instancePath: instancePath + "/destinations/" + i0 + "/webhook",
+                                    schemaPath: "#/$defs/EventDestination/properties/webhook/required",
                                     keyword: "required",
                                     params: {
-                                      missingProperty: "client_id"
+                                      missingProperty: "allow_private"
                                     }
                                   } ], !1;
-                                  if (void 0 === data14.topic_template) return validate290.errors = [ {
-                                    instancePath: instancePath + "/destinations/" + i0 + "/broker",
-                                    schemaPath: "#/$defs/EventDestination/properties/broker/required",
+                                  if (void 0 === data14.allow_insecure_http) return validate290.errors = [ {
+                                    instancePath: instancePath + "/destinations/" + i0 + "/webhook",
+                                    schemaPath: "#/$defs/EventDestination/properties/webhook/required",
                                     keyword: "required",
                                     params: {
-                                      missingProperty: "topic_template"
+                                      missingProperty: "allow_insecure_http"
                                     }
                                   } ], !1;
-                                  if (void 0 === data14.status_topic_template) return validate290.errors = [ {
-                                    instancePath: instancePath + "/destinations/" + i0 + "/broker",
-                                    schemaPath: "#/$defs/EventDestination/properties/broker/required",
+                                  if (void 0 === data14.secret_configured) return validate290.errors = [ {
+                                    instancePath: instancePath + "/destinations/" + i0 + "/webhook",
+                                    schemaPath: "#/$defs/EventDestination/properties/webhook/required",
                                     keyword: "required",
                                     params: {
-                                      missingProperty: "status_topic_template"
-                                    }
-                                  } ], !1;
-                                  if (void 0 === data14.keepalive_seconds) return validate290.errors = [ {
-                                    instancePath: instancePath + "/destinations/" + i0 + "/broker",
-                                    schemaPath: "#/$defs/EventDestination/properties/broker/required",
-                                    keyword: "required",
-                                    params: {
-                                      missingProperty: "keepalive_seconds"
-                                    }
-                                  } ], !1;
-                                  if (void 0 === data14.qos) return validate290.errors = [ {
-                                    instancePath: instancePath + "/destinations/" + i0 + "/broker",
-                                    schemaPath: "#/$defs/EventDestination/properties/broker/required",
-                                    keyword: "required",
-                                    params: {
-                                      missingProperty: "qos"
+                                      missingProperty: "secret_configured"
                                     }
                                   } ], !1;
                                   {
                                     let _errs35 = 0;
-                                    for (let key3 in data14) if ("host" !== key3 && "port" !== key3 && "client_id" !== key3 && "topic_template" !== key3 && "status_topic_template" !== key3 && "keepalive_seconds" !== key3 && "qos" !== key3) return validate290.errors = [ {
-                                      instancePath: instancePath + "/destinations/" + i0 + "/broker",
-                                      schemaPath: "#/$defs/EventDestination/properties/broker/additionalProperties",
+                                    for (let key3 in data14) if ("url" !== key3 && "timeout_ms" !== key3 && "allow_private" !== key3 && "allow_insecure_http" !== key3 && "secret_configured" !== key3) return validate290.errors = [ {
+                                      instancePath: instancePath + "/destinations/" + i0 + "/webhook",
+                                      schemaPath: "#/$defs/EventDestination/properties/webhook/additionalProperties",
                                       keyword: "additionalProperties",
                                       params: {
                                         additionalProperty: key3
                                       }
                                     } ], !1;
                                     if (0 === _errs35) {
-                                      if (void 0 !== data14.host) {
-                                        let data15 = data14.host, _errs36 = 0;
+                                      if (void 0 !== data14.url) {
+                                        let data15 = data14.url, _errs36 = 0;
                                         if (0 === _errs36) {
                                           if ("string" != typeof data15) return validate290.errors = [ {
-                                            instancePath: instancePath + "/destinations/" + i0 + "/broker/host",
-                                            schemaPath: "#/$defs/EventDestination/properties/broker/properties/host/type",
+                                            instancePath: instancePath + "/destinations/" + i0 + "/webhook/url",
+                                            schemaPath: "#/$defs/EventDestination/properties/webhook/properties/url/type",
                                             keyword: "type",
                                             params: {
                                               type: "string"
                                             }
                                           } ], !1;
-                                          if (func1(data15) > 255) return validate290.errors = [ {
-                                            instancePath: instancePath + "/destinations/" + i0 + "/broker/host",
-                                            schemaPath: "#/$defs/EventDestination/properties/broker/properties/host/maxLength",
+                                          if (func1(data15) > 2047) return validate290.errors = [ {
+                                            instancePath: instancePath + "/destinations/" + i0 + "/webhook/url",
+                                            schemaPath: "#/$defs/EventDestination/properties/webhook/properties/url/maxLength",
                                             keyword: "maxLength",
                                             params: {
-                                              limit: 255
+                                              limit: 2047
                                             }
                                           } ], !1;
                                           if (func1(data15) < 1) return validate290.errors = [ {
-                                            instancePath: instancePath + "/destinations/" + i0 + "/broker/host",
-                                            schemaPath: "#/$defs/EventDestination/properties/broker/properties/host/minLength",
+                                            instancePath: instancePath + "/destinations/" + i0 + "/webhook/url",
+                                            schemaPath: "#/$defs/EventDestination/properties/webhook/properties/url/minLength",
                                             keyword: "minLength",
                                             params: {
                                               limit: 1
@@ -17760,189 +18213,72 @@ function validate290(data, {instancePath: instancePath = "", parentData: parentD
                                         var valid16 = 0 === _errs36;
                                       } else valid16 = !0;
                                       if (valid16) {
-                                        if (void 0 !== data14.port) {
-                                          let data16 = data14.port, _errs38 = 0;
+                                        if (void 0 !== data14.timeout_ms) {
+                                          let data16 = data14.timeout_ms, _errs38 = 0;
                                           if ("number" != typeof data16 || data16 % 1 || isNaN(data16) || !isFinite(data16)) return validate290.errors = [ {
-                                            instancePath: instancePath + "/destinations/" + i0 + "/broker/port",
-                                            schemaPath: "#/$defs/EventDestination/properties/broker/properties/port/type",
+                                            instancePath: instancePath + "/destinations/" + i0 + "/webhook/timeout_ms",
+                                            schemaPath: "#/$defs/EventDestination/properties/webhook/properties/timeout_ms/type",
                                             keyword: "type",
                                             params: {
                                               type: "integer"
                                             }
                                           } ], !1;
                                           if (0 === _errs38 && "number" == typeof data16 && isFinite(data16)) {
-                                            if (data16 > 65535 || isNaN(data16)) return validate290.errors = [ {
-                                              instancePath: instancePath + "/destinations/" + i0 + "/broker/port",
-                                              schemaPath: "#/$defs/EventDestination/properties/broker/properties/port/maximum",
+                                            if (data16 > 6e4 || isNaN(data16)) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/webhook/timeout_ms",
+                                              schemaPath: "#/$defs/EventDestination/properties/webhook/properties/timeout_ms/maximum",
                                               keyword: "maximum",
                                               params: {
                                                 comparison: "<=",
-                                                limit: 65535
+                                                limit: 6e4
                                               }
                                             } ], !1;
-                                            if (data16 < 1 || isNaN(data16)) return validate290.errors = [ {
-                                              instancePath: instancePath + "/destinations/" + i0 + "/broker/port",
-                                              schemaPath: "#/$defs/EventDestination/properties/broker/properties/port/minimum",
+                                            if (data16 < 1e3 || isNaN(data16)) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/webhook/timeout_ms",
+                                              schemaPath: "#/$defs/EventDestination/properties/webhook/properties/timeout_ms/minimum",
                                               keyword: "minimum",
                                               params: {
                                                 comparison: ">=",
-                                                limit: 1
+                                                limit: 1e3
                                               }
                                             } ], !1;
                                           }
                                           var valid17 = 0 === _errs38;
                                         } else valid17 = !0;
                                         if (valid17) {
-                                          if (void 0 !== data14.client_id) {
-                                            let data17 = data14.client_id, _errs40 = 0;
-                                            if (0 === _errs40) {
-                                              if ("string" != typeof data17) return validate290.errors = [ {
-                                                instancePath: instancePath + "/destinations/" + i0 + "/broker/client_id",
-                                                schemaPath: "#/$defs/EventDestination/properties/broker/properties/client_id/type",
-                                                keyword: "type",
-                                                params: {
-                                                  type: "string"
-                                                }
-                                              } ], !1;
-                                              if (func1(data17) > 127) return validate290.errors = [ {
-                                                instancePath: instancePath + "/destinations/" + i0 + "/broker/client_id",
-                                                schemaPath: "#/$defs/EventDestination/properties/broker/properties/client_id/maxLength",
-                                                keyword: "maxLength",
-                                                params: {
-                                                  limit: 127
-                                                }
-                                              } ], !1;
-                                              if (func1(data17) < 1) return validate290.errors = [ {
-                                                instancePath: instancePath + "/destinations/" + i0 + "/broker/client_id",
-                                                schemaPath: "#/$defs/EventDestination/properties/broker/properties/client_id/minLength",
-                                                keyword: "minLength",
-                                                params: {
-                                                  limit: 1
-                                                }
-                                              } ], !1;
-                                            }
+                                          if (void 0 !== data14.allow_private) {
+                                            let _errs40 = 0;
+                                            if ("boolean" != typeof data14.allow_private) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/webhook/allow_private",
+                                              schemaPath: "#/$defs/EventDestination/properties/webhook/properties/allow_private/type",
+                                              keyword: "type",
+                                              params: {
+                                                type: "boolean"
+                                              }
+                                            } ], !1;
                                             var valid18 = 0 === _errs40;
                                           } else valid18 = !0;
                                           if (valid18) {
-                                            if (void 0 !== data14.topic_template) {
-                                              let data18 = data14.topic_template, _errs42 = 0;
-                                              if (0 === _errs42) {
-                                                if ("string" != typeof data18) return validate290.errors = [ {
-                                                  instancePath: instancePath + "/destinations/" + i0 + "/broker/topic_template",
-                                                  schemaPath: "#/$defs/EventDestination/properties/broker/properties/topic_template/type",
-                                                  keyword: "type",
-                                                  params: {
-                                                    type: "string"
-                                                  }
-                                                } ], !1;
-                                                if (func1(data18) > 511) return validate290.errors = [ {
-                                                  instancePath: instancePath + "/destinations/" + i0 + "/broker/topic_template",
-                                                  schemaPath: "#/$defs/EventDestination/properties/broker/properties/topic_template/maxLength",
-                                                  keyword: "maxLength",
-                                                  params: {
-                                                    limit: 511
-                                                  }
-                                                } ], !1;
-                                                if (func1(data18) < 1) return validate290.errors = [ {
-                                                  instancePath: instancePath + "/destinations/" + i0 + "/broker/topic_template",
-                                                  schemaPath: "#/$defs/EventDestination/properties/broker/properties/topic_template/minLength",
-                                                  keyword: "minLength",
-                                                  params: {
-                                                    limit: 1
-                                                  }
-                                                } ], !1;
-                                              }
+                                            if (void 0 !== data14.allow_insecure_http) {
+                                              let _errs42 = 0;
+                                              if ("boolean" != typeof data14.allow_insecure_http) return validate290.errors = [ {
+                                                instancePath: instancePath + "/destinations/" + i0 + "/webhook/allow_insecure_http",
+                                                schemaPath: "#/$defs/EventDestination/properties/webhook/properties/allow_insecure_http/type",
+                                                keyword: "type",
+                                                params: {
+                                                  type: "boolean"
+                                                }
+                                              } ], !1;
                                               var valid19 = 0 === _errs42;
                                             } else valid19 = !0;
-                                            if (valid19) {
-                                              if (void 0 !== data14.status_topic_template) {
-                                                let data19 = data14.status_topic_template, _errs44 = 0;
-                                                if (0 === _errs44) {
-                                                  if ("string" != typeof data19) return validate290.errors = [ {
-                                                    instancePath: instancePath + "/destinations/" + i0 + "/broker/status_topic_template",
-                                                    schemaPath: "#/$defs/EventDestination/properties/broker/properties/status_topic_template/type",
-                                                    keyword: "type",
-                                                    params: {
-                                                      type: "string"
-                                                    }
-                                                  } ], !1;
-                                                  if (func1(data19) > 511) return validate290.errors = [ {
-                                                    instancePath: instancePath + "/destinations/" + i0 + "/broker/status_topic_template",
-                                                    schemaPath: "#/$defs/EventDestination/properties/broker/properties/status_topic_template/maxLength",
-                                                    keyword: "maxLength",
-                                                    params: {
-                                                      limit: 511
-                                                    }
-                                                  } ], !1;
-                                                }
-                                                var valid20 = 0 === _errs44;
-                                              } else valid20 = !0;
-                                              if (valid20) {
-                                                if (void 0 !== data14.keepalive_seconds) {
-                                                  let data20 = data14.keepalive_seconds, _errs46 = 0;
-                                                  if ("number" != typeof data20 || data20 % 1 || isNaN(data20) || !isFinite(data20)) return validate290.errors = [ {
-                                                    instancePath: instancePath + "/destinations/" + i0 + "/broker/keepalive_seconds",
-                                                    schemaPath: "#/$defs/EventDestination/properties/broker/properties/keepalive_seconds/type",
-                                                    keyword: "type",
-                                                    params: {
-                                                      type: "integer"
-                                                    }
-                                                  } ], !1;
-                                                  if (0 === _errs46 && "number" == typeof data20 && isFinite(data20)) {
-                                                    if (data20 > 3600 || isNaN(data20)) return validate290.errors = [ {
-                                                      instancePath: instancePath + "/destinations/" + i0 + "/broker/keepalive_seconds",
-                                                      schemaPath: "#/$defs/EventDestination/properties/broker/properties/keepalive_seconds/maximum",
-                                                      keyword: "maximum",
-                                                      params: {
-                                                        comparison: "<=",
-                                                        limit: 3600
-                                                      }
-                                                    } ], !1;
-                                                    if (data20 < 5 || isNaN(data20)) return validate290.errors = [ {
-                                                      instancePath: instancePath + "/destinations/" + i0 + "/broker/keepalive_seconds",
-                                                      schemaPath: "#/$defs/EventDestination/properties/broker/properties/keepalive_seconds/minimum",
-                                                      keyword: "minimum",
-                                                      params: {
-                                                        comparison: ">=",
-                                                        limit: 5
-                                                      }
-                                                    } ], !1;
-                                                  }
-                                                  var valid21 = 0 === _errs46;
-                                                } else valid21 = !0;
-                                                if (valid21 && void 0 !== data14.qos) {
-                                                  let data21 = data14.qos, _errs48 = 0;
-                                                  if ("number" != typeof data21 || data21 % 1 || isNaN(data21) || !isFinite(data21)) return validate290.errors = [ {
-                                                    instancePath: instancePath + "/destinations/" + i0 + "/broker/qos",
-                                                    schemaPath: "#/$defs/EventDestination/properties/broker/properties/qos/type",
-                                                    keyword: "type",
-                                                    params: {
-                                                      type: "integer"
-                                                    }
-                                                  } ], !1;
-                                                  if (0 === _errs48 && "number" == typeof data21 && isFinite(data21)) {
-                                                    if (data21 > 2 || isNaN(data21)) return validate290.errors = [ {
-                                                      instancePath: instancePath + "/destinations/" + i0 + "/broker/qos",
-                                                      schemaPath: "#/$defs/EventDestination/properties/broker/properties/qos/maximum",
-                                                      keyword: "maximum",
-                                                      params: {
-                                                        comparison: "<=",
-                                                        limit: 2
-                                                      }
-                                                    } ], !1;
-                                                    if (data21 < 0 || isNaN(data21)) return validate290.errors = [ {
-                                                      instancePath: instancePath + "/destinations/" + i0 + "/broker/qos",
-                                                      schemaPath: "#/$defs/EventDestination/properties/broker/properties/qos/minimum",
-                                                      keyword: "minimum",
-                                                      params: {
-                                                        comparison: ">=",
-                                                        limit: 0
-                                                      }
-                                                    } ], !1;
-                                                  }
-                                                }
+                                            if (valid19 && void 0 !== data14.secret_configured && "boolean" != typeof data14.secret_configured) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/webhook/secret_configured",
+                                              schemaPath: "#/$defs/EventDestination/properties/webhook/properties/secret_configured/type",
+                                              keyword: "type",
+                                              params: {
+                                                type: "boolean"
                                               }
-                                            }
+                                            } ], !1;
                                           }
                                         }
                                       }
@@ -17952,321 +18288,623 @@ function validate290(data, {instancePath: instancePath = "", parentData: parentD
                                 var valid15 = 0 === _errs33;
                               } else valid15 = !0;
                               if (valid15) {
-                                if (void 0 !== data7.authentication) {
-                                  let data22 = data7.authentication, _errs50 = 0;
-                                  if (0 === _errs50) {
-                                    if (!data22 || "object" != typeof data22 || Array.isArray(data22)) return validate290.errors = [ {
-                                      instancePath: instancePath + "/destinations/" + i0 + "/authentication",
-                                      schemaPath: "#/$defs/EventDestination/properties/authentication/type",
+                                if (void 0 !== data7.broker) {
+                                  let data20 = data7.broker, _errs46 = 0;
+                                  if (0 === _errs46) {
+                                    if (!data20 || "object" != typeof data20 || Array.isArray(data20)) return validate290.errors = [ {
+                                      instancePath: instancePath + "/destinations/" + i0 + "/broker",
+                                      schemaPath: "#/$defs/EventDestination/properties/broker/type",
                                       keyword: "type",
                                       params: {
                                         type: "object"
                                       }
                                     } ], !1;
-                                    if (void 0 === data22.username) return validate290.errors = [ {
-                                      instancePath: instancePath + "/destinations/" + i0 + "/authentication",
-                                      schemaPath: "#/$defs/EventDestination/properties/authentication/required",
+                                    if (void 0 === data20.host) return validate290.errors = [ {
+                                      instancePath: instancePath + "/destinations/" + i0 + "/broker",
+                                      schemaPath: "#/$defs/EventDestination/properties/broker/required",
                                       keyword: "required",
                                       params: {
-                                        missingProperty: "username"
+                                        missingProperty: "host"
                                       }
                                     } ], !1;
-                                    if (void 0 === data22.password_configured) return validate290.errors = [ {
-                                      instancePath: instancePath + "/destinations/" + i0 + "/authentication",
-                                      schemaPath: "#/$defs/EventDestination/properties/authentication/required",
+                                    if (void 0 === data20.port) return validate290.errors = [ {
+                                      instancePath: instancePath + "/destinations/" + i0 + "/broker",
+                                      schemaPath: "#/$defs/EventDestination/properties/broker/required",
                                       keyword: "required",
                                       params: {
-                                        missingProperty: "password_configured"
+                                        missingProperty: "port"
+                                      }
+                                    } ], !1;
+                                    if (void 0 === data20.client_id) return validate290.errors = [ {
+                                      instancePath: instancePath + "/destinations/" + i0 + "/broker",
+                                      schemaPath: "#/$defs/EventDestination/properties/broker/required",
+                                      keyword: "required",
+                                      params: {
+                                        missingProperty: "client_id"
+                                      }
+                                    } ], !1;
+                                    if (void 0 === data20.topic_template) return validate290.errors = [ {
+                                      instancePath: instancePath + "/destinations/" + i0 + "/broker",
+                                      schemaPath: "#/$defs/EventDestination/properties/broker/required",
+                                      keyword: "required",
+                                      params: {
+                                        missingProperty: "topic_template"
+                                      }
+                                    } ], !1;
+                                    if (void 0 === data20.status_topic_template) return validate290.errors = [ {
+                                      instancePath: instancePath + "/destinations/" + i0 + "/broker",
+                                      schemaPath: "#/$defs/EventDestination/properties/broker/required",
+                                      keyword: "required",
+                                      params: {
+                                        missingProperty: "status_topic_template"
+                                      }
+                                    } ], !1;
+                                    if (void 0 === data20.keepalive_seconds) return validate290.errors = [ {
+                                      instancePath: instancePath + "/destinations/" + i0 + "/broker",
+                                      schemaPath: "#/$defs/EventDestination/properties/broker/required",
+                                      keyword: "required",
+                                      params: {
+                                        missingProperty: "keepalive_seconds"
+                                      }
+                                    } ], !1;
+                                    if (void 0 === data20.qos) return validate290.errors = [ {
+                                      instancePath: instancePath + "/destinations/" + i0 + "/broker",
+                                      schemaPath: "#/$defs/EventDestination/properties/broker/required",
+                                      keyword: "required",
+                                      params: {
+                                        missingProperty: "qos"
                                       }
                                     } ], !1;
                                     {
-                                      let _errs52 = 0;
-                                      for (let key4 in data22) if ("username" !== key4 && "password_configured" !== key4) return validate290.errors = [ {
-                                        instancePath: instancePath + "/destinations/" + i0 + "/authentication",
-                                        schemaPath: "#/$defs/EventDestination/properties/authentication/additionalProperties",
+                                      let _errs48 = 0;
+                                      for (let key4 in data20) if ("host" !== key4 && "port" !== key4 && "client_id" !== key4 && "topic_template" !== key4 && "status_topic_template" !== key4 && "keepalive_seconds" !== key4 && "qos" !== key4) return validate290.errors = [ {
+                                        instancePath: instancePath + "/destinations/" + i0 + "/broker",
+                                        schemaPath: "#/$defs/EventDestination/properties/broker/additionalProperties",
                                         keyword: "additionalProperties",
                                         params: {
                                           additionalProperty: key4
                                         }
                                       } ], !1;
-                                      if (0 === _errs52) {
-                                        if (void 0 !== data22.username) {
-                                          let data23 = data22.username, _errs53 = 0;
-                                          if (0 === _errs53) {
-                                            if ("string" != typeof data23) return validate290.errors = [ {
-                                              instancePath: instancePath + "/destinations/" + i0 + "/authentication/username",
-                                              schemaPath: "#/$defs/EventDestination/properties/authentication/properties/username/type",
+                                      if (0 === _errs48) {
+                                        if (void 0 !== data20.host) {
+                                          let data21 = data20.host, _errs49 = 0;
+                                          if (0 === _errs49) {
+                                            if ("string" != typeof data21) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/broker/host",
+                                              schemaPath: "#/$defs/EventDestination/properties/broker/properties/host/type",
                                               keyword: "type",
                                               params: {
                                                 type: "string"
                                               }
                                             } ], !1;
-                                            if (func1(data23) > 127) return validate290.errors = [ {
-                                              instancePath: instancePath + "/destinations/" + i0 + "/authentication/username",
-                                              schemaPath: "#/$defs/EventDestination/properties/authentication/properties/username/maxLength",
+                                            if (func1(data21) > 255) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/broker/host",
+                                              schemaPath: "#/$defs/EventDestination/properties/broker/properties/host/maxLength",
                                               keyword: "maxLength",
                                               params: {
-                                                limit: 127
+                                                limit: 255
+                                              }
+                                            } ], !1;
+                                            if (func1(data21) < 1) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/broker/host",
+                                              schemaPath: "#/$defs/EventDestination/properties/broker/properties/host/minLength",
+                                              keyword: "minLength",
+                                              params: {
+                                                limit: 1
                                               }
                                             } ], !1;
                                           }
-                                          var valid24 = 0 === _errs53;
-                                        } else valid24 = !0;
-                                        if (valid24 && void 0 !== data22.password_configured && "boolean" != typeof data22.password_configured) return validate290.errors = [ {
-                                          instancePath: instancePath + "/destinations/" + i0 + "/authentication/password_configured",
-                                          schemaPath: "#/$defs/EventDestination/properties/authentication/properties/password_configured/type",
-                                          keyword: "type",
-                                          params: {
-                                            type: "boolean"
-                                          }
-                                        } ], !1;
-                                      }
-                                    }
-                                  }
-                                  var valid23 = 0 === _errs50;
-                                } else valid23 = !0;
-                                if (valid23) {
-                                  if (void 0 !== data7.tls) {
-                                    let data25 = data7.tls, _errs57 = 0;
-                                    if (0 === _errs57) {
-                                      if (!data25 || "object" != typeof data25 || Array.isArray(data25)) return validate290.errors = [ {
-                                        instancePath: instancePath + "/destinations/" + i0 + "/tls",
-                                        schemaPath: "#/$defs/EventDestination/properties/tls/type",
-                                        keyword: "type",
-                                        params: {
-                                          type: "object"
-                                        }
-                                      } ], !1;
-                                      if (void 0 === data25.mode) return validate290.errors = [ {
-                                        instancePath: instancePath + "/destinations/" + i0 + "/tls",
-                                        schemaPath: "#/$defs/EventDestination/properties/tls/required",
-                                        keyword: "required",
-                                        params: {
-                                          missingProperty: "mode"
-                                        }
-                                      } ], !1;
-                                      if (void 0 === data25.ca_file) return validate290.errors = [ {
-                                        instancePath: instancePath + "/destinations/" + i0 + "/tls",
-                                        schemaPath: "#/$defs/EventDestination/properties/tls/required",
-                                        keyword: "required",
-                                        params: {
-                                          missingProperty: "ca_file"
-                                        }
-                                      } ], !1;
-                                      if (void 0 === data25.cert_file) return validate290.errors = [ {
-                                        instancePath: instancePath + "/destinations/" + i0 + "/tls",
-                                        schemaPath: "#/$defs/EventDestination/properties/tls/required",
-                                        keyword: "required",
-                                        params: {
-                                          missingProperty: "cert_file"
-                                        }
-                                      } ], !1;
-                                      if (void 0 === data25.key_file) return validate290.errors = [ {
-                                        instancePath: instancePath + "/destinations/" + i0 + "/tls",
-                                        schemaPath: "#/$defs/EventDestination/properties/tls/required",
-                                        keyword: "required",
-                                        params: {
-                                          missingProperty: "key_file"
-                                        }
-                                      } ], !1;
-                                      {
-                                        let _errs59 = 0;
-                                        for (let key5 in data25) if ("mode" !== key5 && "ca_file" !== key5 && "cert_file" !== key5 && "key_file" !== key5) return validate290.errors = [ {
-                                          instancePath: instancePath + "/destinations/" + i0 + "/tls",
-                                          schemaPath: "#/$defs/EventDestination/properties/tls/additionalProperties",
-                                          keyword: "additionalProperties",
-                                          params: {
-                                            additionalProperty: key5
-                                          }
-                                        } ], !1;
-                                        if (0 === _errs59) {
-                                          if (void 0 !== data25.mode) {
-                                            let data26 = data25.mode, _errs60 = 0;
-                                            if ("string" != typeof data26) return validate290.errors = [ {
-                                              instancePath: instancePath + "/destinations/" + i0 + "/tls/mode",
-                                              schemaPath: "#/$defs/EventDestination/properties/tls/properties/mode/type",
+                                          var valid22 = 0 === _errs49;
+                                        } else valid22 = !0;
+                                        if (valid22) {
+                                          if (void 0 !== data20.port) {
+                                            let data22 = data20.port, _errs51 = 0;
+                                            if ("number" != typeof data22 || data22 % 1 || isNaN(data22) || !isFinite(data22)) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/broker/port",
+                                              schemaPath: "#/$defs/EventDestination/properties/broker/properties/port/type",
                                               keyword: "type",
                                               params: {
-                                                type: "string"
+                                                type: "integer"
                                               }
                                             } ], !1;
-                                            if ("disabled" !== data26 && "system" !== data26 && "custom_ca" !== data26 && "mutual" !== data26) return validate290.errors = [ {
-                                              instancePath: instancePath + "/destinations/" + i0 + "/tls/mode",
-                                              schemaPath: "#/$defs/EventDestination/properties/tls/properties/mode/enum",
-                                              keyword: "enum",
-                                              params: {
-                                                allowedValues: schema315.properties.tls.properties.mode.enum
-                                              }
-                                            } ], !1;
-                                            var valid27 = 0 === _errs60;
-                                          } else valid27 = !0;
-                                          if (valid27) {
-                                            if (void 0 !== data25.ca_file) {
-                                              let data27 = data25.ca_file, _errs62 = 0;
-                                              if (0 === _errs62) {
-                                                if ("string" != typeof data27) return validate290.errors = [ {
-                                                  instancePath: instancePath + "/destinations/" + i0 + "/tls/ca_file",
-                                                  schemaPath: "#/$defs/EventDestination/properties/tls/properties/ca_file/type",
+                                            if (0 === _errs51 && "number" == typeof data22 && isFinite(data22)) {
+                                              if (data22 > 65535 || isNaN(data22)) return validate290.errors = [ {
+                                                instancePath: instancePath + "/destinations/" + i0 + "/broker/port",
+                                                schemaPath: "#/$defs/EventDestination/properties/broker/properties/port/maximum",
+                                                keyword: "maximum",
+                                                params: {
+                                                  comparison: "<=",
+                                                  limit: 65535
+                                                }
+                                              } ], !1;
+                                              if (data22 < 1 || isNaN(data22)) return validate290.errors = [ {
+                                                instancePath: instancePath + "/destinations/" + i0 + "/broker/port",
+                                                schemaPath: "#/$defs/EventDestination/properties/broker/properties/port/minimum",
+                                                keyword: "minimum",
+                                                params: {
+                                                  comparison: ">=",
+                                                  limit: 1
+                                                }
+                                              } ], !1;
+                                            }
+                                            var valid23 = 0 === _errs51;
+                                          } else valid23 = !0;
+                                          if (valid23) {
+                                            if (void 0 !== data20.client_id) {
+                                              let data23 = data20.client_id, _errs53 = 0;
+                                              if (0 === _errs53) {
+                                                if ("string" != typeof data23) return validate290.errors = [ {
+                                                  instancePath: instancePath + "/destinations/" + i0 + "/broker/client_id",
+                                                  schemaPath: "#/$defs/EventDestination/properties/broker/properties/client_id/type",
                                                   keyword: "type",
                                                   params: {
                                                     type: "string"
                                                   }
                                                 } ], !1;
-                                                if (func1(data27) > 511) return validate290.errors = [ {
-                                                  instancePath: instancePath + "/destinations/" + i0 + "/tls/ca_file",
-                                                  schemaPath: "#/$defs/EventDestination/properties/tls/properties/ca_file/maxLength",
+                                                if (func1(data23) > 127) return validate290.errors = [ {
+                                                  instancePath: instancePath + "/destinations/" + i0 + "/broker/client_id",
+                                                  schemaPath: "#/$defs/EventDestination/properties/broker/properties/client_id/maxLength",
                                                   keyword: "maxLength",
                                                   params: {
-                                                    limit: 511
+                                                    limit: 127
+                                                  }
+                                                } ], !1;
+                                                if (func1(data23) < 1) return validate290.errors = [ {
+                                                  instancePath: instancePath + "/destinations/" + i0 + "/broker/client_id",
+                                                  schemaPath: "#/$defs/EventDestination/properties/broker/properties/client_id/minLength",
+                                                  keyword: "minLength",
+                                                  params: {
+                                                    limit: 1
                                                   }
                                                 } ], !1;
                                               }
-                                              var valid28 = 0 === _errs62;
-                                            } else valid28 = !0;
-                                            if (valid28) {
-                                              if (void 0 !== data25.cert_file) {
-                                                let data28 = data25.cert_file, _errs64 = 0;
-                                                if (0 === _errs64) {
-                                                  if ("string" != typeof data28) return validate290.errors = [ {
-                                                    instancePath: instancePath + "/destinations/" + i0 + "/tls/cert_file",
-                                                    schemaPath: "#/$defs/EventDestination/properties/tls/properties/cert_file/type",
+                                              var valid24 = 0 === _errs53;
+                                            } else valid24 = !0;
+                                            if (valid24) {
+                                              if (void 0 !== data20.topic_template) {
+                                                let data24 = data20.topic_template, _errs55 = 0;
+                                                if (0 === _errs55) {
+                                                  if ("string" != typeof data24) return validate290.errors = [ {
+                                                    instancePath: instancePath + "/destinations/" + i0 + "/broker/topic_template",
+                                                    schemaPath: "#/$defs/EventDestination/properties/broker/properties/topic_template/type",
                                                     keyword: "type",
                                                     params: {
                                                       type: "string"
                                                     }
                                                   } ], !1;
-                                                  if (func1(data28) > 511) return validate290.errors = [ {
-                                                    instancePath: instancePath + "/destinations/" + i0 + "/tls/cert_file",
-                                                    schemaPath: "#/$defs/EventDestination/properties/tls/properties/cert_file/maxLength",
+                                                  if (func1(data24) > 511) return validate290.errors = [ {
+                                                    instancePath: instancePath + "/destinations/" + i0 + "/broker/topic_template",
+                                                    schemaPath: "#/$defs/EventDestination/properties/broker/properties/topic_template/maxLength",
+                                                    keyword: "maxLength",
+                                                    params: {
+                                                      limit: 511
+                                                    }
+                                                  } ], !1;
+                                                  if (func1(data24) < 1) return validate290.errors = [ {
+                                                    instancePath: instancePath + "/destinations/" + i0 + "/broker/topic_template",
+                                                    schemaPath: "#/$defs/EventDestination/properties/broker/properties/topic_template/minLength",
+                                                    keyword: "minLength",
+                                                    params: {
+                                                      limit: 1
+                                                    }
+                                                  } ], !1;
+                                                }
+                                                var valid25 = 0 === _errs55;
+                                              } else valid25 = !0;
+                                              if (valid25) {
+                                                if (void 0 !== data20.status_topic_template) {
+                                                  let data25 = data20.status_topic_template, _errs57 = 0;
+                                                  if (0 === _errs57) {
+                                                    if ("string" != typeof data25) return validate290.errors = [ {
+                                                      instancePath: instancePath + "/destinations/" + i0 + "/broker/status_topic_template",
+                                                      schemaPath: "#/$defs/EventDestination/properties/broker/properties/status_topic_template/type",
+                                                      keyword: "type",
+                                                      params: {
+                                                        type: "string"
+                                                      }
+                                                    } ], !1;
+                                                    if (func1(data25) > 511) return validate290.errors = [ {
+                                                      instancePath: instancePath + "/destinations/" + i0 + "/broker/status_topic_template",
+                                                      schemaPath: "#/$defs/EventDestination/properties/broker/properties/status_topic_template/maxLength",
+                                                      keyword: "maxLength",
+                                                      params: {
+                                                        limit: 511
+                                                      }
+                                                    } ], !1;
+                                                  }
+                                                  var valid26 = 0 === _errs57;
+                                                } else valid26 = !0;
+                                                if (valid26) {
+                                                  if (void 0 !== data20.keepalive_seconds) {
+                                                    let data26 = data20.keepalive_seconds, _errs59 = 0;
+                                                    if ("number" != typeof data26 || data26 % 1 || isNaN(data26) || !isFinite(data26)) return validate290.errors = [ {
+                                                      instancePath: instancePath + "/destinations/" + i0 + "/broker/keepalive_seconds",
+                                                      schemaPath: "#/$defs/EventDestination/properties/broker/properties/keepalive_seconds/type",
+                                                      keyword: "type",
+                                                      params: {
+                                                        type: "integer"
+                                                      }
+                                                    } ], !1;
+                                                    if (0 === _errs59 && "number" == typeof data26 && isFinite(data26)) {
+                                                      if (data26 > 3600 || isNaN(data26)) return validate290.errors = [ {
+                                                        instancePath: instancePath + "/destinations/" + i0 + "/broker/keepalive_seconds",
+                                                        schemaPath: "#/$defs/EventDestination/properties/broker/properties/keepalive_seconds/maximum",
+                                                        keyword: "maximum",
+                                                        params: {
+                                                          comparison: "<=",
+                                                          limit: 3600
+                                                        }
+                                                      } ], !1;
+                                                      if (data26 < 5 || isNaN(data26)) return validate290.errors = [ {
+                                                        instancePath: instancePath + "/destinations/" + i0 + "/broker/keepalive_seconds",
+                                                        schemaPath: "#/$defs/EventDestination/properties/broker/properties/keepalive_seconds/minimum",
+                                                        keyword: "minimum",
+                                                        params: {
+                                                          comparison: ">=",
+                                                          limit: 5
+                                                        }
+                                                      } ], !1;
+                                                    }
+                                                    var valid27 = 0 === _errs59;
+                                                  } else valid27 = !0;
+                                                  if (valid27 && void 0 !== data20.qos) {
+                                                    let data27 = data20.qos, _errs61 = 0;
+                                                    if ("number" != typeof data27 || data27 % 1 || isNaN(data27) || !isFinite(data27)) return validate290.errors = [ {
+                                                      instancePath: instancePath + "/destinations/" + i0 + "/broker/qos",
+                                                      schemaPath: "#/$defs/EventDestination/properties/broker/properties/qos/type",
+                                                      keyword: "type",
+                                                      params: {
+                                                        type: "integer"
+                                                      }
+                                                    } ], !1;
+                                                    if (0 === _errs61 && "number" == typeof data27 && isFinite(data27)) {
+                                                      if (data27 > 2 || isNaN(data27)) return validate290.errors = [ {
+                                                        instancePath: instancePath + "/destinations/" + i0 + "/broker/qos",
+                                                        schemaPath: "#/$defs/EventDestination/properties/broker/properties/qos/maximum",
+                                                        keyword: "maximum",
+                                                        params: {
+                                                          comparison: "<=",
+                                                          limit: 2
+                                                        }
+                                                      } ], !1;
+                                                      if (data27 < 0 || isNaN(data27)) return validate290.errors = [ {
+                                                        instancePath: instancePath + "/destinations/" + i0 + "/broker/qos",
+                                                        schemaPath: "#/$defs/EventDestination/properties/broker/properties/qos/minimum",
+                                                        keyword: "minimum",
+                                                        params: {
+                                                          comparison: ">=",
+                                                          limit: 0
+                                                        }
+                                                      } ], !1;
+                                                    }
+                                                  }
+                                                }
+                                              }
+                                            }
+                                          }
+                                        }
+                                      }
+                                    }
+                                  }
+                                  var valid21 = 0 === _errs46;
+                                } else valid21 = !0;
+                                if (valid21) {
+                                  if (void 0 !== data7.authentication) {
+                                    let data28 = data7.authentication, _errs63 = 0;
+                                    if (0 === _errs63) {
+                                      if (!data28 || "object" != typeof data28 || Array.isArray(data28)) return validate290.errors = [ {
+                                        instancePath: instancePath + "/destinations/" + i0 + "/authentication",
+                                        schemaPath: "#/$defs/EventDestination/properties/authentication/type",
+                                        keyword: "type",
+                                        params: {
+                                          type: "object"
+                                        }
+                                      } ], !1;
+                                      if (void 0 === data28.username) return validate290.errors = [ {
+                                        instancePath: instancePath + "/destinations/" + i0 + "/authentication",
+                                        schemaPath: "#/$defs/EventDestination/properties/authentication/required",
+                                        keyword: "required",
+                                        params: {
+                                          missingProperty: "username"
+                                        }
+                                      } ], !1;
+                                      if (void 0 === data28.password_configured) return validate290.errors = [ {
+                                        instancePath: instancePath + "/destinations/" + i0 + "/authentication",
+                                        schemaPath: "#/$defs/EventDestination/properties/authentication/required",
+                                        keyword: "required",
+                                        params: {
+                                          missingProperty: "password_configured"
+                                        }
+                                      } ], !1;
+                                      {
+                                        let _errs65 = 0;
+                                        for (let key5 in data28) if ("username" !== key5 && "password_configured" !== key5) return validate290.errors = [ {
+                                          instancePath: instancePath + "/destinations/" + i0 + "/authentication",
+                                          schemaPath: "#/$defs/EventDestination/properties/authentication/additionalProperties",
+                                          keyword: "additionalProperties",
+                                          params: {
+                                            additionalProperty: key5
+                                          }
+                                        } ], !1;
+                                        if (0 === _errs65) {
+                                          if (void 0 !== data28.username) {
+                                            let data29 = data28.username, _errs66 = 0;
+                                            if (0 === _errs66) {
+                                              if ("string" != typeof data29) return validate290.errors = [ {
+                                                instancePath: instancePath + "/destinations/" + i0 + "/authentication/username",
+                                                schemaPath: "#/$defs/EventDestination/properties/authentication/properties/username/type",
+                                                keyword: "type",
+                                                params: {
+                                                  type: "string"
+                                                }
+                                              } ], !1;
+                                              if (func1(data29) > 127) return validate290.errors = [ {
+                                                instancePath: instancePath + "/destinations/" + i0 + "/authentication/username",
+                                                schemaPath: "#/$defs/EventDestination/properties/authentication/properties/username/maxLength",
+                                                keyword: "maxLength",
+                                                params: {
+                                                  limit: 127
+                                                }
+                                              } ], !1;
+                                            }
+                                            var valid30 = 0 === _errs66;
+                                          } else valid30 = !0;
+                                          if (valid30 && void 0 !== data28.password_configured && "boolean" != typeof data28.password_configured) return validate290.errors = [ {
+                                            instancePath: instancePath + "/destinations/" + i0 + "/authentication/password_configured",
+                                            schemaPath: "#/$defs/EventDestination/properties/authentication/properties/password_configured/type",
+                                            keyword: "type",
+                                            params: {
+                                              type: "boolean"
+                                            }
+                                          } ], !1;
+                                        }
+                                      }
+                                    }
+                                    var valid29 = 0 === _errs63;
+                                  } else valid29 = !0;
+                                  if (valid29) {
+                                    if (void 0 !== data7.tls) {
+                                      let data31 = data7.tls, _errs70 = 0;
+                                      if (0 === _errs70) {
+                                        if (!data31 || "object" != typeof data31 || Array.isArray(data31)) return validate290.errors = [ {
+                                          instancePath: instancePath + "/destinations/" + i0 + "/tls",
+                                          schemaPath: "#/$defs/EventDestination/properties/tls/type",
+                                          keyword: "type",
+                                          params: {
+                                            type: "object"
+                                          }
+                                        } ], !1;
+                                        if (void 0 === data31.mode) return validate290.errors = [ {
+                                          instancePath: instancePath + "/destinations/" + i0 + "/tls",
+                                          schemaPath: "#/$defs/EventDestination/properties/tls/required",
+                                          keyword: "required",
+                                          params: {
+                                            missingProperty: "mode"
+                                          }
+                                        } ], !1;
+                                        if (void 0 === data31.ca_file) return validate290.errors = [ {
+                                          instancePath: instancePath + "/destinations/" + i0 + "/tls",
+                                          schemaPath: "#/$defs/EventDestination/properties/tls/required",
+                                          keyword: "required",
+                                          params: {
+                                            missingProperty: "ca_file"
+                                          }
+                                        } ], !1;
+                                        if (void 0 === data31.cert_file) return validate290.errors = [ {
+                                          instancePath: instancePath + "/destinations/" + i0 + "/tls",
+                                          schemaPath: "#/$defs/EventDestination/properties/tls/required",
+                                          keyword: "required",
+                                          params: {
+                                            missingProperty: "cert_file"
+                                          }
+                                        } ], !1;
+                                        if (void 0 === data31.key_file) return validate290.errors = [ {
+                                          instancePath: instancePath + "/destinations/" + i0 + "/tls",
+                                          schemaPath: "#/$defs/EventDestination/properties/tls/required",
+                                          keyword: "required",
+                                          params: {
+                                            missingProperty: "key_file"
+                                          }
+                                        } ], !1;
+                                        {
+                                          let _errs72 = 0;
+                                          for (let key6 in data31) if ("mode" !== key6 && "ca_file" !== key6 && "cert_file" !== key6 && "key_file" !== key6) return validate290.errors = [ {
+                                            instancePath: instancePath + "/destinations/" + i0 + "/tls",
+                                            schemaPath: "#/$defs/EventDestination/properties/tls/additionalProperties",
+                                            keyword: "additionalProperties",
+                                            params: {
+                                              additionalProperty: key6
+                                            }
+                                          } ], !1;
+                                          if (0 === _errs72) {
+                                            if (void 0 !== data31.mode) {
+                                              let data32 = data31.mode, _errs73 = 0;
+                                              if ("string" != typeof data32) return validate290.errors = [ {
+                                                instancePath: instancePath + "/destinations/" + i0 + "/tls/mode",
+                                                schemaPath: "#/$defs/EventDestination/properties/tls/properties/mode/type",
+                                                keyword: "type",
+                                                params: {
+                                                  type: "string"
+                                                }
+                                              } ], !1;
+                                              if ("disabled" !== data32 && "system" !== data32 && "custom_ca" !== data32 && "mutual" !== data32) return validate290.errors = [ {
+                                                instancePath: instancePath + "/destinations/" + i0 + "/tls/mode",
+                                                schemaPath: "#/$defs/EventDestination/properties/tls/properties/mode/enum",
+                                                keyword: "enum",
+                                                params: {
+                                                  allowedValues: schema315.properties.tls.properties.mode.enum
+                                                }
+                                              } ], !1;
+                                              var valid33 = 0 === _errs73;
+                                            } else valid33 = !0;
+                                            if (valid33) {
+                                              if (void 0 !== data31.ca_file) {
+                                                let data33 = data31.ca_file, _errs75 = 0;
+                                                if (0 === _errs75) {
+                                                  if ("string" != typeof data33) return validate290.errors = [ {
+                                                    instancePath: instancePath + "/destinations/" + i0 + "/tls/ca_file",
+                                                    schemaPath: "#/$defs/EventDestination/properties/tls/properties/ca_file/type",
+                                                    keyword: "type",
+                                                    params: {
+                                                      type: "string"
+                                                    }
+                                                  } ], !1;
+                                                  if (func1(data33) > 511) return validate290.errors = [ {
+                                                    instancePath: instancePath + "/destinations/" + i0 + "/tls/ca_file",
+                                                    schemaPath: "#/$defs/EventDestination/properties/tls/properties/ca_file/maxLength",
                                                     keyword: "maxLength",
                                                     params: {
                                                       limit: 511
                                                     }
                                                   } ], !1;
                                                 }
-                                                var valid29 = 0 === _errs64;
-                                              } else valid29 = !0;
-                                              if (valid29 && void 0 !== data25.key_file) {
-                                                let data29 = data25.key_file;
-                                                if ("string" != typeof data29) return validate290.errors = [ {
-                                                  instancePath: instancePath + "/destinations/" + i0 + "/tls/key_file",
-                                                  schemaPath: "#/$defs/EventDestination/properties/tls/properties/key_file/type",
-                                                  keyword: "type",
-                                                  params: {
-                                                    type: "string"
+                                                var valid34 = 0 === _errs75;
+                                              } else valid34 = !0;
+                                              if (valid34) {
+                                                if (void 0 !== data31.cert_file) {
+                                                  let data34 = data31.cert_file, _errs77 = 0;
+                                                  if (0 === _errs77) {
+                                                    if ("string" != typeof data34) return validate290.errors = [ {
+                                                      instancePath: instancePath + "/destinations/" + i0 + "/tls/cert_file",
+                                                      schemaPath: "#/$defs/EventDestination/properties/tls/properties/cert_file/type",
+                                                      keyword: "type",
+                                                      params: {
+                                                        type: "string"
+                                                      }
+                                                    } ], !1;
+                                                    if (func1(data34) > 511) return validate290.errors = [ {
+                                                      instancePath: instancePath + "/destinations/" + i0 + "/tls/cert_file",
+                                                      schemaPath: "#/$defs/EventDestination/properties/tls/properties/cert_file/maxLength",
+                                                      keyword: "maxLength",
+                                                      params: {
+                                                        limit: 511
+                                                      }
+                                                    } ], !1;
                                                   }
-                                                } ], !1;
-                                                if (func1(data29) > 511) return validate290.errors = [ {
-                                                  instancePath: instancePath + "/destinations/" + i0 + "/tls/key_file",
-                                                  schemaPath: "#/$defs/EventDestination/properties/tls/properties/key_file/maxLength",
-                                                  keyword: "maxLength",
-                                                  params: {
-                                                    limit: 511
-                                                  }
-                                                } ], !1;
+                                                  var valid35 = 0 === _errs77;
+                                                } else valid35 = !0;
+                                                if (valid35 && void 0 !== data31.key_file) {
+                                                  let data35 = data31.key_file;
+                                                  if ("string" != typeof data35) return validate290.errors = [ {
+                                                    instancePath: instancePath + "/destinations/" + i0 + "/tls/key_file",
+                                                    schemaPath: "#/$defs/EventDestination/properties/tls/properties/key_file/type",
+                                                    keyword: "type",
+                                                    params: {
+                                                      type: "string"
+                                                    }
+                                                  } ], !1;
+                                                  if (func1(data35) > 511) return validate290.errors = [ {
+                                                    instancePath: instancePath + "/destinations/" + i0 + "/tls/key_file",
+                                                    schemaPath: "#/$defs/EventDestination/properties/tls/properties/key_file/maxLength",
+                                                    keyword: "maxLength",
+                                                    params: {
+                                                      limit: 511
+                                                    }
+                                                  } ], !1;
+                                                }
                                               }
                                             }
                                           }
                                         }
                                       }
-                                    }
-                                    var valid26 = 0 === _errs57;
-                                  } else valid26 = !0;
-                                  if (valid26) {
-                                    if (void 0 !== data7.managed) {
-                                      let data30 = data7.managed, _errs68 = 0;
-                                      if ("boolean" != typeof data30) return validate290.errors = [ {
-                                        instancePath: instancePath + "/destinations/" + i0 + "/managed",
-                                        schemaPath: "#/$defs/EventDestination/properties/managed/type",
-                                        keyword: "type",
-                                        params: {
-                                          type: "boolean"
-                                        }
-                                      } ], !1;
-                                      if (!0 !== data30) return validate290.errors = [ {
-                                        instancePath: instancePath + "/destinations/" + i0 + "/managed",
-                                        schemaPath: "#/$defs/EventDestination/properties/managed/const",
-                                        keyword: "const",
-                                        params: {
-                                          allowedValue: !0
-                                        }
-                                      } ], !1;
-                                      var valid31 = 0 === _errs68;
-                                    } else valid31 = !0;
-                                    if (valid31) {
-                                      if (void 0 !== data7.revision) {
-                                        let data31 = data7.revision, _errs70 = 0;
-                                        if ("number" != typeof data31 || data31 % 1 || isNaN(data31) || !isFinite(data31)) return validate290.errors = [ {
-                                          instancePath: instancePath + "/destinations/" + i0 + "/revision",
-                                          schemaPath: "#/$defs/EventDestination/properties/revision/type",
+                                      var valid32 = 0 === _errs70;
+                                    } else valid32 = !0;
+                                    if (valid32) {
+                                      if (void 0 !== data7.managed) {
+                                        let data36 = data7.managed, _errs81 = 0;
+                                        if ("boolean" != typeof data36) return validate290.errors = [ {
+                                          instancePath: instancePath + "/destinations/" + i0 + "/managed",
+                                          schemaPath: "#/$defs/EventDestination/properties/managed/type",
                                           keyword: "type",
                                           params: {
-                                            type: "integer"
+                                            type: "boolean"
                                           }
                                         } ], !1;
-                                        if (0 === _errs70 && "number" == typeof data31 && isFinite(data31)) {
-                                          if (data31 > 9007199254740991 || isNaN(data31)) return validate290.errors = [ {
+                                        if (!0 !== data36) return validate290.errors = [ {
+                                          instancePath: instancePath + "/destinations/" + i0 + "/managed",
+                                          schemaPath: "#/$defs/EventDestination/properties/managed/const",
+                                          keyword: "const",
+                                          params: {
+                                            allowedValue: !0
+                                          }
+                                        } ], !1;
+                                        var valid37 = 0 === _errs81;
+                                      } else valid37 = !0;
+                                      if (valid37) {
+                                        if (void 0 !== data7.revision) {
+                                          let data37 = data7.revision, _errs83 = 0;
+                                          if ("number" != typeof data37 || data37 % 1 || isNaN(data37) || !isFinite(data37)) return validate290.errors = [ {
                                             instancePath: instancePath + "/destinations/" + i0 + "/revision",
-                                            schemaPath: "#/$defs/EventDestination/properties/revision/maximum",
-                                            keyword: "maximum",
-                                            params: {
-                                              comparison: "<=",
-                                              limit: 9007199254740991
-                                            }
-                                          } ], !1;
-                                          if (data31 < 1 || isNaN(data31)) return validate290.errors = [ {
-                                            instancePath: instancePath + "/destinations/" + i0 + "/revision",
-                                            schemaPath: "#/$defs/EventDestination/properties/revision/minimum",
-                                            keyword: "minimum",
-                                            params: {
-                                              comparison: ">=",
-                                              limit: 1
-                                            }
-                                          } ], !1;
-                                        }
-                                        var valid32 = 0 === _errs70;
-                                      } else valid32 = !0;
-                                      if (valid32) {
-                                        if (void 0 !== data7.created_at) {
-                                          let data32 = data7.created_at, _errs72 = 0;
-                                          if ("number" != typeof data32 || data32 % 1 || isNaN(data32) || !isFinite(data32)) return validate290.errors = [ {
-                                            instancePath: instancePath + "/destinations/" + i0 + "/created_at",
-                                            schemaPath: "#/$defs/EventDestination/properties/created_at/type",
+                                            schemaPath: "#/$defs/EventDestination/properties/revision/type",
                                             keyword: "type",
                                             params: {
                                               type: "integer"
                                             }
                                           } ], !1;
-                                          if (0 === _errs72 && "number" == typeof data32 && isFinite(data32) && (data32 < 0 || isNaN(data32))) return validate290.errors = [ {
-                                            instancePath: instancePath + "/destinations/" + i0 + "/created_at",
-                                            schemaPath: "#/$defs/EventDestination/properties/created_at/minimum",
-                                            keyword: "minimum",
-                                            params: {
-                                              comparison: ">=",
-                                              limit: 0
-                                            }
-                                          } ], !1;
-                                          var valid33 = 0 === _errs72;
-                                        } else valid33 = !0;
-                                        if (valid33 && void 0 !== data7.updated_at) {
-                                          let data33 = data7.updated_at, _errs74 = 0;
-                                          if ("number" != typeof data33 || data33 % 1 || isNaN(data33) || !isFinite(data33)) return validate290.errors = [ {
-                                            instancePath: instancePath + "/destinations/" + i0 + "/updated_at",
-                                            schemaPath: "#/$defs/EventDestination/properties/updated_at/type",
-                                            keyword: "type",
-                                            params: {
-                                              type: "integer"
-                                            }
-                                          } ], !1;
-                                          if (0 === _errs74 && "number" == typeof data33 && isFinite(data33) && (data33 < 0 || isNaN(data33))) return validate290.errors = [ {
-                                            instancePath: instancePath + "/destinations/" + i0 + "/updated_at",
-                                            schemaPath: "#/$defs/EventDestination/properties/updated_at/minimum",
-                                            keyword: "minimum",
-                                            params: {
-                                              comparison: ">=",
-                                              limit: 0
-                                            }
-                                          } ], !1;
+                                          if (0 === _errs83 && "number" == typeof data37 && isFinite(data37)) {
+                                            if (data37 > 9007199254740991 || isNaN(data37)) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/revision",
+                                              schemaPath: "#/$defs/EventDestination/properties/revision/maximum",
+                                              keyword: "maximum",
+                                              params: {
+                                                comparison: "<=",
+                                                limit: 9007199254740991
+                                              }
+                                            } ], !1;
+                                            if (data37 < 1 || isNaN(data37)) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/revision",
+                                              schemaPath: "#/$defs/EventDestination/properties/revision/minimum",
+                                              keyword: "minimum",
+                                              params: {
+                                                comparison: ">=",
+                                                limit: 1
+                                              }
+                                            } ], !1;
+                                          }
+                                          var valid38 = 0 === _errs83;
+                                        } else valid38 = !0;
+                                        if (valid38) {
+                                          if (void 0 !== data7.created_at) {
+                                            let data38 = data7.created_at, _errs85 = 0;
+                                            if ("number" != typeof data38 || data38 % 1 || isNaN(data38) || !isFinite(data38)) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/created_at",
+                                              schemaPath: "#/$defs/EventDestination/properties/created_at/type",
+                                              keyword: "type",
+                                              params: {
+                                                type: "integer"
+                                              }
+                                            } ], !1;
+                                            if (0 === _errs85 && "number" == typeof data38 && isFinite(data38) && (data38 < 0 || isNaN(data38))) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/created_at",
+                                              schemaPath: "#/$defs/EventDestination/properties/created_at/minimum",
+                                              keyword: "minimum",
+                                              params: {
+                                                comparison: ">=",
+                                                limit: 0
+                                              }
+                                            } ], !1;
+                                            var valid39 = 0 === _errs85;
+                                          } else valid39 = !0;
+                                          if (valid39 && void 0 !== data7.updated_at) {
+                                            let data39 = data7.updated_at, _errs87 = 0;
+                                            if ("number" != typeof data39 || data39 % 1 || isNaN(data39) || !isFinite(data39)) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/updated_at",
+                                              schemaPath: "#/$defs/EventDestination/properties/updated_at/type",
+                                              keyword: "type",
+                                              params: {
+                                                type: "integer"
+                                              }
+                                            } ], !1;
+                                            if (0 === _errs87 && "number" == typeof data39 && isFinite(data39) && (data39 < 0 || isNaN(data39))) return validate290.errors = [ {
+                                              instancePath: instancePath + "/destinations/" + i0 + "/updated_at",
+                                              schemaPath: "#/$defs/EventDestination/properties/updated_at/minimum",
+                                              keyword: "minimum",
+                                              params: {
+                                                comparison: ">=",
+                                                limit: 0
+                                              }
+                                            } ], !1;
+                                          }
                                         }
                                       }
                                     }

@@ -40849,7 +40849,42 @@
           },
           "type": {
             "type": "string",
-            "const": "mqtt"
+            "enum": [
+              "mqtt",
+              "webhook"
+            ]
+          },
+          "webhook": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "maxLength": 2047,
+                "minLength": 1
+              },
+              "timeout_ms": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 60000
+              },
+              "allow_private": {
+                "type": "boolean"
+              },
+              "allow_insecure_http": {
+                "type": "boolean"
+              },
+              "secret_configured": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "url",
+              "timeout_ms",
+              "allow_private",
+              "allow_insecure_http",
+              "secret_configured"
+            ],
+            "additionalProperties": false
           },
           "broker": {
             "type": "object",
@@ -40975,9 +41010,6 @@
           "description",
           "enabled",
           "type",
-          "broker",
-          "authentication",
-          "tls",
           "managed",
           "revision",
           "created_at",
@@ -41052,7 +41084,41 @@
           },
           "type": {
             "type": "string",
-            "const": "mqtt"
+            "enum": [
+              "mqtt",
+              "webhook"
+            ]
+          },
+          "webhook": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "maxLength": 2047,
+                "minLength": 1
+              },
+              "secret": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 255
+              },
+              "timeout_ms": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 60000
+              },
+              "allow_private": {
+                "type": "boolean",
+                "default": false
+              },
+              "allow_insecure_http": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "additionalProperties": false
           },
           "broker": {
             "type": "object",
@@ -41145,8 +41211,7 @@
           }
         },
         "required": [
-          "name",
-          "broker"
+          "name"
         ],
         "additionalProperties": false
       },
@@ -41167,7 +41232,41 @@
           },
           "type": {
             "type": "string",
-            "const": "mqtt"
+            "enum": [
+              "mqtt",
+              "webhook"
+            ]
+          },
+          "webhook": {
+            "type": "object",
+            "properties": {
+              "url": {
+                "type": "string",
+                "maxLength": 2047,
+                "minLength": 1
+              },
+              "secret": {
+                "type": [
+                  "string",
+                  "null"
+                ],
+                "maxLength": 255
+              },
+              "timeout_ms": {
+                "type": "integer",
+                "minimum": 1000,
+                "maximum": 60000
+              },
+              "allow_private": {
+                "type": "boolean",
+                "default": false
+              },
+              "allow_insecure_http": {
+                "type": "boolean",
+                "default": false
+              }
+            },
+            "additionalProperties": false
           },
           "broker": {
             "type": "object",

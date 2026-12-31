@@ -434,7 +434,7 @@ db_event_route_result_t db_event_route_validate(
         !db_event_destination_key_exists(route->destination_key)) {
         set_error(error, error_size,
                   "destination must be mqtt:default or an existing managed "
-                  "MQTT destination");
+                  "MQTT or webhook destination");
         return DB_EVENT_ROUTE_INVALID;
     }
     if (route->event_type_count < 1 ||

@@ -254,17 +254,36 @@ export interface EventDestinationBroker {
   qos: number;
 }
 
+export interface EventDestinationWebhook {
+  url: string;
+  timeout_ms: number;
+  allow_private: boolean;
+  allow_insecure_http: boolean;
+  secret_configured: boolean;
+}
+
+export interface EventDestinationWebhookPayload {
+  url: string;
+  /** Write-only. `null` clears the stored secret; omit to keep it. */
+  secret?: string | null;
+  timeout_ms: number;
+  allow_private: boolean;
+  allow_insecure_http: boolean;
+}
+
 export interface EventDestination {
   uuid: string;
   key: string;
   name: string;
   description: string;
   enabled: boolean;
+  /** 'mqtt' (default) or 'webhook'. */
   type: string;
   managed: boolean;
-  broker: EventDestinationBroker;
-  authentication: { username: string; password_configured: boolean };
-  tls: { mode: string; ca_file: string; cert_file: string; key_file: string };
+  broker?: EventDestinationBroker;
+  authentication?: { username: string; password_configured: boolean };
+  tls?: { mode: string; ca_file: string; cert_file: string; key_file: string };
+  webhook?: EventDestinationWebhook;
   revision: number;
   created_at?: number;
   updated_at?: number;
@@ -293,6 +312,7 @@ export interface EventDestinationOption {
 }
 
 export interface EventDestinationDraft {
+  destinationType: 'mqtt' | 'webhook';
   name: string;
   description: string;
   enabled: boolean;
@@ -311,6 +331,13 @@ export interface EventDestinationDraft {
   caFile: string;
   certFile: string;
   keyFile: string;
+  webhookUrl: string;
+  webhookSecret: string;
+  webhookSecretConfigured: boolean;
+  webhookSecretClear: boolean;
+  webhookTimeoutMs: FormNumber;
+  webhookAllowPrivate: boolean;
+  webhookAllowInsecureHttp: boolean;
   revision: number;
   uuid: string;
 }
@@ -320,9 +347,10 @@ export interface EventDestinationPayload {
   description: string;
   enabled: boolean;
   type: string;
-  broker: EventDestinationBroker;
-  authentication: { username: string; password?: string | null };
-  tls: { mode: string; ca_file: string; cert_file: string; key_file: string };
+  broker?: EventDestinationBroker;
+  authentication?: { username: string; password?: string | null };
+  tls?: { mode: string; ca_file: string; cert_file: string; key_file: string };
+  webhook?: EventDestinationWebhookPayload;
   revision?: number;
 }
 

@@ -91,6 +91,31 @@ static bool audit_has_operation(const char *operation) {
     return found;
 }
 
+
+static bool audit_has_destination_type(const char *operation,
+                                       const char *destination_type) {
+    audit_query_t query = {.page = 1, .page_size = 100};
+    safe_strcpy(query.action, "events.configure", sizeof(query.action), 0);
+    audit_page_t page;
+    TEST_ASSERT_EQUAL_INT(0, db_audit_query(&query, &page));
+    char op_needle[96];
+    snprintf(op_needle, sizeof(op_needle), "\"operation\":\"%s\"",
+             operation);
+    char type_needle[96];
+    snprintf(type_needle, sizeof(type_needle), "\"destination_type\":\"%s\"",
+             destination_type);
+    bool found = false;
+    for (int index = 0; index < page.count; index++) {
+        if (strstr(page.events[index].details_json, op_needle) &&
+            strstr(page.events[index].details_json, type_needle)) {
+            found = true;
+            break;
+        }
+    }
+    db_audit_page_free(&page);
+    return found;
+}
+
 static void remove_user(const char *username) {
     user_t user;
     if (db_auth_get_user_by_username(username, &user) == 0) {
@@ -260,8 +285,181 @@ void test_viewer_cannot_read_or_mutate_destination_profiles(void) {
     cJSON_Delete(json);
 }
 
+
+void test_webhook_destination_crud_roundtrip(void) {
+    const char *create_body =
+        "{\"name\":\"Hook sink\","
+        "\"description\":\"Webhook receiver\","
+        "\"type\":\"webhook\","
+        "\"webhook\":{\"url\":\"https://hooks.example.com/lightnvr\","
+        "\"secret\":\"super-secret-value\","
+        "\"timeout_ms\":15000,"
+        "\"allow_private\":false,"
+        "\"allow_insecure_http\":false}}";
+    cJSON *json = call(handle_post_event_destination, HTTP_METHOD_POST,
+                       "/api/event-destinations", NULL, create_body, NULL,
+                       201);
+    TEST_ASSERT_EQUAL_STRING(
+        "webhook",
+        cJSON_GetObjectItemCaseSensitive(json, "type")->valuestring);
+    cJSON *key = cJSON_GetObjectItemCaseSensitive(json, "key");
+    TEST_ASSERT_NOT_NULL(key);
+    TEST_ASSERT_EQUAL_INT(0, strncmp("webhook:", key->valuestring, 8));
+    TEST_ASSERT_NULL(cJSON_GetObjectItemCaseSensitive(json, "broker"));
+    TEST_ASSERT_NULL(cJSON_GetObjectItemCaseSensitive(json,
+                                                       "authentication"));
+    cJSON *webhook = cJSON_GetObjectItemCaseSensitive(json, "webhook");
+    TEST_ASSERT_NOT_NULL(webhook);
+    TEST_ASSERT_EQUAL_STRING(
+        "https://hooks.example.com/lightnvr",
+        cJSON_GetObjectItemCaseSensitive(webhook, "url")->valuestring);
+    TEST_ASSERT_EQUAL_INT(15000,
+        cJSON_GetObjectItemCaseSensitive(webhook, "timeout_ms")->valueint);
+    TEST_ASSERT_FALSE(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(
+        webhook, "allow_private")));
+    TEST_ASSERT_FALSE(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(
+        webhook, "allow_insecure_http")));
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(
+        webhook, "secret_configured")));
+    TEST_ASSERT_NULL(cJSON_GetObjectItemCaseSensitive(webhook, "secret"));
+    char *serialized = cJSON_PrintUnformatted(json);
+    TEST_ASSERT_NOT_NULL(serialized);
+    TEST_ASSERT_NULL(strstr(serialized, "super-secret-value"));
+    free(serialized);
+    char uuid[EVENT_DESTINATION_UUID_MAX];
+    safe_strcpy(uuid,
+                cJSON_GetObjectItemCaseSensitive(json, "uuid")->valuestring,
+                sizeof(uuid), 0);
+    cJSON_Delete(json);
+
+    char path[128];
+    snprintf(path, sizeof(path), "/api/event-destinations/%s", uuid);
+    json = call(handle_get_event_destination, HTTP_METHOD_GET, path, NULL,
+                NULL, NULL, 200);
+    TEST_ASSERT_EQUAL_STRING(
+        "https://hooks.example.com/lightnvr",
+        cJSON_GetObjectItemCaseSensitive(
+            cJSON_GetObjectItemCaseSensitive(json, "webhook"),
+            "url")->valuestring);
+    cJSON_Delete(json);
+
+    /* Update: change timeout, rotate secret, keep url. */
+    json = call(handle_put_event_destination, HTTP_METHOD_PUT, path, NULL,
+                "{\"revision\":1,\"webhook\":{\"timeout_ms\":30000,"
+                "\"secret\":\"rotated-secret\"}}", NULL, 200);
+    webhook = cJSON_GetObjectItemCaseSensitive(json, "webhook");
+    TEST_ASSERT_EQUAL_INT(30000,
+        cJSON_GetObjectItemCaseSensitive(webhook, "timeout_ms")->valueint);
+    TEST_ASSERT_TRUE(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(
+        webhook, "secret_configured")));
+    TEST_ASSERT_EQUAL_STRING(
+        "https://hooks.example.com/lightnvr",
+        cJSON_GetObjectItemCaseSensitive(webhook, "url")->valuestring);
+    cJSON_Delete(json);
+
+    /* Clear the stored secret. */
+    json = call(handle_put_event_destination, HTTP_METHOD_PUT, path, NULL,
+                "{\"revision\":2,\"webhook\":{\"secret\":null}}",
+                NULL, 200);
+    webhook = cJSON_GetObjectItemCaseSensitive(json, "webhook");
+    TEST_ASSERT_FALSE(cJSON_IsTrue(cJSON_GetObjectItemCaseSensitive(
+        webhook, "secret_configured")));
+    cJSON_Delete(json);
+
+    /* Delete it. */
+    json = call(handle_delete_event_destination, HTTP_METHOD_DELETE, path,
+                "revision=3", NULL, NULL, 200);
+    cJSON_Delete(json);
+
+    TEST_ASSERT_TRUE(audit_has_destination_type("destination_create",
+                                                "webhook"));
+    TEST_ASSERT_TRUE(audit_has_destination_type("destination_update",
+                                                "webhook"));
+    TEST_ASSERT_TRUE(audit_has_destination_type("destination_delete",
+                                                "webhook"));
+}
+
+void test_webhook_destination_validation_failures(void) {
+    /* http URL requires allow_insecure_http. */
+    cJSON *json = call(handle_post_event_destination, HTTP_METHOD_POST,
+                       "/api/event-destinations", NULL,
+                       "{\"name\":\"bad\",\"type\":\"webhook\","
+                       "\"webhook\":{\"url\":\"http://hooks.example.com/x\"}}",
+                       NULL, 400);
+    cJSON_Delete(json);
+
+    /* http is accepted with the opt-in flag. */
+    json = call(handle_post_event_destination, HTTP_METHOD_POST,
+                "/api/event-destinations", NULL,
+                "{\"name\":\"insecure-ok\",\"type\":\"webhook\","
+                "\"webhook\":{\"url\":\"http://hooks.example.com/x\","
+                "\"allow_insecure_http\":true}}",
+                NULL, 201);
+    char uuid[EVENT_DESTINATION_UUID_MAX];
+    safe_strcpy(uuid,
+                cJSON_GetObjectItemCaseSensitive(json, "uuid")->valuestring,
+                sizeof(uuid), 0);
+    cJSON_Delete(json);
+    char path[128];
+    snprintf(path, sizeof(path), "/api/event-destinations/%s", uuid);
+    json = call(handle_delete_event_destination, HTTP_METHOD_DELETE, path,
+                "revision=1", NULL, NULL, 200);
+    cJSON_Delete(json);
+
+    /* userinfo in the URL is rejected. */
+    json = call(handle_post_event_destination, HTTP_METHOD_POST,
+                "/api/event-destinations", NULL,
+                "{\"name\":\"userinfo\",\"type\":\"webhook\","
+                "\"webhook\":{\"url\":\"https://user:pass@hooks.example.com/x\"}}",
+                NULL, 400);
+    cJSON_Delete(json);
+
+    /* timeout out of range. */
+    json = call(handle_post_event_destination, HTTP_METHOD_POST,
+                "/api/event-destinations", NULL,
+                "{\"name\":\"bad-timeout\",\"type\":\"webhook\","
+                "\"webhook\":{\"url\":\"https://hooks.example.com/x\","
+                "\"timeout_ms\":500}}",
+                NULL, 400);
+    cJSON_Delete(json);
+
+    /* missing webhook block for webhook type. */
+    json = call(handle_post_event_destination, HTTP_METHOD_POST,
+                "/api/event-destinations", NULL,
+                "{\"name\":\"missing\",\"type\":\"webhook\"}",
+                NULL, 400);
+    cJSON_Delete(json);
+
+    /* webhook block on an MQTT destination is rejected. */
+    json = call(handle_post_event_destination, HTTP_METHOD_POST,
+                "/api/event-destinations", NULL,
+                "{\"name\":\"mixed\","
+                "\"broker\":{\"host\":\"mqtt.example.net\"},"
+                "\"webhook\":{\"url\":\"https://hooks.example.com/x\"}}",
+                NULL, 400);
+    cJSON_Delete(json);
+}
+
 int main(void) {
     unlink(TEST_DB_PATH);
+    setenv("LIGHTNVR_SECRETS_KEY_HEX",
+           "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef",
+           1);
+    {
+        /* 0104+ is not yet in the embedded migrations; use the repo's
+         * db/migrations so this test sees the rebuilt schema. */
+        char src[512];
+        snprintf(src, sizeof(src), "%.500s", __FILE__);
+        char *cut = strrchr(src, '/');
+        if (cut) *cut = '\0';
+        cut = strrchr(src, '/');
+        if (cut) *cut = '\0';
+        cut = strrchr(src, '/');
+        if (cut) *cut = '\0';
+        char dir[600];
+        snprintf(dir, sizeof(dir), "%s/db/migrations", src);
+        if (access(dir, R_OK) == 0) setenv("LIGHTNVR_MIGRATIONS_DIR", dir, 1);
+    }
     if (init_database(TEST_DB_PATH) != 0 || db_auth_init() != 0) {
         fprintf(stderr,
                 "FATAL: failed to initialize event destination API test\n");
@@ -271,6 +469,8 @@ int main(void) {
     RUN_TEST(test_destination_crud_is_secretless_versioned_and_audited);
     RUN_TEST(test_invalid_fields_and_insecure_tls_combinations_fail_closed);
     RUN_TEST(test_viewer_cannot_read_or_mutate_destination_profiles);
+    RUN_TEST(test_webhook_destination_crud_roundtrip);
+    RUN_TEST(test_webhook_destination_validation_failures);
     int result = UNITY_END();
     shutdown_database();
     unlink(TEST_DB_PATH);
