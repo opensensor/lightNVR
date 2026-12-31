@@ -168,6 +168,7 @@ export interface SettingsResponse extends HealthSettingsResponse {
   mqtt_ha_discovery?: boolean;
   mqtt_ha_discovery_prefix?: string;
   mqtt_ha_snapshot_interval?: number;
+  ha_commands_enabled?: boolean;
   turn_enabled?: boolean;
   turn_server_url?: string;
   turn_username?: string;
@@ -278,6 +279,7 @@ export interface SettingsFormState extends HealthSettingsState {
   mqttHaDiscovery: boolean;
   mqttHaDiscoveryPrefix: string;
   mqttHaSnapshotInterval: string;
+  haCommandsEnabled: boolean;
   turnEnabled: boolean;
   turnServerUrl: string;
   turnUsername: string;

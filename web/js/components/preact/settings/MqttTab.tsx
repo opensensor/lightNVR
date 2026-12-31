@@ -222,6 +222,21 @@ export function MqttTab({ settings, handleInputChange, canModifySettings, t }: S
             <span class="hint text-sm text-muted-foreground block mt-1">{t('settings.enableHaDiscoveryHelp')}</span>
           </div>
         </div>
+        <div data-setting-label={t('settings.enableHaCommands')} class="setting grid grid-cols-1 md:grid-cols-3 gap-4 items-center mb-4">
+          <label for="setting-ha-commands" class="font-medium">{t('settings.enableHaCommands')}</label>
+          <div class="col-span-2">
+            <input
+              type="checkbox"
+              id="setting-ha-commands"
+              name="haCommandsEnabled"
+              class="h-4 w-4 text-primary focus:ring-primary border-gray-300 rounded disabled:opacity-60 disabled:cursor-not-allowed"
+              checked={settings.haCommandsEnabled}
+              onChange={handleInputChange}
+              disabled={!canModifySettings}
+            />
+            <span class="hint text-sm text-muted-foreground block mt-1">{t('settings.enableHaCommandsHelp')}</span>
+          </div>
+        </div>
         {settings.mqttHaDiscovery && (
           <>
             <div data-setting-label={t('settings.discoveryPrefix')} class="setting grid grid-cols-1 md:grid-cols-3 gap-4 items-center mb-4">

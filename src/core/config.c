@@ -725,6 +725,7 @@ void load_default_config(config_t *config) {
     config->mqtt_ha_discovery = false;          // Disabled by default
     safe_strcpy(config->mqtt_ha_discovery_prefix, "homeassistant", sizeof(config->mqtt_ha_discovery_prefix), 0);
     config->mqtt_ha_snapshot_interval = 30;     // 30 seconds default
+    config->mqtt_ha_last_plate = false;         // Opt-in (privacy): publish HA last-plate sensor
 
     // Host and hardware health defaults from OPS-03.
     system_health_policy_settings_defaults(&config->health);
@@ -1620,6 +1621,8 @@ static int config_ini_handler(void* user, const char* section, const char* name,
             if (config->mqtt_ha_snapshot_interval > 300) {
                 config->mqtt_ha_snapshot_interval = 300; // Maximum 5 minutes
             }
+        } else if (strcmp(name, "ha_last_plate") == 0 || strcmp(name, "mqtt_ha_last_plate") == 0) {
+            config->mqtt_ha_last_plate = (strcmp(value, "true") == 0 || strcmp(value, "1") == 0);
         }
     }
 
@@ -3148,6 +3151,7 @@ static int save_config_snapshot(const config_t *config, const char *path) {
     fprintf(file, "ha_discovery = %s\n", config->mqtt_ha_discovery ? "true" : "false");
     fprintf(file, "ha_discovery_prefix = %s\n", config->mqtt_ha_discovery_prefix);
     fprintf(file, "ha_snapshot_interval = %d\n", config->mqtt_ha_snapshot_interval);
+    fprintf(file, "ha_last_plate = %s\n", config->mqtt_ha_last_plate ? "true" : "false");
 
     // Write ONVIF settings
     fprintf(file, "\n[onvif]\n");

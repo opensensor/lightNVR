@@ -2844,6 +2844,8 @@
   "lpr.watchlists.validation.plateRequired": "Enter a plate.",
   "lpr.watchlists.validation.nameRequired": "Enter a name.",
   "lpr.watchlists.validation.nameTooLong": "Name can be at most {max} characters.",
+  "settings.enableHaCommands": "Home Assistant 명령 활성화",
+  "settings.enableHaCommandsHelp": "Home Assistant가 MQTT를 통해 녹화 및 감지를 토글하고 PTZ 프리셋을 호출할 수 있도록 허용합니다. 범위가 제한된 API 토큰(camera.configure + ptz.control만)을 서버에 생성하며 토큰은 절대 표시되지 않습니다. 비활성화하면 토큰이 취소됩니다.",
   "streams.import": "Import",
   "streams.export": "Export",
   "streams.importWizardTitle": "Import cameras from CSV",

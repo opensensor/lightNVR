@@ -2844,6 +2844,8 @@
   "lpr.watchlists.validation.plateRequired": "أدخل لوحة.",
   "lpr.watchlists.validation.nameRequired": "أدخل اسمًا.",
   "lpr.watchlists.validation.nameTooLong": "الحد الأقصى لطول الاسم {max} حرفًا.",
+  "settings.enableHaCommands": "تمكين أوامر Home Assistant",
+  "settings.enableHaCommandsHelp": "اسمح لـ Home Assistant بتنفيذ تسجيل التسجيل وتبديل الاكتشاف وأوامر نقاط PTZ عبر MQTT. ينشئ رمز API مقيّدًا (camera.configure + ptz.control فقط) مخزّنًا على الخادم؛ لا يُعرض الرمز مطلقًا. يؤدي التعطيل إلى إبطال الرمز.",
   "streams.import": "استيراد",
   "streams.export": "تصدير",
   "streams.importWizardTitle": "استيراد الكاميرات من ملف CSV",

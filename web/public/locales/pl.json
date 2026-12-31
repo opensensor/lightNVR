@@ -2844,6 +2844,8 @@
   "lpr.watchlists.validation.plateRequired": "Enter a plate.",
   "lpr.watchlists.validation.nameRequired": "Enter a name.",
   "lpr.watchlists.validation.nameTooLong": "Name can be at most {max} characters.",
+  "settings.enableHaCommands": "Włącz polecenia Home Assistant",
+  "settings.enableHaCommandsHelp": "Zezwala Home Assistant na przełączać nagrywanie i wykrywanie oraz wywoływać presety PTZ przez MQTT. Tworzy ograniczony token API (tylko camera.configure + ptz.control) przechowywany na serwerze; token nigdy nie jest wyświetlany. Wyłączenie unieważnia token.",
   "streams.import": "Import",
   "streams.export": "Export",
   "streams.importWizardTitle": "Import cameras from CSV",

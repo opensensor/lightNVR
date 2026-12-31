@@ -783,6 +783,9 @@ set_tests_properties(test_motion_pulse_sleep PROPERTIES TIMEOUT 10)
 # Secrets crypto helper (T-G2A)
 add_layer2_test(test_secrets_crypto CI_UNIT CI_SANITIZER)
 
+# HA discovery payload builder (T-G12A)
+add_layer2_test(test_mqtt_ha_discovery)
+
 # Grant expiry/groups (T-G8A)
 add_layer2_test(test_authz_expiry_groups CI_UNIT)
 
@@ -803,6 +806,10 @@ target_link_options(test_onvif_transport PRIVATE
     "-Wl,--wrap=event_producer_publish_camera_tamper_for_stream"
     "-Wl,--wrap=event_producer_publish_line_crossed_for_stream"
     "-Wl,--wrap=event_producer_publish_intrusion_for_stream")
+
+# HA command handling (T-G12B): scoped-token authz, audit, state publish
+add_layer2_test(test_ha_command CI_UNIT CI_SANITIZER)
+target_link_options(test_ha_command PRIVATE "-Wl,--wrap=mqtt_publish_raw")
 
 # Sight-health acceptance fixtures (T-G4E)
 add_layer2_test(test_sight_health_acceptance CI_UNIT CI_SANITIZER)

@@ -20,6 +20,7 @@
 #include "core/logger.h"
 #include "database/db_core.h"
 #include "database/db_lpr_watchlists.h"
+#include "core/mqtt_client.h"
 #include "utils/lpr_crypto.h"
 #include "utils/memory.h"
 #include "utils/uuid.h"
@@ -269,6 +270,7 @@ int db_lpr_read_insert(const lpr_read_input_t *input,
     }
     /* Alert-only watchlist matching; runs after the read is committed and
      * never holds the database mutex. Plate plaintext is zeroed right after. */
+    mqtt_publish_ha_last_plate(input->stream_name, canonical);
     publish_watchlist_matches(canonical, input->camera_uuid, uuid,
                               input->observed_at_ms);
     secure_zero_memory(canonical, sizeof(canonical));
