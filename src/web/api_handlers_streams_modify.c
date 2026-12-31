@@ -22,6 +22,7 @@
 #include "web/request_response.h"
 #include "web/httpd_utils.h"
 #include "web/stream_observation_settings.h"
+#include "web/stream_sight_health_settings.h"
 #define LOG_COMPONENT "StreamsAPI"
 #include "core/logger.h"
 #include "core/config.h"
@@ -817,6 +818,16 @@ void handle_post_stream(const http_request_t *req, http_response_t *res) {
                                                sizeof(observation_error)) != 0) {
         cJSON_Delete(stream_json);
         http_response_set_json_error(res, 400, observation_error);
+        return;
+    }
+
+    /* T-G4D: sight-health toggle + threshold overrides. */
+    char sight_health_error[160];
+    if (stream_sight_health_settings_apply_json(stream_json, &config, NULL,
+                                                sight_health_error,
+                                                sizeof(sight_health_error)) != 0) {
+        cJSON_Delete(stream_json);
+        http_response_set_json_error(res, 400, sight_health_error);
         return;
     }
 
@@ -1621,6 +1632,21 @@ void handle_put_stream(const http_request_t *req, http_response_t *res) {
         return;
     }
     if (observation_changed) config_changed = true;
+
+    /* T-G4D: sight-health toggle + threshold overrides. No restart is
+     * required; the detection-side sampler re-reads streams.sight_health_*
+     * per sampled frame. */
+    char sight_health_error[160];
+    bool sight_health_changed = false;
+    if (stream_sight_health_settings_apply_json(stream_json, &config,
+                                                &sight_health_changed,
+                                                sight_health_error,
+                                                sizeof(sight_health_error)) != 0) {
+        cJSON_Delete(stream_json);
+        http_response_set_json_error(res, 400, sight_health_error);
+        return;
+    }
+    if (sight_health_changed) config_changed = true;
 
     // Note: width, height, fps, and codec are auto-detected from the stream
     // and are not accepted from API input on update either.

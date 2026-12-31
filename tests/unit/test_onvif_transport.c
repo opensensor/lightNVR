@@ -48,6 +48,51 @@ void __wrap__log_message_ctx(log_level_t level, const char *component, const cha
     va_end(args);
 }
 
+/* Wrapped event producers: count emissions and capture arguments. */
+static unsigned tamper_emit_calls;
+static unsigned line_emit_calls;
+static unsigned intrusion_emit_calls;
+static char analytics_last_stream[64];
+static char analytics_last_topic[512];
+static time_t analytics_last_ts;
+static int analytics_emit_fail;
+
+static void analytics_emit_record(const char *stream_name, const char *topic,
+                                  time_t occurred_at) {
+    safe_strcpy(analytics_last_stream, stream_name ? stream_name : "",
+                sizeof(analytics_last_stream), 0);
+    safe_strcpy(analytics_last_topic, topic ? topic : "",
+                sizeof(analytics_last_topic), 0);
+    analytics_last_ts = occurred_at;
+}
+
+int __wrap_event_producer_publish_camera_tamper_for_stream(
+    const char *stream_name, const char *topic, time_t occurred_at,
+    char *error, size_t error_size) {
+    (void)error; (void)error_size;
+    tamper_emit_calls++;
+    analytics_emit_record(stream_name, topic, occurred_at);
+    return analytics_emit_fail ? -1 : 0;
+}
+
+int __wrap_event_producer_publish_line_crossed_for_stream(
+    const char *stream_name, const char *topic, time_t occurred_at,
+    char *error, size_t error_size) {
+    (void)error; (void)error_size;
+    line_emit_calls++;
+    analytics_emit_record(stream_name, topic, occurred_at);
+    return analytics_emit_fail ? -1 : 0;
+}
+
+int __wrap_event_producer_publish_intrusion_for_stream(
+    const char *stream_name, const char *topic, time_t occurred_at,
+    char *error, size_t error_size) {
+    (void)error; (void)error_size;
+    intrusion_emit_calls++;
+    analytics_emit_record(stream_name, topic, occurred_at);
+    return analytics_emit_fail ? -1 : 0;
+}
+
 void setUp(void) {
     TEST_ASSERT_EQUAL_INT(CURLE_OK, curl_global_init(CURL_GLOBAL_DEFAULT));
     initialized = true;
@@ -63,6 +108,13 @@ void setUp(void) {
     memset(subscriptions, 0, sizeof(subscriptions));
     subscription_count = 0;
     subscriptions_shutting_down = false;
+    tamper_emit_calls = 0;
+    line_emit_calls = 0;
+    intrusion_emit_calls = 0;
+    analytics_last_stream[0] = '\0';
+    analytics_last_topic[0] = '\0';
+    analytics_last_ts = 0;
+    analytics_emit_fail = 0;
 }
 void tearDown(void) {
     for (int i = 0; i < MAX_SUBSCRIPTIONS; ++i)
@@ -1030,6 +1082,156 @@ static void test_class_flags_ignore_camera_metadata(void) {
     TEST_ASSERT_EQUAL_STRING("vehicle", label);
 }
 
+static void test_topic_classify_maps_all_classes(void) {
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_MOTION,
+        topic_classify("RuleEngine/CellMotionDetector/Motion"));
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_MOTION,
+        topic_classify("VideoSource/MotionAlarm"));
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_MOTION,
+        topic_classify("RuleEngine/SmartMotionDetector/Vehicle"));
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_TAMPER,
+        topic_classify("VideoSource/ImageSource/Sensor/Tamper"));
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_TAMPER,
+        topic_classify("VideoSource/ImageSource/VideoSourceConfiguration/Tamper/"));
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_LINE_CROSSING,
+        topic_classify("RuleEngine/CrossLineDetector/LineCrossed"));
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_LINE_CROSSING,
+        topic_classify("RuleEngine/LineDetector/LineCrossed"));
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_LINE_CROSSING,
+        topic_classify("RuleEngine/LineCrossing/Vehicle"));
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_INTRUSION,
+        topic_classify("RuleEngine/CrossRegionDetector/RegionEntered"));
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_INTRUSION,
+        topic_classify("RuleEngine/IntrusionDetector/RegionEntered"));
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_INTRUSION,
+        topic_classify("RuleEngine/FieldDetector/ObjectsInside"));
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_NONE,
+        topic_classify("RuleEngine/Diagnostics/Something"));
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_NONE, topic_classify(NULL));
+    TEST_ASSERT_EQUAL_INT(TOPIC_CLASS_NONE, topic_classify(""));
+}
+
+static void test_topic_is_motion_behavior_is_unchanged(void) {
+    /* Topics that used to be motion stay motion. */
+    TEST_ASSERT_TRUE(topic_is_motion("RuleEngine/CellMotionDetector/Motion"));
+    TEST_ASSERT_TRUE(topic_is_motion("RuleEngine/CrossLineDetector/LineCrossed"));
+    TEST_ASSERT_TRUE(topic_is_motion("RuleEngine/LineDetector/LineCrossed"));
+    TEST_ASSERT_TRUE(topic_is_motion("RuleEngine/CrossRegionDetector/RegionEntered"));
+    TEST_ASSERT_TRUE(topic_is_motion("RuleEngine/IntrusionDetector/RegionEntered"));
+    TEST_ASSERT_TRUE(topic_is_motion("RuleEngine/FieldDetector/ObjectsInside"));
+    /* Tamper topics were never motion topics. */
+    TEST_ASSERT_FALSE(topic_is_motion("VideoSource/ImageSource/Sensor/Tamper"));
+    TEST_ASSERT_FALSE(topic_is_motion("RuleEngine/Diagnostics/Something"));
+    TEST_ASSERT_FALSE(topic_is_motion(NULL));
+}
+
+static void test_topic_emit_tamper_fires_once_per_message(void) {
+    const time_t ts = 1780000000;
+    emit_topic_events(
+        "<Envelope><NotificationMessage>"
+        "<Topic>VideoSource/ImageSource/Sensor/Tamper</Topic>"
+        "<Message><Data><SimpleItem Name=\"IsTamper\" Value=\"true\"/></Data></Message>"
+        "</NotificationMessage></Envelope>",
+        "cam1", ts);
+    TEST_ASSERT_EQUAL_UINT(1, tamper_emit_calls);
+    TEST_ASSERT_EQUAL_UINT(0, line_emit_calls);
+    TEST_ASSERT_EQUAL_UINT(0, intrusion_emit_calls);
+    TEST_ASSERT_EQUAL_STRING("cam1", analytics_last_stream);
+    TEST_ASSERT_EQUAL_STRING("VideoSource/ImageSource/Sensor/Tamper",
+                             analytics_last_topic);
+    TEST_ASSERT_EQUAL_INT((int)ts, (int)analytics_last_ts);
+}
+
+static void test_topic_emit_line_and_intrusion_fire_once_per_message(void) {
+    const char *xml =
+        "<Envelope><NotificationMessage>"
+        "<Topic>RuleEngine/CrossLineDetector/LineCrossed</Topic>"
+        "<Message><Data><SimpleItem Name=\"IsLineCrossed\" Value=\"true\"/></Data></Message>"
+        "</NotificationMessage>"
+        "<NotificationMessage>"
+        "<Topic>RuleEngine/IntrusionDetector/RegionEntered</Topic>"
+        "<Message><Data><SimpleItem Name=\"IsIntrusion\" Value=\"true\"/></Data></Message>"
+        "</NotificationMessage>"
+        "<NotificationMessage>"
+        "<Topic>RuleEngine/IntrusionDetector/RegionEntered</Topic>"
+        "<Message><Data><SimpleItem Name=\"IsIntrusion\" Value=\"true\"/></Data></Message>"
+        "</NotificationMessage></Envelope>";
+    emit_topic_events(xml, "cam1", 1234);
+    TEST_ASSERT_EQUAL_UINT(0, tamper_emit_calls);
+    TEST_ASSERT_EQUAL_UINT(1, line_emit_calls);
+    TEST_ASSERT_EQUAL_UINT(2, intrusion_emit_calls);
+}
+
+static void test_topic_emit_skips_unasserted_and_unknown(void) {
+    const char *unasserted =
+        "<Envelope><NotificationMessage>"
+        "<Topic>VideoSource/ImageSource/Sensor/Tamper</Topic>"
+        "<Message><Data><SimpleItem Name=\"IsTamper\" Value=\"false\"/></Data></Message>"
+        "</NotificationMessage></Envelope>";
+    emit_topic_events(unasserted, "cam1", 1234);
+    TEST_ASSERT_EQUAL_UINT(0, tamper_emit_calls);
+
+    /* Unknown topics never emit, even with asserted payload data. */
+    const char *unknown =
+        "<Envelope><NotificationMessage>"
+        "<Topic>RuleEngine/Diagnostics/Heartbeat</Topic>"
+        "<Message><Data><SimpleItem Name=\"IsMotion\" Value=\"true\"/></Data></Message>"
+        "</NotificationMessage></Envelope>";
+    emit_topic_events(unknown, "cam1", 1234);
+    TEST_ASSERT_EQUAL_UINT(0, tamper_emit_calls);
+    TEST_ASSERT_EQUAL_UINT(0, line_emit_calls);
+    TEST_ASSERT_EQUAL_UINT(0, intrusion_emit_calls);
+
+    /* Missing Topic element: no crash, no emission. */
+    const char *no_topic =
+        "<Envelope><NotificationMessage>"
+        "<Message><Data><SimpleItem Name=\"IsTamper\" Value=\"true\"/></Data></Message>"
+        "</NotificationMessage></Envelope>";
+    emit_topic_events(no_topic, "cam1", 1234);
+    TEST_ASSERT_EQUAL_UINT(0, tamper_emit_calls);
+}
+
+static void test_topic_emit_handles_malformed_xml_without_crash(void) {
+    emit_topic_events("<Envelope><NotificationMessage><Topic>Tamper",
+                      "cam1", 1234);
+    TEST_ASSERT_EQUAL_UINT(0, tamper_emit_calls);
+    emit_topic_events("", "cam1", 1234);
+    emit_topic_events(NULL, "cam1", 1234);
+    emit_topic_events("<Envelope><NotificationMessage><Topic>Tamper</Topic>",
+                      NULL, 1234);
+    TEST_ASSERT_EQUAL_UINT(0, tamper_emit_calls);
+}
+
+static void test_topic_emit_bounds_long_topics(void) {
+    char long_topic[400];
+    memset(long_topic, 'T', sizeof(long_topic) - 1);
+    long_topic[sizeof(long_topic) - 1] = '\0';
+    /* 400 T's do not contain a recognised keyword; splice one in. */
+    memcpy(long_topic, "VideoSource/ImageSource/Sensor/Tamper/", 37);
+    char xml[1024];
+    snprintf(xml, sizeof(xml),
+             "<Envelope><NotificationMessage><Topic>%s</Topic>"
+             "<Message><Data><SimpleItem Name=\"IsTamper\" Value=\"true\"/></Data></Message>"
+             "</NotificationMessage></Envelope>",
+             long_topic);
+    /* Topic is ~412 bytes; buffer the full long topic in xml. */
+    TEST_ASSERT_TRUE(strlen(xml) < sizeof(xml));
+    emit_topic_events(xml, "cam1", 1234);
+    TEST_ASSERT_EQUAL_UINT(1, tamper_emit_calls);
+    TEST_ASSERT_LESS_OR_EQUAL_UINT(255, (unsigned)strlen(analytics_last_topic));
+}
+
+static void test_topic_emit_failure_does_not_crash(void) {
+    analytics_emit_fail = 1;
+    const char *xml =
+        "<Envelope><NotificationMessage>"
+        "<Topic>VideoSource/ImageSource/Sensor/Tamper</Topic>"
+        "<Message><Data><SimpleItem Name=\"IsTamper\" Value=\"true\"/></Data></Message>"
+        "</NotificationMessage></Envelope>";
+    emit_topic_events(xml, "cam1", 1234);
+    TEST_ASSERT_EQUAL_UINT(1, tamper_emit_calls);
+}
+
 int main(void) {
     UNITY_BEGIN();
     RUN_TEST(test_every_operation_preserves_action_headers_and_transport_destination);
@@ -1064,5 +1266,13 @@ int main(void) {
     RUN_TEST(test_motion_requires_asserted_state_not_truthy_metadata);
     RUN_TEST(test_field_detector_requires_an_asserted_is_inside_value);
     RUN_TEST(test_class_flags_ignore_camera_metadata);
+    RUN_TEST(test_topic_classify_maps_all_classes);
+    RUN_TEST(test_topic_is_motion_behavior_is_unchanged);
+    RUN_TEST(test_topic_emit_tamper_fires_once_per_message);
+    RUN_TEST(test_topic_emit_line_and_intrusion_fire_once_per_message);
+    RUN_TEST(test_topic_emit_skips_unasserted_and_unknown);
+    RUN_TEST(test_topic_emit_handles_malformed_xml_without_crash);
+    RUN_TEST(test_topic_emit_bounds_long_topics);
+    RUN_TEST(test_topic_emit_failure_does_not_crash);
     return UNITY_END();
 }

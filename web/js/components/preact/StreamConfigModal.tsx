@@ -1562,6 +1562,66 @@ export function StreamConfigModal({
               </div>
             </AccordionSection>
 
+            {/* T-G4D: per-camera sight health (covered/defocused/moved/frozen). Off by default. */}
+            <AccordionSection
+              title={t('streamsConfig.sightHealth')}
+              isExpanded={expandedSections.sightHealth}
+              onToggle={() => onToggleSection('sightHealth')}
+            >
+              <div className="space-y-4">
+                <p className="text-xs text-muted-foreground">{t('streamsConfig.sightHealthHelp')}</p>
+                <label className="touch-target flex items-center gap-3 cursor-pointer">
+                  <input
+                    type="checkbox"
+                    id="sight-health-enabled"
+                    name="sightHealthEnabled"
+                    className="h-4 w-4 text-primary focus:ring-primary border-input rounded"
+                    checked={!!currentStream.sightHealthEnabled}
+                    onChange={onInputChange}
+                  />
+                  <span className="text-sm font-medium">{t('streamsConfig.sightHealthEnable')}</span>
+                </label>
+                <details className="rounded-md border border-border">
+                  <summary className="cursor-pointer select-none px-3 py-2 text-sm font-medium text-muted-foreground">
+                    {t('streamsConfig.sightHealthAdvanced')}
+                  </summary>
+                  <div className="space-y-4 px-3 pb-3 pt-1">
+                    <p className="text-xs text-muted-foreground">{t('streamsConfig.sightHealthAdvancedHelp')}</p>
+                    <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+                      <div>
+                        <label htmlFor="sight-health-variance-min" className="block text-sm font-medium mb-2">{t('streamsConfig.sightHealthVarianceMin')}</label>
+                        <input type="number" id="sight-health-variance-min" name="sightHealthVarianceMin" min="0" step="0.1" className="w-full px-3 py-2 border border-input rounded-md shadow-sm focus:ring-2 focus:ring-primary bg-background text-foreground" value={currentStream.sightHealthVarianceMin} onChange={onInputChange} />
+                      </div>
+                      <div>
+                        <label htmlFor="sight-health-mad-covered-max" className="block text-sm font-medium mb-2">{t('streamsConfig.sightHealthMadCoveredMax')}</label>
+                        <input type="number" id="sight-health-mad-covered-max" name="sightHealthMadCoveredMax" min="0" step="0.1" className="w-full px-3 py-2 border border-input rounded-md shadow-sm focus:ring-2 focus:ring-primary bg-background text-foreground" value={currentStream.sightHealthMadCoveredMax} onChange={onInputChange} />
+                      </div>
+                      <div>
+                        <label htmlFor="sight-health-moved-mad-min" className="block text-sm font-medium mb-2">{t('streamsConfig.sightHealthMovedMadMin')}</label>
+                        <input type="number" id="sight-health-moved-mad-min" name="sightHealthMovedMadMin" min="0" step="0.1" className="w-full px-3 py-2 border border-input rounded-md shadow-sm focus:ring-2 focus:ring-primary bg-background text-foreground" value={currentStream.sightHealthMovedMadMin} onChange={onInputChange} />
+                      </div>
+                      <div>
+                        <label htmlFor="sight-health-moved-pixel-fraction" className="block text-sm font-medium mb-2">{t('streamsConfig.sightHealthMovedPixelFraction')}</label>
+                        <input type="number" id="sight-health-moved-pixel-fraction" name="sightHealthMovedPixelFraction" min="0" step="0.01" className="w-full px-3 py-2 border border-input rounded-md shadow-sm focus:ring-2 focus:ring-primary bg-background text-foreground" value={currentStream.sightHealthMovedPixelFraction} onChange={onInputChange} />
+                      </div>
+                      <div>
+                        <label htmlFor="sight-health-moved-pixel-delta" className="block text-sm font-medium mb-2">{t('streamsConfig.sightHealthMovedPixelDelta')}</label>
+                        <input type="number" id="sight-health-moved-pixel-delta" name="sightHealthMovedPixelDelta" min="0" step="0.5" className="w-full px-3 py-2 border border-input rounded-md shadow-sm focus:ring-2 focus:ring-primary bg-background text-foreground" value={currentStream.sightHealthMovedPixelDelta} onChange={onInputChange} />
+                      </div>
+                      <div>
+                        <label htmlFor="sight-health-laplacian-ratio" className="block text-sm font-medium mb-2">{t('streamsConfig.sightHealthLaplacianRatio')}</label>
+                        <input type="number" id="sight-health-laplacian-ratio" name="sightHealthLaplacianRatio" min="0" step="0.01" className="w-full px-3 py-2 border border-input rounded-md shadow-sm focus:ring-2 focus:ring-primary bg-background text-foreground" value={currentStream.sightHealthLaplacianRatio} onChange={onInputChange} />
+                      </div>
+                      <div>
+                        <label htmlFor="sight-health-laplacian-floor" className="block text-sm font-medium mb-2">{t('streamsConfig.sightHealthLaplacianFloor')}</label>
+                        <input type="number" id="sight-health-laplacian-floor" name="sightHealthLaplacianFloor" min="0" step="0.5" className="w-full px-3 py-2 border border-input rounded-md shadow-sm focus:ring-2 focus:ring-primary bg-background text-foreground" value={currentStream.sightHealthLaplacianFloor} onChange={onInputChange} />
+                      </div>
+                    </div>
+                  </div>
+                </details>
+              </div>
+            </AccordionSection>
+
             {/* Browser-side fisheye ePTZ (independent of mechanical ONVIF PTZ). */}
             <AccordionSection
               title={t('streamsConfig.eptzTitle')}

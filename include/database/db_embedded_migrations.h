@@ -2575,6 +2575,15 @@ static const char migration_0104_down[] =
     "\n"
     "SELECT 1;";
 
+static const char migration_0108_up[] =
+    "ALTER TABLE streams ADD COLUMN sight_health_enabled INTEGER NOT NULL DEFAULT 0\n"
+    "    CHECK (sight_health_enabled IN (0, 1));\n"
+    "ALTER TABLE streams ADD COLUMN sight_health_config TEXT; -- nullable JSON, e.g. {\"variance_min\": 8.0, \"mad_covered_max\": 110.0}";
+
+static const char migration_0108_down[] =
+    "ALTER TABLE streams DROP COLUMN sight_health_config;\n"
+    "ALTER TABLE streams DROP COLUMN sight_health_enabled;";
+
 static const migration_t embedded_migrations_data[] = {
     {
         .version = "0001",
@@ -3304,8 +3313,15 @@ static const migration_t embedded_migrations_data[] = {
         .sql_down = migration_0104_down,
         .is_embedded = true
     },
+    {
+        .version = "0108",
+        .description = "sight_health",
+        .sql_up = migration_0108_up,
+        .sql_down = migration_0108_down,
+        .is_embedded = true
+    },
 };
 
-#define EMBEDDED_MIGRATIONS_COUNT 104
+#define EMBEDDED_MIGRATIONS_COUNT 105
 
 #endif /* DB_EMBEDDED_MIGRATIONS_H */

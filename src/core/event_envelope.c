@@ -79,6 +79,28 @@ static const event_type_definition_t EVENT_TYPES[] = {
         .default_expiry_seconds = 86400,
     },
     {
+        .type = "io.lightnvr.camera.obstructed.v1",
+        .family = "camera",
+        .description = "Camera view appears obstructed (covered, defocused, moved, or frozen)",
+        .severity = EVENT_SEVERITY_WARNING,
+        .sensitivity = EVENT_SENSITIVITY_OPERATIONAL,
+        .media_policy = EVENT_MEDIA_FORBIDDEN,
+        .expected_rate = EVENT_RATE_LOW,
+        .subject_kind = EVENT_SUBJECT_CAMERA,
+        .default_expiry_seconds = 86400,
+    },
+    {
+        .type = "io.lightnvr.camera.view_restored.v1",
+        .family = "camera",
+        .description = "Camera view recovered after an obstruction",
+        .severity = EVENT_SEVERITY_INFO,
+        .sensitivity = EVENT_SENSITIVITY_OPERATIONAL,
+        .media_policy = EVENT_MEDIA_FORBIDDEN,
+        .expected_rate = EVENT_RATE_LOW,
+        .subject_kind = EVENT_SUBJECT_CAMERA,
+        .default_expiry_seconds = 86400,
+    },
+    {
         .type = "io.lightnvr.stream.degraded.v1",
         .family = "stream",
         .description = "A camera stream crossed a degraded health threshold",
@@ -182,6 +204,28 @@ static const event_type_definition_t EVENT_TYPES[] = {
         .expected_rate = EVENT_RATE_LOW,
         .subject_kind = EVENT_SUBJECT_SYSTEM,
         .default_expiry_seconds = 604800,
+    },
+    {
+        .type = "io.lightnvr.analytics.line_crossed.v1",
+        .family = "analytics",
+        .description = "A camera analytics rule reported a line crossing",
+        .severity = EVENT_SEVERITY_INFO,
+        .sensitivity = EVENT_SENSITIVITY_OPERATIONAL,
+        .media_policy = EVENT_MEDIA_FORBIDDEN,
+        .expected_rate = EVENT_RATE_MEDIUM,
+        .subject_kind = EVENT_SUBJECT_CAMERA,
+        .default_expiry_seconds = 86400,
+    },
+    {
+        .type = "io.lightnvr.analytics.intrusion.v1",
+        .family = "analytics",
+        .description = "A camera analytics rule reported a region intrusion",
+        .severity = EVENT_SEVERITY_INFO,
+        .sensitivity = EVENT_SENSITIVITY_OPERATIONAL,
+        .media_policy = EVENT_MEDIA_FORBIDDEN,
+        .expected_rate = EVENT_RATE_MEDIUM,
+        .subject_kind = EVENT_SUBJECT_CAMERA,
+        .default_expiry_seconds = 86400,
     },
 };
 
@@ -349,6 +393,13 @@ static const cJSON *required_field(const cJSON *data, const char *name,
         return NULL;
     }
     return field;
+}
+
+static bool valid_sight_health_reason(const char *value) {
+    if (!valid_text(value, 32, false)) return false;
+    return strcmp(value, "covered") == 0 || strcmp(value, "defocused") == 0 ||
+           strcmp(value, "moved") == 0 || strcmp(value, "frozen") == 0 ||
+           strcmp(value, "tamper") == 0;
 }
 
 static bool valid_health_token(const char *value) {
@@ -628,6 +679,83 @@ static int validate_type_data(const event_envelope_t *event,
         if (strcmp(previous->valuestring, "offline") != 0 ||
             downtime->valuedouble < 0) {
             set_error(error, error_size, "camera recovered data is invalid");
+            return -1;
+        }
+    } else if (strcmp(type, "io.lightnvr.camera.obstructed.v1") == 0) {
+        const cJSON *stream = required_field(data, "stream_name", cJSON_String,
+                                             error, error_size);
+        const cJSON *reason = required_field(data, "reason", cJSON_String,
+                                             error, error_size);
+        const cJSON *bad = required_field(data, "consecutive_bad_samples",
+                                          cJSON_Number, error, error_size);
+        if (!stream || !reason || !bad) return -1;
+        if (!valid_text(stream->valuestring, 256, false) ||
+            !valid_sight_health_reason(reason->valuestring) ||
+            bad->valueint < 1 || bad->valuedouble != (double)bad->valueint) {
+            set_error(error, error_size,
+                      "camera obstructed data is invalid");
+            return -1;
+        }
+        const cJSON *topic = cJSON_GetObjectItemCaseSensitive(data, "topic");
+        if (topic &&
+            (!cJSON_IsString(topic) ||
+             !valid_text(topic->valuestring, 256, false))) {
+            set_error(error, error_size, "camera obstructed topic is invalid");
+            return -1;
+        }
+        const cJSON *obstruct_uuid =
+            cJSON_GetObjectItemCaseSensitive(data, "camera_uuid");
+        if (obstruct_uuid) {
+            if (!cJSON_IsString(obstruct_uuid) ||
+                !lightnvr_uuid_is_valid(obstruct_uuid->valuestring)) {
+                set_error(error, error_size,
+                          "camera obstructed camera_uuid is invalid");
+                return -1;
+            }
+            if (event && event->subject[0] &&
+                strncmp(event->subject, "camera/", 7) == 0 &&
+                strcmp(event->subject + 7, obstruct_uuid->valuestring) != 0) {
+                set_error(error, error_size,
+                          "camera obstructed camera_uuid must match the event subject");
+                return -1;
+            }
+        }
+    } else if (strcmp(type, "io.lightnvr.analytics.line_crossed.v1") == 0 ||
+               strcmp(type, "io.lightnvr.analytics.intrusion.v1") == 0) {
+        const cJSON *stream = required_field(data, "stream_name", cJSON_String,
+                                             error, error_size);
+        const cJSON *topic = required_field(data, "topic", cJSON_String,
+                                            error, error_size);
+        const cJSON *uuid = required_field(data, "camera_uuid", cJSON_String,
+                                           error, error_size);
+        if (!stream || !topic || !uuid) return -1;
+        if (!valid_text(stream->valuestring, 256, false) ||
+            !valid_text(topic->valuestring, 256, false) ||
+            !lightnvr_uuid_is_valid(uuid->valuestring)) {
+            set_error(error, error_size, "analytics event data is invalid");
+            return -1;
+        }
+        if (event && event->subject[0] &&
+            strncmp(event->subject, "camera/", 7) == 0 &&
+            strcmp(event->subject + 7, uuid->valuestring) != 0) {
+            set_error(error, error_size,
+                      "analytics event camera_uuid must match the event subject");
+            return -1;
+        }
+    } else if (strcmp(type, "io.lightnvr.camera.view_restored.v1") == 0) {
+        const cJSON *stream = required_field(data, "stream_name", cJSON_String,
+                                             error, error_size);
+        const cJSON *previous = required_field(data, "previous_reason",
+                                               cJSON_String, error, error_size);
+        const cJSON *previous_state = required_field(data, "previous_state",
+                                                     cJSON_String, error,
+                                                     error_size);
+        if (!stream || !previous || !previous_state) return -1;
+        if (!valid_text(stream->valuestring, 256, false) ||
+            !valid_sight_health_reason(previous->valuestring) ||
+            strcmp(previous_state->valuestring, "obstructed") != 0) {
+            set_error(error, error_size,
+                      "camera view restored data is invalid");
             return -1;
         }
     } else if (strcmp(type, "io.lightnvr.stream.degraded.v1") == 0) {

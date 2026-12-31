@@ -7,10 +7,26 @@
 #include <stdbool.h>
 #include <sys/stat.h>
 
+/* Issue codes returned by recording_media_probe_issue(); "" means healthy:
+ *   ""                   - decode smoke passed, no issue found
+ *   "probe_error"        - I/O or setup failure; inconclusive, not evidence of damage
+ *   "probe_limit"        - time/byte/packet budget exhausted; inconclusive
+ *   "invalid_media"      - container unreadable or stream information invalid
+ *   "no_video"           - container has no video stream
+ *   "decoder_unavailable"- no decoder for the video codec; inconclusive
+ *   "decode_error"       - a frame failed decode or was corrupt
+ *   "implausible_bitrate"- container duration > 10s but file size / duration < 8 KiB/s
+ *   "timestamp_stall"    - sampled video packets carry no advancing timestamp at all
+ * Codes are persisted in recordings.playback_issue; only invalid_media/no_video/
+ * decode_error are treated as fatal at playback time. implausible_bitrate and
+ * timestamp_stall are diagnostic only. MJPEG and <2s clips are exempt from the
+ * two post-decode checks below. */
+
 /* Bounds a single file, since startup checks every interrupted recording. */
 #define PROBE_TIMEOUT_US (5 * AV_TIME_BASE)
 #define PROBE_MAX_BYTES (8 * 1024 * 1024)
 #define PROBE_MAX_PACKETS 64
+#define BITRATE_FLOOR_BYTES_PER_SEC (8 * 1024)
 
 typedef struct {
     int64_t deadline;
@@ -29,6 +45,11 @@ static int probe_limit_reached(void *opaque) {
 static bool frame_is_clean(const AVFrame *frame) {
     return frame->width > 0 && frame->height > 0 &&
         !(frame->flags & AV_FRAME_FLAG_CORRUPT) && !frame->decode_error_flags;
+}
+
+static int64_t packet_timestamp(const AVPacket *packet) {
+    if (packet->dts != AV_NOPTS_VALUE) return packet->dts;
+    return packet->pts;
 }
 
 const char *recording_media_probe_issue(const char *path) {
@@ -81,31 +102,61 @@ const char *recording_media_probe_issue(const char *path) {
     decoder->err_recognition = AV_EF_EXPLODE;
     if (avcodec_open2(decoder, codec, NULL) < 0) goto done;
 
+    int64_t ts_min = INT64_MAX, ts_max = INT64_MIN;
+    int64_t ts_count = 0;
+
     issue = "probe_limit";
-    for (int i = 0; i < PROBE_MAX_PACKETS && !playable && !probe_limit_reached(&limit); i++) {
+    for (int i = 0; i < PROBE_MAX_PACKETS && !probe_limit_reached(&limit); i++) {
         int result = av_read_frame(format, packet);
         if (result < 0) {
-            issue = result == AVERROR_EOF || result == AVERROR_INVALIDDATA
-                ? "decode_error" : "probe_error";
-            /* A short file may hold its only frame in the decoder until flushed. */
-            if (result == AVERROR_EOF && decoder && avcodec_send_packet(decoder, NULL) >= 0 &&
-                avcodec_receive_frame(decoder, frame) == 0) {
-                playable = frame_is_clean(frame);
+            if (!playable) {
+                issue = result == AVERROR_EOF || result == AVERROR_INVALIDDATA
+                    ? "decode_error" : "probe_error";
+                /* A short file may hold its only frame in the decoder until flushed. */
+                if (result == AVERROR_EOF && decoder && avcodec_send_packet(decoder, NULL) >= 0 &&
+                    avcodec_receive_frame(decoder, frame) == 0) {
+                    playable = frame_is_clean(frame);
+                }
             }
             break;
         }
         if (packet->stream_index == video) {
-            int sent = avcodec_send_packet(decoder, packet);
-            int received = sent >= 0 ? avcodec_receive_frame(decoder, frame) : sent;
-            if (received == 0) {
-                playable = frame_is_clean(frame);
-                if (!playable) { issue = "decode_error"; break; }
-            } else if (received != AVERROR(EAGAIN)) {
-                issue = received == AVERROR_INVALIDDATA ? "decode_error" : "probe_error";
-                break;
+            int64_t ts = packet_timestamp(packet);
+            if (ts != AV_NOPTS_VALUE) {
+                ts_count++;
+                if (ts < ts_min) ts_min = ts;
+                if (ts > ts_max) ts_max = ts;
+            }
+            if (!playable) {
+                int sent = avcodec_send_packet(decoder, packet);
+                int received = sent >= 0 ? avcodec_receive_frame(decoder, frame) : sent;
+                if (received == 0) {
+                    playable = frame_is_clean(frame);
+                    if (!playable) { issue = "decode_error"; break; }
+                } else if (received != AVERROR(EAGAIN)) {
+                    issue = received == AVERROR_INVALIDDATA ? "decode_error" : "probe_error";
+                    break;
+                }
             }
         }
         av_packet_unref(packet);
+    }
+
+    /* Post-decode sanity checks. MJPEG and very short clips are exempt. */
+    if (playable && !probe_limit_reached(&limit) &&
+        format->streams[video]->codecpar->codec_id != AV_CODEC_ID_MJPEG) {
+        double duration_s = -1.0;
+        if (format->duration != AV_NOPTS_VALUE && format->duration > 0)
+            duration_s = (double)format->duration / (double)AV_TIME_BASE;
+        if (duration_s > 10.0 &&
+            (double)info.st_size / duration_s < (double)BITRATE_FLOOR_BYTES_PER_SEC) {
+            playable = false;
+            issue = "implausible_bitrate";
+        } else if (ts_count >= 2 && ts_max == ts_min &&
+                   (duration_s < 0.0 || duration_s >= 2.0)) {
+            playable = false;
+            issue = "timestamp_stall";
+        }
     }
 
 done:

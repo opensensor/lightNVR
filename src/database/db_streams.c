@@ -226,8 +226,28 @@ static void load_observation_settings(sqlite3_stmt *stmt, int first,
         (int64_t)normalized_observation_max_bytes(sqlite3_column_int64(stmt, first + 3));
 }
 
-static const char *normalized_go2rtc_source_override(const char *value) {
-    return string_has_non_whitespace(value) ? value : "";
+/* Bind the two migration-0108 sight-health columns starting at index first. */
+static void bind_sight_health(sqlite3_stmt *stmt, int first,
+                              const stream_config_t *stream) {
+    sqlite3_bind_int(stmt, first, stream->sight_health_enabled ? 1 : 0);
+    if (stream->sight_health_config[0] != '\0') {
+        sqlite3_bind_text(stmt, first + 1, stream->sight_health_config, -1, SQLITE_STATIC);
+    } else {
+        sqlite3_bind_null(stmt, first + 1);
+    }
+}
+
+/* Load the sight-health columns starting at column first. */
+static void load_sight_health(sqlite3_stmt *stmt, int first,
+                              stream_config_t *stream) {
+    stream->sight_health_enabled = sqlite3_column_int(stmt, first) != 0;
+    const char *cfg = (const char *)sqlite3_column_text(stmt, first + 1);
+    if (cfg) {
+        safe_strcpy(stream->sight_health_config, cfg,
+                    sizeof(stream->sight_health_config), 0);
+    } else {
+        stream->sight_health_config[0] = '\0';
+    }
 }
 
 static bool stream_transaction_begin(sqlite3 *db, bool *owns_transaction) {
@@ -331,7 +351,8 @@ uint64_t add_stream_config(const stream_config_t *stream) {
                                 "detection_record_on_schedule = ?, detection_recording_schedule = ?, "
                                 "playback_transport = ?, eptz_config = ?, "
                                 "observation_evidence_enabled = ?, observation_labels = ?, "
-                                "observation_max_age_days = ?, observation_max_bytes = ? "
+                                "observation_max_age_days = ?, observation_max_bytes = ?, "
+                                "sight_health_enabled = ?, sight_health_config = ? "
                                 "WHERE id = ?;";
 
         rc = sqlite3_prepare_v2(db, update_sql, -1, &stmt, NULL);
@@ -428,9 +449,10 @@ uint64_t add_stream_config(const stream_config_t *stream) {
                           -1, SQLITE_STATIC);
         sqlite3_bind_text(stmt, 54, stream->eptz_config, -1, SQLITE_STATIC);
         bind_observation_settings(stmt, 55, stream);
+        bind_sight_health(stmt, 59, stream);
 
         // Bind ID parameter
-        sqlite3_bind_int64(stmt, 59, (sqlite3_int64)existing_id);
+        sqlite3_bind_int64(stmt, 61, (sqlite3_int64)existing_id);
 
         bool owns_transaction = false;
         if (!stream_transaction_begin(db, &owns_transaction)) {
@@ -507,9 +529,10 @@ uint64_t add_stream_config(const stream_config_t *stream) {
           "go2rtc_source_override, sub_stream_url, audio_voice_enhancement, detection_url, publish_url, "
           "detection_record_on_schedule, detection_recording_schedule, playback_transport, eptz_config, "
           "observation_evidence_enabled, observation_labels, observation_max_age_days, observation_max_bytes, "
+          "sight_health_enabled, sight_health_config, "
           "camera_uuid, location_uuid) "
           "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, "
-          "?, ?, ?, ?, "
+          "?, ?, ?, ?, ?, ?, "
           "lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' || "
           "substr(hex(randomblob(2)), 2) || '-' || "
           "substr('89ab', (abs(random()) % 4) + 1, 1) || "
@@ -611,6 +634,7 @@ uint64_t add_stream_config(const stream_config_t *stream) {
                       -1, SQLITE_STATIC);
     sqlite3_bind_text(stmt, 55, stream->eptz_config, -1, SQLITE_STATIC);
     bind_observation_settings(stmt, 56, stream);
+    bind_sight_health(stmt, 60, stream);
 
     bool owns_transaction = false;
     if (!stream_transaction_begin(db, &owns_transaction)) {
@@ -753,7 +777,8 @@ int update_stream_config(const char *name, const stream_config_t *stream) {
                       "detection_record_on_schedule = ?, detection_recording_schedule = ?, "
                       "playback_transport = ?, eptz_config = ?, "
                       "observation_evidence_enabled = ?, observation_labels = ?, "
-                      "observation_max_age_days = ?, observation_max_bytes = ? "
+                      "observation_max_age_days = ?, observation_max_bytes = ?, "
+                      "sight_health_enabled = ?, sight_health_config = ? "
                       "WHERE name = ?;";
 
     rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
@@ -851,9 +876,10 @@ int update_stream_config(const char *name, const stream_config_t *stream) {
                       -1, SQLITE_STATIC);
     sqlite3_bind_text(stmt, 55, stream->eptz_config, -1, SQLITE_STATIC);
     bind_observation_settings(stmt, 56, stream);
+    bind_sight_health(stmt, 60, stream);
 
     // Bind the WHERE clause parameter
-    sqlite3_bind_text(stmt, 60, name, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 62, name, -1, SQLITE_STATIC);
 
     bool owns_transaction = false;
     if (!stream_transaction_begin(db, &owns_transaction)) {
@@ -1152,7 +1178,8 @@ int get_stream_config_by_name(const char *name, stream_config_t *stream) {
         "record_on_schedule, recording_schedule, tags, admin_url, privacy_mode, motion_trigger_source, "
         "go2rtc_source_override, sub_stream_url, audio_voice_enhancement, detection_url, publish_url, "
         "detection_record_on_schedule, detection_recording_schedule, camera_uuid, location_uuid, playback_transport, eptz_config, "
-        "observation_evidence_enabled, observation_labels, observation_max_age_days, observation_max_bytes "
+        "observation_evidence_enabled, observation_labels, observation_max_age_days, observation_max_bytes, "
+        "sight_health_enabled, sight_health_config "
         "FROM streams WHERE name = ?;";
 
     // Column index constants for readability
@@ -1172,7 +1199,7 @@ int get_stream_config_by_name(const char *name, stream_config_t *stream) {
         COL_AUDIO_VOICE_ENHANCEMENT, COL_DETECTION_URL, COL_PUBLISH_URL,
         COL_DETECTION_RECORD_ON_SCHEDULE, COL_DETECTION_RECORDING_SCHEDULE,
         COL_CAMERA_UUID, COL_LOCATION_UUID, COL_PLAYBACK_TRANSPORT, COL_EPTZ_CONFIG,
-        COL_OBSERVATION_EVIDENCE_ENABLED
+        COL_OBSERVATION_EVIDENCE_ENABLED, COL_SIGHT_HEALTH_ENABLED
     };
 
     rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
@@ -1396,6 +1423,7 @@ int get_stream_config_by_name(const char *name, stream_config_t *stream) {
         safe_strcpy(stream->eptz_config, eptz_config ? eptz_config : "",
                     sizeof(stream->eptz_config), 0);
         load_observation_settings(stmt, COL_OBSERVATION_EVIDENCE_ENABLED, stream);
+        load_sight_health(stmt, COL_SIGHT_HEALTH_ENABLED, stream);
 
         result = 0;
     }
@@ -1494,7 +1522,8 @@ static int get_all_stream_configs_on_connection(sqlite3 *db,
         "record_on_schedule, recording_schedule, tags, admin_url, privacy_mode, motion_trigger_source, "
         "go2rtc_source_override, sub_stream_url, audio_voice_enhancement, detection_url, publish_url, "
         "detection_record_on_schedule, detection_recording_schedule, camera_uuid, location_uuid, playback_transport, eptz_config, "
-        "observation_evidence_enabled, observation_labels, observation_max_age_days, observation_max_bytes "
+        "observation_evidence_enabled, observation_labels, observation_max_age_days, observation_max_bytes, "
+        "sight_health_enabled, sight_health_config "
         "FROM streams ORDER BY name;";
 
     // Column index constants (same as get_stream_config_by_name)
@@ -1514,7 +1543,7 @@ static int get_all_stream_configs_on_connection(sqlite3 *db,
         COL_AUDIO_VOICE_ENHANCEMENT, COL_DETECTION_URL, COL_PUBLISH_URL,
         COL_DETECTION_RECORD_ON_SCHEDULE, COL_DETECTION_RECORDING_SCHEDULE,
         COL_CAMERA_UUID, COL_LOCATION_UUID, COL_PLAYBACK_TRANSPORT, COL_EPTZ_CONFIG,
-        COL_OBSERVATION_EVIDENCE_ENABLED
+        COL_OBSERVATION_EVIDENCE_ENABLED, COL_SIGHT_HEALTH_ENABLED
     };
 
     rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
@@ -1736,6 +1765,7 @@ static int get_all_stream_configs_on_connection(sqlite3 *db,
         safe_strcpy(s->eptz_config, eptz_config ? eptz_config : "",
                     sizeof(s->eptz_config), 0);
         load_observation_settings(stmt, COL_OBSERVATION_EVIDENCE_ENABLED, s);
+        load_sight_health(stmt, COL_SIGHT_HEALTH_ENABLED, s);
 
         count++;
     }
@@ -2182,4 +2212,53 @@ uint64_t get_stream_storage_usage_db(const char *stream_name) {
     pthread_mutex_unlock(db_mutex);
 
     return size_bytes;
+}
+
+/**
+ * Read the per-stream sight-health opt-in flags (migration 0108).
+ * Used by the Prometheus metrics endpoint; returns the enabled flag for
+ * every configured stream (including disabled/soft-deleted rows, which
+ * report 0). Names are copied with safe_strcpy.
+ *
+ * @param names Output array of stream names (caller-allocated, max_entries entries)
+ * @param enabled Output array of 0/1 flags (same indexing as names)
+ * @param max_entries Capacity of both arrays
+ * @return number of entries written, or -1 on error
+ */
+int db_streams_list_sight_health_enabled(char names[][MAX_STREAM_NAME],
+                                         uint8_t *enabled,
+                                         size_t max_entries) {
+    if (!names || !enabled || max_entries == 0) {
+        return -1;
+    }
+
+    sqlite3 *db = get_db_handle();
+    pthread_mutex_t *db_mutex = get_db_mutex();
+    if (!db) {
+        log_error("Database not initialized");
+        return -1;
+    }
+
+    pthread_mutex_lock(db_mutex);
+
+    sqlite3_stmt *stmt = NULL;
+    const char *sql = "SELECT name, sight_health_enabled FROM streams ORDER BY name;";
+    if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) {
+        log_error("Failed to prepare sight-health metrics query: %s", sqlite3_errmsg(db));
+        pthread_mutex_unlock(db_mutex);
+        return -1;
+    }
+
+    size_t count = 0;
+    while (count < max_entries && sqlite3_step(stmt) == SQLITE_ROW) {
+        const char *name = (const char *)sqlite3_column_text(stmt, 0);
+        if (name) {
+            safe_strcpy(names[count], name, MAX_STREAM_NAME, 0);
+            enabled[count] = sqlite3_column_int(stmt, 1) != 0 ? 1 : 0;
+            count++;
+        }
+    }
+    sqlite3_finalize(stmt);
+    pthread_mutex_unlock(db_mutex);
+    return (int)count;
 }

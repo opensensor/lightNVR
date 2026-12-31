@@ -52,6 +52,38 @@ static cJSON *lpr_read_fixture(void) {
     return data;
 }
 
+static cJSON *analytics_line_crossed_fixture(void) {
+    cJSON *data = cJSON_CreateObject();
+    cJSON_AddStringToObject(data, "stream_name", "north-drive");
+    cJSON_AddStringToObject(data, "topic",
+                            "RuleEngine/CrossLineDetector/LinesCrossed");
+    cJSON_AddStringToObject(data, "camera_uuid",
+                            "22222222-2222-4222-8222-222222222222");
+    return data;
+}
+
+static cJSON *analytics_intrusion_fixture(void) {
+    cJSON *data = cJSON_CreateObject();
+    cJSON_AddStringToObject(data, "stream_name", "north-drive");
+    cJSON_AddStringToObject(data, "topic",
+                            "RuleEngine/IntrusionDetector/RegionEntered");
+    cJSON_AddStringToObject(data, "camera_uuid",
+                            "22222222-2222-4222-8222-222222222222");
+    return data;
+}
+
+static cJSON *camera_obstructed_tamper_fixture(void) {
+    cJSON *data = cJSON_CreateObject();
+    cJSON_AddStringToObject(data, "stream_name", "north-drive");
+    cJSON_AddStringToObject(data, "reason", "tamper");
+    cJSON_AddNumberToObject(data, "consecutive_bad_samples", 1);
+    cJSON_AddStringToObject(data, "topic",
+                            "VideoSource/ImageSource/Sensor/Tamper");
+    cJSON_AddStringToObject(data, "camera_uuid",
+                            "22222222-2222-4222-8222-222222222222");
+    return data;
+}
+
 static cJSON *camera_offline_fixture(void) {
     cJSON *data = cJSON_CreateObject();
     cJSON_AddStringToObject(data, "reason", "connection_timeout");
@@ -149,7 +181,7 @@ void test_registry_is_stable_and_versioned(void) {
     int count = 0;
     const event_type_definition_t *registry = event_registry_all(&count);
     TEST_ASSERT_NOT_NULL(registry);
-    TEST_ASSERT_EQUAL_INT(14, count);
+    TEST_ASSERT_EQUAL_INT(18, count);
     for (int index = 0; index < count; index++) {
         TEST_ASSERT_NOT_NULL(strstr(registry[index].type, "io.lightnvr."));
         size_t length = strlen(registry[index].type);
@@ -246,6 +278,12 @@ void test_required_fixtures_create_and_validate(void) {
          storage_target_unavailable_fixture},
         {"io.lightnvr.storage.target_recovered.v1", "system/storage",
          storage_target_recovered_fixture},
+        {"io.lightnvr.analytics.line_crossed.v1", CAMERA_SUBJECT,
+         analytics_line_crossed_fixture},
+        {"io.lightnvr.analytics.intrusion.v1", CAMERA_SUBJECT,
+         analytics_intrusion_fixture},
+        {"io.lightnvr.camera.obstructed.v1", CAMERA_SUBJECT,
+         camera_obstructed_tamper_fixture},
     };
     for (size_t index = 0; index < sizeof(cases) / sizeof(cases[0]); index++) {
         cJSON *data = cases[index].fixture();
@@ -677,8 +715,59 @@ void test_observation_changed_validator_rejects_contract_violations(void) {
     assert_observation_rejected(expired, snapshot_on_pending, NULL, "snapshot_url on expired");
 }
 
+void test_analytics_and_tamper_payload_validation(void) {
+    event_envelope_t event;
+    char error[256];
+
+    /* Analytics event with a subject that does not match camera_uuid fails. */
+    cJSON *data = analytics_line_crossed_fixture();
+    TEST_ASSERT_EQUAL_INT(-1, event_envelope_create(
+        &event, "io.lightnvr.analytics.line_crossed.v1", INSTALLATION_SOURCE,
+        "camera/33333333-3333-4333-8333-333333333333", 1787466600, data,
+        error, sizeof(error)));
+    cJSON_Delete(data);
+
+    /* Analytics event with a missing topic fails. */
+    data = analytics_intrusion_fixture();
+    cJSON_DeleteItemFromObjectCaseSensitive(data, "topic");
+    TEST_ASSERT_EQUAL_INT(-1, event_envelope_create(
+        &event, "io.lightnvr.analytics.intrusion.v1", INSTALLATION_SOURCE,
+        CAMERA_SUBJECT, 1787466600, data, error, sizeof(error)));
+    cJSON_Delete(data);
+
+    /* Analytics event with an over-long topic fails. */
+    data = analytics_intrusion_fixture();
+    char long_topic[300];
+    memset(long_topic, 'x', sizeof(long_topic) - 1);
+    long_topic[sizeof(long_topic) - 1] = '\0';
+    cJSON_ReplaceItemInObjectCaseSensitive(
+        data, "topic", cJSON_CreateString(long_topic));
+    TEST_ASSERT_EQUAL_INT(-1, event_envelope_create(
+        &event, "io.lightnvr.analytics.intrusion.v1", INSTALLATION_SOURCE,
+        CAMERA_SUBJECT, 1787466600, data, error, sizeof(error)));
+    cJSON_Delete(data);
+
+    /* Tamper-reason obstructed events validate and keep the topic. */
+    data = camera_obstructed_tamper_fixture();
+    TEST_ASSERT_EQUAL_INT(0, event_envelope_create(
+        &event, "io.lightnvr.camera.obstructed.v1", INSTALLATION_SOURCE,
+        CAMERA_SUBJECT, 1787466600, data, error, sizeof(error)));
+    event_envelope_clear(&event);
+    cJSON_Delete(data);
+
+    /* An unknown reason still fails validation. */
+    data = camera_obstructed_tamper_fixture();
+    cJSON_ReplaceItemInObjectCaseSensitive(
+        data, "reason", cJSON_CreateString("bogus"));
+    TEST_ASSERT_EQUAL_INT(-1, event_envelope_create(
+        &event, "io.lightnvr.camera.obstructed.v1", INSTALLATION_SOURCE,
+        CAMERA_SUBJECT, 1787466600, data, error, sizeof(error)));
+    cJSON_Delete(data);
+}
+
 int main(void) {
     UNITY_BEGIN();
+    RUN_TEST(test_analytics_and_tamper_payload_validation);
     RUN_TEST(test_registry_is_stable_and_versioned);
     RUN_TEST(test_required_fixtures_create_and_validate);
     RUN_TEST(test_serialization_is_cloudevents_shaped_and_identity_is_stable);

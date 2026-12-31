@@ -30541,6 +30541,69 @@
             "maximum": 1099511627776,
             "default": 2147483648,
             "description": "Evidence media byte budget for this camera, 64 MiB..1 TiB (contract section 13)."
+          },
+          "sight_health_enabled": {
+            "type": "boolean",
+            "default": false,
+            "description": "Per-camera sight-health opt-in (camera covered/defocused/moved/frozen detection). Off by default. Analysis is local to the process; no frames leave the camera or the server."
+          },
+          "sight_health_config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "variance_min": {
+                "type": "number",
+                "minimum": 0
+              },
+              "mad_covered_max": {
+                "type": "number",
+                "minimum": 0
+              },
+              "moved_mad_min": {
+                "type": "number",
+                "minimum": 0
+              },
+              "moved_pixel_fraction": {
+                "type": "number",
+                "minimum": 0
+              },
+              "moved_pixel_delta": {
+                "type": "number",
+                "minimum": 0
+              },
+              "laplacian_ratio": {
+                "type": "number",
+                "minimum": 0
+              },
+              "laplacian_floor": {
+                "type": "number",
+                "minimum": 0
+              },
+              "sample_interval_sec": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
+              },
+              "cooldown_sec": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400
+              },
+              "ptz_suppress_sec": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 120
+              },
+              "confirm_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10
+              }
+            },
+            "description": "Per-camera sight-health overrides. Null clears stored overrides (built-in defaults apply). Unknown keys are rejected with 400; omitted keys keep their stored values (partial update merges). variance_min, mad_covered_max, moved_mad_min, moved_pixel_fraction, moved_pixel_delta, laplacian_ratio and laplacian_floor are the non-negative numeric thresholds consumed by the detection core; sample_interval_sec (1–60) limits sampling frequency, cooldown_sec (0–86400) limits repeated alerts, confirm_count (1–10) sets the consecutive bad sample count and ptz_suppress_sec (5–120) sets the quiet period after PTZ moves."
           }
         },
         "required": [
@@ -31644,6 +31707,68 @@
             "minimum": 67108864,
             "maximum": 1099511627776,
             "description": "Evidence media byte budget; must be an integer 67108864 (64 MiB)..1099511627776 (1 TiB) (default 2 GiB). Requires camera.configure (all stream writes do). Null or a wrong type is rejected with 400; omission preserves the current value. Takes effect without a restart."
+          },
+          "sight_health_enabled": {
+            "type": "boolean",
+            "description": "Per-camera sight-health opt-in (camera covered/defocused/moved/frozen detection). Off by default. Requires camera.configure (all stream writes do). Null or a wrong type is rejected with 400; omission preserves the current value. Takes effect on the next sampled frame; no restart required."
+          },
+          "sight_health_config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "variance_min": {
+                "type": "number",
+                "minimum": 0
+              },
+              "mad_covered_max": {
+                "type": "number",
+                "minimum": 0
+              },
+              "moved_mad_min": {
+                "type": "number",
+                "minimum": 0
+              },
+              "moved_pixel_fraction": {
+                "type": "number",
+                "minimum": 0
+              },
+              "moved_pixel_delta": {
+                "type": "number",
+                "minimum": 0
+              },
+              "laplacian_ratio": {
+                "type": "number",
+                "minimum": 0
+              },
+              "laplacian_floor": {
+                "type": "number",
+                "minimum": 0
+              },
+              "sample_interval_sec": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
+              },
+              "cooldown_sec": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400
+              },
+              "ptz_suppress_sec": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 120
+              },
+              "confirm_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10
+              }
+            },
+            "description": "Per-camera sight-health overrides. Null clears stored overrides (built-in defaults apply). Unknown keys are rejected with 400; omitted keys keep their stored values (partial update merges). variance_min, mad_covered_max, moved_mad_min, moved_pixel_fraction, moved_pixel_delta, laplacian_ratio and laplacian_floor are the non-negative numeric thresholds consumed by the detection core; sample_interval_sec (1–60) limits sampling frequency, cooldown_sec (0–86400) limits repeated alerts, confirm_count (1–10) sets the consecutive bad sample count and ptz_suppress_sec (5–120) sets the quiet period after PTZ moves."
           }
         },
         "required": [],
@@ -48654,6 +48779,68 @@
             "minimum": 67108864,
             "maximum": 1099511627776,
             "description": "Evidence media byte budget; must be an integer 67108864 (64 MiB)..1099511627776 (1 TiB) (default 2 GiB). Requires camera.configure (all stream writes do). Null or a wrong type is rejected with 400; omission preserves the current value. Takes effect without a restart."
+          },
+          "sight_health_enabled": {
+            "type": "boolean",
+            "description": "Per-camera sight-health opt-in (camera covered/defocused/moved/frozen detection). Off by default. Requires camera.configure (all stream writes do). Null or a wrong type is rejected with 400; omission preserves the current value. Takes effect on the next sampled frame; no restart required."
+          },
+          "sight_health_config": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "additionalProperties": false,
+            "properties": {
+              "variance_min": {
+                "type": "number",
+                "minimum": 0
+              },
+              "mad_covered_max": {
+                "type": "number",
+                "minimum": 0
+              },
+              "moved_mad_min": {
+                "type": "number",
+                "minimum": 0
+              },
+              "moved_pixel_fraction": {
+                "type": "number",
+                "minimum": 0
+              },
+              "moved_pixel_delta": {
+                "type": "number",
+                "minimum": 0
+              },
+              "laplacian_ratio": {
+                "type": "number",
+                "minimum": 0
+              },
+              "laplacian_floor": {
+                "type": "number",
+                "minimum": 0
+              },
+              "sample_interval_sec": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 60
+              },
+              "cooldown_sec": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 86400
+              },
+              "ptz_suppress_sec": {
+                "type": "integer",
+                "minimum": 5,
+                "maximum": 120
+              },
+              "confirm_count": {
+                "type": "integer",
+                "minimum": 1,
+                "maximum": 10
+              }
+            },
+            "description": "Per-camera sight-health overrides. Null clears stored overrides (built-in defaults apply). Unknown keys are rejected with 400; omitted keys keep their stored values (partial update merges). variance_min, mad_covered_max, moved_mad_min, moved_pixel_fraction, moved_pixel_delta, laplacian_ratio and laplacian_floor are the non-negative numeric thresholds consumed by the detection core; sample_interval_sec (1–60) limits sampling frequency, cooldown_sec (0–86400) limits repeated alerts, confirm_count (1–10) sets the consecutive bad sample count and ptz_suppress_sec (5–120) sets the quiet period after PTZ moves."
           }
         },
         "required": [

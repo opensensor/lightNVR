@@ -1486,32 +1486,64 @@ static void note_pull_success(const char *camera_url) {
     pthread_mutex_unlock(&subscription_mutex);
 }
 
-/* Topics that signal motion/person detection.  "MotionDetector" also covers
- * "CellMotionDetector" (substring); "MotionAlarm" covers VideoSource/MotionAlarm.
- *
- * The second group covers "smart" object-classified detectors (Dahua SMD Plus,
- * ONVIF Profile M, Hikvision smart events, IVS rules).  These carry the object
- * class — Human / Vehicle / Face — in the topic path and/or an ObjectType
- * SimpleItem, which classify_message() extracts so the MQTT/DB label reflects
- * the real class instead of a generic "motion" (discussion #456). */
+/* Raw topic classification for ONVIF NotificationMessages.  Substring
+ * matching mirrors the existing case-sensitive style used for motion
+ * topics.  The analytics classes take precedence over the motion class:
+ * line/intrusion detectors historically doubled as motion topics and
+ * remain motion-visible via topic_is_motion(), but they are routed to
+ * their own event types. */
+typedef enum {
+    TOPIC_CLASS_NONE = 0,
+    TOPIC_CLASS_MOTION,
+    TOPIC_CLASS_TAMPER,
+    TOPIC_CLASS_LINE_CROSSING,
+    TOPIC_CLASS_INTRUSION,
+} topic_class_t;
+
+static topic_class_t topic_classify(const char *topic_text) {
+    if (!topic_text) return TOPIC_CLASS_NONE;
+    /* ONVIF Profile T tamper topics, e.g. VideoSource/.../Tamper and
+     * VideoSource/ImageSource/.../Tamper/... */
+    if (strstr(topic_text, "Tamper") != NULL)
+        return TOPIC_CLASS_TAMPER;
+    if (strstr(topic_text, "CrossLineDetector") != NULL ||
+        strstr(topic_text, "LineDetector")      != NULL ||
+        strstr(topic_text, "LineCrossing")      != NULL)
+        return TOPIC_CLASS_LINE_CROSSING;
+    if (strstr(topic_text, "CrossRegionDetector") != NULL ||
+        strstr(topic_text, "IntrusionDetector")   != NULL ||
+        strstr(topic_text, "FieldDetector")       != NULL)
+        return TOPIC_CLASS_INTRUSION;
+    /* "MotionDetector" also covers "CellMotionDetector" (substring);
+     * "MotionAlarm" covers VideoSource/MotionAlarm.  "Smart" object-classified
+     * detectors (Dahua SMD Plus, ONVIF Profile M, Hikvision smart events,
+     * IVS rules) carry the object class in the topic path and/or an
+     * ObjectType SimpleItem, which classify_message() extracts so the
+     * MQTT/DB label reflects the real class instead of a generic
+     * "motion" (discussion #456). */
+    if (strstr(topic_text, "MotionDetector") != NULL ||
+        strstr(topic_text, "VideoAnalytics/Motion") != NULL ||
+        strstr(topic_text, "MotionAlarm") != NULL ||
+        strstr(topic_text, "PeopleDetector") != NULL ||
+        strstr(topic_text, "TPSmartEventDetector") != NULL ||
+        strstr(topic_text, "SmartMotion")   != NULL ||
+        strstr(topic_text, "ObjectDetect")  != NULL ||
+        strstr(topic_text, "HumanDetect")   != NULL ||
+        strstr(topic_text, "FaceDetect")    != NULL ||
+        strstr(topic_text, "VehicleDetect") != NULL ||
+        strstr(topic_text, "PeopleDetect")  != NULL)
+        return TOPIC_CLASS_MOTION;
+    return TOPIC_CLASS_NONE;
+}
+
+/* Topics that historically signalled motion/person detection.  Line- and
+ * intrusion-detector topics remain motion-visible (motion reporting is
+ * unchanged); tamper topics were never motion topics. */
 static bool topic_is_motion(const char *topic_text) {
-    if (!topic_text) return false;
-    return strstr(topic_text, "MotionDetector") != NULL ||
-           strstr(topic_text, "VideoAnalytics/Motion") != NULL ||
-           strstr(topic_text, "MotionAlarm") != NULL ||
-           strstr(topic_text, "PeopleDetector") != NULL ||
-           strstr(topic_text, "TPSmartEventDetector") != NULL ||
-           strstr(topic_text, "SmartMotion")   != NULL ||
-           strstr(topic_text, "ObjectDetect")  != NULL ||
-           strstr(topic_text, "HumanDetect")   != NULL ||
-           strstr(topic_text, "FaceDetect")    != NULL ||
-           strstr(topic_text, "VehicleDetect") != NULL ||
-           strstr(topic_text, "PeopleDetect")  != NULL ||
-           strstr(topic_text, "CrossLineDetector")   != NULL ||
-           strstr(topic_text, "CrossRegionDetector") != NULL ||
-           strstr(topic_text, "IntrusionDetector")   != NULL ||
-           strstr(topic_text, "FieldDetector")       != NULL ||
-           strstr(topic_text, "LineDetector")        != NULL;
+    topic_class_t cls = topic_classify(topic_text);
+    return cls == TOPIC_CLASS_MOTION ||
+           cls == TOPIC_CLASS_LINE_CROSSING ||
+           cls == TOPIC_CLASS_INTRUSION;
 }
 
 /* Case-insensitive substring test (strcasestr is GNU-only, avoid it). */
@@ -1624,7 +1656,10 @@ static bool is_asserted_item_name(const char *name) {
     if (!name) return false;
     static const char *const state_names[] = {
         "IsMotion", "Motion", "MotionAlarm", "State", "Active", "Detected", "IsActive",
-        "IsInside", "Person", "People", "Human", "Vehicle", "Car", "Bicycle", "Face", "Animal", NULL
+        "IsInside", "Person", "People", "Human", "Vehicle", "Car", "Bicycle", "Face", "Animal",
+        "IsTamper", "Tamper", "Tampered", "IsLineCrossed", "LineCrossed", "LineCrossing",
+        "IsLineCrossing", "IsIntrusion", "Intrusion", "IntrusionDetected", "InRegion",
+        "IsInRegion", "RegionEntered", "IsRegionEntered", NULL
     };
     for (size_t i = 0; state_names[i]; ++i) {
         if (strcasecmp(name, state_names[i]) == 0) return true;
@@ -1787,6 +1822,93 @@ static bool has_motion_event(const char *response, char *label, size_t label_sz)
     ezxml_free(xml);
     free(copy);
     return motion;
+}
+
+/* Walk the parsed PullMessages response tree and enqueue one analytics or
+ * tamper event per asserted NotificationMessage.  Only topics that map to
+ * the dedicated event classes are handled here; motion topics stay on the
+ * motion path.  Events are enqueued through the same producer helpers the
+ * motion path uses (in-process bus -> durable outbox); nothing is published
+ * inline from this poll path. */
+static void emit_topic_events_for_node(ezxml_t node, const char *stream_name,
+                                       time_t occurred_at) {
+    for (ezxml_t c = node ? node->child : NULL; c; c = c->ordered) {
+        if (strcmp(local_name(c), "NotificationMessage") == 0) {
+            ezxml_t topic = child_by_local_name(c, "Topic");
+            const char *topic_text = topic ? ezxml_txt(topic) : NULL;
+            topic_class_t cls = topic_classify(topic_text);
+            if (cls != TOPIC_CLASS_TAMPER && cls != TOPIC_CLASS_LINE_CROSSING &&
+                cls != TOPIC_CLASS_INTRUSION) {
+                continue;
+            }
+            if (!data_has_asserted_item(c, false)) continue;
+            /* Bound the raw vendor topic to 255 bytes before handing it
+             * to the producer; the envelope validates the same bound. */
+            char topic_bound[256];
+            size_t topic_len = topic_text ? strnlen(topic_text, 255) : 0;
+            if (topic_len > 0) memcpy(topic_bound, topic_text, topic_len);
+            topic_bound[topic_len] = '\0';
+            char event_error[256] = {0};
+            int rc = -1;
+            switch (cls) {
+                case TOPIC_CLASS_TAMPER:
+                    rc = event_producer_publish_camera_tamper_for_stream(
+                        stream_name, topic_bound,
+                        occurred_at, event_error, sizeof(event_error));
+                    break;
+                case TOPIC_CLASS_LINE_CROSSING:
+                    rc = event_producer_publish_line_crossed_for_stream(
+                        stream_name, topic_bound,
+                        occurred_at, event_error, sizeof(event_error));
+                    break;
+                case TOPIC_CLASS_INTRUSION:
+                    rc = event_producer_publish_intrusion_for_stream(
+                        stream_name, topic_bound,
+                        occurred_at, event_error, sizeof(event_error));
+                    break;
+                default:
+                    break;
+            }
+            if (rc != 0) {
+                log_debug("ONVIF Detection: %s event enqueue failed for %s: %s",
+                          cls == TOPIC_CLASS_TAMPER ? "tamper" :
+                          cls == TOPIC_CLASS_LINE_CROSSING ? "line_crossed"
+                                                            : "intrusion",
+                          stream_name, event_error);
+            }
+        } else {
+            emit_topic_events_for_node(c, stream_name, occurred_at);
+        }
+    }
+}
+
+static void emit_topic_events(const char *response, const char *stream_name,
+                              time_t occurred_at) {
+    if (!response || !stream_name || !stream_name[0]) return;
+    /* Cheap pre-filter: nothing to do when no analytics/tamper topic appears. */
+    if (!strstr(response, "Tamper") && !strstr(response, "LineCrossing") &&
+        !strstr(response, "LineDetector") &&
+        !strstr(response, "CrossLineDetector") &&
+        !strstr(response, "IntrusionDetector") &&
+        !strstr(response, "CrossRegionDetector") &&
+        !strstr(response, "FieldDetector")) {
+        return;
+    }
+    /* ezxml_parse_str modifies the buffer in place; work on a copy. */
+    char *copy = strdup(response);
+    if (!copy) return;
+    ezxml_t xml = ezxml_parse_str(copy, strlen(copy));
+    const char *parse_error = xml ? ezxml_error(xml) : NULL;
+    if (!xml || (parse_error && parse_error[0] != '\0')) {
+        /* Malformed XML: do not guess; the motion path has its own
+         * documented fallback. Simply skip analytics emission. */
+        if (xml) ezxml_free(xml);
+        free(copy);
+        return;
+    }
+    emit_topic_events_for_node(xml, stream_name, occurred_at);
+    ezxml_free(xml);
+    free(copy);
 }
 
 /* Parse and persist LPR reads before the legacy motion parser reduces the
@@ -2037,6 +2159,9 @@ int detect_motion_onvif(const char *onvif_url, const char *username, const char 
     char event_label[MAX_LABEL_LENGTH] = {0};
     store_lpr_notifications(response, stream_name);
     bool motion_detected = has_motion_event(response, event_label, sizeof(event_label));
+    if (stream_name && stream_name[0] != '\0') {
+        emit_topic_events(response, stream_name, event_timestamp);
+    }
     secure_clear(response, strlen(response));
     free(response);
 

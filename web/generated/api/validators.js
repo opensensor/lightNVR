@@ -3433,7 +3433,7 @@ var __contract_AdminSimulation = validate200, schema205 = {
   },
   required: [ "allowed", "action", "source", "policy_version", "explanation", "grant_uuid", "role_uuid", "role", "principal", "resource" ],
   additionalProperties: !1
-}, func7 = Object.prototype.hasOwnProperty;
+}, func3 = Object.prototype.hasOwnProperty;
 
 function validate200(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
   let vErrors = [], errors = 0, evaluated0 = validate200.evaluated;
@@ -3529,7 +3529,7 @@ function validate200(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema205.properties, key0)) return validate200.errors = [ {
+      for (let key0 in data) if (!func3.call(schema205.properties, key0)) return validate200.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -4458,7 +4458,7 @@ function validate174(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema181.properties, key0)) return validate174.errors = [ {
+    for (let key0 in data) if (!func3.call(schema181.properties, key0)) return validate174.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -5536,7 +5536,7 @@ function validate175(data, {instancePath: instancePath = "", parentData: parentD
           } ], !1;
           {
             let _errs7 = 0;
-            for (let key1 in data1) if (!func7.call(schema181.properties, key1)) return validate175.errors = [ {
+            for (let key1 in data1) if (!func3.call(schema181.properties, key1)) return validate175.errors = [ {
               instancePath: instancePath + "/users/" + i0,
               schemaPath: "#/$defs/AdminUser/additionalProperties",
               keyword: "additionalProperties",
@@ -6996,7 +6996,7 @@ function validate201(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema207.properties, key0)) return validate201.errors = [ {
+    for (let key0 in data) if (!func3.call(schema207.properties, key0)) return validate201.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -7482,7 +7482,7 @@ function validate202(data, {instancePath: instancePath = "", parentData: parentD
                   } ], !1;
                   {
                     let _errs15 = 0;
-                    for (let key1 in data5) if (!func7.call(schema207.properties, key1)) return validate202.errors = [ {
+                    for (let key1 in data5) if (!func3.call(schema207.properties, key1)) return validate202.errors = [ {
                       instancePath: instancePath + "/events/" + i0,
                       schemaPath: "#/$defs/AuditEvent/additionalProperties",
                       keyword: "additionalProperties",
@@ -9744,7 +9744,7 @@ function validate168(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema177.properties, key0)) return validate168.errors = [ {
+      for (let key0 in data) if (!func3.call(schema177.properties, key0)) return validate168.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -12024,7 +12024,7 @@ function validate80(data, {instancePath: instancePath = "", parentData: parentDa
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema88.properties, key0)) return validate80.errors = [ {
+    for (let key0 in data) if (!func3.call(schema88.properties, key0)) return validate80.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -14495,7 +14495,7 @@ function validate307(data, {instancePath: instancePath = "", parentData: parentD
                 } ], !1;
                 {
                   let _errs10 = 0;
-                  for (let key1 in data3) if (!func7.call(schema336.properties.event_types.items.properties, key1)) return validate307.errors = [ {
+                  for (let key1 in data3) if (!func3.call(schema336.properties.event_types.items.properties, key1)) return validate307.errors = [ {
                     instancePath: instancePath + "/event_types/" + i0,
                     schemaPath: "#/properties/event_types/items/additionalProperties",
                     keyword: "additionalProperties",
@@ -14982,7 +14982,7 @@ function validate289(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema315.properties, key0)) return validate289.errors = [ {
+    for (let key0 in data) if (!func3.call(schema315.properties, key0)) return validate289.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -16932,7 +16932,7 @@ function validate292(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema319.properties, key0)) return validate292.errors = [ {
+    for (let key0 in data) if (!func3.call(schema319.properties, key0)) return validate292.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -17969,7 +17969,7 @@ function validate290(data, {instancePath: instancePath = "", parentData: parentD
               } ], !1;
               {
                 let _errs20 = 0;
-                for (let key2 in data7) if (!func7.call(schema315.properties, key2)) return validate290.errors = [ {
+                for (let key2 in data7) if (!func3.call(schema315.properties, key2)) return validate290.errors = [ {
                   instancePath: instancePath + "/destinations/" + i0,
                   schemaPath: "#/$defs/EventDestination/additionalProperties",
                   keyword: "additionalProperties",
@@ -19674,7 +19674,7 @@ function validate297(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema323.properties, key0)) return validate297.errors = [ {
+      for (let key0 in data) if (!func3.call(schema323.properties, key0)) return validate297.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -20990,7 +20990,7 @@ function validate301(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema327.properties, key0)) return validate301.errors = [ {
+      for (let key0 in data) if (!func3.call(schema327.properties, key0)) return validate301.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -22737,7 +22737,7 @@ function validate305(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema333.properties, key0)) return validate305.errors = [ {
+      for (let key0 in data) if (!func3.call(schema333.properties, key0)) return validate305.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -23912,7 +23912,7 @@ function validate303(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema330.properties, key0)) return validate303.errors = [ {
+      for (let key0 in data) if (!func3.call(schema330.properties, key0)) return validate303.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -25767,7 +25767,7 @@ function validate401(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema465.properties, key0)) return validate401.errors = [ {
+      for (let key0 in data) if (!func3.call(schema465.properties, key0)) return validate401.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -26009,7 +26009,7 @@ function validate401(data, {instancePath: instancePath = "", parentData: parentD
                         } ], !1;
                         {
                           let _errs21 = errors;
-                          for (let key1 in data8) if (!func7.call(schema463.properties, key1)) return validate401.errors = [ {
+                          for (let key1 in data8) if (!func3.call(schema463.properties, key1)) return validate401.errors = [ {
                             instancePath: instancePath + "/filters",
                             schemaPath: "#/$defs/EvidenceBookmarkFilters/additionalProperties",
                             keyword: "additionalProperties",
@@ -27124,7 +27124,7 @@ function validate404(data, {instancePath: instancePath = "", parentData: parentD
                     } ], !1;
                     {
                       let _errs21 = errors;
-                      for (let key0 in data8) if (!func7.call(schema463.properties, key0)) return validate404.errors = [ {
+                      for (let key0 in data8) if (!func3.call(schema463.properties, key0)) return validate404.errors = [ {
                         instancePath: instancePath + "/filters",
                         schemaPath: "#/$defs/EvidenceBookmarkFilters/additionalProperties",
                         keyword: "additionalProperties",
@@ -27962,7 +27962,7 @@ function validate399(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema463.properties, key0)) return validate399.errors = [ {
+    for (let key0 in data) if (!func3.call(schema463.properties, key0)) return validate399.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -29670,7 +29670,7 @@ function validate368(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema425.properties, key0)) return validate368.errors = [ {
+      for (let key0 in data) if (!func3.call(schema425.properties, key0)) return validate368.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -30726,7 +30726,7 @@ function validate407(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema474.properties, key0)) return validate407.errors = [ {
+      for (let key0 in data) if (!func3.call(schema474.properties, key0)) return validate407.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -31092,7 +31092,7 @@ function validate407(data, {instancePath: instancePath = "", parentData: parentD
                             } ], !1;
                             {
                               let _errs31 = errors;
-                              for (let key1 in data10) if (!func7.call(schema474.properties.attributes.properties, key1)) return validate407.errors = [ {
+                              for (let key1 in data10) if (!func3.call(schema474.properties.attributes.properties, key1)) return validate407.errors = [ {
                                 instancePath: instancePath + "/attributes",
                                 schemaPath: "#/properties/attributes/additionalProperties",
                                 keyword: "additionalProperties",
@@ -31582,7 +31582,7 @@ function validate408(data, {instancePath: instancePath = "", parentData: parentD
                 } ], !1;
                 {
                   let _errs7 = errors;
-                  for (let key1 in data1) if (!func7.call(schema474.properties, key1)) return validate408.errors = [ {
+                  for (let key1 in data1) if (!func3.call(schema474.properties, key1)) return validate408.errors = [ {
                     instancePath: instancePath + "/reads/" + i0,
                     schemaPath: "#/$defs/EvidenceLprRead/additionalProperties",
                     keyword: "additionalProperties",
@@ -31948,7 +31948,7 @@ function validate408(data, {instancePath: instancePath = "", parentData: parentD
                                         } ], !1;
                                         {
                                           let _errs37 = errors;
-                                          for (let key2 in data12) if (!func7.call(schema474.properties.attributes.properties, key2)) return validate408.errors = [ {
+                                          for (let key2 in data12) if (!func3.call(schema474.properties.attributes.properties, key2)) return validate408.errors = [ {
                                             instancePath: instancePath + "/reads/" + i0 + "/attributes",
                                             schemaPath: "#/$defs/EvidenceLprRead/properties/attributes/additionalProperties",
                                             keyword: "additionalProperties",
@@ -33239,7 +33239,7 @@ function validate392(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema454.properties, key0)) return validate392.errors = [ {
+    for (let key0 in data) if (!func3.call(schema454.properties, key0)) return validate392.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -33515,7 +33515,7 @@ function validate392(data, {instancePath: instancePath = "", parentData: parentD
                             } ], !1;
                             {
                               let _errs21 = 0;
-                              for (let key1 in data8) if (!func7.call(schema453.properties, key1)) return validate392.errors = [ {
+                              for (let key1 in data8) if (!func3.call(schema453.properties, key1)) return validate392.errors = [ {
                                 instancePath: instancePath + "/recordings/" + i0,
                                 schemaPath: "#/$defs/EvidencePreviewRecording/additionalProperties",
                                 keyword: "additionalProperties",
@@ -34060,7 +34060,7 @@ function validate391(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema453.properties, key0)) return validate391.errors = [ {
+    for (let key0 in data) if (!func3.call(schema453.properties, key0)) return validate391.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -35268,7 +35268,7 @@ function validate396(data, {instancePath: instancePath = "", parentData: parentD
                       } ], !1;
                       {
                         let _errs13 = errors;
-                        for (let key1 in data4) if (!func7.call(schema459.properties, key1)) return validate396.errors = [ {
+                        for (let key1 in data4) if (!func3.call(schema459.properties, key1)) return validate396.errors = [ {
                           instancePath: instancePath + "/results/" + i0,
                           schemaPath: "#/$defs/EvidenceSearchResult/additionalProperties",
                           keyword: "additionalProperties",
@@ -36451,7 +36451,7 @@ function validate396(data, {instancePath: instancePath = "", parentData: parentD
                       } ], !1;
                       {
                         let _errs119 = errors;
-                        for (let key9 in data44) if (!func7.call(schema460.properties.facets.properties, key9)) return validate396.errors = [ {
+                        for (let key9 in data44) if (!func3.call(schema460.properties.facets.properties, key9)) return validate396.errors = [ {
                           instancePath: instancePath + "/facets",
                           schemaPath: "#/properties/facets/additionalProperties",
                           keyword: "additionalProperties",
@@ -37955,7 +37955,7 @@ function validate396(data, {instancePath: instancePath = "", parentData: parentD
                                         vErrors.push(err48), errors++;
                                       } else {
                                         let _errs258 = errors;
-                                        for (let key23 in data104) if (!func7.call(schema460.properties.coverage.properties.spatial_metadata.oneOf[1].properties, key23)) {
+                                        for (let key23 in data104) if (!func3.call(schema460.properties.coverage.properties.spatial_metadata.oneOf[1].properties, key23)) {
                                           let err49 = {
                                             instancePath: instancePath + "/coverage/spatial_metadata",
                                             schemaPath: "#/properties/coverage/properties/spatial_metadata/oneOf/1/additionalProperties",
@@ -41341,7 +41341,7 @@ function validate395(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema459.properties, key0)) return validate395.errors = [ {
+      for (let key0 in data) if (!func3.call(schema459.properties, key0)) return validate395.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -42456,7 +42456,7 @@ function validate383(data, {instancePath: instancePath = "", parentData: parentD
     vErrors.push(err8), errors++;
   } else {
     let _errs3 = errors;
-    for (let key0 in data) if (!func7.call(schema444.oneOf[0].properties, key0)) {
+    for (let key0 in data) if (!func3.call(schema444.oneOf[0].properties, key0)) {
       let err9 = {
         instancePath: instancePath,
         schemaPath: "#/oneOf/0/additionalProperties",
@@ -42757,7 +42757,7 @@ function validate383(data, {instancePath: instancePath = "", parentData: parentD
     vErrors.push(err31), errors++;
   } else {
     let _errs23 = errors;
-    for (let key1 in data) if (!func7.call(schema444.oneOf[1].properties, key1)) {
+    for (let key1 in data) if (!func3.call(schema444.oneOf[1].properties, key1)) {
       let err32 = {
         instancePath: instancePath,
         schemaPath: "#/oneOf/1/additionalProperties",
@@ -43128,7 +43128,7 @@ function validate387(data, {instancePath: instancePath = "", parentData: parentD
           vErrors.push(err8), errors++;
         } else {
           let _errs9 = errors;
-          for (let key1 in data0) if (!func7.call(schema444.oneOf[0].properties, key1)) {
+          for (let key1 in data0) if (!func3.call(schema444.oneOf[0].properties, key1)) {
             let err9 = {
               instancePath: instancePath + "/segment",
               schemaPath: "#/$defs/EvidenceSegment/oneOf/0/additionalProperties",
@@ -43426,7 +43426,7 @@ function validate387(data, {instancePath: instancePath = "", parentData: parentD
           vErrors.push(err31), errors++;
         } else {
           let _errs29 = errors;
-          for (let key2 in data0) if (!func7.call(schema444.oneOf[1].properties, key2)) {
+          for (let key2 in data0) if (!func3.call(schema444.oneOf[1].properties, key2)) {
             let err32 = {
               instancePath: instancePath + "/segment",
               schemaPath: "#/$defs/EvidenceSegment/oneOf/1/additionalProperties",
@@ -45800,7 +45800,7 @@ function validate384(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema445.properties, key0)) return validate384.errors = [ {
+      for (let key0 in data) if (!func3.call(schema445.properties, key0)) return validate384.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -46162,7 +46162,7 @@ function validate384(data, {instancePath: instancePath = "", parentData: parentD
                                 vErrors.push(err8), errors++;
                               } else {
                                 let _errs32 = errors;
-                                for (let key2 in data13) if (!func7.call(schema444.oneOf[0].properties, key2)) {
+                                for (let key2 in data13) if (!func3.call(schema444.oneOf[0].properties, key2)) {
                                   let err9 = {
                                     instancePath: instancePath + "/segments/" + i0,
                                     schemaPath: "#/$defs/EvidenceSegment/oneOf/0/additionalProperties",
@@ -46460,7 +46460,7 @@ function validate384(data, {instancePath: instancePath = "", parentData: parentD
                                 vErrors.push(err31), errors++;
                               } else {
                                 let _errs52 = errors;
-                                for (let key3 in data13) if (!func7.call(schema444.oneOf[1].properties, key3)) {
+                                for (let key3 in data13) if (!func3.call(schema444.oneOf[1].properties, key3)) {
                                   let err32 = {
                                     instancePath: instancePath + "/segments/" + i0,
                                     schemaPath: "#/$defs/EvidenceSegment/oneOf/1/additionalProperties",
@@ -47052,7 +47052,7 @@ function validate163(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema169.properties, key0)) return validate163.errors = [ {
+      for (let key0 in data) if (!func3.call(schema169.properties, key0)) return validate163.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -47823,7 +47823,7 @@ function validate164(data, {instancePath: instancePath = "", parentData: parentD
                 } ], !1;
                 {
                   let _errs7 = errors;
-                  for (let key1 in data1) if (!func7.call(schema169.properties, key1)) return validate164.errors = [ {
+                  for (let key1 in data1) if (!func3.call(schema169.properties, key1)) return validate164.errors = [ {
                     instancePath: instancePath + "/locations/" + i0,
                     schemaPath: "#/$defs/FleetLocation/additionalProperties",
                     keyword: "additionalProperties",
@@ -48251,7 +48251,7 @@ function validate146(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema156.properties, key0)) return validate146.errors = [ {
+      for (let key0 in data) if (!func3.call(schema156.properties, key0)) return validate146.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -49724,7 +49724,7 @@ function validate156(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema165.properties, key0)) return validate156.errors = [ {
+      for (let key0 in data) if (!func3.call(schema165.properties, key0)) return validate156.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -50105,7 +50105,7 @@ function validate156(data, {instancePath: instancePath = "", parentData: parentD
                                     } ], !1;
                                     {
                                       let _errs22 = errors;
-                                      for (let key1 in data11) if (!func7.call(schema157.properties, key1)) return validate156.errors = [ {
+                                      for (let key1 in data11) if (!func3.call(schema157.properties, key1)) return validate156.errors = [ {
                                         instancePath: instancePath + "/cameras/" + i0,
                                         schemaPath: "#/$defs/FleetCamera/additionalProperties",
                                         keyword: "additionalProperties",
@@ -50751,7 +50751,7 @@ function validate144(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema155.properties, key0)) return validate144.errors = [ {
+      for (let key0 in data) if (!func3.call(schema155.properties, key0)) return validate144.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -51150,7 +51150,7 @@ function validate153(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema163.properties, key0)) return validate153.errors = [ {
+      for (let key0 in data) if (!func3.call(schema163.properties, key0)) return validate153.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -51531,7 +51531,7 @@ function validate153(data, {instancePath: instancePath = "", parentData: parentD
                                     } ], !1;
                                     {
                                       let _errs23 = errors;
-                                      for (let key1 in data11) if (!func7.call(schema157.properties, key1)) return validate153.errors = [ {
+                                      for (let key1 in data11) if (!func3.call(schema157.properties, key1)) return validate153.errors = [ {
                                         instancePath: instancePath + "/cameras/" + i0,
                                         schemaPath: "#/$defs/FleetCamera/additionalProperties",
                                         keyword: "additionalProperties",
@@ -52348,7 +52348,7 @@ function validate159(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema167.properties, key0)) return validate159.errors = [ {
+      for (let key0 in data) if (!func3.call(schema167.properties, key0)) return validate159.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -53984,7 +53984,7 @@ function validate224(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema240.properties, key0)) return validate224.errors = [ {
+      for (let key0 in data) if (!func3.call(schema240.properties, key0)) return validate224.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -54562,7 +54562,7 @@ function validate244(data, {instancePath: instancePath = "", parentData: parentD
                 vErrors.push(err5), errors++;
               } else {
                 let _errs11 = errors;
-                for (let key1 in data2) if (!func7.call(schema256.properties, key1)) {
+                for (let key1 in data2) if (!func3.call(schema256.properties, key1)) {
                   let err6 = {
                     instancePath: instancePath + "/shapes/" + i0,
                     schemaPath: "#/$defs/FloorSketchRect/additionalProperties",
@@ -56277,7 +56277,7 @@ function validate253(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema275.properties, key0)) return validate253.errors = [ {
+      for (let key0 in data) if (!func3.call(schema275.properties, key0)) return validate253.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -57066,7 +57066,7 @@ function validate247(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema269.properties, key0)) return validate247.errors = [ {
+      for (let key0 in data) if (!func3.call(schema269.properties, key0)) return validate247.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -57593,7 +57593,7 @@ function validate250(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema272.properties, key0)) return validate250.errors = [ {
+      for (let key0 in data) if (!func3.call(schema272.properties, key0)) return validate250.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -58693,7 +58693,7 @@ function validate240(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema256.properties, key0)) return validate240.errors = [ {
+    for (let key0 in data) if (!func3.call(schema256.properties, key0)) return validate240.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -63908,7 +63908,7 @@ function validate429(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema504.properties, key0)) return validate429.errors = [ {
+      for (let key0 in data) if (!func3.call(schema504.properties, key0)) return validate429.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -64483,7 +64483,7 @@ function validate425(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema496.properties, key0)) return validate425.errors = [ {
+    for (let key0 in data) if (!func3.call(schema496.properties, key0)) return validate425.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -66842,7 +66842,7 @@ function validate436(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs130 = errors;
-      for (let key8 in data) if (!func7.call(schema511.properties, key8)) return validate436.errors = [ {
+      for (let key8 in data) if (!func3.call(schema511.properties, key8)) return validate436.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -70715,7 +70715,7 @@ function validate232(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema248.properties, key0)) return validate232.errors = [ {
+      for (let key0 in data) if (!func3.call(schema248.properties, key0)) return validate232.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -73429,7 +73429,7 @@ function validate75(data, {instancePath: instancePath = "", parentData: parentDa
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema80.properties, key0)) return validate75.errors = [ {
+    for (let key0 in data) if (!func3.call(schema80.properties, key0)) return validate75.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -79166,7 +79166,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema597.properties, key0)) return validate489.errors = [ {
+    for (let key0 in data) if (!func3.call(schema597.properties, key0)) return validate489.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -82317,7 +82317,7 @@ function validate441(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema532.properties, key0)) return validate441.errors = [ {
+    for (let key0 in data) if (!func3.call(schema532.properties, key0)) return validate441.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -82886,7 +82886,7 @@ function validate442(data, {instancePath: instancePath = "", parentData: parentD
           } ], !1;
           {
             let _errs7 = 0;
-            for (let key1 in data1) if (!func7.call(schema532.properties, key1)) return validate442.errors = [ {
+            for (let key1 in data1) if (!func3.call(schema532.properties, key1)) return validate442.errors = [ {
               instancePath: instancePath + "/devices/" + i0,
               schemaPath: "#/$defs/OnvifDevice/additionalProperties",
               keyword: "additionalProperties",
@@ -83530,7 +83530,7 @@ function validate444(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema536.properties, key0)) return validate444.errors = [ {
+    for (let key0 in data) if (!func3.call(schema536.properties, key0)) return validate444.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -83869,7 +83869,7 @@ function validate445(data, {instancePath: instancePath = "", parentData: parentD
           } ], !1;
           {
             let _errs7 = 0;
-            for (let key1 in data1) if (!func7.call(schema536.properties, key1)) return validate445.errors = [ {
+            for (let key1 in data1) if (!func3.call(schema536.properties, key1)) return validate445.errors = [ {
               instancePath: instancePath + "/profiles/" + i0,
               schemaPath: "#/$defs/OnvifProfile/additionalProperties",
               keyword: "additionalProperties",
@@ -85500,7 +85500,7 @@ function validate422(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema490.properties, key0)) return validate422.errors = [ {
+    for (let key0 in data) if (!func3.call(schema490.properties, key0)) return validate422.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -86755,7 +86755,7 @@ function validate120(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema127.properties, key0) && !pattern20.test(key0)) return validate120.errors = [ {
+    for (let key0 in data) if (!func3.call(schema127.properties, key0) && !pattern20.test(key0)) return validate120.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -87587,7 +87587,7 @@ function validate121(data, {instancePath: instancePath = "", parentData: parentD
       let data1 = data.filter, _errs9 = errors;
       if (data1 && "object" == typeof data1 && !Array.isArray(data1)) {
         let _errs12 = errors;
-        for (let key0 in data1) if (!func7.call(schema127.properties, key0) && !pattern20.test(key0)) {
+        for (let key0 in data1) if (!func3.call(schema127.properties, key0) && !pattern20.test(key0)) {
           let err5 = {
             instancePath: instancePath + "/filter",
             schemaPath: "#/$defs/RecordingDeletionFilter/additionalProperties",
@@ -93217,7 +93217,7 @@ function validate362(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema419.properties, key0)) return validate362.errors = [ {
+      for (let key0 in data) if (!func3.call(schema419.properties, key0)) return validate362.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -93718,7 +93718,7 @@ function validate361(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema417.properties, key0)) return validate361.errors = [ {
+      for (let key0 in data) if (!func3.call(schema417.properties, key0)) return validate361.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -94648,7 +94648,7 @@ function validate358(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema414.properties, key0)) return validate358.errors = [ {
+    for (let key0 in data) if (!func3.call(schema414.properties, key0)) return validate358.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -95295,7 +95295,7 @@ function validate349(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema401.properties, key0)) return validate349.errors = [ {
+      for (let key0 in data) if (!func3.call(schema401.properties, key0)) return validate349.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -96621,7 +96621,7 @@ function validate328(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema357.properties, key0)) return validate328.errors = [ {
+      for (let key0 in data) if (!func3.call(schema357.properties, key0)) return validate328.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -98219,7 +98219,7 @@ function validate332(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs14 = errors;
-      for (let key0 in data) if (!func7.call(schema365.properties, key0)) return validate332.errors = [ {
+      for (let key0 in data) if (!func3.call(schema365.properties, key0)) return validate332.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -99552,7 +99552,7 @@ function validate344(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema398.properties, key0)) return validate344.errors = [ {
+      for (let key0 in data) if (!func3.call(schema398.properties, key0)) return validate344.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -100298,7 +100298,7 @@ function validate336(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs26 = errors;
-      for (let key0 in data) if (!func7.call(schema379.properties, key0)) return validate336.errors = [ {
+      for (let key0 in data) if (!func3.call(schema379.properties, key0)) return validate336.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -101151,7 +101151,7 @@ function validate334(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema373.properties, key0)) return validate334.errors = [ {
+      for (let key0 in data) if (!func3.call(schema373.properties, key0)) return validate334.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -103377,7 +103377,7 @@ function validate313(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema342.properties, key0)) return validate313.errors = [ {
+      for (let key0 in data) if (!func3.call(schema342.properties, key0)) return validate313.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -104057,7 +104057,7 @@ function validate313(data, {instancePath: instancePath = "", parentData: parentD
                                                                 } ], !1;
                                                                 {
                                                                   let _errs66 = errors;
-                                                                  for (let key1 in data28) if (!func7.call(schema341.properties, key1)) return validate313.errors = [ {
+                                                                  for (let key1 in data28) if (!func3.call(schema341.properties, key1)) return validate313.errors = [ {
                                                                     instancePath: instancePath + "/health",
                                                                     schemaPath: "#/$defs/StorageTargetHealth/additionalProperties",
                                                                     keyword: "additionalProperties",
@@ -104523,7 +104523,7 @@ function validate316(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema346.properties, key0)) return validate316.errors = [ {
+    for (let key0 in data) if (!func3.call(schema346.properties, key0)) return validate316.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -105048,7 +105048,7 @@ function validate312(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     {
       let _errs1 = errors;
-      for (let key0 in data) if (!func7.call(schema341.properties, key0)) return validate312.errors = [ {
+      for (let key0 in data) if (!func3.call(schema341.properties, key0)) return validate312.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/additionalProperties",
         keyword: "additionalProperties",
@@ -105481,7 +105481,7 @@ function validate317(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func7.call(schema347.properties, key0)) return validate317.errors = [ {
+    for (let key0 in data) if (!func3.call(schema347.properties, key0)) return validate317.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -106028,7 +106028,277 @@ validate314.evaluated = {
   dynamicItems: !1
 };
 
-var __contract_StreamCompatibilityList = validate29;
+var __contract_StreamCompatibilityList = validate29, schema35 = {
+  type: "object",
+  properties: {
+    camera_uuid: {
+      type: "string",
+      description: "Stable camera UUID. Older migrated rows may have an empty string; no instance identifiers are embedded in this document."
+    },
+    location_uuid: {
+      type: "string",
+      description: "Primary location UUID, or an empty string when unset."
+    },
+    name: {
+      type: "string",
+      description: "Current stream name; lookup is by name, not camera_uuid."
+    },
+    url: {
+      type: "string",
+      description: "Configured input URL. For readers without camera.configure, URL userinfo is stripped; unsupported URL formats may become an empty string. For configurators the legacy/custom form may remain, while ONVIF/separate-credential configurations still strip URL userinfo."
+    },
+    eptz_config: {
+      type: "string",
+      maxLength: 1023,
+      description: "Empty string disables browser dewarping; otherwise a serialized version-1 JSON document. It is a string on the wire, not an object."
+    },
+    codec: {
+      type: "string"
+    },
+    detection_model: {
+      type: "string"
+    },
+    detection_object_filter: {
+      type: "string"
+    },
+    detection_object_filter_list: {
+      type: "string"
+    },
+    onvif_profile: {
+      type: "string"
+    },
+    tags: {
+      type: "string"
+    },
+    motion_trigger_source: {
+      type: "string"
+    },
+    enabled: {
+      type: "boolean"
+    },
+    streaming_enabled: {
+      type: "boolean"
+    },
+    record: {
+      type: "boolean"
+    },
+    detection_based_recording: {
+      type: "boolean"
+    },
+    record_audio: {
+      type: "boolean"
+    },
+    audio_voice_enhancement: {
+      type: "boolean"
+    },
+    isOnvif: {
+      type: "boolean"
+    },
+    backchannel_enabled: {
+      type: "boolean"
+    },
+    ptz_enabled: {
+      type: "boolean"
+    },
+    ptz_has_home: {
+      type: "boolean"
+    },
+    record_on_schedule: {
+      type: "boolean"
+    },
+    detection_record_on_schedule: {
+      type: "boolean"
+    },
+    privacy_mode: {
+      type: "boolean"
+    },
+    has_sub_stream: {
+      type: "boolean"
+    },
+    go2rtc_hls_available: {
+      type: "boolean"
+    },
+    width: {
+      type: "integer",
+      description: "Detected metadata; zero is valid when unavailable."
+    },
+    height: {
+      type: "integer",
+      description: "Detected metadata; zero is valid when unavailable."
+    },
+    fps: {
+      type: "integer",
+      description: "Detected metadata; zero is valid when unavailable."
+    },
+    priority: {
+      type: "integer"
+    },
+    segment_duration: {
+      type: "integer"
+    },
+    detection_threshold: {
+      type: "integer",
+      description: "Integer percentage emitted from stored float confidence, including zero. The existing update handler does not clamp this to 0–100."
+    },
+    detection_interval: {
+      type: "integer"
+    },
+    pre_detection_buffer: {
+      type: "integer"
+    },
+    post_detection_buffer: {
+      type: "integer"
+    },
+    protocol: {
+      type: "integer",
+      description: "Stored transport code: 0 TCP, 1 UDP. Existing configuration paths may retain other numeric values."
+    },
+    retention_days: {
+      type: "integer",
+      description: "-1 inherits the global policy; 0 means unlimited; positive values are days. PUT validates the truncated integer to -1 through 365."
+    },
+    detection_retention_days: {
+      type: "integer",
+      description: "-1 inherits the global policy; 0 means unlimited; positive values are days. PUT validates the truncated integer to -1 through 365."
+    },
+    max_storage_mb: {
+      type: "integer",
+      description: "Storage quota in MB; zero means unlimited."
+    },
+    storage_priority: {
+      type: "integer"
+    },
+    ptz_max_x: {
+      type: "integer"
+    },
+    ptz_max_y: {
+      type: "integer"
+    },
+    ptz_max_z: {
+      type: "integer"
+    },
+    onvif_port: {
+      type: "integer",
+      description: "Zero requests automatic port detection."
+    },
+    tier_critical_multiplier: {
+      type: "number",
+      description: "Stored tier multiplier. Zero is preserved; no client default is inserted."
+    },
+    tier_important_multiplier: {
+      type: "number",
+      description: "Stored tier multiplier. Zero is preserved; no client default is inserted."
+    },
+    tier_ephemeral_multiplier: {
+      type: "number",
+      description: "Stored tier multiplier. Zero is preserved; no client default is inserted."
+    },
+    playback_transport: {
+      $ref: "#/$defs/PlaybackTransport"
+    },
+    recording_schedule: {
+      $ref: "#/$defs/WeeklySchedule"
+    },
+    detection_recording_schedule: {
+      $ref: "#/$defs/WeeklySchedule"
+    },
+    status: {
+      $ref: "#/$defs/StreamStatus"
+    },
+    error_message: {
+      type: "string",
+      description: "Present only when an Error state has a recorded reason."
+    },
+    observation_evidence_enabled: {
+      type: "boolean",
+      default: !1,
+      description: "INT_01 per-camera opt-in for observation evidence for integrations (contract section 13). Off by default. Requires a bird-capable object detector for bird integrations."
+    },
+    observation_labels: {
+      type: "string",
+      maxLength: 511,
+      default: "",
+      description: "Comma-separated detector labels eligible for observation evidence; empty means every object label. At most 16 labels, each 1..31 printable ASCII bytes after trimming surrounding whitespace; empty entries are rejected. Matching is ASCII case-insensitive on the original detector label (contract section 13)."
+    },
+    observation_max_age_days: {
+      type: "integer",
+      minimum: 1,
+      maximum: 90,
+      default: 7,
+      description: "Evidence media maximum age in days (contract section 13)."
+    },
+    observation_max_bytes: {
+      type: "integer",
+      minimum: 67108864,
+      maximum: 1099511627776,
+      default: 2147483648,
+      description: "Evidence media byte budget for this camera, 64 MiB..1 TiB (contract section 13)."
+    },
+    sight_health_enabled: {
+      type: "boolean",
+      default: !1,
+      description: "Per-camera sight-health opt-in (camera covered/defocused/moved/frozen detection). Off by default. Analysis is local to the process; no frames leave the camera or the server."
+    },
+    sight_health_config: {
+      type: [ "object", "null" ],
+      additionalProperties: !1,
+      properties: {
+        variance_min: {
+          type: "number",
+          minimum: 0
+        },
+        mad_covered_max: {
+          type: "number",
+          minimum: 0
+        },
+        moved_mad_min: {
+          type: "number",
+          minimum: 0
+        },
+        moved_pixel_fraction: {
+          type: "number",
+          minimum: 0
+        },
+        moved_pixel_delta: {
+          type: "number",
+          minimum: 0
+        },
+        laplacian_ratio: {
+          type: "number",
+          minimum: 0
+        },
+        laplacian_floor: {
+          type: "number",
+          minimum: 0
+        },
+        sample_interval_sec: {
+          type: "integer",
+          minimum: 1,
+          maximum: 60
+        },
+        cooldown_sec: {
+          type: "integer",
+          minimum: 0,
+          maximum: 86400
+        },
+        ptz_suppress_sec: {
+          type: "integer",
+          minimum: 5,
+          maximum: 120
+        },
+        confirm_count: {
+          type: "integer",
+          minimum: 1,
+          maximum: 10
+        }
+      },
+      description: "Per-camera sight-health overrides. Null clears stored overrides (built-in defaults apply). Unknown keys are rejected with 400; omitted keys keep their stored values (partial update merges). variance_min, mad_covered_max, moved_mad_min, moved_pixel_fraction, moved_pixel_delta, laplacian_ratio and laplacian_floor are the non-negative numeric thresholds consumed by the detection core; sample_interval_sec (1–60) limits sampling frequency, cooldown_sec (0–86400) limits repeated alerts, confirm_count (1–10) sets the consecutive bad sample count and ptz_suppress_sec (5–120) sets the quiet period after PTZ moves."
+    }
+  },
+  required: [ "camera_uuid", "location_uuid", "name", "url", "eptz_config", "codec", "detection_model", "detection_object_filter", "detection_object_filter_list", "onvif_profile", "tags", "motion_trigger_source", "enabled", "streaming_enabled", "record", "detection_based_recording", "record_audio", "audio_voice_enhancement", "isOnvif", "backchannel_enabled", "ptz_enabled", "ptz_has_home", "record_on_schedule", "detection_record_on_schedule", "privacy_mode", "has_sub_stream", "go2rtc_hls_available", "width", "height", "fps", "priority", "segment_duration", "detection_threshold", "detection_interval", "pre_detection_buffer", "post_detection_buffer", "protocol", "retention_days", "detection_retention_days", "max_storage_mb", "storage_priority", "ptz_max_x", "ptz_max_y", "ptz_max_z", "onvif_port", "tier_critical_multiplier", "tier_important_multiplier", "tier_ephemeral_multiplier", "playback_transport", "recording_schedule", "detection_recording_schedule", "status" ],
+  additionalProperties: !0,
+  description: "Fields shared by compatibility-list rows and full detail. Strings use empty values rather than null; additional fields are preserved for additive compatibility."
+};
 
 function validate24(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
   let evaluated0 = validate24.evaluated;
@@ -107302,35 +107572,382 @@ function validate24(data, {instancePath: instancePath = "", parentData: parentDa
                                                                                                                   }
                                                                                                                   var valid61 = 0 === _errs120;
                                                                                                                 } else valid61 = !0;
-                                                                                                                if (valid61 && void 0 !== data.observation_max_bytes) {
-                                                                                                                  let data58 = data.observation_max_bytes, _errs122 = 0;
-                                                                                                                  if ("number" != typeof data58 || data58 % 1 || isNaN(data58) || !isFinite(data58)) return validate24.errors = [ {
-                                                                                                                    instancePath: instancePath + "/observation_max_bytes",
-                                                                                                                    schemaPath: "#/properties/observation_max_bytes/type",
-                                                                                                                    keyword: "type",
-                                                                                                                    params: {
-                                                                                                                      type: "integer"
+                                                                                                                if (valid61) {
+                                                                                                                  if (void 0 !== data.observation_max_bytes) {
+                                                                                                                    let data58 = data.observation_max_bytes, _errs122 = 0;
+                                                                                                                    if ("number" != typeof data58 || data58 % 1 || isNaN(data58) || !isFinite(data58)) return validate24.errors = [ {
+                                                                                                                      instancePath: instancePath + "/observation_max_bytes",
+                                                                                                                      schemaPath: "#/properties/observation_max_bytes/type",
+                                                                                                                      keyword: "type",
+                                                                                                                      params: {
+                                                                                                                        type: "integer"
+                                                                                                                      }
+                                                                                                                    } ], !1;
+                                                                                                                    if (0 === _errs122 && "number" == typeof data58 && isFinite(data58)) {
+                                                                                                                      if (data58 > 1099511627776 || isNaN(data58)) return validate24.errors = [ {
+                                                                                                                        instancePath: instancePath + "/observation_max_bytes",
+                                                                                                                        schemaPath: "#/properties/observation_max_bytes/maximum",
+                                                                                                                        keyword: "maximum",
+                                                                                                                        params: {
+                                                                                                                          comparison: "<=",
+                                                                                                                          limit: 1099511627776
+                                                                                                                        }
+                                                                                                                      } ], !1;
+                                                                                                                      if (data58 < 67108864 || isNaN(data58)) return validate24.errors = [ {
+                                                                                                                        instancePath: instancePath + "/observation_max_bytes",
+                                                                                                                        schemaPath: "#/properties/observation_max_bytes/minimum",
+                                                                                                                        keyword: "minimum",
+                                                                                                                        params: {
+                                                                                                                          comparison: ">=",
+                                                                                                                          limit: 67108864
+                                                                                                                        }
+                                                                                                                      } ], !1;
                                                                                                                     }
-                                                                                                                  } ], !1;
-                                                                                                                  if (0 === _errs122 && "number" == typeof data58 && isFinite(data58)) {
-                                                                                                                    if (data58 > 1099511627776 || isNaN(data58)) return validate24.errors = [ {
-                                                                                                                      instancePath: instancePath + "/observation_max_bytes",
-                                                                                                                      schemaPath: "#/properties/observation_max_bytes/maximum",
-                                                                                                                      keyword: "maximum",
-                                                                                                                      params: {
-                                                                                                                        comparison: "<=",
-                                                                                                                        limit: 1099511627776
+                                                                                                                    var valid62 = 0 === _errs122;
+                                                                                                                  } else valid62 = !0;
+                                                                                                                  if (valid62) {
+                                                                                                                    if (void 0 !== data.sight_health_enabled) {
+                                                                                                                      let _errs124 = 0;
+                                                                                                                      if ("boolean" != typeof data.sight_health_enabled) return validate24.errors = [ {
+                                                                                                                        instancePath: instancePath + "/sight_health_enabled",
+                                                                                                                        schemaPath: "#/properties/sight_health_enabled/type",
+                                                                                                                        keyword: "type",
+                                                                                                                        params: {
+                                                                                                                          type: "boolean"
+                                                                                                                        }
+                                                                                                                      } ], !1;
+                                                                                                                      var valid63 = 0 === _errs124;
+                                                                                                                    } else valid63 = !0;
+                                                                                                                    if (valid63 && void 0 !== data.sight_health_config) {
+                                                                                                                      let data60 = data.sight_health_config, _errs126 = 0;
+                                                                                                                      if ((!data60 || "object" != typeof data60 || Array.isArray(data60)) && null !== data60) return validate24.errors = [ {
+                                                                                                                        instancePath: instancePath + "/sight_health_config",
+                                                                                                                        schemaPath: "#/properties/sight_health_config/type",
+                                                                                                                        keyword: "type",
+                                                                                                                        params: {
+                                                                                                                          type: schema35.properties.sight_health_config.type
+                                                                                                                        }
+                                                                                                                      } ], !1;
+                                                                                                                      if (0 === _errs126 && data60 && "object" == typeof data60 && !Array.isArray(data60)) {
+                                                                                                                        let _errs128 = 0;
+                                                                                                                        for (let key0 in data60) if (!func3.call(schema35.properties.sight_health_config.properties, key0)) return validate24.errors = [ {
+                                                                                                                          instancePath: instancePath + "/sight_health_config",
+                                                                                                                          schemaPath: "#/properties/sight_health_config/additionalProperties",
+                                                                                                                          keyword: "additionalProperties",
+                                                                                                                          params: {
+                                                                                                                            additionalProperty: key0
+                                                                                                                          }
+                                                                                                                        } ], !1;
+                                                                                                                        if (0 === _errs128) {
+                                                                                                                          if (void 0 !== data60.variance_min) {
+                                                                                                                            let data61 = data60.variance_min, _errs129 = 0;
+                                                                                                                            if (0 === _errs129) {
+                                                                                                                              if ("number" != typeof data61 || !isFinite(data61)) return validate24.errors = [ {
+                                                                                                                                instancePath: instancePath + "/sight_health_config/variance_min",
+                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/variance_min/type",
+                                                                                                                                keyword: "type",
+                                                                                                                                params: {
+                                                                                                                                  type: "number"
+                                                                                                                                }
+                                                                                                                              } ], !1;
+                                                                                                                              if (data61 < 0 || isNaN(data61)) return validate24.errors = [ {
+                                                                                                                                instancePath: instancePath + "/sight_health_config/variance_min",
+                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/variance_min/minimum",
+                                                                                                                                keyword: "minimum",
+                                                                                                                                params: {
+                                                                                                                                  comparison: ">=",
+                                                                                                                                  limit: 0
+                                                                                                                                }
+                                                                                                                              } ], !1;
+                                                                                                                            }
+                                                                                                                            var valid65 = 0 === _errs129;
+                                                                                                                          } else valid65 = !0;
+                                                                                                                          if (valid65) {
+                                                                                                                            if (void 0 !== data60.mad_covered_max) {
+                                                                                                                              let data62 = data60.mad_covered_max, _errs131 = 0;
+                                                                                                                              if (0 === _errs131) {
+                                                                                                                                if ("number" != typeof data62 || !isFinite(data62)) return validate24.errors = [ {
+                                                                                                                                  instancePath: instancePath + "/sight_health_config/mad_covered_max",
+                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/mad_covered_max/type",
+                                                                                                                                  keyword: "type",
+                                                                                                                                  params: {
+                                                                                                                                    type: "number"
+                                                                                                                                  }
+                                                                                                                                } ], !1;
+                                                                                                                                if (data62 < 0 || isNaN(data62)) return validate24.errors = [ {
+                                                                                                                                  instancePath: instancePath + "/sight_health_config/mad_covered_max",
+                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/mad_covered_max/minimum",
+                                                                                                                                  keyword: "minimum",
+                                                                                                                                  params: {
+                                                                                                                                    comparison: ">=",
+                                                                                                                                    limit: 0
+                                                                                                                                  }
+                                                                                                                                } ], !1;
+                                                                                                                              }
+                                                                                                                              var valid66 = 0 === _errs131;
+                                                                                                                            } else valid66 = !0;
+                                                                                                                            if (valid66) {
+                                                                                                                              if (void 0 !== data60.moved_mad_min) {
+                                                                                                                                let data63 = data60.moved_mad_min, _errs133 = 0;
+                                                                                                                                if (0 === _errs133) {
+                                                                                                                                  if ("number" != typeof data63 || !isFinite(data63)) return validate24.errors = [ {
+                                                                                                                                    instancePath: instancePath + "/sight_health_config/moved_mad_min",
+                                                                                                                                    schemaPath: "#/properties/sight_health_config/properties/moved_mad_min/type",
+                                                                                                                                    keyword: "type",
+                                                                                                                                    params: {
+                                                                                                                                      type: "number"
+                                                                                                                                    }
+                                                                                                                                  } ], !1;
+                                                                                                                                  if (data63 < 0 || isNaN(data63)) return validate24.errors = [ {
+                                                                                                                                    instancePath: instancePath + "/sight_health_config/moved_mad_min",
+                                                                                                                                    schemaPath: "#/properties/sight_health_config/properties/moved_mad_min/minimum",
+                                                                                                                                    keyword: "minimum",
+                                                                                                                                    params: {
+                                                                                                                                      comparison: ">=",
+                                                                                                                                      limit: 0
+                                                                                                                                    }
+                                                                                                                                  } ], !1;
+                                                                                                                                }
+                                                                                                                                var valid67 = 0 === _errs133;
+                                                                                                                              } else valid67 = !0;
+                                                                                                                              if (valid67) {
+                                                                                                                                if (void 0 !== data60.moved_pixel_fraction) {
+                                                                                                                                  let data64 = data60.moved_pixel_fraction, _errs135 = 0;
+                                                                                                                                  if (0 === _errs135) {
+                                                                                                                                    if ("number" != typeof data64 || !isFinite(data64)) return validate24.errors = [ {
+                                                                                                                                      instancePath: instancePath + "/sight_health_config/moved_pixel_fraction",
+                                                                                                                                      schemaPath: "#/properties/sight_health_config/properties/moved_pixel_fraction/type",
+                                                                                                                                      keyword: "type",
+                                                                                                                                      params: {
+                                                                                                                                        type: "number"
+                                                                                                                                      }
+                                                                                                                                    } ], !1;
+                                                                                                                                    if (data64 < 0 || isNaN(data64)) return validate24.errors = [ {
+                                                                                                                                      instancePath: instancePath + "/sight_health_config/moved_pixel_fraction",
+                                                                                                                                      schemaPath: "#/properties/sight_health_config/properties/moved_pixel_fraction/minimum",
+                                                                                                                                      keyword: "minimum",
+                                                                                                                                      params: {
+                                                                                                                                        comparison: ">=",
+                                                                                                                                        limit: 0
+                                                                                                                                      }
+                                                                                                                                    } ], !1;
+                                                                                                                                  }
+                                                                                                                                  var valid68 = 0 === _errs135;
+                                                                                                                                } else valid68 = !0;
+                                                                                                                                if (valid68) {
+                                                                                                                                  if (void 0 !== data60.moved_pixel_delta) {
+                                                                                                                                    let data65 = data60.moved_pixel_delta, _errs137 = 0;
+                                                                                                                                    if (0 === _errs137) {
+                                                                                                                                      if ("number" != typeof data65 || !isFinite(data65)) return validate24.errors = [ {
+                                                                                                                                        instancePath: instancePath + "/sight_health_config/moved_pixel_delta",
+                                                                                                                                        schemaPath: "#/properties/sight_health_config/properties/moved_pixel_delta/type",
+                                                                                                                                        keyword: "type",
+                                                                                                                                        params: {
+                                                                                                                                          type: "number"
+                                                                                                                                        }
+                                                                                                                                      } ], !1;
+                                                                                                                                      if (data65 < 0 || isNaN(data65)) return validate24.errors = [ {
+                                                                                                                                        instancePath: instancePath + "/sight_health_config/moved_pixel_delta",
+                                                                                                                                        schemaPath: "#/properties/sight_health_config/properties/moved_pixel_delta/minimum",
+                                                                                                                                        keyword: "minimum",
+                                                                                                                                        params: {
+                                                                                                                                          comparison: ">=",
+                                                                                                                                          limit: 0
+                                                                                                                                        }
+                                                                                                                                      } ], !1;
+                                                                                                                                    }
+                                                                                                                                    var valid69 = 0 === _errs137;
+                                                                                                                                  } else valid69 = !0;
+                                                                                                                                  if (valid69) {
+                                                                                                                                    if (void 0 !== data60.laplacian_ratio) {
+                                                                                                                                      let data66 = data60.laplacian_ratio, _errs139 = 0;
+                                                                                                                                      if (0 === _errs139) {
+                                                                                                                                        if ("number" != typeof data66 || !isFinite(data66)) return validate24.errors = [ {
+                                                                                                                                          instancePath: instancePath + "/sight_health_config/laplacian_ratio",
+                                                                                                                                          schemaPath: "#/properties/sight_health_config/properties/laplacian_ratio/type",
+                                                                                                                                          keyword: "type",
+                                                                                                                                          params: {
+                                                                                                                                            type: "number"
+                                                                                                                                          }
+                                                                                                                                        } ], !1;
+                                                                                                                                        if (data66 < 0 || isNaN(data66)) return validate24.errors = [ {
+                                                                                                                                          instancePath: instancePath + "/sight_health_config/laplacian_ratio",
+                                                                                                                                          schemaPath: "#/properties/sight_health_config/properties/laplacian_ratio/minimum",
+                                                                                                                                          keyword: "minimum",
+                                                                                                                                          params: {
+                                                                                                                                            comparison: ">=",
+                                                                                                                                            limit: 0
+                                                                                                                                          }
+                                                                                                                                        } ], !1;
+                                                                                                                                      }
+                                                                                                                                      var valid70 = 0 === _errs139;
+                                                                                                                                    } else valid70 = !0;
+                                                                                                                                    if (valid70) {
+                                                                                                                                      if (void 0 !== data60.laplacian_floor) {
+                                                                                                                                        let data67 = data60.laplacian_floor, _errs141 = 0;
+                                                                                                                                        if (0 === _errs141) {
+                                                                                                                                          if ("number" != typeof data67 || !isFinite(data67)) return validate24.errors = [ {
+                                                                                                                                            instancePath: instancePath + "/sight_health_config/laplacian_floor",
+                                                                                                                                            schemaPath: "#/properties/sight_health_config/properties/laplacian_floor/type",
+                                                                                                                                            keyword: "type",
+                                                                                                                                            params: {
+                                                                                                                                              type: "number"
+                                                                                                                                            }
+                                                                                                                                          } ], !1;
+                                                                                                                                          if (data67 < 0 || isNaN(data67)) return validate24.errors = [ {
+                                                                                                                                            instancePath: instancePath + "/sight_health_config/laplacian_floor",
+                                                                                                                                            schemaPath: "#/properties/sight_health_config/properties/laplacian_floor/minimum",
+                                                                                                                                            keyword: "minimum",
+                                                                                                                                            params: {
+                                                                                                                                              comparison: ">=",
+                                                                                                                                              limit: 0
+                                                                                                                                            }
+                                                                                                                                          } ], !1;
+                                                                                                                                        }
+                                                                                                                                        var valid71 = 0 === _errs141;
+                                                                                                                                      } else valid71 = !0;
+                                                                                                                                      if (valid71) {
+                                                                                                                                        if (void 0 !== data60.sample_interval_sec) {
+                                                                                                                                          let data68 = data60.sample_interval_sec, _errs143 = 0;
+                                                                                                                                          if ("number" != typeof data68 || data68 % 1 || isNaN(data68) || !isFinite(data68)) return validate24.errors = [ {
+                                                                                                                                            instancePath: instancePath + "/sight_health_config/sample_interval_sec",
+                                                                                                                                            schemaPath: "#/properties/sight_health_config/properties/sample_interval_sec/type",
+                                                                                                                                            keyword: "type",
+                                                                                                                                            params: {
+                                                                                                                                              type: "integer"
+                                                                                                                                            }
+                                                                                                                                          } ], !1;
+                                                                                                                                          if (0 === _errs143 && "number" == typeof data68 && isFinite(data68)) {
+                                                                                                                                            if (data68 > 60 || isNaN(data68)) return validate24.errors = [ {
+                                                                                                                                              instancePath: instancePath + "/sight_health_config/sample_interval_sec",
+                                                                                                                                              schemaPath: "#/properties/sight_health_config/properties/sample_interval_sec/maximum",
+                                                                                                                                              keyword: "maximum",
+                                                                                                                                              params: {
+                                                                                                                                                comparison: "<=",
+                                                                                                                                                limit: 60
+                                                                                                                                              }
+                                                                                                                                            } ], !1;
+                                                                                                                                            if (data68 < 1 || isNaN(data68)) return validate24.errors = [ {
+                                                                                                                                              instancePath: instancePath + "/sight_health_config/sample_interval_sec",
+                                                                                                                                              schemaPath: "#/properties/sight_health_config/properties/sample_interval_sec/minimum",
+                                                                                                                                              keyword: "minimum",
+                                                                                                                                              params: {
+                                                                                                                                                comparison: ">=",
+                                                                                                                                                limit: 1
+                                                                                                                                              }
+                                                                                                                                            } ], !1;
+                                                                                                                                          }
+                                                                                                                                          var valid72 = 0 === _errs143;
+                                                                                                                                        } else valid72 = !0;
+                                                                                                                                        if (valid72) {
+                                                                                                                                          if (void 0 !== data60.cooldown_sec) {
+                                                                                                                                            let data69 = data60.cooldown_sec, _errs145 = 0;
+                                                                                                                                            if ("number" != typeof data69 || data69 % 1 || isNaN(data69) || !isFinite(data69)) return validate24.errors = [ {
+                                                                                                                                              instancePath: instancePath + "/sight_health_config/cooldown_sec",
+                                                                                                                                              schemaPath: "#/properties/sight_health_config/properties/cooldown_sec/type",
+                                                                                                                                              keyword: "type",
+                                                                                                                                              params: {
+                                                                                                                                                type: "integer"
+                                                                                                                                              }
+                                                                                                                                            } ], !1;
+                                                                                                                                            if (0 === _errs145 && "number" == typeof data69 && isFinite(data69)) {
+                                                                                                                                              if (data69 > 86400 || isNaN(data69)) return validate24.errors = [ {
+                                                                                                                                                instancePath: instancePath + "/sight_health_config/cooldown_sec",
+                                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/cooldown_sec/maximum",
+                                                                                                                                                keyword: "maximum",
+                                                                                                                                                params: {
+                                                                                                                                                  comparison: "<=",
+                                                                                                                                                  limit: 86400
+                                                                                                                                                }
+                                                                                                                                              } ], !1;
+                                                                                                                                              if (data69 < 0 || isNaN(data69)) return validate24.errors = [ {
+                                                                                                                                                instancePath: instancePath + "/sight_health_config/cooldown_sec",
+                                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/cooldown_sec/minimum",
+                                                                                                                                                keyword: "minimum",
+                                                                                                                                                params: {
+                                                                                                                                                  comparison: ">=",
+                                                                                                                                                  limit: 0
+                                                                                                                                                }
+                                                                                                                                              } ], !1;
+                                                                                                                                            }
+                                                                                                                                            var valid73 = 0 === _errs145;
+                                                                                                                                          } else valid73 = !0;
+                                                                                                                                          if (valid73) {
+                                                                                                                                            if (void 0 !== data60.ptz_suppress_sec) {
+                                                                                                                                              let data70 = data60.ptz_suppress_sec, _errs147 = 0;
+                                                                                                                                              if ("number" != typeof data70 || data70 % 1 || isNaN(data70) || !isFinite(data70)) return validate24.errors = [ {
+                                                                                                                                                instancePath: instancePath + "/sight_health_config/ptz_suppress_sec",
+                                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/ptz_suppress_sec/type",
+                                                                                                                                                keyword: "type",
+                                                                                                                                                params: {
+                                                                                                                                                  type: "integer"
+                                                                                                                                                }
+                                                                                                                                              } ], !1;
+                                                                                                                                              if (0 === _errs147 && "number" == typeof data70 && isFinite(data70)) {
+                                                                                                                                                if (data70 > 120 || isNaN(data70)) return validate24.errors = [ {
+                                                                                                                                                  instancePath: instancePath + "/sight_health_config/ptz_suppress_sec",
+                                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/ptz_suppress_sec/maximum",
+                                                                                                                                                  keyword: "maximum",
+                                                                                                                                                  params: {
+                                                                                                                                                    comparison: "<=",
+                                                                                                                                                    limit: 120
+                                                                                                                                                  }
+                                                                                                                                                } ], !1;
+                                                                                                                                                if (data70 < 5 || isNaN(data70)) return validate24.errors = [ {
+                                                                                                                                                  instancePath: instancePath + "/sight_health_config/ptz_suppress_sec",
+                                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/ptz_suppress_sec/minimum",
+                                                                                                                                                  keyword: "minimum",
+                                                                                                                                                  params: {
+                                                                                                                                                    comparison: ">=",
+                                                                                                                                                    limit: 5
+                                                                                                                                                  }
+                                                                                                                                                } ], !1;
+                                                                                                                                              }
+                                                                                                                                              var valid74 = 0 === _errs147;
+                                                                                                                                            } else valid74 = !0;
+                                                                                                                                            if (valid74 && void 0 !== data60.confirm_count) {
+                                                                                                                                              let data71 = data60.confirm_count, _errs149 = 0;
+                                                                                                                                              if ("number" != typeof data71 || data71 % 1 || isNaN(data71) || !isFinite(data71)) return validate24.errors = [ {
+                                                                                                                                                instancePath: instancePath + "/sight_health_config/confirm_count",
+                                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/confirm_count/type",
+                                                                                                                                                keyword: "type",
+                                                                                                                                                params: {
+                                                                                                                                                  type: "integer"
+                                                                                                                                                }
+                                                                                                                                              } ], !1;
+                                                                                                                                              if (0 === _errs149 && "number" == typeof data71 && isFinite(data71)) {
+                                                                                                                                                if (data71 > 10 || isNaN(data71)) return validate24.errors = [ {
+                                                                                                                                                  instancePath: instancePath + "/sight_health_config/confirm_count",
+                                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/confirm_count/maximum",
+                                                                                                                                                  keyword: "maximum",
+                                                                                                                                                  params: {
+                                                                                                                                                    comparison: "<=",
+                                                                                                                                                    limit: 10
+                                                                                                                                                  }
+                                                                                                                                                } ], !1;
+                                                                                                                                                if (data71 < 1 || isNaN(data71)) return validate24.errors = [ {
+                                                                                                                                                  instancePath: instancePath + "/sight_health_config/confirm_count",
+                                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/confirm_count/minimum",
+                                                                                                                                                  keyword: "minimum",
+                                                                                                                                                  params: {
+                                                                                                                                                    comparison: ">=",
+                                                                                                                                                    limit: 1
+                                                                                                                                                  }
+                                                                                                                                                } ], !1;
+                                                                                                                                              }
+                                                                                                                                            }
+                                                                                                                                          }
+                                                                                                                                        }
+                                                                                                                                      }
+                                                                                                                                    }
+                                                                                                                                  }
+                                                                                                                                }
+                                                                                                                              }
+                                                                                                                            }
+                                                                                                                          }
+                                                                                                                        }
                                                                                                                       }
-                                                                                                                    } ], !1;
-                                                                                                                    if (data58 < 67108864 || isNaN(data58)) return validate24.errors = [ {
-                                                                                                                      instancePath: instancePath + "/observation_max_bytes",
-                                                                                                                      schemaPath: "#/properties/observation_max_bytes/minimum",
-                                                                                                                      keyword: "minimum",
-                                                                                                                      params: {
-                                                                                                                        comparison: ">=",
-                                                                                                                        limit: 67108864
-                                                                                                                      }
-                                                                                                                    } ], !1;
+                                                                                                                    }
                                                                                                                   }
                                                                                                                 }
                                                                                                               }
@@ -108163,6 +108780,65 @@ var __contract_StreamCreateRequest = validate453, schema544 = {
       minimum: 67108864,
       maximum: 1099511627776,
       description: "Evidence media byte budget; must be an integer 67108864 (64 MiB)..1099511627776 (1 TiB) (default 2 GiB). Requires camera.configure (all stream writes do). Null or a wrong type is rejected with 400; omission preserves the current value. Takes effect without a restart."
+    },
+    sight_health_enabled: {
+      type: "boolean",
+      description: "Per-camera sight-health opt-in (camera covered/defocused/moved/frozen detection). Off by default. Requires camera.configure (all stream writes do). Null or a wrong type is rejected with 400; omission preserves the current value. Takes effect on the next sampled frame; no restart required."
+    },
+    sight_health_config: {
+      type: [ "object", "null" ],
+      additionalProperties: !1,
+      properties: {
+        variance_min: {
+          type: "number",
+          minimum: 0
+        },
+        mad_covered_max: {
+          type: "number",
+          minimum: 0
+        },
+        moved_mad_min: {
+          type: "number",
+          minimum: 0
+        },
+        moved_pixel_fraction: {
+          type: "number",
+          minimum: 0
+        },
+        moved_pixel_delta: {
+          type: "number",
+          minimum: 0
+        },
+        laplacian_ratio: {
+          type: "number",
+          minimum: 0
+        },
+        laplacian_floor: {
+          type: "number",
+          minimum: 0
+        },
+        sample_interval_sec: {
+          type: "integer",
+          minimum: 1,
+          maximum: 60
+        },
+        cooldown_sec: {
+          type: "integer",
+          minimum: 0,
+          maximum: 86400
+        },
+        ptz_suppress_sec: {
+          type: "integer",
+          minimum: 5,
+          maximum: 120
+        },
+        confirm_count: {
+          type: "integer",
+          minimum: 1,
+          maximum: 10
+        }
+      },
+      description: "Per-camera sight-health overrides. Null clears stored overrides (built-in defaults apply). Unknown keys are rejected with 400; omitted keys keep their stored values (partial update merges). variance_min, mad_covered_max, moved_mad_min, moved_pixel_fraction, moved_pixel_delta, laplacian_ratio and laplacian_floor are the non-negative numeric thresholds consumed by the detection core; sample_interval_sec (1–60) limits sampling frequency, cooldown_sec (0–86400) limits repeated alerts, confirm_count (1–10) sets the consecutive bad sample count and ptz_suppress_sec (5–120) sets the quiet period after PTZ moves."
     }
   },
   required: [ "name", "url" ],
@@ -109205,35 +109881,382 @@ function validate453(data, {instancePath: instancePath = "", parentData: parentD
                                                                                                                   }
                                                                                                                   var valid64 = _errs130 === errors;
                                                                                                                 } else valid64 = !0;
-                                                                                                                if (valid64 && void 0 !== data.observation_max_bytes) {
-                                                                                                                  let data59 = data.observation_max_bytes, _errs132 = errors;
-                                                                                                                  if ("number" != typeof data59 || data59 % 1 || isNaN(data59) || !isFinite(data59)) return validate453.errors = [ {
-                                                                                                                    instancePath: instancePath + "/observation_max_bytes",
-                                                                                                                    schemaPath: "#/properties/observation_max_bytes/type",
-                                                                                                                    keyword: "type",
-                                                                                                                    params: {
-                                                                                                                      type: "integer"
+                                                                                                                if (valid64) {
+                                                                                                                  if (void 0 !== data.observation_max_bytes) {
+                                                                                                                    let data59 = data.observation_max_bytes, _errs132 = errors;
+                                                                                                                    if ("number" != typeof data59 || data59 % 1 || isNaN(data59) || !isFinite(data59)) return validate453.errors = [ {
+                                                                                                                      instancePath: instancePath + "/observation_max_bytes",
+                                                                                                                      schemaPath: "#/properties/observation_max_bytes/type",
+                                                                                                                      keyword: "type",
+                                                                                                                      params: {
+                                                                                                                        type: "integer"
+                                                                                                                      }
+                                                                                                                    } ], !1;
+                                                                                                                    if (errors === _errs132 && "number" == typeof data59 && isFinite(data59)) {
+                                                                                                                      if (data59 > 1099511627776 || isNaN(data59)) return validate453.errors = [ {
+                                                                                                                        instancePath: instancePath + "/observation_max_bytes",
+                                                                                                                        schemaPath: "#/properties/observation_max_bytes/maximum",
+                                                                                                                        keyword: "maximum",
+                                                                                                                        params: {
+                                                                                                                          comparison: "<=",
+                                                                                                                          limit: 1099511627776
+                                                                                                                        }
+                                                                                                                      } ], !1;
+                                                                                                                      if (data59 < 67108864 || isNaN(data59)) return validate453.errors = [ {
+                                                                                                                        instancePath: instancePath + "/observation_max_bytes",
+                                                                                                                        schemaPath: "#/properties/observation_max_bytes/minimum",
+                                                                                                                        keyword: "minimum",
+                                                                                                                        params: {
+                                                                                                                          comparison: ">=",
+                                                                                                                          limit: 67108864
+                                                                                                                        }
+                                                                                                                      } ], !1;
                                                                                                                     }
-                                                                                                                  } ], !1;
-                                                                                                                  if (errors === _errs132 && "number" == typeof data59 && isFinite(data59)) {
-                                                                                                                    if (data59 > 1099511627776 || isNaN(data59)) return validate453.errors = [ {
-                                                                                                                      instancePath: instancePath + "/observation_max_bytes",
-                                                                                                                      schemaPath: "#/properties/observation_max_bytes/maximum",
-                                                                                                                      keyword: "maximum",
-                                                                                                                      params: {
-                                                                                                                        comparison: "<=",
-                                                                                                                        limit: 1099511627776
+                                                                                                                    var valid65 = _errs132 === errors;
+                                                                                                                  } else valid65 = !0;
+                                                                                                                  if (valid65) {
+                                                                                                                    if (void 0 !== data.sight_health_enabled) {
+                                                                                                                      let _errs134 = errors;
+                                                                                                                      if ("boolean" != typeof data.sight_health_enabled) return validate453.errors = [ {
+                                                                                                                        instancePath: instancePath + "/sight_health_enabled",
+                                                                                                                        schemaPath: "#/properties/sight_health_enabled/type",
+                                                                                                                        keyword: "type",
+                                                                                                                        params: {
+                                                                                                                          type: "boolean"
+                                                                                                                        }
+                                                                                                                      } ], !1;
+                                                                                                                      var valid66 = _errs134 === errors;
+                                                                                                                    } else valid66 = !0;
+                                                                                                                    if (valid66 && void 0 !== data.sight_health_config) {
+                                                                                                                      let data61 = data.sight_health_config, _errs136 = errors;
+                                                                                                                      if ((!data61 || "object" != typeof data61 || Array.isArray(data61)) && null !== data61) return validate453.errors = [ {
+                                                                                                                        instancePath: instancePath + "/sight_health_config",
+                                                                                                                        schemaPath: "#/properties/sight_health_config/type",
+                                                                                                                        keyword: "type",
+                                                                                                                        params: {
+                                                                                                                          type: schema544.properties.sight_health_config.type
+                                                                                                                        }
+                                                                                                                      } ], !1;
+                                                                                                                      if (errors === _errs136 && data61 && "object" == typeof data61 && !Array.isArray(data61)) {
+                                                                                                                        let _errs138 = errors;
+                                                                                                                        for (let key0 in data61) if (!func3.call(schema544.properties.sight_health_config.properties, key0)) return validate453.errors = [ {
+                                                                                                                          instancePath: instancePath + "/sight_health_config",
+                                                                                                                          schemaPath: "#/properties/sight_health_config/additionalProperties",
+                                                                                                                          keyword: "additionalProperties",
+                                                                                                                          params: {
+                                                                                                                            additionalProperty: key0
+                                                                                                                          }
+                                                                                                                        } ], !1;
+                                                                                                                        if (_errs138 === errors) {
+                                                                                                                          if (void 0 !== data61.variance_min) {
+                                                                                                                            let data62 = data61.variance_min, _errs139 = errors;
+                                                                                                                            if (errors === _errs139) {
+                                                                                                                              if ("number" != typeof data62 || !isFinite(data62)) return validate453.errors = [ {
+                                                                                                                                instancePath: instancePath + "/sight_health_config/variance_min",
+                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/variance_min/type",
+                                                                                                                                keyword: "type",
+                                                                                                                                params: {
+                                                                                                                                  type: "number"
+                                                                                                                                }
+                                                                                                                              } ], !1;
+                                                                                                                              if (data62 < 0 || isNaN(data62)) return validate453.errors = [ {
+                                                                                                                                instancePath: instancePath + "/sight_health_config/variance_min",
+                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/variance_min/minimum",
+                                                                                                                                keyword: "minimum",
+                                                                                                                                params: {
+                                                                                                                                  comparison: ">=",
+                                                                                                                                  limit: 0
+                                                                                                                                }
+                                                                                                                              } ], !1;
+                                                                                                                            }
+                                                                                                                            var valid68 = _errs139 === errors;
+                                                                                                                          } else valid68 = !0;
+                                                                                                                          if (valid68) {
+                                                                                                                            if (void 0 !== data61.mad_covered_max) {
+                                                                                                                              let data63 = data61.mad_covered_max, _errs141 = errors;
+                                                                                                                              if (errors === _errs141) {
+                                                                                                                                if ("number" != typeof data63 || !isFinite(data63)) return validate453.errors = [ {
+                                                                                                                                  instancePath: instancePath + "/sight_health_config/mad_covered_max",
+                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/mad_covered_max/type",
+                                                                                                                                  keyword: "type",
+                                                                                                                                  params: {
+                                                                                                                                    type: "number"
+                                                                                                                                  }
+                                                                                                                                } ], !1;
+                                                                                                                                if (data63 < 0 || isNaN(data63)) return validate453.errors = [ {
+                                                                                                                                  instancePath: instancePath + "/sight_health_config/mad_covered_max",
+                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/mad_covered_max/minimum",
+                                                                                                                                  keyword: "minimum",
+                                                                                                                                  params: {
+                                                                                                                                    comparison: ">=",
+                                                                                                                                    limit: 0
+                                                                                                                                  }
+                                                                                                                                } ], !1;
+                                                                                                                              }
+                                                                                                                              var valid69 = _errs141 === errors;
+                                                                                                                            } else valid69 = !0;
+                                                                                                                            if (valid69) {
+                                                                                                                              if (void 0 !== data61.moved_mad_min) {
+                                                                                                                                let data64 = data61.moved_mad_min, _errs143 = errors;
+                                                                                                                                if (errors === _errs143) {
+                                                                                                                                  if ("number" != typeof data64 || !isFinite(data64)) return validate453.errors = [ {
+                                                                                                                                    instancePath: instancePath + "/sight_health_config/moved_mad_min",
+                                                                                                                                    schemaPath: "#/properties/sight_health_config/properties/moved_mad_min/type",
+                                                                                                                                    keyword: "type",
+                                                                                                                                    params: {
+                                                                                                                                      type: "number"
+                                                                                                                                    }
+                                                                                                                                  } ], !1;
+                                                                                                                                  if (data64 < 0 || isNaN(data64)) return validate453.errors = [ {
+                                                                                                                                    instancePath: instancePath + "/sight_health_config/moved_mad_min",
+                                                                                                                                    schemaPath: "#/properties/sight_health_config/properties/moved_mad_min/minimum",
+                                                                                                                                    keyword: "minimum",
+                                                                                                                                    params: {
+                                                                                                                                      comparison: ">=",
+                                                                                                                                      limit: 0
+                                                                                                                                    }
+                                                                                                                                  } ], !1;
+                                                                                                                                }
+                                                                                                                                var valid70 = _errs143 === errors;
+                                                                                                                              } else valid70 = !0;
+                                                                                                                              if (valid70) {
+                                                                                                                                if (void 0 !== data61.moved_pixel_fraction) {
+                                                                                                                                  let data65 = data61.moved_pixel_fraction, _errs145 = errors;
+                                                                                                                                  if (errors === _errs145) {
+                                                                                                                                    if ("number" != typeof data65 || !isFinite(data65)) return validate453.errors = [ {
+                                                                                                                                      instancePath: instancePath + "/sight_health_config/moved_pixel_fraction",
+                                                                                                                                      schemaPath: "#/properties/sight_health_config/properties/moved_pixel_fraction/type",
+                                                                                                                                      keyword: "type",
+                                                                                                                                      params: {
+                                                                                                                                        type: "number"
+                                                                                                                                      }
+                                                                                                                                    } ], !1;
+                                                                                                                                    if (data65 < 0 || isNaN(data65)) return validate453.errors = [ {
+                                                                                                                                      instancePath: instancePath + "/sight_health_config/moved_pixel_fraction",
+                                                                                                                                      schemaPath: "#/properties/sight_health_config/properties/moved_pixel_fraction/minimum",
+                                                                                                                                      keyword: "minimum",
+                                                                                                                                      params: {
+                                                                                                                                        comparison: ">=",
+                                                                                                                                        limit: 0
+                                                                                                                                      }
+                                                                                                                                    } ], !1;
+                                                                                                                                  }
+                                                                                                                                  var valid71 = _errs145 === errors;
+                                                                                                                                } else valid71 = !0;
+                                                                                                                                if (valid71) {
+                                                                                                                                  if (void 0 !== data61.moved_pixel_delta) {
+                                                                                                                                    let data66 = data61.moved_pixel_delta, _errs147 = errors;
+                                                                                                                                    if (errors === _errs147) {
+                                                                                                                                      if ("number" != typeof data66 || !isFinite(data66)) return validate453.errors = [ {
+                                                                                                                                        instancePath: instancePath + "/sight_health_config/moved_pixel_delta",
+                                                                                                                                        schemaPath: "#/properties/sight_health_config/properties/moved_pixel_delta/type",
+                                                                                                                                        keyword: "type",
+                                                                                                                                        params: {
+                                                                                                                                          type: "number"
+                                                                                                                                        }
+                                                                                                                                      } ], !1;
+                                                                                                                                      if (data66 < 0 || isNaN(data66)) return validate453.errors = [ {
+                                                                                                                                        instancePath: instancePath + "/sight_health_config/moved_pixel_delta",
+                                                                                                                                        schemaPath: "#/properties/sight_health_config/properties/moved_pixel_delta/minimum",
+                                                                                                                                        keyword: "minimum",
+                                                                                                                                        params: {
+                                                                                                                                          comparison: ">=",
+                                                                                                                                          limit: 0
+                                                                                                                                        }
+                                                                                                                                      } ], !1;
+                                                                                                                                    }
+                                                                                                                                    var valid72 = _errs147 === errors;
+                                                                                                                                  } else valid72 = !0;
+                                                                                                                                  if (valid72) {
+                                                                                                                                    if (void 0 !== data61.laplacian_ratio) {
+                                                                                                                                      let data67 = data61.laplacian_ratio, _errs149 = errors;
+                                                                                                                                      if (errors === _errs149) {
+                                                                                                                                        if ("number" != typeof data67 || !isFinite(data67)) return validate453.errors = [ {
+                                                                                                                                          instancePath: instancePath + "/sight_health_config/laplacian_ratio",
+                                                                                                                                          schemaPath: "#/properties/sight_health_config/properties/laplacian_ratio/type",
+                                                                                                                                          keyword: "type",
+                                                                                                                                          params: {
+                                                                                                                                            type: "number"
+                                                                                                                                          }
+                                                                                                                                        } ], !1;
+                                                                                                                                        if (data67 < 0 || isNaN(data67)) return validate453.errors = [ {
+                                                                                                                                          instancePath: instancePath + "/sight_health_config/laplacian_ratio",
+                                                                                                                                          schemaPath: "#/properties/sight_health_config/properties/laplacian_ratio/minimum",
+                                                                                                                                          keyword: "minimum",
+                                                                                                                                          params: {
+                                                                                                                                            comparison: ">=",
+                                                                                                                                            limit: 0
+                                                                                                                                          }
+                                                                                                                                        } ], !1;
+                                                                                                                                      }
+                                                                                                                                      var valid73 = _errs149 === errors;
+                                                                                                                                    } else valid73 = !0;
+                                                                                                                                    if (valid73) {
+                                                                                                                                      if (void 0 !== data61.laplacian_floor) {
+                                                                                                                                        let data68 = data61.laplacian_floor, _errs151 = errors;
+                                                                                                                                        if (errors === _errs151) {
+                                                                                                                                          if ("number" != typeof data68 || !isFinite(data68)) return validate453.errors = [ {
+                                                                                                                                            instancePath: instancePath + "/sight_health_config/laplacian_floor",
+                                                                                                                                            schemaPath: "#/properties/sight_health_config/properties/laplacian_floor/type",
+                                                                                                                                            keyword: "type",
+                                                                                                                                            params: {
+                                                                                                                                              type: "number"
+                                                                                                                                            }
+                                                                                                                                          } ], !1;
+                                                                                                                                          if (data68 < 0 || isNaN(data68)) return validate453.errors = [ {
+                                                                                                                                            instancePath: instancePath + "/sight_health_config/laplacian_floor",
+                                                                                                                                            schemaPath: "#/properties/sight_health_config/properties/laplacian_floor/minimum",
+                                                                                                                                            keyword: "minimum",
+                                                                                                                                            params: {
+                                                                                                                                              comparison: ">=",
+                                                                                                                                              limit: 0
+                                                                                                                                            }
+                                                                                                                                          } ], !1;
+                                                                                                                                        }
+                                                                                                                                        var valid74 = _errs151 === errors;
+                                                                                                                                      } else valid74 = !0;
+                                                                                                                                      if (valid74) {
+                                                                                                                                        if (void 0 !== data61.sample_interval_sec) {
+                                                                                                                                          let data69 = data61.sample_interval_sec, _errs153 = errors;
+                                                                                                                                          if ("number" != typeof data69 || data69 % 1 || isNaN(data69) || !isFinite(data69)) return validate453.errors = [ {
+                                                                                                                                            instancePath: instancePath + "/sight_health_config/sample_interval_sec",
+                                                                                                                                            schemaPath: "#/properties/sight_health_config/properties/sample_interval_sec/type",
+                                                                                                                                            keyword: "type",
+                                                                                                                                            params: {
+                                                                                                                                              type: "integer"
+                                                                                                                                            }
+                                                                                                                                          } ], !1;
+                                                                                                                                          if (errors === _errs153 && "number" == typeof data69 && isFinite(data69)) {
+                                                                                                                                            if (data69 > 60 || isNaN(data69)) return validate453.errors = [ {
+                                                                                                                                              instancePath: instancePath + "/sight_health_config/sample_interval_sec",
+                                                                                                                                              schemaPath: "#/properties/sight_health_config/properties/sample_interval_sec/maximum",
+                                                                                                                                              keyword: "maximum",
+                                                                                                                                              params: {
+                                                                                                                                                comparison: "<=",
+                                                                                                                                                limit: 60
+                                                                                                                                              }
+                                                                                                                                            } ], !1;
+                                                                                                                                            if (data69 < 1 || isNaN(data69)) return validate453.errors = [ {
+                                                                                                                                              instancePath: instancePath + "/sight_health_config/sample_interval_sec",
+                                                                                                                                              schemaPath: "#/properties/sight_health_config/properties/sample_interval_sec/minimum",
+                                                                                                                                              keyword: "minimum",
+                                                                                                                                              params: {
+                                                                                                                                                comparison: ">=",
+                                                                                                                                                limit: 1
+                                                                                                                                              }
+                                                                                                                                            } ], !1;
+                                                                                                                                          }
+                                                                                                                                          var valid75 = _errs153 === errors;
+                                                                                                                                        } else valid75 = !0;
+                                                                                                                                        if (valid75) {
+                                                                                                                                          if (void 0 !== data61.cooldown_sec) {
+                                                                                                                                            let data70 = data61.cooldown_sec, _errs155 = errors;
+                                                                                                                                            if ("number" != typeof data70 || data70 % 1 || isNaN(data70) || !isFinite(data70)) return validate453.errors = [ {
+                                                                                                                                              instancePath: instancePath + "/sight_health_config/cooldown_sec",
+                                                                                                                                              schemaPath: "#/properties/sight_health_config/properties/cooldown_sec/type",
+                                                                                                                                              keyword: "type",
+                                                                                                                                              params: {
+                                                                                                                                                type: "integer"
+                                                                                                                                              }
+                                                                                                                                            } ], !1;
+                                                                                                                                            if (errors === _errs155 && "number" == typeof data70 && isFinite(data70)) {
+                                                                                                                                              if (data70 > 86400 || isNaN(data70)) return validate453.errors = [ {
+                                                                                                                                                instancePath: instancePath + "/sight_health_config/cooldown_sec",
+                                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/cooldown_sec/maximum",
+                                                                                                                                                keyword: "maximum",
+                                                                                                                                                params: {
+                                                                                                                                                  comparison: "<=",
+                                                                                                                                                  limit: 86400
+                                                                                                                                                }
+                                                                                                                                              } ], !1;
+                                                                                                                                              if (data70 < 0 || isNaN(data70)) return validate453.errors = [ {
+                                                                                                                                                instancePath: instancePath + "/sight_health_config/cooldown_sec",
+                                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/cooldown_sec/minimum",
+                                                                                                                                                keyword: "minimum",
+                                                                                                                                                params: {
+                                                                                                                                                  comparison: ">=",
+                                                                                                                                                  limit: 0
+                                                                                                                                                }
+                                                                                                                                              } ], !1;
+                                                                                                                                            }
+                                                                                                                                            var valid76 = _errs155 === errors;
+                                                                                                                                          } else valid76 = !0;
+                                                                                                                                          if (valid76) {
+                                                                                                                                            if (void 0 !== data61.ptz_suppress_sec) {
+                                                                                                                                              let data71 = data61.ptz_suppress_sec, _errs157 = errors;
+                                                                                                                                              if ("number" != typeof data71 || data71 % 1 || isNaN(data71) || !isFinite(data71)) return validate453.errors = [ {
+                                                                                                                                                instancePath: instancePath + "/sight_health_config/ptz_suppress_sec",
+                                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/ptz_suppress_sec/type",
+                                                                                                                                                keyword: "type",
+                                                                                                                                                params: {
+                                                                                                                                                  type: "integer"
+                                                                                                                                                }
+                                                                                                                                              } ], !1;
+                                                                                                                                              if (errors === _errs157 && "number" == typeof data71 && isFinite(data71)) {
+                                                                                                                                                if (data71 > 120 || isNaN(data71)) return validate453.errors = [ {
+                                                                                                                                                  instancePath: instancePath + "/sight_health_config/ptz_suppress_sec",
+                                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/ptz_suppress_sec/maximum",
+                                                                                                                                                  keyword: "maximum",
+                                                                                                                                                  params: {
+                                                                                                                                                    comparison: "<=",
+                                                                                                                                                    limit: 120
+                                                                                                                                                  }
+                                                                                                                                                } ], !1;
+                                                                                                                                                if (data71 < 5 || isNaN(data71)) return validate453.errors = [ {
+                                                                                                                                                  instancePath: instancePath + "/sight_health_config/ptz_suppress_sec",
+                                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/ptz_suppress_sec/minimum",
+                                                                                                                                                  keyword: "minimum",
+                                                                                                                                                  params: {
+                                                                                                                                                    comparison: ">=",
+                                                                                                                                                    limit: 5
+                                                                                                                                                  }
+                                                                                                                                                } ], !1;
+                                                                                                                                              }
+                                                                                                                                              var valid77 = _errs157 === errors;
+                                                                                                                                            } else valid77 = !0;
+                                                                                                                                            if (valid77 && void 0 !== data61.confirm_count) {
+                                                                                                                                              let data72 = data61.confirm_count, _errs159 = errors;
+                                                                                                                                              if ("number" != typeof data72 || data72 % 1 || isNaN(data72) || !isFinite(data72)) return validate453.errors = [ {
+                                                                                                                                                instancePath: instancePath + "/sight_health_config/confirm_count",
+                                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/confirm_count/type",
+                                                                                                                                                keyword: "type",
+                                                                                                                                                params: {
+                                                                                                                                                  type: "integer"
+                                                                                                                                                }
+                                                                                                                                              } ], !1;
+                                                                                                                                              if (errors === _errs159 && "number" == typeof data72 && isFinite(data72)) {
+                                                                                                                                                if (data72 > 10 || isNaN(data72)) return validate453.errors = [ {
+                                                                                                                                                  instancePath: instancePath + "/sight_health_config/confirm_count",
+                                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/confirm_count/maximum",
+                                                                                                                                                  keyword: "maximum",
+                                                                                                                                                  params: {
+                                                                                                                                                    comparison: "<=",
+                                                                                                                                                    limit: 10
+                                                                                                                                                  }
+                                                                                                                                                } ], !1;
+                                                                                                                                                if (data72 < 1 || isNaN(data72)) return validate453.errors = [ {
+                                                                                                                                                  instancePath: instancePath + "/sight_health_config/confirm_count",
+                                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/confirm_count/minimum",
+                                                                                                                                                  keyword: "minimum",
+                                                                                                                                                  params: {
+                                                                                                                                                    comparison: ">=",
+                                                                                                                                                    limit: 1
+                                                                                                                                                  }
+                                                                                                                                                } ], !1;
+                                                                                                                                              }
+                                                                                                                                            }
+                                                                                                                                          }
+                                                                                                                                        }
+                                                                                                                                      }
+                                                                                                                                    }
+                                                                                                                                  }
+                                                                                                                                }
+                                                                                                                              }
+                                                                                                                            }
+                                                                                                                          }
+                                                                                                                        }
                                                                                                                       }
-                                                                                                                    } ], !1;
-                                                                                                                    if (data59 < 67108864 || isNaN(data59)) return validate453.errors = [ {
-                                                                                                                      instancePath: instancePath + "/observation_max_bytes",
-                                                                                                                      schemaPath: "#/properties/observation_max_bytes/minimum",
-                                                                                                                      keyword: "minimum",
-                                                                                                                      params: {
-                                                                                                                        comparison: ">=",
-                                                                                                                        limit: 67108864
-                                                                                                                      }
-                                                                                                                    } ], !1;
+                                                                                                                    }
                                                                                                                   }
                                                                                                                 }
                                                                                                               }
@@ -114293,6 +115316,65 @@ var __contract_StreamUpdateRequest = validate63, schema60 = {
       minimum: 67108864,
       maximum: 1099511627776,
       description: "Evidence media byte budget; must be an integer 67108864 (64 MiB)..1099511627776 (1 TiB) (default 2 GiB). Requires camera.configure (all stream writes do). Null or a wrong type is rejected with 400; omission preserves the current value. Takes effect without a restart."
+    },
+    sight_health_enabled: {
+      type: "boolean",
+      description: "Per-camera sight-health opt-in (camera covered/defocused/moved/frozen detection). Off by default. Requires camera.configure (all stream writes do). Null or a wrong type is rejected with 400; omission preserves the current value. Takes effect on the next sampled frame; no restart required."
+    },
+    sight_health_config: {
+      type: [ "object", "null" ],
+      additionalProperties: !1,
+      properties: {
+        variance_min: {
+          type: "number",
+          minimum: 0
+        },
+        mad_covered_max: {
+          type: "number",
+          minimum: 0
+        },
+        moved_mad_min: {
+          type: "number",
+          minimum: 0
+        },
+        moved_pixel_fraction: {
+          type: "number",
+          minimum: 0
+        },
+        moved_pixel_delta: {
+          type: "number",
+          minimum: 0
+        },
+        laplacian_ratio: {
+          type: "number",
+          minimum: 0
+        },
+        laplacian_floor: {
+          type: "number",
+          minimum: 0
+        },
+        sample_interval_sec: {
+          type: "integer",
+          minimum: 1,
+          maximum: 60
+        },
+        cooldown_sec: {
+          type: "integer",
+          minimum: 0,
+          maximum: 86400
+        },
+        ptz_suppress_sec: {
+          type: "integer",
+          minimum: 5,
+          maximum: 120
+        },
+        confirm_count: {
+          type: "integer",
+          minimum: 1,
+          maximum: 10
+        }
+      },
+      description: "Per-camera sight-health overrides. Null clears stored overrides (built-in defaults apply). Unknown keys are rejected with 400; omitted keys keep their stored values (partial update merges). variance_min, mad_covered_max, moved_mad_min, moved_pixel_fraction, moved_pixel_delta, laplacian_ratio and laplacian_floor are the non-negative numeric thresholds consumed by the detection core; sample_interval_sec (1–60) limits sampling frequency, cooldown_sec (0–86400) limits repeated alerts, confirm_count (1–10) sets the consecutive bad sample count and ptz_suppress_sec (5–120) sets the quiet period after PTZ moves."
     }
   },
   required: [],
@@ -115284,35 +116366,382 @@ function validate61(data, {instancePath: instancePath = "", parentData: parentDa
                                                                                                                   }
                                                                                                                   var valid64 = _errs130 === errors;
                                                                                                                 } else valid64 = !0;
-                                                                                                                if (valid64 && void 0 !== data.observation_max_bytes) {
-                                                                                                                  let data59 = data.observation_max_bytes, _errs132 = errors;
-                                                                                                                  if ("number" != typeof data59 || data59 % 1 || isNaN(data59) || !isFinite(data59)) return validate61.errors = [ {
-                                                                                                                    instancePath: instancePath + "/observation_max_bytes",
-                                                                                                                    schemaPath: "#/properties/observation_max_bytes/type",
-                                                                                                                    keyword: "type",
-                                                                                                                    params: {
-                                                                                                                      type: "integer"
+                                                                                                                if (valid64) {
+                                                                                                                  if (void 0 !== data.observation_max_bytes) {
+                                                                                                                    let data59 = data.observation_max_bytes, _errs132 = errors;
+                                                                                                                    if ("number" != typeof data59 || data59 % 1 || isNaN(data59) || !isFinite(data59)) return validate61.errors = [ {
+                                                                                                                      instancePath: instancePath + "/observation_max_bytes",
+                                                                                                                      schemaPath: "#/properties/observation_max_bytes/type",
+                                                                                                                      keyword: "type",
+                                                                                                                      params: {
+                                                                                                                        type: "integer"
+                                                                                                                      }
+                                                                                                                    } ], !1;
+                                                                                                                    if (errors === _errs132 && "number" == typeof data59 && isFinite(data59)) {
+                                                                                                                      if (data59 > 1099511627776 || isNaN(data59)) return validate61.errors = [ {
+                                                                                                                        instancePath: instancePath + "/observation_max_bytes",
+                                                                                                                        schemaPath: "#/properties/observation_max_bytes/maximum",
+                                                                                                                        keyword: "maximum",
+                                                                                                                        params: {
+                                                                                                                          comparison: "<=",
+                                                                                                                          limit: 1099511627776
+                                                                                                                        }
+                                                                                                                      } ], !1;
+                                                                                                                      if (data59 < 67108864 || isNaN(data59)) return validate61.errors = [ {
+                                                                                                                        instancePath: instancePath + "/observation_max_bytes",
+                                                                                                                        schemaPath: "#/properties/observation_max_bytes/minimum",
+                                                                                                                        keyword: "minimum",
+                                                                                                                        params: {
+                                                                                                                          comparison: ">=",
+                                                                                                                          limit: 67108864
+                                                                                                                        }
+                                                                                                                      } ], !1;
                                                                                                                     }
-                                                                                                                  } ], !1;
-                                                                                                                  if (errors === _errs132 && "number" == typeof data59 && isFinite(data59)) {
-                                                                                                                    if (data59 > 1099511627776 || isNaN(data59)) return validate61.errors = [ {
-                                                                                                                      instancePath: instancePath + "/observation_max_bytes",
-                                                                                                                      schemaPath: "#/properties/observation_max_bytes/maximum",
-                                                                                                                      keyword: "maximum",
-                                                                                                                      params: {
-                                                                                                                        comparison: "<=",
-                                                                                                                        limit: 1099511627776
+                                                                                                                    var valid65 = _errs132 === errors;
+                                                                                                                  } else valid65 = !0;
+                                                                                                                  if (valid65) {
+                                                                                                                    if (void 0 !== data.sight_health_enabled) {
+                                                                                                                      let _errs134 = errors;
+                                                                                                                      if ("boolean" != typeof data.sight_health_enabled) return validate61.errors = [ {
+                                                                                                                        instancePath: instancePath + "/sight_health_enabled",
+                                                                                                                        schemaPath: "#/properties/sight_health_enabled/type",
+                                                                                                                        keyword: "type",
+                                                                                                                        params: {
+                                                                                                                          type: "boolean"
+                                                                                                                        }
+                                                                                                                      } ], !1;
+                                                                                                                      var valid66 = _errs134 === errors;
+                                                                                                                    } else valid66 = !0;
+                                                                                                                    if (valid66 && void 0 !== data.sight_health_config) {
+                                                                                                                      let data61 = data.sight_health_config, _errs136 = errors;
+                                                                                                                      if ((!data61 || "object" != typeof data61 || Array.isArray(data61)) && null !== data61) return validate61.errors = [ {
+                                                                                                                        instancePath: instancePath + "/sight_health_config",
+                                                                                                                        schemaPath: "#/properties/sight_health_config/type",
+                                                                                                                        keyword: "type",
+                                                                                                                        params: {
+                                                                                                                          type: schema60.properties.sight_health_config.type
+                                                                                                                        }
+                                                                                                                      } ], !1;
+                                                                                                                      if (errors === _errs136 && data61 && "object" == typeof data61 && !Array.isArray(data61)) {
+                                                                                                                        let _errs138 = errors;
+                                                                                                                        for (let key0 in data61) if (!func3.call(schema60.properties.sight_health_config.properties, key0)) return validate61.errors = [ {
+                                                                                                                          instancePath: instancePath + "/sight_health_config",
+                                                                                                                          schemaPath: "#/properties/sight_health_config/additionalProperties",
+                                                                                                                          keyword: "additionalProperties",
+                                                                                                                          params: {
+                                                                                                                            additionalProperty: key0
+                                                                                                                          }
+                                                                                                                        } ], !1;
+                                                                                                                        if (_errs138 === errors) {
+                                                                                                                          if (void 0 !== data61.variance_min) {
+                                                                                                                            let data62 = data61.variance_min, _errs139 = errors;
+                                                                                                                            if (errors === _errs139) {
+                                                                                                                              if ("number" != typeof data62 || !isFinite(data62)) return validate61.errors = [ {
+                                                                                                                                instancePath: instancePath + "/sight_health_config/variance_min",
+                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/variance_min/type",
+                                                                                                                                keyword: "type",
+                                                                                                                                params: {
+                                                                                                                                  type: "number"
+                                                                                                                                }
+                                                                                                                              } ], !1;
+                                                                                                                              if (data62 < 0 || isNaN(data62)) return validate61.errors = [ {
+                                                                                                                                instancePath: instancePath + "/sight_health_config/variance_min",
+                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/variance_min/minimum",
+                                                                                                                                keyword: "minimum",
+                                                                                                                                params: {
+                                                                                                                                  comparison: ">=",
+                                                                                                                                  limit: 0
+                                                                                                                                }
+                                                                                                                              } ], !1;
+                                                                                                                            }
+                                                                                                                            var valid68 = _errs139 === errors;
+                                                                                                                          } else valid68 = !0;
+                                                                                                                          if (valid68) {
+                                                                                                                            if (void 0 !== data61.mad_covered_max) {
+                                                                                                                              let data63 = data61.mad_covered_max, _errs141 = errors;
+                                                                                                                              if (errors === _errs141) {
+                                                                                                                                if ("number" != typeof data63 || !isFinite(data63)) return validate61.errors = [ {
+                                                                                                                                  instancePath: instancePath + "/sight_health_config/mad_covered_max",
+                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/mad_covered_max/type",
+                                                                                                                                  keyword: "type",
+                                                                                                                                  params: {
+                                                                                                                                    type: "number"
+                                                                                                                                  }
+                                                                                                                                } ], !1;
+                                                                                                                                if (data63 < 0 || isNaN(data63)) return validate61.errors = [ {
+                                                                                                                                  instancePath: instancePath + "/sight_health_config/mad_covered_max",
+                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/mad_covered_max/minimum",
+                                                                                                                                  keyword: "minimum",
+                                                                                                                                  params: {
+                                                                                                                                    comparison: ">=",
+                                                                                                                                    limit: 0
+                                                                                                                                  }
+                                                                                                                                } ], !1;
+                                                                                                                              }
+                                                                                                                              var valid69 = _errs141 === errors;
+                                                                                                                            } else valid69 = !0;
+                                                                                                                            if (valid69) {
+                                                                                                                              if (void 0 !== data61.moved_mad_min) {
+                                                                                                                                let data64 = data61.moved_mad_min, _errs143 = errors;
+                                                                                                                                if (errors === _errs143) {
+                                                                                                                                  if ("number" != typeof data64 || !isFinite(data64)) return validate61.errors = [ {
+                                                                                                                                    instancePath: instancePath + "/sight_health_config/moved_mad_min",
+                                                                                                                                    schemaPath: "#/properties/sight_health_config/properties/moved_mad_min/type",
+                                                                                                                                    keyword: "type",
+                                                                                                                                    params: {
+                                                                                                                                      type: "number"
+                                                                                                                                    }
+                                                                                                                                  } ], !1;
+                                                                                                                                  if (data64 < 0 || isNaN(data64)) return validate61.errors = [ {
+                                                                                                                                    instancePath: instancePath + "/sight_health_config/moved_mad_min",
+                                                                                                                                    schemaPath: "#/properties/sight_health_config/properties/moved_mad_min/minimum",
+                                                                                                                                    keyword: "minimum",
+                                                                                                                                    params: {
+                                                                                                                                      comparison: ">=",
+                                                                                                                                      limit: 0
+                                                                                                                                    }
+                                                                                                                                  } ], !1;
+                                                                                                                                }
+                                                                                                                                var valid70 = _errs143 === errors;
+                                                                                                                              } else valid70 = !0;
+                                                                                                                              if (valid70) {
+                                                                                                                                if (void 0 !== data61.moved_pixel_fraction) {
+                                                                                                                                  let data65 = data61.moved_pixel_fraction, _errs145 = errors;
+                                                                                                                                  if (errors === _errs145) {
+                                                                                                                                    if ("number" != typeof data65 || !isFinite(data65)) return validate61.errors = [ {
+                                                                                                                                      instancePath: instancePath + "/sight_health_config/moved_pixel_fraction",
+                                                                                                                                      schemaPath: "#/properties/sight_health_config/properties/moved_pixel_fraction/type",
+                                                                                                                                      keyword: "type",
+                                                                                                                                      params: {
+                                                                                                                                        type: "number"
+                                                                                                                                      }
+                                                                                                                                    } ], !1;
+                                                                                                                                    if (data65 < 0 || isNaN(data65)) return validate61.errors = [ {
+                                                                                                                                      instancePath: instancePath + "/sight_health_config/moved_pixel_fraction",
+                                                                                                                                      schemaPath: "#/properties/sight_health_config/properties/moved_pixel_fraction/minimum",
+                                                                                                                                      keyword: "minimum",
+                                                                                                                                      params: {
+                                                                                                                                        comparison: ">=",
+                                                                                                                                        limit: 0
+                                                                                                                                      }
+                                                                                                                                    } ], !1;
+                                                                                                                                  }
+                                                                                                                                  var valid71 = _errs145 === errors;
+                                                                                                                                } else valid71 = !0;
+                                                                                                                                if (valid71) {
+                                                                                                                                  if (void 0 !== data61.moved_pixel_delta) {
+                                                                                                                                    let data66 = data61.moved_pixel_delta, _errs147 = errors;
+                                                                                                                                    if (errors === _errs147) {
+                                                                                                                                      if ("number" != typeof data66 || !isFinite(data66)) return validate61.errors = [ {
+                                                                                                                                        instancePath: instancePath + "/sight_health_config/moved_pixel_delta",
+                                                                                                                                        schemaPath: "#/properties/sight_health_config/properties/moved_pixel_delta/type",
+                                                                                                                                        keyword: "type",
+                                                                                                                                        params: {
+                                                                                                                                          type: "number"
+                                                                                                                                        }
+                                                                                                                                      } ], !1;
+                                                                                                                                      if (data66 < 0 || isNaN(data66)) return validate61.errors = [ {
+                                                                                                                                        instancePath: instancePath + "/sight_health_config/moved_pixel_delta",
+                                                                                                                                        schemaPath: "#/properties/sight_health_config/properties/moved_pixel_delta/minimum",
+                                                                                                                                        keyword: "minimum",
+                                                                                                                                        params: {
+                                                                                                                                          comparison: ">=",
+                                                                                                                                          limit: 0
+                                                                                                                                        }
+                                                                                                                                      } ], !1;
+                                                                                                                                    }
+                                                                                                                                    var valid72 = _errs147 === errors;
+                                                                                                                                  } else valid72 = !0;
+                                                                                                                                  if (valid72) {
+                                                                                                                                    if (void 0 !== data61.laplacian_ratio) {
+                                                                                                                                      let data67 = data61.laplacian_ratio, _errs149 = errors;
+                                                                                                                                      if (errors === _errs149) {
+                                                                                                                                        if ("number" != typeof data67 || !isFinite(data67)) return validate61.errors = [ {
+                                                                                                                                          instancePath: instancePath + "/sight_health_config/laplacian_ratio",
+                                                                                                                                          schemaPath: "#/properties/sight_health_config/properties/laplacian_ratio/type",
+                                                                                                                                          keyword: "type",
+                                                                                                                                          params: {
+                                                                                                                                            type: "number"
+                                                                                                                                          }
+                                                                                                                                        } ], !1;
+                                                                                                                                        if (data67 < 0 || isNaN(data67)) return validate61.errors = [ {
+                                                                                                                                          instancePath: instancePath + "/sight_health_config/laplacian_ratio",
+                                                                                                                                          schemaPath: "#/properties/sight_health_config/properties/laplacian_ratio/minimum",
+                                                                                                                                          keyword: "minimum",
+                                                                                                                                          params: {
+                                                                                                                                            comparison: ">=",
+                                                                                                                                            limit: 0
+                                                                                                                                          }
+                                                                                                                                        } ], !1;
+                                                                                                                                      }
+                                                                                                                                      var valid73 = _errs149 === errors;
+                                                                                                                                    } else valid73 = !0;
+                                                                                                                                    if (valid73) {
+                                                                                                                                      if (void 0 !== data61.laplacian_floor) {
+                                                                                                                                        let data68 = data61.laplacian_floor, _errs151 = errors;
+                                                                                                                                        if (errors === _errs151) {
+                                                                                                                                          if ("number" != typeof data68 || !isFinite(data68)) return validate61.errors = [ {
+                                                                                                                                            instancePath: instancePath + "/sight_health_config/laplacian_floor",
+                                                                                                                                            schemaPath: "#/properties/sight_health_config/properties/laplacian_floor/type",
+                                                                                                                                            keyword: "type",
+                                                                                                                                            params: {
+                                                                                                                                              type: "number"
+                                                                                                                                            }
+                                                                                                                                          } ], !1;
+                                                                                                                                          if (data68 < 0 || isNaN(data68)) return validate61.errors = [ {
+                                                                                                                                            instancePath: instancePath + "/sight_health_config/laplacian_floor",
+                                                                                                                                            schemaPath: "#/properties/sight_health_config/properties/laplacian_floor/minimum",
+                                                                                                                                            keyword: "minimum",
+                                                                                                                                            params: {
+                                                                                                                                              comparison: ">=",
+                                                                                                                                              limit: 0
+                                                                                                                                            }
+                                                                                                                                          } ], !1;
+                                                                                                                                        }
+                                                                                                                                        var valid74 = _errs151 === errors;
+                                                                                                                                      } else valid74 = !0;
+                                                                                                                                      if (valid74) {
+                                                                                                                                        if (void 0 !== data61.sample_interval_sec) {
+                                                                                                                                          let data69 = data61.sample_interval_sec, _errs153 = errors;
+                                                                                                                                          if ("number" != typeof data69 || data69 % 1 || isNaN(data69) || !isFinite(data69)) return validate61.errors = [ {
+                                                                                                                                            instancePath: instancePath + "/sight_health_config/sample_interval_sec",
+                                                                                                                                            schemaPath: "#/properties/sight_health_config/properties/sample_interval_sec/type",
+                                                                                                                                            keyword: "type",
+                                                                                                                                            params: {
+                                                                                                                                              type: "integer"
+                                                                                                                                            }
+                                                                                                                                          } ], !1;
+                                                                                                                                          if (errors === _errs153 && "number" == typeof data69 && isFinite(data69)) {
+                                                                                                                                            if (data69 > 60 || isNaN(data69)) return validate61.errors = [ {
+                                                                                                                                              instancePath: instancePath + "/sight_health_config/sample_interval_sec",
+                                                                                                                                              schemaPath: "#/properties/sight_health_config/properties/sample_interval_sec/maximum",
+                                                                                                                                              keyword: "maximum",
+                                                                                                                                              params: {
+                                                                                                                                                comparison: "<=",
+                                                                                                                                                limit: 60
+                                                                                                                                              }
+                                                                                                                                            } ], !1;
+                                                                                                                                            if (data69 < 1 || isNaN(data69)) return validate61.errors = [ {
+                                                                                                                                              instancePath: instancePath + "/sight_health_config/sample_interval_sec",
+                                                                                                                                              schemaPath: "#/properties/sight_health_config/properties/sample_interval_sec/minimum",
+                                                                                                                                              keyword: "minimum",
+                                                                                                                                              params: {
+                                                                                                                                                comparison: ">=",
+                                                                                                                                                limit: 1
+                                                                                                                                              }
+                                                                                                                                            } ], !1;
+                                                                                                                                          }
+                                                                                                                                          var valid75 = _errs153 === errors;
+                                                                                                                                        } else valid75 = !0;
+                                                                                                                                        if (valid75) {
+                                                                                                                                          if (void 0 !== data61.cooldown_sec) {
+                                                                                                                                            let data70 = data61.cooldown_sec, _errs155 = errors;
+                                                                                                                                            if ("number" != typeof data70 || data70 % 1 || isNaN(data70) || !isFinite(data70)) return validate61.errors = [ {
+                                                                                                                                              instancePath: instancePath + "/sight_health_config/cooldown_sec",
+                                                                                                                                              schemaPath: "#/properties/sight_health_config/properties/cooldown_sec/type",
+                                                                                                                                              keyword: "type",
+                                                                                                                                              params: {
+                                                                                                                                                type: "integer"
+                                                                                                                                              }
+                                                                                                                                            } ], !1;
+                                                                                                                                            if (errors === _errs155 && "number" == typeof data70 && isFinite(data70)) {
+                                                                                                                                              if (data70 > 86400 || isNaN(data70)) return validate61.errors = [ {
+                                                                                                                                                instancePath: instancePath + "/sight_health_config/cooldown_sec",
+                                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/cooldown_sec/maximum",
+                                                                                                                                                keyword: "maximum",
+                                                                                                                                                params: {
+                                                                                                                                                  comparison: "<=",
+                                                                                                                                                  limit: 86400
+                                                                                                                                                }
+                                                                                                                                              } ], !1;
+                                                                                                                                              if (data70 < 0 || isNaN(data70)) return validate61.errors = [ {
+                                                                                                                                                instancePath: instancePath + "/sight_health_config/cooldown_sec",
+                                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/cooldown_sec/minimum",
+                                                                                                                                                keyword: "minimum",
+                                                                                                                                                params: {
+                                                                                                                                                  comparison: ">=",
+                                                                                                                                                  limit: 0
+                                                                                                                                                }
+                                                                                                                                              } ], !1;
+                                                                                                                                            }
+                                                                                                                                            var valid76 = _errs155 === errors;
+                                                                                                                                          } else valid76 = !0;
+                                                                                                                                          if (valid76) {
+                                                                                                                                            if (void 0 !== data61.ptz_suppress_sec) {
+                                                                                                                                              let data71 = data61.ptz_suppress_sec, _errs157 = errors;
+                                                                                                                                              if ("number" != typeof data71 || data71 % 1 || isNaN(data71) || !isFinite(data71)) return validate61.errors = [ {
+                                                                                                                                                instancePath: instancePath + "/sight_health_config/ptz_suppress_sec",
+                                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/ptz_suppress_sec/type",
+                                                                                                                                                keyword: "type",
+                                                                                                                                                params: {
+                                                                                                                                                  type: "integer"
+                                                                                                                                                }
+                                                                                                                                              } ], !1;
+                                                                                                                                              if (errors === _errs157 && "number" == typeof data71 && isFinite(data71)) {
+                                                                                                                                                if (data71 > 120 || isNaN(data71)) return validate61.errors = [ {
+                                                                                                                                                  instancePath: instancePath + "/sight_health_config/ptz_suppress_sec",
+                                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/ptz_suppress_sec/maximum",
+                                                                                                                                                  keyword: "maximum",
+                                                                                                                                                  params: {
+                                                                                                                                                    comparison: "<=",
+                                                                                                                                                    limit: 120
+                                                                                                                                                  }
+                                                                                                                                                } ], !1;
+                                                                                                                                                if (data71 < 5 || isNaN(data71)) return validate61.errors = [ {
+                                                                                                                                                  instancePath: instancePath + "/sight_health_config/ptz_suppress_sec",
+                                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/ptz_suppress_sec/minimum",
+                                                                                                                                                  keyword: "minimum",
+                                                                                                                                                  params: {
+                                                                                                                                                    comparison: ">=",
+                                                                                                                                                    limit: 5
+                                                                                                                                                  }
+                                                                                                                                                } ], !1;
+                                                                                                                                              }
+                                                                                                                                              var valid77 = _errs157 === errors;
+                                                                                                                                            } else valid77 = !0;
+                                                                                                                                            if (valid77 && void 0 !== data61.confirm_count) {
+                                                                                                                                              let data72 = data61.confirm_count, _errs159 = errors;
+                                                                                                                                              if ("number" != typeof data72 || data72 % 1 || isNaN(data72) || !isFinite(data72)) return validate61.errors = [ {
+                                                                                                                                                instancePath: instancePath + "/sight_health_config/confirm_count",
+                                                                                                                                                schemaPath: "#/properties/sight_health_config/properties/confirm_count/type",
+                                                                                                                                                keyword: "type",
+                                                                                                                                                params: {
+                                                                                                                                                  type: "integer"
+                                                                                                                                                }
+                                                                                                                                              } ], !1;
+                                                                                                                                              if (errors === _errs159 && "number" == typeof data72 && isFinite(data72)) {
+                                                                                                                                                if (data72 > 10 || isNaN(data72)) return validate61.errors = [ {
+                                                                                                                                                  instancePath: instancePath + "/sight_health_config/confirm_count",
+                                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/confirm_count/maximum",
+                                                                                                                                                  keyword: "maximum",
+                                                                                                                                                  params: {
+                                                                                                                                                    comparison: "<=",
+                                                                                                                                                    limit: 10
+                                                                                                                                                  }
+                                                                                                                                                } ], !1;
+                                                                                                                                                if (data72 < 1 || isNaN(data72)) return validate61.errors = [ {
+                                                                                                                                                  instancePath: instancePath + "/sight_health_config/confirm_count",
+                                                                                                                                                  schemaPath: "#/properties/sight_health_config/properties/confirm_count/minimum",
+                                                                                                                                                  keyword: "minimum",
+                                                                                                                                                  params: {
+                                                                                                                                                    comparison: ">=",
+                                                                                                                                                    limit: 1
+                                                                                                                                                  }
+                                                                                                                                                } ], !1;
+                                                                                                                                              }
+                                                                                                                                            }
+                                                                                                                                          }
+                                                                                                                                        }
+                                                                                                                                      }
+                                                                                                                                    }
+                                                                                                                                  }
+                                                                                                                                }
+                                                                                                                              }
+                                                                                                                            }
+                                                                                                                          }
+                                                                                                                        }
                                                                                                                       }
-                                                                                                                    } ], !1;
-                                                                                                                    if (data59 < 67108864 || isNaN(data59)) return validate61.errors = [ {
-                                                                                                                      instancePath: instancePath + "/observation_max_bytes",
-                                                                                                                      schemaPath: "#/properties/observation_max_bytes/minimum",
-                                                                                                                      keyword: "minimum",
-                                                                                                                      params: {
-                                                                                                                        comparison: ">=",
-                                                                                                                        limit: 67108864
-                                                                                                                      }
-                                                                                                                    } ], !1;
+                                                                                                                    }
                                                                                                                   }
                                                                                                                 }
                                                                                                               }

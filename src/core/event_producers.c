@@ -30,6 +30,10 @@
 #define LPR_READ_EVENT_TYPE "io.lightnvr.recognition.license_plate.v1"
 #define CAMERA_OFFLINE_EVENT_TYPE "io.lightnvr.camera.offline.v1"
 #define CAMERA_RECOVERED_EVENT_TYPE "io.lightnvr.camera.recovered.v1"
+#define CAMERA_OBSTRUCTED_EVENT_TYPE "io.lightnvr.camera.obstructed.v1"
+#define CAMERA_VIEW_RESTORED_EVENT_TYPE "io.lightnvr.camera.view_restored.v1"
+#define ANALYTICS_LINE_CROSSED_EVENT_TYPE "io.lightnvr.analytics.line_crossed.v1"
+#define ANALYTICS_INTRUSION_EVENT_TYPE "io.lightnvr.analytics.intrusion.v1"
 #define STREAM_DEGRADED_EVENT_TYPE "io.lightnvr.stream.degraded.v1"
 #define STREAM_RECOVERED_EVENT_TYPE "io.lightnvr.stream.recovered.v1"
 #define RECORDING_GAP_EVENT_TYPE "io.lightnvr.stream.recording_gap.v1"
@@ -213,6 +217,46 @@ static int durably_enqueue_event(const event_envelope_t *event,
            result == EVENT_PRODUCER_ENQUEUE_FULL
         ? -1
         : 0;
+}
+
+#define EVENT_TOPIC_MAX 256
+
+/* Copy a raw vendor topic into a bounded buffer (<= EVENT_TOPIC_MAX-1 chars). */
+static void bound_topic(const char *topic, char out[EVENT_TOPIC_MAX]) {
+    size_t length = topic ? strnlen(topic, EVENT_TOPIC_MAX - 1) : 0;
+    if (length > 0 && topic) memcpy(out, topic, length);
+    out[length] = '\0';
+}
+
+struct stream_identity {
+    char subject[EVENT_SUBJECT_MAX];
+    char camera_uuid[64];
+};
+
+static int stream_identity_for_stream(
+    const char *stream_name, struct stream_identity *identity,
+    char *error, size_t error_size) {
+    if (!valid_text(stream_name, MAX_STREAM_NAME)) {
+        set_error(error, error_size, "stream name is required");
+        return -1;
+    }
+    stream_config_t stream;
+    if (get_stream_config_by_name(stream_name, &stream) != 0 ||
+        !lightnvr_uuid_is_valid(stream.camera_uuid)) {
+        set_error(error, error_size, "stream camera identity is unavailable");
+        return -1;
+    }
+    int written = snprintf(identity->subject, sizeof(identity->subject),
+                           "camera/%s", stream.camera_uuid);
+    if (written < 0 || (size_t)written >= sizeof(identity->subject)) {
+        set_error(error, error_size, "camera event subject is too long");
+        return -1;
+    }
+    memset(identity->camera_uuid, 0, sizeof(identity->camera_uuid));
+    size_t uuid_length = strnlen(stream.camera_uuid,
+                                 sizeof(identity->camera_uuid) - 1);
+    memcpy(identity->camera_uuid, stream.camera_uuid, uuid_length);
+    return 0;
 }
 
 static int camera_subject_for_stream(
@@ -511,6 +555,142 @@ int event_producer_publish_stream_recovered_for_stream(
         error, error_size);
     cJSON_Delete(data);
     return result;
+}
+
+static bool valid_sight_health_reason(const char *reason) {
+    return reason && (strcmp(reason, "covered") == 0 ||
+                      strcmp(reason, "defocused") == 0 ||
+                      strcmp(reason, "moved") == 0 ||
+                      strcmp(reason, "frozen") == 0 ||
+                      strcmp(reason, "tamper") == 0);
+}
+
+int event_producer_publish_camera_obstructed_for_stream(
+    const char *stream_name, const char *reason, int consecutive_bad_samples,
+    time_t occurred_at, char *error, size_t error_size) {
+    if (error && error_size > 0) error[0] = '\0';
+    if (!valid_text(stream_name, MAX_STREAM_NAME) ||
+        !valid_sight_health_reason(reason) ||
+        consecutive_bad_samples < 1) {
+        set_error(error, error_size, "camera obstructed event input is invalid");
+        return -1;
+    }
+    cJSON *data = cJSON_CreateObject();
+    if (!data || !cJSON_AddStringToObject(data, "stream_name", stream_name) ||
+        !cJSON_AddStringToObject(data, "reason", reason) ||
+        !cJSON_AddNumberToObject(data, "consecutive_bad_samples",
+                                 consecutive_bad_samples)) {
+        cJSON_Delete(data);
+        set_error(error, error_size, "camera obstructed event allocation failed");
+        return -1;
+    }
+    int result = publish_camera_event_for_stream(
+        CAMERA_OBSTRUCTED_EVENT_TYPE, stream_name, occurred_at, data,
+        error, error_size);
+    cJSON_Delete(data);
+    return result;
+}
+
+int event_producer_publish_camera_view_restored_for_stream(
+    const char *stream_name, const char *previous_reason,
+    time_t occurred_at, char *error, size_t error_size) {
+    if (error && error_size > 0) error[0] = '\0';
+    if (!valid_text(stream_name, MAX_STREAM_NAME) ||
+        !valid_sight_health_reason(previous_reason)) {
+        set_error(error, error_size, "camera view restored event input is invalid");
+        return -1;
+    }
+    cJSON *data = cJSON_CreateObject();
+    if (!data || !cJSON_AddStringToObject(data, "stream_name", stream_name) ||
+        !cJSON_AddStringToObject(data, "previous_reason", previous_reason) ||
+        !cJSON_AddStringToObject(data, "previous_state", "obstructed")) {
+        cJSON_Delete(data);
+        set_error(error, error_size, "camera view restored event allocation failed");
+        return -1;
+    }
+    int result = publish_camera_event_for_stream(
+        CAMERA_VIEW_RESTORED_EVENT_TYPE, stream_name, occurred_at, data,
+        error, error_size);
+    cJSON_Delete(data);
+    return result;
+}
+
+int event_producer_publish_camera_tamper_for_stream(
+    const char *stream_name, const char *topic, time_t occurred_at,
+    char *error, size_t error_size) {
+    if (error && error_size > 0) error[0] = '\0';
+    if (!stream_name || stream_name[0] == '\0' || !topic || topic[0] == '\0') {
+        set_error(error, error_size, "camera tamper event input is invalid");
+        return -1;
+    }
+    char topic_copy[EVENT_TOPIC_MAX];
+    bound_topic(topic, topic_copy);
+    struct stream_identity identity;
+    if (stream_identity_for_stream(stream_name, &identity, error,
+                                   error_size) != 0) {
+        return -1;
+    }
+    cJSON *data = cJSON_CreateObject();
+    if (!data || !cJSON_AddStringToObject(data, "stream_name", stream_name) ||
+        !cJSON_AddStringToObject(data, "reason", "tamper") ||
+        !cJSON_AddNumberToObject(data, "consecutive_bad_samples", 1) ||
+        !cJSON_AddStringToObject(data, "topic", topic_copy) ||
+        !cJSON_AddStringToObject(data, "camera_uuid", identity.camera_uuid)) {
+        cJSON_Delete(data);
+        set_error(error, error_size, "camera tamper event allocation failed");
+        return -1;
+    }
+    int result = publish_event(CAMERA_OBSTRUCTED_EVENT_TYPE, identity.subject,
+                               occurred_at, data, error, error_size);
+    cJSON_Delete(data);
+    return result;
+}
+
+static int publish_analytics_topic_event_for_stream(
+    const char *type, const char *stream_name, const char *topic,
+    time_t occurred_at, char *error, size_t error_size) {
+    if (!stream_name || stream_name[0] == '\0' || !topic || topic[0] == '\0') {
+        set_error(error, error_size, "analytics event input is invalid");
+        return -1;
+    }
+    char topic_copy[EVENT_TOPIC_MAX];
+    bound_topic(topic, topic_copy);
+    struct stream_identity identity;
+    if (stream_identity_for_stream(stream_name, &identity, error,
+                                   error_size) != 0) {
+        return -1;
+    }
+    cJSON *data = cJSON_CreateObject();
+    if (!data ||
+        !cJSON_AddStringToObject(data, "stream_name", stream_name) ||
+        !cJSON_AddStringToObject(data, "topic", topic_copy) ||
+        !cJSON_AddStringToObject(data, "camera_uuid", identity.camera_uuid)) {
+        cJSON_Delete(data);
+        set_error(error, error_size, "analytics event allocation failed");
+        return -1;
+    }
+    int result = publish_event(type, identity.subject, occurred_at, data,
+                               error, error_size);
+    cJSON_Delete(data);
+    return result;
+}
+
+int event_producer_publish_line_crossed_for_stream(
+    const char *stream_name, const char *topic, time_t occurred_at,
+    char *error, size_t error_size) {
+    if (error && error_size > 0) error[0] = '\0';
+    return publish_analytics_topic_event_for_stream(
+        ANALYTICS_LINE_CROSSED_EVENT_TYPE, stream_name, topic, occurred_at,
+        error, error_size);
+}
+
+int event_producer_publish_intrusion_for_stream(
+    const char *stream_name, const char *topic, time_t occurred_at,
+    char *error, size_t error_size) {
+    if (error && error_size > 0) error[0] = '\0';
+    return publish_analytics_topic_event_for_stream(
+        ANALYTICS_INTRUSION_EVENT_TYPE, stream_name, topic, occurred_at,
+        error, error_size);
 }
 
 int event_producer_publish_recording_gap_for_stream(

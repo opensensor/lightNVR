@@ -334,6 +334,8 @@ target_link_options(test_storage_reconcile_incomplete PRIVATE
     "-Wl,--wrap=stat" "-Wl,--wrap=lstat"
     "-Wl,--wrap=avcodec_find_decoder" "-Wl,--wrap=av_gettime_relative")
 set_tests_properties(test_storage_reconcile_incomplete PROPERTIES TIMEOUT 60)
+add_layer2_test_with_ffmpeg(test_recording_media_probe CI_UNIT CI_SANITIZER)
+set_tests_properties(test_recording_media_probe PROPERTIES TIMEOUT 60)
 add_layer2_test(test_storage_target_pressure_cleanup CI_UNIT)
 add_layer2_test(test_storage_migration CI_UNIT)
 target_link_options(test_storage_migration PRIVATE -Wl,--wrap=sqlite3_prepare_v2)
@@ -398,6 +400,7 @@ add_layer2_test(test_audit_log CI_SANITIZER)
 add_layer2_test(test_audit_summary CI_SANITIZER)
 add_layer2_test(test_event_envelope)
 target_compile_definitions(test_event_envelope PRIVATE LIGHTNVR_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_layer2_test(test_sight_health CI_UNIT CI_SANITIZER)
 add_layer2_test(test_event_bus)
 add_layer2_test(test_event_detection_adapter)
 add_layer2_test(test_event_outbox)
@@ -764,8 +767,20 @@ add_layer2_test(test_secrets_crypto CI_UNIT CI_SANITIZER)
 # Secrets backfill + backup/restore key preflight (T-G2B)
 add_layer2_test(test_secrets_backfill CI_UNIT CI_SANITIZER)
 
+# G4B: wrap analytics event producers so topic emission can be counted
+target_link_options(test_onvif_transport PRIVATE
+    "-Wl,--wrap=event_producer_publish_camera_tamper_for_stream"
+    "-Wl,--wrap=event_producer_publish_line_crossed_for_stream"
+    "-Wl,--wrap=event_producer_publish_intrusion_for_stream")
+
+# Sight-health acceptance fixtures (T-G4E)
+add_layer2_test(test_sight_health_acceptance CI_UNIT CI_SANITIZER)
+
 # G3B: webhook destination transport (libcurl, SSRF guard, HMAC signature)
 add_layer2_test_with_curl(test_webhook_destination_client CI_UNIT)
+
+# G4F: PTZ suppression fixtures (day/night + PTZ false positives)
+add_layer2_test(test_sight_health_ptz CI_UNIT CI_SANITIZER)
 
 # G2C: plaintext secrets scan script fixture coverage
 add_layer2_test(test_check_plaintext_secrets CI_UNIT CI_SANITIZER)
