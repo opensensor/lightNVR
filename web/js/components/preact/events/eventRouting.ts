@@ -4,6 +4,7 @@ import type {
   EventDestination,
   EventDestinationDraft,
   EventDestinationPayload,
+  EventDestinationWebhookPayload,
   EventRoute,
   EventRouteDetectionPredicate,
   EventRouteDraft,
@@ -27,6 +28,7 @@ export const HEALTH_EVENT_FAMILY = 'system_health';
 export const HEALTH_SEVERITY_ORDER = ['warning', 'error', 'critical'];
 
 export const EMPTY_DESTINATION_DRAFT: EventDestinationDraft = {
+  destinationType: 'mqtt',
   name: '',
   description: '',
   enabled: true,
@@ -45,6 +47,13 @@ export const EMPTY_DESTINATION_DRAFT: EventDestinationDraft = {
   caFile: '',
   certFile: '',
   keyFile: '',
+  webhookUrl: '',
+  webhookSecret: '',
+  webhookSecretConfigured: false,
+  webhookSecretClear: false,
+  webhookTimeoutMs: 10000,
+  webhookAllowPrivate: false,
+  webhookAllowInsecureHttp: false,
   revision: 0,
   uuid: '',
 };
@@ -107,6 +116,7 @@ export function destinationToDraft(destination: Partial<EventDestination> | null
   if (!destination) return { ...EMPTY_DESTINATION_DRAFT };
   return {
     ...EMPTY_DESTINATION_DRAFT,
+    destinationType: destination.type === 'webhook' ? 'webhook' : 'mqtt',
     name: destination.name || '',
     description: destination.description || '',
     enabled: destination.enabled !== false,
@@ -123,6 +133,11 @@ export function destinationToDraft(destination: Partial<EventDestination> | null
     caFile: destination.tls?.ca_file || '',
     certFile: destination.tls?.cert_file || '',
     keyFile: destination.tls?.key_file || '',
+    webhookUrl: destination.webhook?.url || '',
+    webhookSecretConfigured: destination.webhook?.secret_configured === true,
+    webhookTimeoutMs: destination.webhook?.timeout_ms ?? 10000,
+    webhookAllowPrivate: destination.webhook?.allow_private === true,
+    webhookAllowInsecureHttp: destination.webhook?.allow_insecure_http === true,
     revision: destination.revision || 0,
     uuid: destination.uuid || '',
   };
@@ -145,12 +160,25 @@ export function buildDestinationPayload(draft: EventDestinationDraft, creating =
     tls.key_file = String(draft.keyFile || '').trim();
   }
 
+  const isWebhook = draft.destinationType === 'webhook';
   const payload: EventDestinationPayload = {
     name: String(draft.name || '').trim(),
     description: String(draft.description || '').trim(),
     enabled: draft.enabled === true,
-    type: 'mqtt',
-    broker: {
+    type: isWebhook ? 'webhook' : 'mqtt',
+  };
+  if (isWebhook) {
+    const webhook: EventDestinationWebhookPayload = {
+      url: String(draft.webhookUrl || '').trim(),
+      timeout_ms: integer(draft.webhookTimeoutMs, 10000),
+      allow_private: draft.webhookAllowPrivate === true,
+      allow_insecure_http: draft.webhookAllowInsecureHttp === true,
+    };
+    if (draft.webhookSecretClear) webhook.secret = null;
+    else if (draft.webhookSecret) webhook.secret = draft.webhookSecret;
+    payload.webhook = webhook;
+  } else {
+    payload.broker = {
       host: String(draft.host || '').trim(),
       port: integer(draft.port, 8883),
       client_id: String(draft.clientId || '').trim(),
@@ -158,17 +186,44 @@ export function buildDestinationPayload(draft: EventDestinationDraft, creating =
       status_topic_template: String(draft.statusTopicTemplate || '').trim(),
       keepalive_seconds: integer(draft.keepaliveSeconds, 60),
       qos: integer(draft.qos, 1),
-    },
-    authentication,
-    tls,
-  };
+    };
+    payload.authentication = authentication;
+    payload.tls = tls;
+  }
   if (!creating) payload.revision = integer(draft.revision);
   return payload;
+}
+
+function validateWebhookDraft(draft: EventDestinationDraft): string {
+  const rawUrl = String(draft.webhookUrl || '').trim();
+  let parsed: URL | null = null;
+  try {
+    parsed = new URL(rawUrl);
+  } catch {
+    parsed = null;
+  }
+  if (!parsed || !parsed.hostname ||
+      (parsed.protocol !== 'https:' && parsed.protocol !== 'http:')) {
+    return 'webhook_url';
+  }
+  if (parsed.protocol === 'http:' && draft.webhookAllowInsecureHttp !== true) {
+    return 'webhook_url';
+  }
+  if (parsed.username || parsed.password || parsed.hash) return 'webhook_url';
+  if (parsed.port) {
+    const port = Number(parsed.port);
+    if (!Number.isInteger(port) || port < 1 || port > 65535) return 'webhook_url';
+  }
+  const timeout = Number(draft.webhookTimeoutMs);
+  if (!Number.isInteger(timeout) || timeout < 1000 || timeout > 60000) return 'webhook_timeout';
+  if (String(draft.webhookSecret || '').length >= 256) return 'webhook_secret';
+  return '';
 }
 
 export function validateDestinationDraft(draft: EventDestinationDraft): string {
   if (!String(draft.name || '').trim() || String(draft.name).length >= 128 ||
       String(draft.description || '').length >= 512) return 'name';
+  if (draft.destinationType === 'webhook') return validateWebhookDraft(draft);
   const host = String(draft.host || '').trim();
   if (!host || host.length >= 256 || host.includes('://') || /[\s/\\?#]/.test(host)) return 'host';
   if (!String(draft.clientId || '').trim() || String(draft.clientId).length >= 128) return 'client_id';

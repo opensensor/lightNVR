@@ -19,7 +19,9 @@
 #include "core/mqtt_client.h"
 #include "core/mqtt_destination_client.h"
 #include "database/db_event_destinations.h"
+#include "utils/memory.h"
 #include "utils/uuid.h"
+#include "web/webhook_destination_client.h"
 
 #define MQTT_DELIVERY_POLL_SECONDS 1
 #define MQTT_DESTINATION_CREATE_RETRY_SECONDS 30
@@ -65,13 +67,24 @@ static uint32_t event_jitter_seed(const event_outbox_item_t *item) {
     return hash;
 }
 
+static bool is_webhook_destination_key(const char *destination) {
+    if (!destination) return false;
+    size_t prefix_length = strlen(EVENT_DESTINATION_WEBHOOK_KEY_PREFIX);
+    return strncmp(destination, EVENT_DESTINATION_WEBHOOK_KEY_PREFIX,
+                   prefix_length) == 0 &&
+        lightnvr_uuid_is_valid(destination + prefix_length);
+}
+
 static bool valid_destination_key(const char *destination) {
     if (!destination) return false;
     if (strcmp(destination, MQTT_EVENT_OUTBOX_DESTINATION) == 0) return true;
     size_t prefix_length = strlen(EVENT_DESTINATION_KEY_PREFIX);
-    return strncmp(destination, EVENT_DESTINATION_KEY_PREFIX,
-                   prefix_length) == 0 &&
-        lightnvr_uuid_is_valid(destination + prefix_length);
+    if (strncmp(destination, EVENT_DESTINATION_KEY_PREFIX,
+                prefix_length) == 0 &&
+        lightnvr_uuid_is_valid(destination + prefix_length)) {
+        return true;
+    }
+    return is_webhook_destination_key(destination);
 }
 
 static bool append_topic_text(char *topic, size_t topic_size, size_t *length,
@@ -188,14 +201,32 @@ event_outbox_enqueue_result_t mqtt_delivery_worker_enqueue_destination(
     const event_envelope_t *event, const char *destination,
     const char *topic_template, int64_t *row_id) {
     if (row_id) *row_id = 0;
-    if (!event || !valid_destination_key(destination) ||
-        strlen(destination) >= EVENT_OUTBOX_DESTINATION_MAX ||
-        !topic_template || topic_template[0] == '\0') {
+    if (!event) {
+        increment(&WORKER.stats.enqueue_errors, 1);
+        return EVENT_OUTBOX_ERROR;
+    }
+    bool webhook = is_webhook_destination_key(destination);
+    /* Webhook destinations carry no topic; the key must still be valid. */
+    if (!webhook &&
+        (!valid_destination_key(destination) || !topic_template ||
+         topic_template[0] == '\0')) {
+        increment(&WORKER.stats.enqueue_errors, 1);
+        return EVENT_OUTBOX_ERROR;
+    }
+    if (webhook && !valid_destination_key(destination)) {
+        increment(&WORKER.stats.enqueue_errors, 1);
+        return EVENT_OUTBOX_ERROR;
+    }
+    if (strlen(destination) >= EVENT_OUTBOX_DESTINATION_MAX) {
         increment(&WORKER.stats.enqueue_errors, 1);
         return EVENT_OUTBOX_ERROR;
     }
     char topic[EVENT_OUTBOX_TOPIC_MAX];
-    if (mqtt_delivery_topic_expand(topic_template, event, topic) != 0) {
+    if (webhook) {
+        /* The outbox topic column stays empty for webhook destinations;
+         * the webhook URL never leaves the destinations table. */
+        topic[0] = '\0';
+    } else if (mqtt_delivery_topic_expand(topic_template, event, topic) != 0) {
         increment(&WORKER.stats.enqueue_errors, 1);
         return EVENT_OUTBOX_ERROR;
     }
@@ -302,6 +333,176 @@ int mqtt_delivery_worker_process_once(int64_t now, bool broker_connected,
         context);
 }
 
+/* Webhook delivery -------------------------------------------------- */
+
+static webhook_result_t default_webhook_publish(
+    const webhook_destination_t *destination, const char *body,
+    size_t body_len, const char *event_id, uint64_t timestamp,
+    char *error, size_t error_size, void *context) {
+    (void)context;
+    return webhook_destination_publish(destination, body, body_len,
+                                       event_id, timestamp, error,
+                                       error_size);
+}
+
+/* Keep reason strings free of control characters so mark_* validations hold. */
+static void sanitize_error(char *buffer, size_t buffer_size,
+                           const char *source, const char *fallback) {
+    const char *start = (source && source[0] != '\0') ? source : fallback;
+    size_t index = 0;
+    for (; start[index] != '\0' && index + 1 < buffer_size; index++) {
+        unsigned char byte = (unsigned char)start[index];
+        buffer[index] = (byte < 0x20 || byte == 0x7f) ? ' ' : (char)byte;
+    }
+    buffer[index] = '\0';
+}
+
+static int schedule_retry_or_dead(int64_t row_id, int64_t expires_at,
+                                  int64_t outcome_at, int attempt_count,
+                                  const event_outbox_item_t *item,
+                                  const char *error) {
+    int delay = mqtt_delivery_backoff_seconds(
+        attempt_count, event_jitter_seed(item));
+    int64_t next_attempt_at = outcome_at + delay;
+    if (next_attempt_at >= expires_at) {
+        if (db_event_outbox_mark_dead(row_id, outcome_at, error) != 0) {
+            increment(&WORKER.stats.outcome_errors, 1);
+            return -1;
+        }
+        increment(&WORKER.stats.dead, 1);
+        return 1;
+    }
+    if (db_event_outbox_mark_retry(row_id, next_attempt_at, error) != 0) {
+        increment(&WORKER.stats.outcome_errors, 1);
+        return -1;
+    }
+    increment(&WORKER.stats.retried, 1);
+    return 1;
+}
+
+static int process_webhook_once(const char *destination, int64_t now,
+                                webhook_delivery_publish_fn publish,
+                                void *context, bool expire_first) {
+    if (!is_webhook_destination_key(destination) || !publish) return -1;
+    if (now <= 0) now = (int64_t)time(NULL);
+
+    if (expire_first) {
+        int expired = 0;
+        if (db_event_outbox_expire(now, &expired) != 0) {
+            increment(&WORKER.stats.outcome_errors, 1);
+            return -1;
+        }
+        if (expired > 0) increment(&WORKER.stats.expired, (uint64_t)expired);
+    }
+
+    event_outbox_item_t item;
+    int claim = db_event_outbox_claim_due(
+        destination, now,
+        EVENT_OUTBOX_DEFAULT_LEASE_SECONDS, &item);
+    if (claim <= 0) {
+        if (claim < 0) increment(&WORKER.stats.outcome_errors, 1);
+        return claim;
+    }
+
+    increment(&WORKER.stats.attempted, 1);
+    int64_t outcome_at = (int64_t)time(NULL);
+    if (outcome_at < now) outcome_at = now;
+
+    event_destination_t destination_row;
+    db_event_destination_result_t destination_result =
+        db_event_destination_get_by_key(destination, &destination_row);
+    bool usable = destination_result == DB_EVENT_DESTINATION_OK &&
+        destination_row.enabled &&
+        strcmp(destination_row.destination_type, "webhook") == 0;
+
+    int result = 1;
+    if (!usable) {
+        /* Mirror the MQTT path: the row stays pending and is retried with
+         * backoff (then dead-lettered at expiry) while the destination is
+         * missing or disabled. */
+        char reason[EVENT_OUTBOX_ERROR_MAX];
+        sanitize_error(reason, sizeof(reason), NULL,
+                       "webhook destination is disabled or missing");
+        result = schedule_retry_or_dead(item.row_id, item.expires_at,
+                                        outcome_at,
+                                        item.attempt_count, &item, reason);
+        db_event_outbox_item_clear(&item);
+        return result;
+    }
+
+    webhook_destination_t target;
+    memset(&target, 0, sizeof(target));
+    snprintf(target.url, sizeof(target.url), "%s", destination_row.webhook_url);
+    target.timeout_ms = destination_row.webhook_timeout_ms;
+    target.allow_private = destination_row.webhook_allow_private;
+    target.allow_insecure_http = destination_row.webhook_allow_insecure_http;
+
+    char secret[EVENT_DESTINATION_WEBHOOK_SECRET_MAX + 1];
+    secret[0] = '\0';
+    db_event_destination_result_t secret_result =
+        db_event_destination_get_secret(destination_row.uuid,
+                                        destination_row.revision,
+                                        secret, sizeof(secret));
+    if (secret_result == DB_EVENT_DESTINATION_OK) {
+        snprintf(target.secret, sizeof(target.secret), "%s", secret);
+    }
+    secure_zero_memory(secret, sizeof(secret));
+
+    char transport_error[WEBHOOK_DESTINATION_ERROR_MAX];
+    transport_error[0] = '\0';
+    webhook_result_t publish_result;
+    if (secret_result != DB_EVENT_DESTINATION_OK) {
+        publish_result = WEBHOOK_RESULT_RETRYABLE;
+        snprintf(transport_error, sizeof(transport_error),
+                 "webhook secret unavailable (%d)", (int)secret_result);
+    } else {
+        /* The outbox stores the envelope's id in item.event_id; it is the
+         * same value as the envelope's "id" field. */
+        publish_result = publish(&target, item.envelope_json,
+                                 item.envelope_bytes, item.event_id,
+                                 (uint64_t)now, transport_error,
+                                 sizeof(transport_error), context);
+    }
+    secure_zero_memory(&target, sizeof(target));
+
+    if (publish_result == WEBHOOK_RESULT_OK) {
+        if (db_event_outbox_mark_delivered(item.row_id, outcome_at) != 0) {
+            increment(&WORKER.stats.outcome_errors, 1);
+            result = -1;
+        } else {
+            increment(&WORKER.stats.delivered, 1);
+        }
+    } else if (publish_result == WEBHOOK_RESULT_RETRYABLE) {
+        char reason[EVENT_OUTBOX_ERROR_MAX];
+        sanitize_error(reason, sizeof(reason), transport_error,
+                       "webhook delivery failed (retryable)");
+        result = schedule_retry_or_dead(item.row_id, item.expires_at,
+                                        outcome_at,
+                                        item.attempt_count, &item, reason);
+    } else {
+        char reason[EVENT_OUTBOX_ERROR_MAX];
+        sanitize_error(reason, sizeof(reason), transport_error,
+                       "webhook delivery rejected");
+        if (db_event_outbox_mark_dead(item.row_id, outcome_at, reason) != 0) {
+            increment(&WORKER.stats.outcome_errors, 1);
+            result = -1;
+        } else {
+            increment(&WORKER.stats.dead, 1);
+        }
+    }
+
+    db_event_outbox_item_clear(&item);
+    return result;
+}
+
+int webhook_delivery_process_destination_once(
+    const char *destination, int64_t now,
+    webhook_delivery_publish_fn publish, void *context) {
+    return process_webhook_once(destination, now,
+                                publish ? publish : default_webhook_publish,
+                                context, true);
+}
+
 #ifdef ENABLE_MQTT
 typedef struct {
     event_destination_t profile;
@@ -313,6 +514,8 @@ typedef struct {
 static managed_destination_slot_t *MANAGED_SLOTS = NULL;
 static int MANAGED_SLOT_COUNT = 0;
 static uint64_t MANAGED_GENERATION = 0;
+static char (*WEBHOOK_KEYS)[EVENT_DESTINATION_KEY_MAX] = NULL;
+static int WEBHOOK_KEY_COUNT = 0;
 
 static int mqtt_confirmed_publish(const char *topic, const char *payload,
                                   bool retain, int timeout_ms,
@@ -335,6 +538,9 @@ static void clear_managed_slots(void) {
     free(MANAGED_SLOTS);
     MANAGED_SLOTS = NULL;
     MANAGED_SLOT_COUNT = 0;
+    free(WEBHOOK_KEYS);
+    WEBHOOK_KEYS = NULL;
+    WEBHOOK_KEY_COUNT = 0;
     MANAGED_GENERATION = 0;
     pthread_mutex_lock(&WORKER.mutex);
     WORKER.stats.managed_profiles = 0;
@@ -372,8 +578,14 @@ static int reload_managed_slots(uint64_t generation, int64_t now) {
         return -1;
     }
     int enabled_count = 0;
+    int webhook_count = 0;
     for (int index = 0; index < count; index++) {
-        if (profiles[index].enabled) enabled_count++;
+        if (!profiles[index].enabled) continue;
+        if (strcmp(profiles[index].destination_type, "webhook") == 0) {
+            webhook_count++;
+        } else {
+            enabled_count++;
+        }
     }
     managed_destination_slot_t *slots = enabled_count > 0
         ? calloc((size_t)enabled_count, sizeof(*slots)) : NULL;
@@ -381,26 +593,47 @@ static int reload_managed_slots(uint64_t generation, int64_t now) {
         free(profiles);
         return -1;
     }
+    char (*webhook_keys)[EVENT_DESTINATION_KEY_MAX] =
+        webhook_count > 0
+            ? calloc((size_t)webhook_count, sizeof(*webhook_keys)) : NULL;
+    if (webhook_count > 0 && !webhook_keys) {
+        free(slots);
+        free(profiles);
+        return -1;
+    }
     int slot_index = 0;
+    int webhook_index = 0;
     bool invalid_profile = false;
     for (int index = 0; index < count; index++) {
         if (!profiles[index].enabled) continue;
-        managed_destination_slot_t *slot = &slots[slot_index++];
-        slot->profile = profiles[index];
-        if (db_event_destination_make_key(
-                profiles[index].uuid, slot->destination_key) != 0) {
-            invalid_profile = true;
+        if (strcmp(profiles[index].destination_type, "webhook") == 0) {
+            if (db_event_destination_make_key_typed(
+                    "webhook", profiles[index].uuid,
+                    webhook_keys[webhook_index]) != 0) {
+                invalid_profile = true;
+            }
+            webhook_index++;
+        } else {
+            managed_destination_slot_t *slot = &slots[slot_index++];
+            slot->profile = profiles[index];
+            if (db_event_destination_make_key(
+                    profiles[index].uuid, slot->destination_key) != 0) {
+                invalid_profile = true;
+            }
         }
     }
     free(profiles);
     if (invalid_profile) {
         free(slots);
+        free(webhook_keys);
         return -1;
     }
 
     clear_managed_slots();
     MANAGED_SLOTS = slots;
     MANAGED_SLOT_COUNT = enabled_count;
+    WEBHOOK_KEYS = webhook_keys;
+    WEBHOOK_KEY_COUNT = webhook_count;
     MANAGED_GENERATION = generation;
     for (int index = 0; index < MANAGED_SLOT_COUNT; index++) {
         create_managed_client(&MANAGED_SLOTS[index], now);
@@ -519,6 +752,12 @@ static void *mqtt_delivery_thread(void *unused) {
                 slot->destination_key, now,
                 mqtt_destination_client_is_connected(slot->client),
                 managed_confirmed_publish, slot->client, false);
+            if (processed > 0) processed_count += processed;
+        }
+        for (int index = 0; index < WEBHOOK_KEY_COUNT; index++) {
+            processed = process_webhook_once(WEBHOOK_KEYS[index], now,
+                                             default_webhook_publish,
+                                             NULL, false);
             if (processed > 0) processed_count += processed;
         }
         update_managed_connected_stats();

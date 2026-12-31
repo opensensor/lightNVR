@@ -449,3 +449,7 @@ snapshot topic, and Home Assistant motion state on the asynchronous event-bus
 worker. This dual path keeps current automations working while new consumers
 adopt stable UUID identity and versioned schemas; capture and detection threads
 perform no broker I/O.
+
+The same durable worker also drains webhook destinations (`webhook:<uuid>`),
+delivering the unchanged envelope as a signed HTTP POST. See
+[WEBHOOK_DESTINATIONS.md](WEBHOOK_DESTINATIONS.md).

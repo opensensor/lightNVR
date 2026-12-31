@@ -1658,6 +1658,15 @@ positive `revision`, and deletes use the same revision as a query parameter.
 Names are unique case-insensitively, as is the broker host, port, and client ID
 combination. A profile referenced by an event route or an active durable outbox
 row cannot be deleted. Delivered and dead history does not block deletion.
+
+The same endpoints manage **webhook** destinations (`"type": "webhook"`): the
+`broker`/`authentication`/`tls` objects are replaced by a single `webhook`
+object with `url`, `secret` (write-only), `timeout_ms`, and the
+`allow_private`/`allow_insecure_http` opt-outs. Responses expose
+`webhook.secret_configured` instead of the secret, and the delivery key is
+`webhook:<destination_uuid>`. See
+[WEBHOOK_DESTINATIONS.md](WEBHOOK_DESTINATIONS.md) for the payload format,
+signature verification, retry semantics, and SSRF rules.
 Profile create, update, and delete outcomes are written to the audit history
 without credential material.
 

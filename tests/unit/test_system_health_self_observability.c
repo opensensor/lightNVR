@@ -289,6 +289,21 @@ void test_enabled_profile_without_runtime_client_is_degraded_and_private(void) {
 
 int main(void) {
     unlink(TEST_DB_PATH);
+    {
+        /* 0104+ is not yet in the embedded migrations; use the repo's
+         * db/migrations so this test sees the rebuilt schema. */
+        char src[512];
+        snprintf(src, sizeof(src), "%.500s", __FILE__);
+        char *cut = strrchr(src, '/');
+        if (cut) *cut = '\0';
+        cut = strrchr(src, '/');
+        if (cut) *cut = '\0';
+        cut = strrchr(src, '/');
+        if (cut) *cut = '\0';
+        char dir[600];
+        snprintf(dir, sizeof(dir), "%s/db/migrations", src);
+        if (access(dir, R_OK) == 0) setenv("LIGHTNVR_MIGRATIONS_DIR", dir, 1);
+    }
     load_default_config(&g_config);
     if (init_database(TEST_DB_PATH) != 0) {
         fprintf(stderr, "FATAL: init_database failed\n");

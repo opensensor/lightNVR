@@ -44,6 +44,7 @@ static const secrets_target_t SECRETS_TARGETS[] = {
     { "streams", "onvif_password" },
     { "users", "totp_secret" },
     { "event_destinations", "password" },
+    { "event_destinations", "webhook_secret" },
 };
 #define SECRETS_TARGET_COUNT (sizeof(SECRETS_TARGETS) / sizeof(SECRETS_TARGETS[0]))
 
@@ -413,6 +414,8 @@ static int decrypt_all_for_downgrade(sqlite3 *db) {
     int total = 0;
     for (size_t t = 0; t < SECRETS_TARGET_COUNT; t++) {
         const secrets_target_t *target = &SECRETS_TARGETS[t];
+        // Webhooks have no legacy plaintext representation.
+        if (strcmp(target->column, "webhook_secret") == 0) continue;
         char name[64];
         target_name(target, name, sizeof(name));
 

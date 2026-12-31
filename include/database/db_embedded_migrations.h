@@ -2451,6 +2451,130 @@ static const char migration_0103_down[] =
     "ALTER TABLE operator_floor_plans DROP COLUMN parent_y;\n"
     "ALTER TABLE operator_floor_plans DROP COLUMN parent_x;";
 
+static const char migration_0104_up[] =
+    "CREATE TABLE event_destinations_new (\n"
+    "    uuid TEXT PRIMARY KEY,\n"
+    "    name TEXT NOT NULL,\n"
+    "    description TEXT NOT NULL DEFAULT '',\n"
+    "    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),\n"
+    "    destination_type TEXT NOT NULL DEFAULT 'mqtt'\n"
+    "        CHECK (destination_type IN ('mqtt', 'webhook')),\n"
+    "    broker_host TEXT,\n"
+    "    broker_port INTEGER CHECK (broker_port BETWEEN 1 AND 65535),\n"
+    "    client_id TEXT,\n"
+    "    topic_template TEXT,\n"
+    "    status_topic_template TEXT NOT NULL DEFAULT '',\n"
+    "    username TEXT NOT NULL DEFAULT '',\n"
+    "    password TEXT NOT NULL DEFAULT '',\n"
+    "    tls_mode TEXT NOT NULL DEFAULT 'system'\n"
+    "        CHECK (tls_mode IN ('disabled', 'system', 'custom_ca', 'mutual')),\n"
+    "    ca_file TEXT NOT NULL DEFAULT '',\n"
+    "    cert_file TEXT NOT NULL DEFAULT '',\n"
+    "    key_file TEXT NOT NULL DEFAULT '',\n"
+    "    keepalive_seconds INTEGER NOT NULL DEFAULT 60\n"
+    "        CHECK (keepalive_seconds BETWEEN 5 AND 3600),\n"
+    "    qos INTEGER NOT NULL DEFAULT 1 CHECK (qos BETWEEN 0 AND 2),\n"
+    "    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),\n"
+    "    created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),\n"
+    "    updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),\n"
+    "    webhook_url TEXT,\n"
+    "    webhook_secret TEXT,\n"
+    "    webhook_timeout_ms INTEGER NOT NULL DEFAULT 10000\n"
+    "        CHECK (webhook_timeout_ms BETWEEN 1000 AND 60000),\n"
+    "    webhook_allow_private INTEGER NOT NULL DEFAULT 0\n"
+    "        CHECK (webhook_allow_private IN (0, 1)),\n"
+    "    webhook_allow_insecure_http INTEGER NOT NULL DEFAULT 0\n"
+    "        CHECK (webhook_allow_insecure_http IN (0, 1))\n"
+    ");\n"
+    "\n"
+    "INSERT INTO event_destinations_new (\n"
+    "    uuid, name, description, enabled, destination_type,\n"
+    "    broker_host, broker_port, client_id, topic_template, status_topic_template,\n"
+    "    username, password, tls_mode, ca_file, cert_file, key_file,\n"
+    "    keepalive_seconds, qos, revision, created_at, updated_at\n"
+    ")\n"
+    "SELECT\n"
+    "    uuid, name, description, enabled, destination_type,\n"
+    "    broker_host, broker_port, client_id, topic_template, status_topic_template,\n"
+    "    username, password, tls_mode, ca_file, cert_file, key_file,\n"
+    "    keepalive_seconds, qos, revision, created_at, updated_at\n"
+    "FROM event_destinations;\n"
+    "\n"
+    "DROP TABLE event_destinations;\n"
+    "\n"
+    "ALTER TABLE event_destinations_new RENAME TO event_destinations;\n"
+    "\n"
+    "CREATE UNIQUE INDEX idx_event_destinations_name\n"
+    "ON event_destinations(name COLLATE NOCASE);\n"
+    "\n"
+    "CREATE UNIQUE INDEX idx_event_destinations_client\n"
+    "ON event_destinations(broker_host COLLATE NOCASE, broker_port, client_id)\n"
+    "WHERE destination_type = 'mqtt';\n"
+    "\n"
+    "CREATE INDEX idx_event_destinations_enabled\n"
+    "ON event_destinations(enabled, destination_type, uuid);";
+
+static const char migration_0104_down[] =
+    "-- NOTE: webhook rows are dropped by this downgrade; their webhook_* columns\n"
+    "-- (including the encrypted webhook_secret) cease to exist. MQTT rows are\n"
+    "-- restored unchanged.\n"
+    "\n"
+    "CREATE TABLE event_destinations_old (\n"
+    "    uuid TEXT PRIMARY KEY,\n"
+    "    name TEXT NOT NULL,\n"
+    "    description TEXT NOT NULL DEFAULT '',\n"
+    "    enabled INTEGER NOT NULL DEFAULT 1 CHECK (enabled IN (0, 1)),\n"
+    "    destination_type TEXT NOT NULL DEFAULT 'mqtt'\n"
+    "        CHECK (destination_type = 'mqtt'),\n"
+    "    broker_host TEXT NOT NULL,\n"
+    "    broker_port INTEGER NOT NULL CHECK (broker_port BETWEEN 1 AND 65535),\n"
+    "    client_id TEXT NOT NULL,\n"
+    "    topic_template TEXT NOT NULL,\n"
+    "    status_topic_template TEXT NOT NULL DEFAULT '',\n"
+    "    username TEXT NOT NULL DEFAULT '',\n"
+    "    password TEXT NOT NULL DEFAULT '',\n"
+    "    tls_mode TEXT NOT NULL DEFAULT 'system'\n"
+    "        CHECK (tls_mode IN ('disabled', 'system', 'custom_ca', 'mutual')),\n"
+    "    ca_file TEXT NOT NULL DEFAULT '',\n"
+    "    cert_file TEXT NOT NULL DEFAULT '',\n"
+    "    key_file TEXT NOT NULL DEFAULT '',\n"
+    "    keepalive_seconds INTEGER NOT NULL DEFAULT 60\n"
+    "        CHECK (keepalive_seconds BETWEEN 5 AND 3600),\n"
+    "    qos INTEGER NOT NULL DEFAULT 1 CHECK (qos BETWEEN 0 AND 2),\n"
+    "    revision INTEGER NOT NULL DEFAULT 1 CHECK (revision >= 1),\n"
+    "    created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),\n"
+    "    updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))\n"
+    ");\n"
+    "\n"
+    "INSERT INTO event_destinations_old (\n"
+    "    uuid, name, description, enabled, destination_type,\n"
+    "    broker_host, broker_port, client_id, topic_template, status_topic_template,\n"
+    "    username, password, tls_mode, ca_file, cert_file, key_file,\n"
+    "    keepalive_seconds, qos, revision, created_at, updated_at\n"
+    ")\n"
+    "SELECT\n"
+    "    uuid, name, description, enabled, destination_type,\n"
+    "    broker_host, broker_port, client_id, topic_template, status_topic_template,\n"
+    "    username, password, tls_mode, ca_file, cert_file, key_file,\n"
+    "    keepalive_seconds, qos, revision, created_at, updated_at\n"
+    "FROM event_destinations\n"
+    "WHERE destination_type = 'mqtt';\n"
+    "\n"
+    "DROP TABLE event_destinations;\n"
+    "\n"
+    "ALTER TABLE event_destinations_old RENAME TO event_destinations;\n"
+    "\n"
+    "CREATE UNIQUE INDEX idx_event_destinations_name\n"
+    "ON event_destinations(name COLLATE NOCASE);\n"
+    "\n"
+    "CREATE UNIQUE INDEX idx_event_destinations_client\n"
+    "ON event_destinations(broker_host COLLATE NOCASE, broker_port, client_id);\n"
+    "\n"
+    "CREATE INDEX idx_event_destinations_enabled\n"
+    "ON event_destinations(enabled, destination_type, uuid);\n"
+    "\n"
+    "SELECT 1;";
+
 static const migration_t embedded_migrations_data[] = {
     {
         .version = "0001",
@@ -3173,8 +3297,15 @@ static const migration_t embedded_migrations_data[] = {
         .sql_down = migration_0103_down,
         .is_embedded = true
     },
+    {
+        .version = "0104",
+        .description = "event_destinations_webhook",
+        .sql_up = migration_0104_up,
+        .sql_down = migration_0104_down,
+        .is_embedded = true
+    },
 };
 
-#define EMBEDDED_MIGRATIONS_COUNT 103
+#define EMBEDDED_MIGRATIONS_COUNT 104
 
 #endif /* DB_EMBEDDED_MIGRATIONS_H */

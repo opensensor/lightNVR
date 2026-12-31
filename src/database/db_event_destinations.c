@@ -9,10 +9,10 @@
 
 #include "database/db_event_destinations.h"
 
+#include "core/logger.h"
 #include <ctype.h>
 #include <pthread.h>
 #include <sqlite3.h>
-#include "utils/secrets_crypto.h"
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -23,6 +23,7 @@
 #include "database/db_core.h"
 #include "database/db_event_outbox.h"
 #include "utils/memory.h"
+#include "utils/secrets_crypto.h"
 #include "utils/strings.h"
 #include "utils/uuid.h"
 
@@ -31,7 +32,13 @@
     "broker_port,client_id,topic_template,status_topic_template," \
     "username,(password<>'')," \
     "tls_mode,ca_file,cert_file,key_file,keepalive_seconds,qos," \
-    "revision,created_at,updated_at"
+    "revision,created_at,updated_at," \
+    "webhook_url,(webhook_secret<>''),webhook_timeout_ms," \
+    "webhook_allow_private,webhook_allow_insecure_http"
+
+static bool destination_type_is_webhook(const char *destination_type) {
+    return destination_type && strcmp(destination_type, "webhook") == 0;
+}
 
 static atomic_uint_fast64_t DESTINATION_GENERATION = 1;
 
@@ -157,6 +164,156 @@ static bool valid_password(const char *password) {
     return valid_text(password, EVENT_DESTINATION_PASSWORD_MAX, false);
 }
 
+static bool valid_webhook_secret(const char *secret) {
+    return valid_text(secret, EVENT_DESTINATION_WEBHOOK_SECRET_MAX, false);
+}
+
+static bool webhook_host_chars_valid(const char *host, size_t length,
+                                     bool bracketed_ipv6) {
+    if (length == 0) return false;
+    for (size_t i = 0; i < length; i++) {
+        unsigned char c = (unsigned char)host[i];
+        if (bracketed_ipv6) {
+            /* RFC 5952 interior: hex digits, ':' and '.' (IPv4-mapped). */
+            if (!isxdigit(c) && c != ':' && c != '.') return false;
+        } else {
+            if (!isalnum(c) && c != '-' && c != '.' && c != '_') {
+                return false;
+            }
+        }
+    }
+    if (bracketed_ipv6) {
+        bool has_colon = false;
+        for (size_t i = 0; i < length; i++) {
+            if (host[i] == ':') has_colon = true;
+        }
+        return has_colon;
+    }
+    return true;
+}
+
+static bool valid_webhook_url(const char *url, bool allow_insecure_http,
+                              char *error, size_t error_size) {
+    if (!url || !valid_text(url, EVENT_DESTINATION_WEBHOOK_URL_MAX, true)) {
+        set_error(error, error_size, "webhook URL is required");
+        return false;
+    }
+    if (strchr(url, '#')) {
+        set_error(error, error_size,
+                  "webhook URL must not contain a fragment");
+        return false;
+    }
+    const char *scheme_sep = strstr(url, "://");
+    if (!scheme_sep) {
+        set_error(error, error_size,
+                  "webhook URL is missing a scheme");
+        return false;
+    }
+    size_t scheme_len = (size_t)(scheme_sep - url);
+    for (size_t i = 0; i < scheme_len; i++) {
+        if (!isalpha((unsigned char)url[i])) {
+            set_error(error, error_size, "webhook URL scheme is invalid");
+            return false;
+        }
+    }
+    bool is_https = scheme_len == 5 && strncasecmp(url, "https", 5) == 0;
+    bool is_http = scheme_len == 4 && strncasecmp(url, "http", 4) == 0;
+    if (!is_https && !(is_http && allow_insecure_http)) {
+        set_error(error, error_size,
+                  "webhook URL must use https unless webhook_allow_insecure_http is set");
+        return false;
+    }
+    const char *authority = scheme_sep + 3;
+    if (*authority == '\0') {
+        set_error(error, error_size, "webhook URL is missing a host");
+        return false;
+    }
+    /* Authority ends at the first '/', '?' or '#'. */
+    const char *auth_end = authority;
+    while (*auth_end && *auth_end != '/' && *auth_end != '?' &&
+           *auth_end != '#') {
+        auth_end++;
+    }
+    size_t auth_len = (size_t)(auth_end - authority);
+    if (auth_end == authority) {
+        set_error(error, error_size, "webhook URL is missing a host");
+        return false;
+    }
+    if (memchr(authority, '@', auth_len)) {
+        set_error(error, error_size,
+                  "webhook URL must not contain userinfo (user:password@host)");
+        return false;
+    }
+    const char *host = authority;
+    size_t host_len = auth_len;
+    const char *port_text = NULL;
+    bool bracketed = authority[0] == '[';
+    if (bracketed) {
+        const char *close = memchr(authority, ']', auth_len);
+        if (!close) {
+            set_error(error, error_size,
+                      "webhook URL has an unterminated IPv6 host");
+            return false;
+        }
+        host = authority + 1;
+        host_len = (size_t)(close - host);
+        const char *after = close + 1;
+        if (after < authority + auth_len) {
+            if (*after != ':') {
+                set_error(error, error_size,
+                          "webhook URL has unexpected data after the host");
+                return false;
+            }
+            port_text = after + 1;
+            if (port_text >= authority + auth_len) {
+                set_error(error, error_size,
+                          "webhook URL has an empty port");
+                return false;
+            }
+        }
+    } else {
+        const char *colon = memchr(authority, ':', auth_len);
+        if (colon) {
+            if (memchr(colon + 1, ':',
+                       auth_len - (size_t)(colon - authority) - 1)) {
+                set_error(error, error_size,
+                          "webhook URL host contains multiple colons");
+                return false;
+            }
+            host = authority;
+            host_len = (size_t)(colon - authority);
+            port_text = colon + 1;
+        }
+    }
+    if (!webhook_host_chars_valid(host, host_len, bracketed)) {
+        set_error(error, error_size, "webhook URL host is invalid");
+        return false;
+    }
+    if (port_text) {
+        size_t port_len = (size_t)((authority + auth_len) - port_text);
+        if (port_len == 0 || port_len > 5) {
+            set_error(error, error_size,
+                      "webhook URL port must be between 1 and 65535");
+            return false;
+        }
+        int port = 0;
+        for (size_t i = 0; i < port_len; i++) {
+            if (!isdigit((unsigned char)port_text[i])) {
+                set_error(error, error_size,
+                          "webhook URL port must be numeric");
+                return false;
+            }
+            port = port * 10 + (port_text[i] - '0');
+        }
+        if (port < 1 || port > 65535) {
+            set_error(error, error_size,
+                      "webhook URL port must be between 1 and 65535");
+            return false;
+        }
+    }
+    return true;
+}
+
 db_event_destination_result_t db_event_destination_validate(
     const event_destination_t *destination, const char *password,
     bool validate_password, char *error, size_t error_size) {
@@ -177,10 +334,33 @@ db_event_destination_result_t db_event_destination_validate(
     }
     if (!valid_text(destination->destination_type,
                     sizeof(destination->destination_type), true) ||
-        strcmp(destination->destination_type, "mqtt") != 0) {
+        (strcmp(destination->destination_type, "mqtt") != 0 &&
+         strcmp(destination->destination_type, "webhook") != 0)) {
         set_error(error, error_size,
-                  "destination type must be mqtt");
+                  "destination type must be mqtt or webhook");
         return DB_EVENT_DESTINATION_INVALID;
+    }
+    if (destination_type_is_webhook(destination->destination_type)) {
+        if (!valid_webhook_url(destination->webhook_url,
+                               destination->webhook_allow_insecure_http,
+                               error, error_size)) {
+            return DB_EVENT_DESTINATION_INVALID;
+        }
+        if (destination->webhook_timeout_ms <
+                EVENT_DESTINATION_WEBHOOK_TIMEOUT_MIN ||
+            destination->webhook_timeout_ms >
+                EVENT_DESTINATION_WEBHOOK_TIMEOUT_MAX) {
+            set_error(error, error_size,
+                      "webhook timeout must be between 1000 and 60000 "
+                      "milliseconds");
+            return DB_EVENT_DESTINATION_INVALID;
+        }
+        if (validate_password && !valid_webhook_secret(password)) {
+            set_error(error, error_size,
+                      "webhook secret is invalid");
+            return DB_EVENT_DESTINATION_INVALID;
+        }
+        return DB_EVENT_DESTINATION_OK;
     }
     if (!valid_host(destination->broker_host) ||
         destination->broker_port < 1 || destination->broker_port > 65535) {
@@ -284,6 +464,15 @@ static void populate(sqlite3_stmt *statement,
     destination->revision = sqlite3_column_int64(statement, 18);
     destination->created_at = sqlite3_column_int64(statement, 19);
     destination->updated_at = sqlite3_column_int64(statement, 20);
+    copy_column(destination->webhook_url, sizeof(destination->webhook_url),
+                statement, 21);
+    destination->webhook_secret_configured =
+        sqlite3_column_int(statement, 22) != 0;
+    destination->webhook_timeout_ms = sqlite3_column_int(statement, 23);
+    destination->webhook_allow_private =
+        sqlite3_column_int(statement, 24) != 0;
+    destination->webhook_allow_insecure_http =
+        sqlite3_column_int(statement, 25) != 0;
 }
 
 static db_event_destination_result_t get_locked(
@@ -366,22 +555,46 @@ db_event_destination_result_t db_event_destination_get(
     return result;
 }
 
+static const char *key_prefix_for_type(const char *destination_type) {
+    if (!destination_type) return NULL;
+    if (strcmp(destination_type, "mqtt") == 0) {
+        return EVENT_DESTINATION_KEY_PREFIX;
+    }
+    if (strcmp(destination_type, "webhook") == 0) {
+        return EVENT_DESTINATION_WEBHOOK_KEY_PREFIX;
+    }
+    return NULL;
+}
+
 int db_event_destination_make_key(
     const char *uuid, char key[EVENT_DESTINATION_KEY_MAX]) {
-    if (!lightnvr_uuid_is_valid(uuid) || !key) return -1;
+    /* Historical behavior: MQTT destinations were the only type, so the
+     * untyped helper keeps emitting "mqtt:<uuid>" byte-for-byte. */
+    return db_event_destination_make_key_typed("mqtt", uuid, key);
+}
+
+int db_event_destination_make_key_typed(
+    const char *destination_type, const char *uuid,
+    char key[EVENT_DESTINATION_KEY_MAX]) {
+    const char *prefix = key_prefix_for_type(destination_type);
+    if (!prefix || !lightnvr_uuid_is_valid(uuid) || !key) return -1;
     int written = snprintf(key, EVENT_DESTINATION_KEY_MAX, "%s%s",
-                           EVENT_DESTINATION_KEY_PREFIX, uuid);
+                           prefix, uuid);
     return written > 0 && written < EVENT_DESTINATION_KEY_MAX ? 0 : -1;
 }
 
 static const char *uuid_from_key(const char *key) {
-    size_t prefix_length = strlen(EVENT_DESTINATION_KEY_PREFIX);
-    if (!key || strncmp(key, EVENT_DESTINATION_KEY_PREFIX,
-                        prefix_length) != 0) {
+    if (!key) return NULL;
+    const char *prefixes[] = {EVENT_DESTINATION_KEY_PREFIX,
+                              EVENT_DESTINATION_WEBHOOK_KEY_PREFIX};
+    for (size_t i = 0; i < sizeof(prefixes) / sizeof(prefixes[0]); i++) {
+        size_t prefix_length = strlen(prefixes[i]);
+        if (strncmp(key, prefixes[i], prefix_length) != 0) continue;
+        const char *uuid = key + prefix_length;
+        if (lightnvr_uuid_is_valid(uuid)) return uuid;
         return NULL;
     }
-    const char *uuid = key + prefix_length;
-    return lightnvr_uuid_is_valid(uuid) ? uuid : NULL;
+    return NULL;
 }
 
 db_event_destination_result_t db_event_destination_get_by_key(
@@ -397,22 +610,33 @@ bool db_event_destination_key_exists(const char *key) {
         DB_EVENT_DESTINATION_OK;
 }
 
+/* Binds columns 1..16 (shared) plus the webhook_* block as columns 17..20.
+ * For webhook rows the MQTT-only columns bind as SQL NULL. */
 static void bind_update_fields(sqlite3_stmt *statement,
                                const event_destination_t *destination,
                                const char *normalized_name) {
+    bool is_webhook =
+        destination_type_is_webhook(destination->destination_type);
     sqlite3_bind_text(statement, 1, normalized_name, -1, SQLITE_TRANSIENT);
     sqlite3_bind_text(statement, 2, destination->description, -1,
                       SQLITE_TRANSIENT);
     sqlite3_bind_int(statement, 3, destination->enabled ? 1 : 0);
     sqlite3_bind_text(statement, 4, destination->destination_type, -1,
                       SQLITE_TRANSIENT);
-    sqlite3_bind_text(statement, 5, destination->broker_host, -1,
-                      SQLITE_TRANSIENT);
-    sqlite3_bind_int(statement, 6, destination->broker_port);
-    sqlite3_bind_text(statement, 7, destination->client_id, -1,
-                      SQLITE_TRANSIENT);
-    sqlite3_bind_text(statement, 8, destination->topic_template, -1,
-                      SQLITE_TRANSIENT);
+    if (is_webhook) {
+        sqlite3_bind_null(statement, 5);
+        sqlite3_bind_null(statement, 6);
+        sqlite3_bind_null(statement, 7);
+        sqlite3_bind_null(statement, 8);
+    } else {
+        sqlite3_bind_text(statement, 5, destination->broker_host, -1,
+                          SQLITE_TRANSIENT);
+        sqlite3_bind_int(statement, 6, destination->broker_port);
+        sqlite3_bind_text(statement, 7, destination->client_id, -1,
+                          SQLITE_TRANSIENT);
+        sqlite3_bind_text(statement, 8, destination->topic_template, -1,
+                          SQLITE_TRANSIENT);
+    }
     sqlite3_bind_text(statement, 9, destination->status_topic_template, -1,
                       SQLITE_TRANSIENT);
     sqlite3_bind_text(statement, 10, destination->username, -1,
@@ -427,6 +651,39 @@ static void bind_update_fields(sqlite3_stmt *statement,
                       SQLITE_TRANSIENT);
     sqlite3_bind_int(statement, 15, destination->keepalive_seconds);
     sqlite3_bind_int(statement, 16, destination->qos);
+    if (is_webhook) {
+        sqlite3_bind_text(statement, 17, destination->webhook_url, -1,
+                          SQLITE_TRANSIENT);
+        sqlite3_bind_int(statement, 18, destination->webhook_timeout_ms);
+    } else {
+        sqlite3_bind_null(statement, 17);
+        sqlite3_bind_int(statement, 18,
+                         EVENT_DESTINATION_WEBHOOK_TIMEOUT_DEFAULT);
+    }
+    sqlite3_bind_int(statement, 19,
+                     destination->webhook_allow_private ? 1 : 0);
+    sqlite3_bind_int(statement, 20,
+                     destination->webhook_allow_insecure_http ? 1 : 0);
+}
+
+/* Encrypts a plaintext secret for storage as webhook_secret. On success
+ * writes the "enc:v1:" sentinel string to encrypted (which must hold at
+ * least secrets_encrypted_string_size(strlen(plaintext)) bytes). */
+static int encrypt_webhook_secret(const char *plaintext, char *encrypted,
+                                  size_t encrypted_size) {
+    if (!plaintext) return -1;
+    return secrets_encrypt_string(encrypted, encrypted_size, plaintext,
+                                  EVENT_DESTINATION_WEBHOOK_SECRET_AAD);
+}
+
+/* AAD for the MQTT password column (matches the backfill convention). */
+#define DEST_MQTT_PASSWORD_AAD "event_destinations.password"
+
+/* Encrypts any plaintext destination secret with the given AAD. */
+static int encrypt_secret(const char *plaintext, char *encrypted,
+                          size_t encrypted_size, const char *aad) {
+    if (!plaintext) return -1;
+    return secrets_encrypt_string(encrypted, encrypted_size, plaintext, aad);
 }
 
 db_event_destination_result_t db_event_destination_create(
@@ -441,26 +698,56 @@ db_event_destination_result_t db_event_destination_create(
     if (lightnvr_uuid_generate_v4(destination->uuid) != 0) {
         return DB_EVENT_DESTINATION_ERROR;
     }
-    char encrypted[512];
-    if (password && *password && secrets_crypto_available()) {
-        if (secrets_encrypt_string(encrypted, sizeof(encrypted), password,
-                                   "event_destinations.password") != 0)
-            return DB_EVENT_DESTINATION_ERROR;
-        password = encrypted;
-    }
     char normalized_name[EVENT_DESTINATION_NAME_MAX];
     copy_trimmed_value(normalized_name, sizeof(normalized_name),
                        destination->name, 0);
     sqlite3 *db = get_db_handle();
     pthread_mutex_t *mutex = get_db_mutex();
     if (!db || !mutex) return DB_EVENT_DESTINATION_ERROR;
-    const char *sql =
-        "INSERT INTO event_destinations("
-        "uuid,name,description,enabled,destination_type,broker_host,"
-        "broker_port,client_id,topic_template,status_topic_template,"
-        "username,password,tls_mode,"
-        "ca_file,cert_file,key_file,keepalive_seconds,qos) "
-        "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);";
+    bool is_webhook =
+        destination_type_is_webhook(destination->destination_type);
+    /* Encrypt the webhook secret before touching the database. MQTT rows
+     * never carry one. */
+    char encrypted_secret[512];
+    bool have_secret = false;
+    if (is_webhook && password[0] != '\0') {
+        if (encrypt_webhook_secret(password, encrypted_secret,
+                                   sizeof(encrypted_secret)) != 0) {
+            return DB_EVENT_DESTINATION_ERROR;
+        }
+        have_secret = true;
+    }
+    /* MQTT password: encrypt at rest. Plaintext only when no key is configured
+     * (matches the backfill's no-key behavior); encryption failure aborts the
+     * write. */
+    char encrypted_password[512];
+    const char *mqtt_password = password;
+    if (!is_webhook && password[0] != '\0') {
+        if (secrets_is_encrypted(password)) {
+            mqtt_password = password; /* already ciphertext; store as-is */
+        } else if (!secrets_crypto_available()) {
+            log_warn("event destination create: secrets key unavailable; storing MQTT password unencrypted");
+        } else if (encrypt_secret(password, encrypted_password,
+                                  sizeof(encrypted_password),
+                                  DEST_MQTT_PASSWORD_AAD) != 0) {
+            log_error("event destination create: failed to encrypt MQTT password");
+            return DB_EVENT_DESTINATION_ERROR;
+        } else {
+            mqtt_password = encrypted_password;
+        }
+    }
+    const char *sql = is_webhook
+        ? "INSERT INTO event_destinations("
+          "uuid,name,description,enabled,destination_type,"
+          "webhook_url,webhook_secret,webhook_timeout_ms,"
+          "webhook_allow_private,webhook_allow_insecure_http) "
+          "VALUES(?,?,?,?,?,?,?,?,?,?);"
+        : "INSERT INTO event_destinations("
+          "uuid,name,description,enabled,destination_type,broker_host,"
+          "broker_port,client_id,topic_template,status_topic_template,"
+          "username,password,tls_mode,"
+          "ca_file,cert_file,key_file,keepalive_seconds,qos) "
+          "VALUES(?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?,?);";
     pthread_mutex_lock(mutex);
     if (count_locked(db) >= EVENT_DESTINATION_MAX_COUNT) {
         pthread_mutex_unlock(mutex);
@@ -478,29 +765,46 @@ db_event_destination_result_t db_event_destination_create(
         sqlite3_bind_int(statement, 4, destination->enabled ? 1 : 0);
         sqlite3_bind_text(statement, 5, destination->destination_type, -1,
                           SQLITE_TRANSIENT);
-        sqlite3_bind_text(statement, 6, destination->broker_host, -1,
-                          SQLITE_TRANSIENT);
-        sqlite3_bind_int(statement, 7, destination->broker_port);
-        sqlite3_bind_text(statement, 8, destination->client_id, -1,
-                          SQLITE_TRANSIENT);
-        sqlite3_bind_text(statement, 9, destination->topic_template, -1,
-                          SQLITE_TRANSIENT);
-        sqlite3_bind_text(statement, 10, destination->status_topic_template,
-                          -1, SQLITE_TRANSIENT);
-        sqlite3_bind_text(statement, 11, destination->username, -1,
-                          SQLITE_TRANSIENT);
-        sqlite3_bind_text(statement, 12, password, -1,
-                          SQLITE_TRANSIENT);
-        sqlite3_bind_text(statement, 13, destination->tls_mode, -1,
-                          SQLITE_TRANSIENT);
-        sqlite3_bind_text(statement, 14, destination->ca_file, -1,
-                          SQLITE_TRANSIENT);
-        sqlite3_bind_text(statement, 15, destination->cert_file, -1,
-                          SQLITE_TRANSIENT);
-        sqlite3_bind_text(statement, 16, destination->key_file, -1,
-                          SQLITE_TRANSIENT);
-        sqlite3_bind_int(statement, 17, destination->keepalive_seconds);
-        sqlite3_bind_int(statement, 18, destination->qos);
+        if (is_webhook) {
+            sqlite3_bind_text(statement, 6, destination->webhook_url, -1,
+                              SQLITE_TRANSIENT);
+            if (have_secret) {
+                sqlite3_bind_text(statement, 7, encrypted_secret, -1,
+                                  SQLITE_TRANSIENT);
+            } else {
+                sqlite3_bind_null(statement, 7);
+            }
+            sqlite3_bind_int(statement, 8, destination->webhook_timeout_ms);
+            sqlite3_bind_int(statement, 9,
+                             destination->webhook_allow_private ? 1 : 0);
+            sqlite3_bind_int(statement, 10,
+                             destination->webhook_allow_insecure_http ? 1 : 0);
+        } else {
+            sqlite3_bind_text(statement, 6, destination->broker_host, -1,
+                              SQLITE_TRANSIENT);
+            sqlite3_bind_int(statement, 7, destination->broker_port);
+            sqlite3_bind_text(statement, 8, destination->client_id, -1,
+                              SQLITE_TRANSIENT);
+            sqlite3_bind_text(statement, 9, destination->topic_template, -1,
+                              SQLITE_TRANSIENT);
+            sqlite3_bind_text(statement, 10,
+                              destination->status_topic_template, -1,
+                              SQLITE_TRANSIENT);
+            sqlite3_bind_text(statement, 11, destination->username, -1,
+                              SQLITE_TRANSIENT);
+            sqlite3_bind_text(statement, 12, mqtt_password, -1,
+                              SQLITE_TRANSIENT);
+            sqlite3_bind_text(statement, 13, destination->tls_mode, -1,
+                              SQLITE_TRANSIENT);
+            sqlite3_bind_text(statement, 14, destination->ca_file, -1,
+                              SQLITE_TRANSIENT);
+            sqlite3_bind_text(statement, 15, destination->cert_file, -1,
+                              SQLITE_TRANSIENT);
+            sqlite3_bind_text(statement, 16, destination->key_file, -1,
+                              SQLITE_TRANSIENT);
+            sqlite3_bind_int(statement, 17, destination->keepalive_seconds);
+            sqlite3_bind_int(statement, 18, destination->qos);
+        }
         result = sqlite3_step(statement);
     }
     if (statement) sqlite3_finalize(statement);
@@ -528,34 +832,79 @@ db_event_destination_result_t db_event_destination_update(
             DB_EVENT_DESTINATION_OK) {
         return DB_EVENT_DESTINATION_INVALID;
     }
-    char encrypted[512];
-    if (replace_password && password && *password && secrets_crypto_available()) {
-        if (secrets_encrypt_string(encrypted, sizeof(encrypted), password,
-                                   "event_destinations.password") != 0)
-            return DB_EVENT_DESTINATION_ERROR;
-        password = encrypted;
-    }
     char normalized_name[EVENT_DESTINATION_NAME_MAX];
     copy_trimmed_value(normalized_name, sizeof(normalized_name),
                        destination->name, 0);
     sqlite3 *db = get_db_handle();
     pthread_mutex_t *mutex = get_db_mutex();
     if (!db || !mutex) return DB_EVENT_DESTINATION_ERROR;
-    const char *sql = replace_password
-        ? "UPDATE event_destinations SET name=?,description=?,enabled=?,"
-          "destination_type=?,broker_host=?,broker_port=?,client_id=?,"
-          "topic_template=?,status_topic_template=?,username=?,tls_mode=?,"
-          "ca_file=?,cert_file=?,"
-          "key_file=?,keepalive_seconds=?,qos=?,password=?,"
-          "revision=revision+1,updated_at=strftime('%s','now') "
-          "WHERE uuid=? AND revision=?;"
-        : "UPDATE event_destinations SET name=?,description=?,enabled=?,"
-          "destination_type=?,broker_host=?,broker_port=?,client_id=?,"
-          "topic_template=?,status_topic_template=?,username=?,tls_mode=?,"
-          "ca_file=?,cert_file=?,"
-          "key_file=?,keepalive_seconds=?,qos=?,"
-          "revision=revision+1,updated_at=strftime('%s','now') "
-          "WHERE uuid=? AND revision=?;";
+    bool is_webhook =
+        destination_type_is_webhook(destination->destination_type);
+    /* Encrypt the replacement webhook secret (if any) before touching the
+     * database. */
+    char encrypted_secret[512];
+    bool have_secret = false;
+    if (replace_password && is_webhook && password[0] != '\0') {
+        if (encrypt_webhook_secret(password, encrypted_secret,
+                                   sizeof(encrypted_secret)) != 0) {
+            return DB_EVENT_DESTINATION_ERROR;
+        }
+        have_secret = true;
+    }
+    /* MQTT password replacement: encrypt at rest (same policy as create). */
+    char encrypted_password[512];
+    const char *mqtt_password = password;
+    if (replace_password && !is_webhook && password[0] != '\0') {
+        if (secrets_is_encrypted(password)) {
+            mqtt_password = password;
+        } else if (!secrets_crypto_available()) {
+            log_warn("event destination update: secrets key unavailable; storing MQTT password unencrypted");
+        } else if (encrypt_secret(password, encrypted_password,
+                                  sizeof(encrypted_password),
+                                  DEST_MQTT_PASSWORD_AAD) != 0) {
+            log_error("event destination update: failed to encrypt MQTT password");
+            return DB_EVENT_DESTINATION_ERROR;
+        } else {
+            mqtt_password = encrypted_password;
+        }
+    }
+    const char *sql;
+    if (replace_password) {
+        sql =
+            "UPDATE event_destinations SET name=?,description=?,enabled=?,"
+            "destination_type=?,broker_host=?,broker_port=?,client_id=?,"
+            "topic_template=?,status_topic_template=?,username=?,tls_mode=?,"
+            "ca_file=?,cert_file=?,"
+            "key_file=?,keepalive_seconds=?,qos=?,"
+            "webhook_url=?,webhook_timeout_ms=?,webhook_allow_private=?,"
+            "webhook_allow_insecure_http=?,password=?,webhook_secret=?,"
+            "revision=revision+1,updated_at=strftime('%s','now') "
+            "WHERE uuid=? AND revision=?;";
+    } else if (is_webhook) {
+        /* Keep the stored secret; clear any legacy MQTT password. */
+        sql =
+            "UPDATE event_destinations SET name=?,description=?,enabled=?,"
+            "destination_type=?,broker_host=?,broker_port=?,client_id=?,"
+            "topic_template=?,status_topic_template=?,username=?,tls_mode=?,"
+            "ca_file=?,cert_file=?,"
+            "key_file=?,keepalive_seconds=?,qos=?,"
+            "webhook_url=?,webhook_timeout_ms=?,webhook_allow_private=?,"
+            "webhook_allow_insecure_http=?,password='',"
+            "revision=revision+1,updated_at=strftime('%s','now') "
+            "WHERE uuid=? AND revision=?;";
+    } else {
+        /* Keep the stored password; drop any stale webhook secret. */
+        sql =
+            "UPDATE event_destinations SET name=?,description=?,enabled=?,"
+            "destination_type=?,broker_host=?,broker_port=?,client_id=?,"
+            "topic_template=?,status_topic_template=?,username=?,tls_mode=?,"
+            "ca_file=?,cert_file=?,"
+            "key_file=?,keepalive_seconds=?,qos=?,"
+            "webhook_url=?,webhook_timeout_ms=?,webhook_allow_private=?,"
+            "webhook_allow_insecure_http=?,webhook_secret=NULL,"
+            "revision=revision+1,updated_at=strftime('%s','now') "
+            "WHERE uuid=? AND revision=?;";
+    }
     pthread_mutex_lock(mutex);
     event_destination_t existing;
     db_event_destination_result_t outcome =
@@ -572,10 +921,22 @@ db_event_destination_result_t db_event_destination_update(
     int result = sqlite3_prepare_v2(db, sql, -1, &statement, NULL);
     if (result == SQLITE_OK) {
         bind_update_fields(statement, destination, normalized_name);
-        int index = 17;
+        int index = 21;
         if (replace_password) {
-            sqlite3_bind_text(statement, index++, password, -1,
-                              SQLITE_TRANSIENT);
+            if (is_webhook) {
+                sqlite3_bind_text(statement, index++, "", -1,
+                                  SQLITE_TRANSIENT);
+                if (have_secret) {
+                    sqlite3_bind_text(statement, index++, encrypted_secret,
+                                      -1, SQLITE_TRANSIENT);
+                } else {
+                    sqlite3_bind_null(statement, index++);
+                }
+            } else {
+                sqlite3_bind_text(statement, index++, mqtt_password, -1,
+                                  SQLITE_TRANSIENT);
+                sqlite3_bind_null(statement, index++);
+            }
         }
         sqlite3_bind_text(statement, index++, destination->uuid, -1,
                           SQLITE_TRANSIENT);
@@ -618,10 +979,6 @@ db_event_destination_result_t db_event_destination_delete(
     if (!lightnvr_uuid_is_valid(uuid) || expected_revision < 1) {
         return DB_EVENT_DESTINATION_INVALID;
     }
-    char key[EVENT_DESTINATION_KEY_MAX];
-    if (db_event_destination_make_key(uuid, key) != 0) {
-        return DB_EVENT_DESTINATION_INVALID;
-    }
     sqlite3 *db = get_db_handle();
     pthread_mutex_t *mutex = get_db_mutex();
     if (!db || !mutex) return DB_EVENT_DESTINATION_ERROR;
@@ -635,6 +992,12 @@ db_event_destination_result_t db_event_destination_delete(
     if (existing.revision != expected_revision) {
         pthread_mutex_unlock(mutex);
         return DB_EVENT_DESTINATION_STALE;
+    }
+    char key[EVENT_DESTINATION_KEY_MAX];
+    if (db_event_destination_make_key_typed(existing.destination_type,
+                                            uuid, key) != 0) {
+        pthread_mutex_unlock(mutex);
+        return DB_EVENT_DESTINATION_INVALID;
     }
     if (destination_in_use_locked(db, key)) {
         pthread_mutex_unlock(mutex);
@@ -689,9 +1052,73 @@ db_event_destination_result_t db_event_destination_get_password(
         } else {
             const char *value =
                 (const char *)sqlite3_column_text(statement, 1);
-            if (secrets_decrypt_if_encrypted(password, password_size, value ? value : "",
-                                             "event_destinations.password") == 0) {
+            /* Stored values may be ciphertext (post-backfill) or legacy
+             * plaintext (pre-backfill). Decrypt transparently; on failure
+             * fail closed so the caller never connects with a wrong key. */
+            if (!value) {
+                password[0] = '\0';
                 outcome = DB_EVENT_DESTINATION_OK;
+            } else if (secrets_decrypt_if_encrypted(password, password_size,
+                                                    value,
+                                                    DEST_MQTT_PASSWORD_AAD) == 0) {
+                outcome = DB_EVENT_DESTINATION_OK;
+            } else {
+                log_error("event destination %s: cannot decrypt stored MQTT password; refusing to use it",
+                          uuid);
+                outcome = DB_EVENT_DESTINATION_ERROR;
+            }
+        }
+    } else if (result == SQLITE_DONE) {
+        outcome = DB_EVENT_DESTINATION_NOT_FOUND;
+    }
+    if (statement) sqlite3_finalize(statement);
+    pthread_mutex_unlock(mutex);
+    return outcome;
+}
+
+db_event_destination_result_t db_event_destination_get_secret(
+    const char *uuid, int64_t expected_revision, char *secret,
+    size_t secret_size) {
+    if (secret && secret_size > 0) {
+        secure_zero_memory(secret, secret_size);
+    }
+    if (!lightnvr_uuid_is_valid(uuid) || expected_revision < 1 ||
+        !secret || secret_size == 0) {
+        return DB_EVENT_DESTINATION_INVALID;
+    }
+    sqlite3 *db = get_db_handle();
+    pthread_mutex_t *mutex = get_db_mutex();
+    if (!db || !mutex) return DB_EVENT_DESTINATION_ERROR;
+    pthread_mutex_lock(mutex);
+    sqlite3_stmt *statement = NULL;
+    int result = sqlite3_prepare_v2(
+        db,
+        "SELECT revision,webhook_secret FROM event_destinations WHERE uuid=?;",
+        -1, &statement, NULL);
+    if (result == SQLITE_OK) {
+        sqlite3_bind_text(statement, 1, uuid, -1, SQLITE_TRANSIENT);
+        result = sqlite3_step(statement);
+    }
+    db_event_destination_result_t outcome = DB_EVENT_DESTINATION_ERROR;
+    if (result == SQLITE_ROW) {
+        if (sqlite3_column_int64(statement, 0) != expected_revision) {
+            outcome = DB_EVENT_DESTINATION_STALE;
+        } else {
+            const char *value =
+                (const char *)sqlite3_column_text(statement, 1);
+            if (!value || value[0] == '\0') {
+                /* No secret stored for this destination. */
+                secret[0] = '\0';
+                outcome = DB_EVENT_DESTINATION_OK;
+            } else if (!secrets_is_encrypted(value)) {
+                /* Never return a non-sentinel value verbatim. */
+                outcome = DB_EVENT_DESTINATION_ERROR;
+            } else if (secrets_decrypt_string(
+                           secret, secret_size, value,
+                           EVENT_DESTINATION_WEBHOOK_SECRET_AAD) == 0) {
+                outcome = DB_EVENT_DESTINATION_OK;
+            } else {
+                outcome = DB_EVENT_DESTINATION_ERROR;
             }
         }
     } else if (result == SQLITE_DONE) {

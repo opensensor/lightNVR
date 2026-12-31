@@ -78,6 +78,23 @@ export function EventDestinationEditor({ destination, onSave, onClose, t }: Even
 
         <div className="space-y-6 overflow-y-auto p-5">
           <section>
+            <h3 className="mb-3 font-semibold">{t('events.destination.type')}</h3>
+            <div className="grid gap-2 sm:grid-cols-2" role="group" aria-label={t('events.destination.type')}>
+              {(['mqtt', 'webhook'] as const).map((destinationType) => (
+                <button
+                  key={destinationType}
+                  type="button"
+                  aria-pressed={draft.destinationType === destinationType}
+                  className={`rounded-md border px-4 py-2 text-sm font-medium transition-colors ${draft.destinationType === destinationType ? 'border-[hsl(var(--primary))] bg-[hsl(var(--primary)/0.12)] text-foreground' : 'border-border bg-muted/20 text-muted-foreground hover:text-foreground'}`}
+                  onClick={() => update({ destinationType })}
+                >
+                  {t(destinationType === 'mqtt' ? 'events.destination.typeMqtt' : 'events.destination.typeWebhook')}
+                </button>
+              ))}
+            </div>
+          </section>
+
+          <section>
             <h3 className="mb-3 font-semibold">{t('events.destination.identity')}</h3>
             <div className="grid gap-4 md:grid-cols-2">
               <Field label={t('common.name')}>
@@ -95,6 +112,7 @@ export function EventDestinationEditor({ destination, onSave, onClose, t }: Even
             </div>
           </section>
 
+          {draft.destinationType === 'mqtt' && (<>
           <section className="border-t border-border pt-5">
             <h3 className="mb-3 font-semibold">{t('events.destination.broker')}</h3>
             <div className="grid gap-4 md:grid-cols-3">
@@ -197,6 +215,50 @@ export function EventDestinationEditor({ destination, onSave, onClose, t }: Even
             </div>
             {draft.tlsMode === 'disabled' && <p className="mt-3 rounded-md bg-[hsl(var(--warning)/0.15)] p-3 text-sm">{t('events.destination.plaintextWarning')}</p>}
           </section>
+          </>)}
+
+          {draft.destinationType === 'webhook' && (
+          <section className="border-t border-border pt-5">
+            <h3 className="mb-3 font-semibold">{t('events.destination.webhook')}</h3>
+            <div className="grid gap-4 md:grid-cols-2">
+              <div className="md:col-span-2">
+                <Field label={t('events.destination.webhookUrl')} help={t('events.destination.webhookUrlHelp')}>
+                  <input className={`${fieldClasses} font-mono`} type="url" value={draft.webhookUrl} maxLength={2047} placeholder={t('events.destination.webhookUrlPlaceholder')} onInput={(event) => update({ webhookUrl: event.currentTarget.value })} />
+                </Field>
+              </div>
+              <Field label={t('events.destination.webhookSecret')} help={draft.webhookSecretConfigured ? t('events.destination.webhookSecretPreserved') : t('events.destination.webhookSecretOptional')}>
+                <input
+                  className={fieldClasses}
+                  type="password"
+                  autoComplete="new-password"
+                  value={draft.webhookSecret}
+                  maxLength={255}
+                  disabled={draft.webhookSecretClear}
+                  placeholder={draft.webhookSecretConfigured ? '••••••••' : ''}
+                  onInput={(event) => update({ webhookSecret: event.currentTarget.value, webhookSecretClear: false })}
+                />
+              </Field>
+              <Field label={t('events.destination.webhookTimeout')}>
+                <input className={fieldClasses} type="number" min="1000" max="60000" step="1000" value={draft.webhookTimeoutMs} onInput={(event) => update({ webhookTimeoutMs: event.currentTarget.value })} />
+              </Field>
+            </div>
+            {!creating && draft.webhookSecretConfigured && (
+              <label className="touch-target mt-3 inline-flex cursor-pointer items-center gap-2 text-sm text-muted-foreground">
+                <input type="checkbox" checked={draft.webhookSecretClear} onChange={(event) => update({ webhookSecretClear: event.currentTarget.checked, webhookSecret: '' })} />
+                {t('events.destination.clearWebhookSecret')}
+              </label>
+            )}
+            <label className="touch-target mt-3 flex cursor-pointer items-center gap-3 rounded-md border border-border bg-muted/20 px-3 py-2.5 text-sm">
+              <input type="checkbox" checked={draft.webhookAllowPrivate} onChange={(event) => update({ webhookAllowPrivate: event.currentTarget.checked })} />
+              <span>{t('events.destination.webhookAllowPrivate')}</span>
+            </label>
+            <label className="touch-target mt-2 flex cursor-pointer items-center gap-3 rounded-md border border-border bg-muted/20 px-3 py-2.5 text-sm">
+              <input type="checkbox" checked={draft.webhookAllowInsecureHttp} onChange={(event) => update({ webhookAllowInsecureHttp: event.currentTarget.checked })} />
+              <span>{t('events.destination.webhookAllowInsecureHttp')}</span>
+            </label>
+            {draft.webhookAllowInsecureHttp && <p className="mt-3 rounded-md bg-[hsl(var(--warning)/0.15)] p-3 text-sm">{t('events.destination.webhookInsecureWarning')}</p>}
+          </section>
+          )}
         </div>
 
         <div className="flex flex-wrap items-center justify-end gap-3 border-t border-border bg-muted/20 p-4">

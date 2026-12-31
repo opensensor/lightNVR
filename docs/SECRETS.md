@@ -19,6 +19,7 @@ to the code paths that use them):
 | `streams.detection_url` | detection/analysis endpoint URL |
 | `streams.go2rtc_source_override` | free-form go2rtc source override |
 | `streams.onvif_password` | ONVIF camera password |
+| `event_destinations.webhook_secret` | Webhook signing secret. Remains encrypted during downgrade because older versions lack webhook support. |
 | `users.totp_secret` | TOTP (MFA) shared secret |
 | `event_destinations.password` | MQTT destination password |
 
@@ -156,7 +157,7 @@ build before this change), set in `[security]`:
 secrets_decrypt_on_start = true
 ```
 
-At the next startup the backfill decrypts the legacy columns. The operation is
+At the next startup the backfill decrypts the legacy columns, leaving webhook signing secrets encrypted. The operation is
 logged loudly (`secrets downgrade: DECRYPTED N value(s) ...`). On success the
 marker `system_settings.secrets_decrypt_done = 1` is written and the log tells
 you to remove the flag. If the key is missing the downgrade **fails closed**:
@@ -199,7 +200,7 @@ in place, via `secrets_decrypt_if_encrypted()`
 When the key is available, encryption errors abort the write. If the key
 is unavailable, legacy stream, TOTP and MQTT fields can still be written
 in plaintext with a warning. Provision the key and restart to backfill
-those values.
+those values. Webhook signing secrets require a key.
 
 ## Verifying a database: `scripts/check_plaintext_secrets.sh`
 

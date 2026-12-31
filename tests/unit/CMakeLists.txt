@@ -402,6 +402,7 @@ add_layer2_test(test_event_bus)
 add_layer2_test(test_event_detection_adapter)
 add_layer2_test(test_event_outbox)
 add_layer2_test(test_mqtt_delivery_worker)
+add_layer2_test_with_curl(test_webhook_delivery_worker CI_UNIT)
 add_layer2_test(test_db_event_routes)
 add_layer2_test(test_event_route_suppression)
 add_layer2_test(test_api_handlers_event_routes)
@@ -762,6 +763,9 @@ add_layer2_test(test_secrets_crypto CI_UNIT CI_SANITIZER)
 
 # Secrets backfill + backup/restore key preflight (T-G2B)
 add_layer2_test(test_secrets_backfill CI_UNIT CI_SANITIZER)
+
+# G3B: webhook destination transport (libcurl, SSRF guard, HMAC signature)
+add_layer2_test_with_curl(test_webhook_destination_client CI_UNIT)
 
 # G2C: plaintext secrets scan script fixture coverage
 add_layer2_test(test_check_plaintext_secrets CI_UNIT CI_SANITIZER)

@@ -145,18 +145,31 @@ function DestinationList({ defaultDestination, destinations, routes, busyKey, on
       </article>
       {destinations.length === 0 ? <EmptyState title={t('events.destination.emptyTitle')} description={t('events.destination.emptyDescription')} action={onAdd} actionLabel={t('events.destination.add')} /> : (
         <div className="divide-y divide-border">
-          {destinations.map((destination) => (
+          {destinations.map((destination) => {
+            const isWebhook = destination.type === 'webhook';
+            return (
             <article key={destination.uuid} className="p-4 sm:p-5">
               <div className="flex flex-col gap-4 xl:flex-row xl:items-start xl:justify-between">
                 <div className="min-w-0 flex-1">
-                  <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{destination.name}</h3><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${destination.enabled ? 'badge-success' : 'bg-muted text-muted-foreground'}`}>{t(destination.enabled ? 'events.destination.active' : 'events.destination.paused')}</span></div>
+                  <div className="flex flex-wrap items-center gap-2"><h3 className="font-semibold">{destination.name}</h3><span className="rounded-full bg-muted px-2 py-0.5 text-xs font-semibold text-muted-foreground">{t(isWebhook ? 'events.destination.typeWebhook' : 'events.destination.typeMqtt')}</span><span className={`rounded-full px-2 py-0.5 text-xs font-semibold ${destination.enabled ? 'badge-success' : 'bg-muted text-muted-foreground'}`}>{t(destination.enabled ? 'events.destination.active' : 'events.destination.paused')}</span></div>
                   {destination.description && <p className="mt-1 text-sm text-muted-foreground">{destination.description}</p>}
                   <dl className="mt-3 grid gap-3 text-sm sm:grid-cols-2 xl:grid-cols-4">
+                    {isWebhook ? (
+                      <>
+                        <div><dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('events.destination.webhookUrl')}</dt><dd className="mt-0.5 font-mono text-xs break-all">{destination.webhook?.url || '—'}</dd></div>
+                        <div><dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('events.destination.webhookSecret')}</dt><dd className="mt-0.5">{t(destination.webhook?.secret_configured ? 'events.destination.secretConfigured' : 'events.destination.secretNotConfigured')}</dd></div>
+                        <div><dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('events.destination.webhookTimeout')}</dt><dd className="mt-0.5">{destination.webhook?.timeout_ms ?? '—'} {t('events.destination.millisecondsUnit')}</dd></div>
+                        <div><dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('events.destination.routes')}</dt><dd className="mt-0.5">{routeCounts.get(destination.key) || 0}</dd></div>
+                      </>
+                    ) : (
+                      <>
                     <div><dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('events.destination.broker')}</dt><dd className="mt-0.5 font-mono text-xs break-all">{destination.broker?.host}:{destination.broker?.port}</dd></div>
                     <div><dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('events.destination.topic')}</dt><dd className="mt-0.5 truncate font-mono text-xs" title={destination.broker?.topic_template}>{destination.broker?.topic_template}</dd></div>
                     <div><dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('events.destination.presence')}</dt><dd className="mt-0.5 truncate font-mono text-xs" title={destination.broker?.status_topic_template || ''}>{destination.broker?.status_topic_template || t('common.disabled')}</dd></div>
                     <div><dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('events.destination.security')}</dt><dd className="mt-0.5">{t(`events.destination.tls.${destination.tls?.mode || 'system'}`)} · QoS {destination.broker?.qos}</dd></div>
                     <div><dt className="text-xs font-semibold uppercase tracking-wide text-muted-foreground">{t('events.destination.routes')}</dt><dd className="mt-0.5">{routeCounts.get(destination.key) || 0}</dd></div>
+                      </>
+                    )}
                   </dl>
                 </div>
                 <div className="flex flex-wrap gap-2 xl:justify-end">
@@ -166,7 +179,8 @@ function DestinationList({ defaultDestination, destinations, routes, busyKey, on
                 </div>
               </div>
             </article>
-          ))}
+            );
+          })}
         </div>
       )}
     </div>
@@ -271,7 +285,7 @@ export function EventRoutingView() {
   return (
     <div className="py-2" aria-labelledby="events-title">
       <div className="mb-5 flex flex-col gap-3 lg:flex-row lg:items-end lg:justify-between"><div><div className="text-xs font-semibold uppercase tracking-[0.18em] text-[hsl(var(--primary))]">{t('events.eyebrow')}</div><h1 id="events-title" className="mt-1 text-3xl font-bold">{t('events.title')}</h1><p className="mt-1 max-w-3xl text-sm text-muted-foreground">{t('events.description')}</p></div><div className="flex flex-wrap gap-2">{section === 'routes' && <button type="button" className="btn-primary" onClick={() => setRouteEditor({})}>{t('events.route.add')}</button>}{section === 'destinations' && <button type="button" className="btn-primary" onClick={() => setDestinationEditor({})}>{t('events.destination.add')}</button>}<button type="button" className="btn-secondary" onClick={refresh}>{t('common.refresh')}</button></div></div>
-      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4"><SummaryCard label={t('events.summary.routes')} value={routes.length} detail={t('events.summary.enabled', { count: activeRoutes })} /><SummaryCard label={t('events.summary.destinations')} value={destinations.length + 1} detail={t('events.summary.managedActive', { count: activeDestinations })} /><SummaryCard label={t('events.summary.types')} value={eventTypes.length} detail={t('events.summary.registry')} /><SummaryCard label={t('events.summary.interface')} value="MQTT" detail={t('events.summary.interfaceHelp')} /></div>
+      <div className="mb-5 grid grid-cols-2 gap-3 lg:grid-cols-4"><SummaryCard label={t('events.summary.routes')} value={routes.length} detail={t('events.summary.enabled', { count: activeRoutes })} /><SummaryCard label={t('events.summary.destinations')} value={destinations.length + 1} detail={t('events.summary.managedActive', { count: activeDestinations })} /><SummaryCard label={t('events.summary.types')} value={eventTypes.length} detail={t('events.summary.registry')} /><SummaryCard label={t('events.summary.interface')} value="MQTT + Webhook" detail={t('events.summary.interfaceHelp')} /></div>
       <div className="overflow-hidden rounded-lg border border-border bg-card shadow-sm"><div className="flex flex-wrap gap-1 border-b border-border bg-muted/15 p-2" role="tablist" aria-label={t('events.title')}>{sections.map(([key, label, count]) => <button key={key} type="button" role="tab" aria-selected={section === key} className={`rounded-md px-3 py-2 text-sm font-medium ${section === key ? 'bg-background text-foreground shadow-sm' : 'text-muted-foreground hover:text-foreground'}`} onClick={() => setSection(key)}>{label}<span className="ms-2 rounded-full bg-muted px-2 py-0.5 text-xs tabular-nums">{count}</span></button>)}</div><LoadingOrError loading={loading} error={error} onRetry={refresh} t={t}>{section === 'routes' ? <RouteList routes={routes} destinationNames={destinationNames} busyKey={busyKey} onEdit={setRouteEditor} onToggle={toggleRoute} onDelete={(route) => setDeleteCandidate({ kind: 'route', item: route })} onAdd={() => setRouteEditor({})} t={t} /> : section === 'destinations' ? <DestinationList defaultDestination={defaultDestination} destinations={destinations} routes={routes} busyKey={busyKey} onEdit={setDestinationEditor} onToggle={toggleDestination} onDelete={(destination) => setDeleteCandidate({ kind: 'destination', item: destination })} onAdd={() => setDestinationEditor({})} t={t} /> : <EventCatalog eventTypes={eventTypes} t={t} />}</LoadingOrError></div>
       {routeEditor && <EventRouteEditor key={routeEditor.uuid || 'new'} route={routeEditor.uuid ? routeEditor : null} catalog={eventTypes} healthConditions={healthConditions} healthRegistryUnavailable={Boolean(healthRegistryQuery.error)} destinations={destinationOptions} locations={locationsQuery.data?.locations || []} tags={tagsQuery.data?.tags || []} onPreview={previewRoute} onSave={saveRoute} onClose={() => setRouteEditor(null)} t={t} />}
       {destinationEditor && <EventDestinationEditor key={destinationEditor.uuid || 'new'} destination={destinationEditor.uuid ? destinationEditor : null} onSave={saveDestination} onClose={() => setDestinationEditor(null)} t={t} />}

@@ -128,8 +128,12 @@ event_outbox_enqueue_result_t db_event_outbox_enqueue(
     int64_t *row_id, int *shed_count) {
     if (row_id) *row_id = 0;
     if (shed_count) *shed_count = 0;
+    /* The topic is unused (and stored empty) for non-MQTT destinations
+     * such as webhooks, so an empty value is allowed here. Callers that do
+     * use topics still pass fully-formed strings; control characters are
+     * rejected either way. */
     if (!valid_text(destination, EVENT_OUTBOX_DESTINATION_MAX, true) ||
-        !valid_text(topic, EVENT_OUTBOX_TOPIC_MAX, true)) {
+        !valid_text(topic, EVENT_OUTBOX_TOPIC_MAX, false)) {
         return EVENT_OUTBOX_ERROR;
     }
     char validation_error[256] = {0};
