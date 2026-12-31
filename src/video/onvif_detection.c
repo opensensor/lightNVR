@@ -2185,6 +2185,10 @@ int detect_motion_onvif(const char *onvif_url, const char *username, const char 
             if (filter_ret != 0) {
                 log_warn("Failed to filter detections by zones, storing all detections");
             }
+            /* Exclusion zones suppress anchored detections; pixels stay visible */
+            if (filter_detections_by_exclusion_zones_stream(stream_name, result) != 0) {
+                log_warn("Failed to apply exclusion zones for stream %s", stream_name);
+            }
 
             /* ONVIF detections are produced by this polling thread rather than
              * report_detections(), so they must resolve annotation-mode linkage

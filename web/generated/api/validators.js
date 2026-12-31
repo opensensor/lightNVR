@@ -46898,7 +46898,1155 @@ validate384.evaluated = {
   dynamicItems: !1
 };
 
-var __contract_EvidenceTimelineTrack = validate384, __contract_FleetLocation = validate163, schema169 = {
+var __contract_EvidenceTimelineTrack = validate384, __contract_ExclusionZone = validate468;
+
+function validate468(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate468.evaluated;
+  if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
+  !data || "object" != typeof data || Array.isArray(data)) return validate468.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/type",
+    keyword: "type",
+    params: {
+      type: "object"
+    }
+  } ], !1;
+  if (void 0 === data.id) return validate468.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "id"
+    }
+  } ], !1;
+  if (void 0 === data.stream_name) return validate468.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "stream_name"
+    }
+  } ], !1;
+  if (void 0 === data.name) return validate468.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "name"
+    }
+  } ], !1;
+  if (void 0 === data.polygon) return validate468.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "polygon"
+    }
+  } ], !1;
+  if (void 0 === data.created_at) return validate468.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "created_at"
+    }
+  } ], !1;
+  if (void 0 === data.updated_at) return validate468.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "updated_at"
+    }
+  } ], !1;
+  if (void 0 !== data.id) {
+    let data0 = data.id, _errs2 = 0;
+    if (0 === _errs2) {
+      if ("string" != typeof data0) return validate468.errors = [ {
+        instancePath: instancePath + "/id",
+        schemaPath: "#/properties/id/type",
+        keyword: "type",
+        params: {
+          type: "string"
+        }
+      } ], !1;
+      if (func1(data0) > 63) return validate468.errors = [ {
+        instancePath: instancePath + "/id",
+        schemaPath: "#/properties/id/maxLength",
+        keyword: "maxLength",
+        params: {
+          limit: 63
+        }
+      } ], !1;
+      if (func1(data0) < 1) return validate468.errors = [ {
+        instancePath: instancePath + "/id",
+        schemaPath: "#/properties/id/minLength",
+        keyword: "minLength",
+        params: {
+          limit: 1
+        }
+      } ], !1;
+    }
+    var valid0 = 0 === _errs2;
+  } else valid0 = !0;
+  if (valid0) {
+    if (void 0 !== data.stream_name) {
+      let _errs4 = 0;
+      if ("string" != typeof data.stream_name) return validate468.errors = [ {
+        instancePath: instancePath + "/stream_name",
+        schemaPath: "#/properties/stream_name/type",
+        keyword: "type",
+        params: {
+          type: "string"
+        }
+      } ], !1;
+      var valid1 = 0 === _errs4;
+    } else valid1 = !0;
+    if (valid1) {
+      if (void 0 !== data.name) {
+        let data2 = data.name, _errs6 = 0;
+        if (0 === _errs6) {
+          if ("string" != typeof data2) return validate468.errors = [ {
+            instancePath: instancePath + "/name",
+            schemaPath: "#/properties/name/type",
+            keyword: "type",
+            params: {
+              type: "string"
+            }
+          } ], !1;
+          if (func1(data2) > 63) return validate468.errors = [ {
+            instancePath: instancePath + "/name",
+            schemaPath: "#/properties/name/maxLength",
+            keyword: "maxLength",
+            params: {
+              limit: 63
+            }
+          } ], !1;
+          if (func1(data2) < 1) return validate468.errors = [ {
+            instancePath: instancePath + "/name",
+            schemaPath: "#/properties/name/minLength",
+            keyword: "minLength",
+            params: {
+              limit: 1
+            }
+          } ], !1;
+        }
+        var valid2 = 0 === _errs6;
+      } else valid2 = !0;
+      if (valid2) {
+        if (void 0 !== data.polygon) {
+          let data3 = data.polygon, _errs8 = 0;
+          if (0 === _errs8) {
+            if (!Array.isArray(data3)) return validate468.errors = [ {
+              instancePath: instancePath + "/polygon",
+              schemaPath: "#/properties/polygon/type",
+              keyword: "type",
+              params: {
+                type: "array"
+              }
+            } ], !1;
+            if (data3.length > 32) return validate468.errors = [ {
+              instancePath: instancePath + "/polygon",
+              schemaPath: "#/properties/polygon/maxItems",
+              keyword: "maxItems",
+              params: {
+                limit: 32
+              }
+            } ], !1;
+            if (data3.length < 3) return validate468.errors = [ {
+              instancePath: instancePath + "/polygon",
+              schemaPath: "#/properties/polygon/minItems",
+              keyword: "minItems",
+              params: {
+                limit: 3
+              }
+            } ], !1;
+            {
+              let len0 = data3.length;
+              for (let i0 = 0; i0 < len0; i0++) {
+                let data4 = data3[i0], _errs10 = 0;
+                if (0 === _errs10) {
+                  if (!data4 || "object" != typeof data4 || Array.isArray(data4)) return validate468.errors = [ {
+                    instancePath: instancePath + "/polygon/" + i0,
+                    schemaPath: "#/properties/polygon/items/type",
+                    keyword: "type",
+                    params: {
+                      type: "object"
+                    }
+                  } ], !1;
+                  if (void 0 === data4.x) return validate468.errors = [ {
+                    instancePath: instancePath + "/polygon/" + i0,
+                    schemaPath: "#/properties/polygon/items/required",
+                    keyword: "required",
+                    params: {
+                      missingProperty: "x"
+                    }
+                  } ], !1;
+                  if (void 0 === data4.y) return validate468.errors = [ {
+                    instancePath: instancePath + "/polygon/" + i0,
+                    schemaPath: "#/properties/polygon/items/required",
+                    keyword: "required",
+                    params: {
+                      missingProperty: "y"
+                    }
+                  } ], !1;
+                  if (void 0 !== data4.x) {
+                    let data5 = data4.x, _errs13 = 0;
+                    if (0 === _errs13) {
+                      if ("number" != typeof data5 || !isFinite(data5)) return validate468.errors = [ {
+                        instancePath: instancePath + "/polygon/" + i0 + "/x",
+                        schemaPath: "#/properties/polygon/items/properties/x/type",
+                        keyword: "type",
+                        params: {
+                          type: "number"
+                        }
+                      } ], !1;
+                      if (data5 > 1 || isNaN(data5)) return validate468.errors = [ {
+                        instancePath: instancePath + "/polygon/" + i0 + "/x",
+                        schemaPath: "#/properties/polygon/items/properties/x/maximum",
+                        keyword: "maximum",
+                        params: {
+                          comparison: "<=",
+                          limit: 1
+                        }
+                      } ], !1;
+                      if (data5 < 0 || isNaN(data5)) return validate468.errors = [ {
+                        instancePath: instancePath + "/polygon/" + i0 + "/x",
+                        schemaPath: "#/properties/polygon/items/properties/x/minimum",
+                        keyword: "minimum",
+                        params: {
+                          comparison: ">=",
+                          limit: 0
+                        }
+                      } ], !1;
+                    }
+                    var valid5 = 0 === _errs13;
+                  } else valid5 = !0;
+                  if (valid5 && void 0 !== data4.y) {
+                    let data6 = data4.y;
+                    if ("number" != typeof data6 || !isFinite(data6)) return validate468.errors = [ {
+                      instancePath: instancePath + "/polygon/" + i0 + "/y",
+                      schemaPath: "#/properties/polygon/items/properties/y/type",
+                      keyword: "type",
+                      params: {
+                        type: "number"
+                      }
+                    } ], !1;
+                    if (data6 > 1 || isNaN(data6)) return validate468.errors = [ {
+                      instancePath: instancePath + "/polygon/" + i0 + "/y",
+                      schemaPath: "#/properties/polygon/items/properties/y/maximum",
+                      keyword: "maximum",
+                      params: {
+                        comparison: "<=",
+                        limit: 1
+                      }
+                    } ], !1;
+                    if (data6 < 0 || isNaN(data6)) return validate468.errors = [ {
+                      instancePath: instancePath + "/polygon/" + i0 + "/y",
+                      schemaPath: "#/properties/polygon/items/properties/y/minimum",
+                      keyword: "minimum",
+                      params: {
+                        comparison: ">=",
+                        limit: 0
+                      }
+                    } ], !1;
+                  }
+                }
+                if (0 !== _errs10) break;
+              }
+            }
+          }
+          var valid3 = 0 === _errs8;
+        } else valid3 = !0;
+        if (valid3) {
+          if (void 0 !== data.created_at) {
+            let data7 = data.created_at, _errs17 = 0;
+            if ("number" != typeof data7 || data7 % 1 || isNaN(data7) || !isFinite(data7)) return validate468.errors = [ {
+              instancePath: instancePath + "/created_at",
+              schemaPath: "#/properties/created_at/type",
+              keyword: "type",
+              params: {
+                type: "integer"
+              }
+            } ], !1;
+            if (0 === _errs17 && "number" == typeof data7 && isFinite(data7) && (data7 < 0 || isNaN(data7))) return validate468.errors = [ {
+              instancePath: instancePath + "/created_at",
+              schemaPath: "#/properties/created_at/minimum",
+              keyword: "minimum",
+              params: {
+                comparison: ">=",
+                limit: 0
+              }
+            } ], !1;
+            var valid7 = 0 === _errs17;
+          } else valid7 = !0;
+          if (valid7 && void 0 !== data.updated_at) {
+            let data8 = data.updated_at, _errs19 = 0;
+            if ("number" != typeof data8 || data8 % 1 || isNaN(data8) || !isFinite(data8)) return validate468.errors = [ {
+              instancePath: instancePath + "/updated_at",
+              schemaPath: "#/properties/updated_at/type",
+              keyword: "type",
+              params: {
+                type: "integer"
+              }
+            } ], !1;
+            if (0 === _errs19 && "number" == typeof data8 && isFinite(data8) && (data8 < 0 || isNaN(data8))) return validate468.errors = [ {
+              instancePath: instancePath + "/updated_at",
+              schemaPath: "#/properties/updated_at/minimum",
+              keyword: "minimum",
+              params: {
+                comparison: ">=",
+                limit: 0
+              }
+            } ], !1;
+          }
+        }
+      }
+    }
+  }
+  return validate468.errors = [], !0;
+}
+
+validate468.evaluated = {
+  props: !0,
+  dynamicProps: !1,
+  dynamicItems: !1
+};
+
+var __contract_ExclusionZoneDeleted = validate473;
+
+function validate473(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate473.evaluated;
+  if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
+  !data || "object" != typeof data || Array.isArray(data)) return validate473.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/type",
+    keyword: "type",
+    params: {
+      type: "object"
+    }
+  } ], !1;
+  if (void 0 === data.success) return validate473.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "success"
+    }
+  } ], !1;
+  if (void 0 === data.message) return validate473.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "message"
+    }
+  } ], !1;
+  if (void 0 !== data.success) {
+    let data0 = data.success, _errs2 = 0;
+    if ("boolean" != typeof data0) return validate473.errors = [ {
+      instancePath: instancePath + "/success",
+      schemaPath: "#/properties/success/type",
+      keyword: "type",
+      params: {
+        type: "boolean"
+      }
+    } ], !1;
+    if (!0 !== data0) return validate473.errors = [ {
+      instancePath: instancePath + "/success",
+      schemaPath: "#/properties/success/const",
+      keyword: "const",
+      params: {
+        allowedValue: !0
+      }
+    } ], !1;
+    var valid0 = 0 === _errs2;
+  } else valid0 = !0;
+  return valid0 && void 0 !== data.message && "string" != typeof data.message ? (validate473.errors = [ {
+    instancePath: instancePath + "/message",
+    schemaPath: "#/properties/message/type",
+    keyword: "type",
+    params: {
+      type: "string"
+    }
+  } ], !1) : (validate473.errors = [], !0);
+}
+
+validate473.evaluated = {
+  props: !0,
+  dynamicProps: !1,
+  dynamicItems: !1
+};
+
+var __contract_ExclusionZoneSaved = validate471;
+
+function validate471(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate471.evaluated;
+  if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
+  !data || "object" != typeof data || Array.isArray(data)) return validate471.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/type",
+    keyword: "type",
+    params: {
+      type: "object"
+    }
+  } ], !1;
+  if (void 0 === data.success) return validate471.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "success"
+    }
+  } ], !1;
+  if (void 0 === data.id) return validate471.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "id"
+    }
+  } ], !1;
+  if (void 0 === data.created) return validate471.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "created"
+    }
+  } ], !1;
+  if (void 0 === data.message) return validate471.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "message"
+    }
+  } ], !1;
+  if (void 0 !== data.success) {
+    let data0 = data.success, _errs2 = 0;
+    if ("boolean" != typeof data0) return validate471.errors = [ {
+      instancePath: instancePath + "/success",
+      schemaPath: "#/properties/success/type",
+      keyword: "type",
+      params: {
+        type: "boolean"
+      }
+    } ], !1;
+    if (!0 !== data0) return validate471.errors = [ {
+      instancePath: instancePath + "/success",
+      schemaPath: "#/properties/success/const",
+      keyword: "const",
+      params: {
+        allowedValue: !0
+      }
+    } ], !1;
+    var valid0 = 0 === _errs2;
+  } else valid0 = !0;
+  if (valid0) {
+    if (void 0 !== data.id) {
+      let _errs4 = 0;
+      if ("string" != typeof data.id) return validate471.errors = [ {
+        instancePath: instancePath + "/id",
+        schemaPath: "#/properties/id/type",
+        keyword: "type",
+        params: {
+          type: "string"
+        }
+      } ], !1;
+      var valid1 = 0 === _errs4;
+    } else valid1 = !0;
+    if (valid1) {
+      if (void 0 !== data.created) {
+        let _errs6 = 0;
+        if ("boolean" != typeof data.created) return validate471.errors = [ {
+          instancePath: instancePath + "/created",
+          schemaPath: "#/properties/created/type",
+          keyword: "type",
+          params: {
+            type: "boolean"
+          }
+        } ], !1;
+        var valid2 = 0 === _errs6;
+      } else valid2 = !0;
+      if (valid2 && void 0 !== data.message && "string" != typeof data.message) return validate471.errors = [ {
+        instancePath: instancePath + "/message",
+        schemaPath: "#/properties/message/type",
+        keyword: "type",
+        params: {
+          type: "string"
+        }
+      } ], !1;
+    }
+  }
+  return validate471.errors = [], !0;
+}
+
+validate471.evaluated = {
+  props: !0,
+  dynamicProps: !1,
+  dynamicItems: !1
+};
+
+var __contract_ExclusionZoneUpdated = validate472;
+
+function validate472(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate472.evaluated;
+  if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
+  !data || "object" != typeof data || Array.isArray(data)) return validate472.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/type",
+    keyword: "type",
+    params: {
+      type: "object"
+    }
+  } ], !1;
+  if (void 0 === data.success) return validate472.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "success"
+    }
+  } ], !1;
+  if (void 0 === data.id) return validate472.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "id"
+    }
+  } ], !1;
+  if (void 0 === data.message) return validate472.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "message"
+    }
+  } ], !1;
+  if (void 0 !== data.success) {
+    let data0 = data.success, _errs2 = 0;
+    if ("boolean" != typeof data0) return validate472.errors = [ {
+      instancePath: instancePath + "/success",
+      schemaPath: "#/properties/success/type",
+      keyword: "type",
+      params: {
+        type: "boolean"
+      }
+    } ], !1;
+    if (!0 !== data0) return validate472.errors = [ {
+      instancePath: instancePath + "/success",
+      schemaPath: "#/properties/success/const",
+      keyword: "const",
+      params: {
+        allowedValue: !0
+      }
+    } ], !1;
+    var valid0 = 0 === _errs2;
+  } else valid0 = !0;
+  if (valid0) {
+    if (void 0 !== data.id) {
+      let _errs4 = 0;
+      if ("string" != typeof data.id) return validate472.errors = [ {
+        instancePath: instancePath + "/id",
+        schemaPath: "#/properties/id/type",
+        keyword: "type",
+        params: {
+          type: "string"
+        }
+      } ], !1;
+      var valid1 = 0 === _errs4;
+    } else valid1 = !0;
+    if (valid1 && void 0 !== data.message && "string" != typeof data.message) return validate472.errors = [ {
+      instancePath: instancePath + "/message",
+      schemaPath: "#/properties/message/type",
+      keyword: "type",
+      params: {
+        type: "string"
+      }
+    } ], !1;
+  }
+  return validate472.errors = [], !0;
+}
+
+validate472.evaluated = {
+  props: !0,
+  dynamicProps: !1,
+  dynamicItems: !1
+};
+
+var __contract_ExclusionZoneWrite = validate469;
+
+function validate469(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate469.evaluated;
+  if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
+  !data || "object" != typeof data || Array.isArray(data)) return validate469.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/type",
+    keyword: "type",
+    params: {
+      type: "object"
+    }
+  } ], !1;
+  if (void 0 === data.name) return validate469.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "name"
+    }
+  } ], !1;
+  if (void 0 === data.polygon) return validate469.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "polygon"
+    }
+  } ], !1;
+  if (void 0 !== data.id) {
+    let data0 = data.id, _errs2 = 0;
+    if (0 === _errs2) {
+      if ("string" != typeof data0) return validate469.errors = [ {
+        instancePath: instancePath + "/id",
+        schemaPath: "#/properties/id/type",
+        keyword: "type",
+        params: {
+          type: "string"
+        }
+      } ], !1;
+      if (func1(data0) > 63) return validate469.errors = [ {
+        instancePath: instancePath + "/id",
+        schemaPath: "#/properties/id/maxLength",
+        keyword: "maxLength",
+        params: {
+          limit: 63
+        }
+      } ], !1;
+      if (func1(data0) < 1) return validate469.errors = [ {
+        instancePath: instancePath + "/id",
+        schemaPath: "#/properties/id/minLength",
+        keyword: "minLength",
+        params: {
+          limit: 1
+        }
+      } ], !1;
+    }
+    var valid0 = 0 === _errs2;
+  } else valid0 = !0;
+  if (valid0) {
+    if (void 0 !== data.name) {
+      let data1 = data.name, _errs4 = 0;
+      if (0 === _errs4) {
+        if ("string" != typeof data1) return validate469.errors = [ {
+          instancePath: instancePath + "/name",
+          schemaPath: "#/properties/name/type",
+          keyword: "type",
+          params: {
+            type: "string"
+          }
+        } ], !1;
+        if (func1(data1) > 63) return validate469.errors = [ {
+          instancePath: instancePath + "/name",
+          schemaPath: "#/properties/name/maxLength",
+          keyword: "maxLength",
+          params: {
+            limit: 63
+          }
+        } ], !1;
+        if (func1(data1) < 1) return validate469.errors = [ {
+          instancePath: instancePath + "/name",
+          schemaPath: "#/properties/name/minLength",
+          keyword: "minLength",
+          params: {
+            limit: 1
+          }
+        } ], !1;
+      }
+      var valid1 = 0 === _errs4;
+    } else valid1 = !0;
+    if (valid1 && void 0 !== data.polygon) {
+      let data2 = data.polygon;
+      if (!Array.isArray(data2)) return validate469.errors = [ {
+        instancePath: instancePath + "/polygon",
+        schemaPath: "#/properties/polygon/type",
+        keyword: "type",
+        params: {
+          type: "array"
+        }
+      } ], !1;
+      if (data2.length > 32) return validate469.errors = [ {
+        instancePath: instancePath + "/polygon",
+        schemaPath: "#/properties/polygon/maxItems",
+        keyword: "maxItems",
+        params: {
+          limit: 32
+        }
+      } ], !1;
+      if (data2.length < 3) return validate469.errors = [ {
+        instancePath: instancePath + "/polygon",
+        schemaPath: "#/properties/polygon/minItems",
+        keyword: "minItems",
+        params: {
+          limit: 3
+        }
+      } ], !1;
+      {
+        let len0 = data2.length;
+        for (let i0 = 0; i0 < len0; i0++) {
+          let data3 = data2[i0], _errs8 = 0;
+          if (0 === _errs8) {
+            if (!data3 || "object" != typeof data3 || Array.isArray(data3)) return validate469.errors = [ {
+              instancePath: instancePath + "/polygon/" + i0,
+              schemaPath: "#/properties/polygon/items/type",
+              keyword: "type",
+              params: {
+                type: "object"
+              }
+            } ], !1;
+            if (void 0 === data3.x) return validate469.errors = [ {
+              instancePath: instancePath + "/polygon/" + i0,
+              schemaPath: "#/properties/polygon/items/required",
+              keyword: "required",
+              params: {
+                missingProperty: "x"
+              }
+            } ], !1;
+            if (void 0 === data3.y) return validate469.errors = [ {
+              instancePath: instancePath + "/polygon/" + i0,
+              schemaPath: "#/properties/polygon/items/required",
+              keyword: "required",
+              params: {
+                missingProperty: "y"
+              }
+            } ], !1;
+            if (void 0 !== data3.x) {
+              let data4 = data3.x, _errs11 = 0;
+              if (0 === _errs11) {
+                if ("number" != typeof data4 || !isFinite(data4)) return validate469.errors = [ {
+                  instancePath: instancePath + "/polygon/" + i0 + "/x",
+                  schemaPath: "#/properties/polygon/items/properties/x/type",
+                  keyword: "type",
+                  params: {
+                    type: "number"
+                  }
+                } ], !1;
+                if (data4 > 1 || isNaN(data4)) return validate469.errors = [ {
+                  instancePath: instancePath + "/polygon/" + i0 + "/x",
+                  schemaPath: "#/properties/polygon/items/properties/x/maximum",
+                  keyword: "maximum",
+                  params: {
+                    comparison: "<=",
+                    limit: 1
+                  }
+                } ], !1;
+                if (data4 < 0 || isNaN(data4)) return validate469.errors = [ {
+                  instancePath: instancePath + "/polygon/" + i0 + "/x",
+                  schemaPath: "#/properties/polygon/items/properties/x/minimum",
+                  keyword: "minimum",
+                  params: {
+                    comparison: ">=",
+                    limit: 0
+                  }
+                } ], !1;
+              }
+              var valid4 = 0 === _errs11;
+            } else valid4 = !0;
+            if (valid4 && void 0 !== data3.y) {
+              let data5 = data3.y;
+              if ("number" != typeof data5 || !isFinite(data5)) return validate469.errors = [ {
+                instancePath: instancePath + "/polygon/" + i0 + "/y",
+                schemaPath: "#/properties/polygon/items/properties/y/type",
+                keyword: "type",
+                params: {
+                  type: "number"
+                }
+              } ], !1;
+              if (data5 > 1 || isNaN(data5)) return validate469.errors = [ {
+                instancePath: instancePath + "/polygon/" + i0 + "/y",
+                schemaPath: "#/properties/polygon/items/properties/y/maximum",
+                keyword: "maximum",
+                params: {
+                  comparison: "<=",
+                  limit: 1
+                }
+              } ], !1;
+              if (data5 < 0 || isNaN(data5)) return validate469.errors = [ {
+                instancePath: instancePath + "/polygon/" + i0 + "/y",
+                schemaPath: "#/properties/polygon/items/properties/y/minimum",
+                keyword: "minimum",
+                params: {
+                  comparison: ">=",
+                  limit: 0
+                }
+              } ], !1;
+            }
+          }
+          if (0 !== _errs8) break;
+        }
+      }
+    }
+  }
+  return validate469.errors = [], !0;
+}
+
+validate469.evaluated = {
+  props: !0,
+  dynamicProps: !1,
+  dynamicItems: !1
+};
+
+var __contract_ExclusionZones = validate470;
+
+function validate470(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate470.evaluated;
+  if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
+  !data || "object" != typeof data || Array.isArray(data)) return validate470.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/type",
+    keyword: "type",
+    params: {
+      type: "object"
+    }
+  } ], !1;
+  if (void 0 === data.exclusion_zones) return validate470.errors = [ {
+    instancePath: instancePath,
+    schemaPath: "#/required",
+    keyword: "required",
+    params: {
+      missingProperty: "exclusion_zones"
+    }
+  } ], !1;
+  if (void 0 !== data.exclusion_zones) {
+    let data0 = data.exclusion_zones;
+    if (!Array.isArray(data0)) return validate470.errors = [ {
+      instancePath: instancePath + "/exclusion_zones",
+      schemaPath: "#/properties/exclusion_zones/type",
+      keyword: "type",
+      params: {
+        type: "array"
+      }
+    } ], !1;
+    {
+      let len0 = data0.length;
+      for (let i0 = 0; i0 < len0; i0++) {
+        let data1 = data0[i0], _errs4 = 0;
+        if (!data1 || "object" != typeof data1 || Array.isArray(data1)) return validate470.errors = [ {
+          instancePath: instancePath + "/exclusion_zones/" + i0,
+          schemaPath: "#/$defs/ExclusionZone/type",
+          keyword: "type",
+          params: {
+            type: "object"
+          }
+        } ], !1;
+        if (void 0 === data1.id) return validate470.errors = [ {
+          instancePath: instancePath + "/exclusion_zones/" + i0,
+          schemaPath: "#/$defs/ExclusionZone/required",
+          keyword: "required",
+          params: {
+            missingProperty: "id"
+          }
+        } ], !1;
+        if (void 0 === data1.stream_name) return validate470.errors = [ {
+          instancePath: instancePath + "/exclusion_zones/" + i0,
+          schemaPath: "#/$defs/ExclusionZone/required",
+          keyword: "required",
+          params: {
+            missingProperty: "stream_name"
+          }
+        } ], !1;
+        if (void 0 === data1.name) return validate470.errors = [ {
+          instancePath: instancePath + "/exclusion_zones/" + i0,
+          schemaPath: "#/$defs/ExclusionZone/required",
+          keyword: "required",
+          params: {
+            missingProperty: "name"
+          }
+        } ], !1;
+        if (void 0 === data1.polygon) return validate470.errors = [ {
+          instancePath: instancePath + "/exclusion_zones/" + i0,
+          schemaPath: "#/$defs/ExclusionZone/required",
+          keyword: "required",
+          params: {
+            missingProperty: "polygon"
+          }
+        } ], !1;
+        if (void 0 === data1.created_at) return validate470.errors = [ {
+          instancePath: instancePath + "/exclusion_zones/" + i0,
+          schemaPath: "#/$defs/ExclusionZone/required",
+          keyword: "required",
+          params: {
+            missingProperty: "created_at"
+          }
+        } ], !1;
+        if (void 0 === data1.updated_at) return validate470.errors = [ {
+          instancePath: instancePath + "/exclusion_zones/" + i0,
+          schemaPath: "#/$defs/ExclusionZone/required",
+          keyword: "required",
+          params: {
+            missingProperty: "updated_at"
+          }
+        } ], !1;
+        if (void 0 !== data1.id) {
+          let data2 = data1.id, _errs8 = 0;
+          if (0 === _errs8) {
+            if ("string" != typeof data2) return validate470.errors = [ {
+              instancePath: instancePath + "/exclusion_zones/" + i0 + "/id",
+              schemaPath: "#/$defs/ExclusionZone/properties/id/type",
+              keyword: "type",
+              params: {
+                type: "string"
+              }
+            } ], !1;
+            if (func1(data2) > 63) return validate470.errors = [ {
+              instancePath: instancePath + "/exclusion_zones/" + i0 + "/id",
+              schemaPath: "#/$defs/ExclusionZone/properties/id/maxLength",
+              keyword: "maxLength",
+              params: {
+                limit: 63
+              }
+            } ], !1;
+            if (func1(data2) < 1) return validate470.errors = [ {
+              instancePath: instancePath + "/exclusion_zones/" + i0 + "/id",
+              schemaPath: "#/$defs/ExclusionZone/properties/id/minLength",
+              keyword: "minLength",
+              params: {
+                limit: 1
+              }
+            } ], !1;
+          }
+          var valid3 = 0 === _errs8;
+        } else valid3 = !0;
+        if (valid3) {
+          if (void 0 !== data1.stream_name) {
+            let _errs10 = 0;
+            if ("string" != typeof data1.stream_name) return validate470.errors = [ {
+              instancePath: instancePath + "/exclusion_zones/" + i0 + "/stream_name",
+              schemaPath: "#/$defs/ExclusionZone/properties/stream_name/type",
+              keyword: "type",
+              params: {
+                type: "string"
+              }
+            } ], !1;
+            var valid4 = 0 === _errs10;
+          } else valid4 = !0;
+          if (valid4) {
+            if (void 0 !== data1.name) {
+              let data4 = data1.name, _errs12 = 0;
+              if (0 === _errs12) {
+                if ("string" != typeof data4) return validate470.errors = [ {
+                  instancePath: instancePath + "/exclusion_zones/" + i0 + "/name",
+                  schemaPath: "#/$defs/ExclusionZone/properties/name/type",
+                  keyword: "type",
+                  params: {
+                    type: "string"
+                  }
+                } ], !1;
+                if (func1(data4) > 63) return validate470.errors = [ {
+                  instancePath: instancePath + "/exclusion_zones/" + i0 + "/name",
+                  schemaPath: "#/$defs/ExclusionZone/properties/name/maxLength",
+                  keyword: "maxLength",
+                  params: {
+                    limit: 63
+                  }
+                } ], !1;
+                if (func1(data4) < 1) return validate470.errors = [ {
+                  instancePath: instancePath + "/exclusion_zones/" + i0 + "/name",
+                  schemaPath: "#/$defs/ExclusionZone/properties/name/minLength",
+                  keyword: "minLength",
+                  params: {
+                    limit: 1
+                  }
+                } ], !1;
+              }
+              var valid5 = 0 === _errs12;
+            } else valid5 = !0;
+            if (valid5) {
+              if (void 0 !== data1.polygon) {
+                let data5 = data1.polygon, _errs14 = 0;
+                if (0 === _errs14) {
+                  if (!Array.isArray(data5)) return validate470.errors = [ {
+                    instancePath: instancePath + "/exclusion_zones/" + i0 + "/polygon",
+                    schemaPath: "#/$defs/ExclusionZone/properties/polygon/type",
+                    keyword: "type",
+                    params: {
+                      type: "array"
+                    }
+                  } ], !1;
+                  if (data5.length > 32) return validate470.errors = [ {
+                    instancePath: instancePath + "/exclusion_zones/" + i0 + "/polygon",
+                    schemaPath: "#/$defs/ExclusionZone/properties/polygon/maxItems",
+                    keyword: "maxItems",
+                    params: {
+                      limit: 32
+                    }
+                  } ], !1;
+                  if (data5.length < 3) return validate470.errors = [ {
+                    instancePath: instancePath + "/exclusion_zones/" + i0 + "/polygon",
+                    schemaPath: "#/$defs/ExclusionZone/properties/polygon/minItems",
+                    keyword: "minItems",
+                    params: {
+                      limit: 3
+                    }
+                  } ], !1;
+                  {
+                    let len1 = data5.length;
+                    for (let i1 = 0; i1 < len1; i1++) {
+                      let data6 = data5[i1], _errs16 = 0;
+                      if (0 === _errs16) {
+                        if (!data6 || "object" != typeof data6 || Array.isArray(data6)) return validate470.errors = [ {
+                          instancePath: instancePath + "/exclusion_zones/" + i0 + "/polygon/" + i1,
+                          schemaPath: "#/$defs/ExclusionZone/properties/polygon/items/type",
+                          keyword: "type",
+                          params: {
+                            type: "object"
+                          }
+                        } ], !1;
+                        if (void 0 === data6.x) return validate470.errors = [ {
+                          instancePath: instancePath + "/exclusion_zones/" + i0 + "/polygon/" + i1,
+                          schemaPath: "#/$defs/ExclusionZone/properties/polygon/items/required",
+                          keyword: "required",
+                          params: {
+                            missingProperty: "x"
+                          }
+                        } ], !1;
+                        if (void 0 === data6.y) return validate470.errors = [ {
+                          instancePath: instancePath + "/exclusion_zones/" + i0 + "/polygon/" + i1,
+                          schemaPath: "#/$defs/ExclusionZone/properties/polygon/items/required",
+                          keyword: "required",
+                          params: {
+                            missingProperty: "y"
+                          }
+                        } ], !1;
+                        if (void 0 !== data6.x) {
+                          let data7 = data6.x, _errs19 = 0;
+                          if (0 === _errs19) {
+                            if ("number" != typeof data7 || !isFinite(data7)) return validate470.errors = [ {
+                              instancePath: instancePath + "/exclusion_zones/" + i0 + "/polygon/" + i1 + "/x",
+                              schemaPath: "#/$defs/ExclusionZone/properties/polygon/items/properties/x/type",
+                              keyword: "type",
+                              params: {
+                                type: "number"
+                              }
+                            } ], !1;
+                            if (data7 > 1 || isNaN(data7)) return validate470.errors = [ {
+                              instancePath: instancePath + "/exclusion_zones/" + i0 + "/polygon/" + i1 + "/x",
+                              schemaPath: "#/$defs/ExclusionZone/properties/polygon/items/properties/x/maximum",
+                              keyword: "maximum",
+                              params: {
+                                comparison: "<=",
+                                limit: 1
+                              }
+                            } ], !1;
+                            if (data7 < 0 || isNaN(data7)) return validate470.errors = [ {
+                              instancePath: instancePath + "/exclusion_zones/" + i0 + "/polygon/" + i1 + "/x",
+                              schemaPath: "#/$defs/ExclusionZone/properties/polygon/items/properties/x/minimum",
+                              keyword: "minimum",
+                              params: {
+                                comparison: ">=",
+                                limit: 0
+                              }
+                            } ], !1;
+                          }
+                          var valid8 = 0 === _errs19;
+                        } else valid8 = !0;
+                        if (valid8 && void 0 !== data6.y) {
+                          let data8 = data6.y;
+                          if ("number" != typeof data8 || !isFinite(data8)) return validate470.errors = [ {
+                            instancePath: instancePath + "/exclusion_zones/" + i0 + "/polygon/" + i1 + "/y",
+                            schemaPath: "#/$defs/ExclusionZone/properties/polygon/items/properties/y/type",
+                            keyword: "type",
+                            params: {
+                              type: "number"
+                            }
+                          } ], !1;
+                          if (data8 > 1 || isNaN(data8)) return validate470.errors = [ {
+                            instancePath: instancePath + "/exclusion_zones/" + i0 + "/polygon/" + i1 + "/y",
+                            schemaPath: "#/$defs/ExclusionZone/properties/polygon/items/properties/y/maximum",
+                            keyword: "maximum",
+                            params: {
+                              comparison: "<=",
+                              limit: 1
+                            }
+                          } ], !1;
+                          if (data8 < 0 || isNaN(data8)) return validate470.errors = [ {
+                            instancePath: instancePath + "/exclusion_zones/" + i0 + "/polygon/" + i1 + "/y",
+                            schemaPath: "#/$defs/ExclusionZone/properties/polygon/items/properties/y/minimum",
+                            keyword: "minimum",
+                            params: {
+                              comparison: ">=",
+                              limit: 0
+                            }
+                          } ], !1;
+                        }
+                      }
+                      if (0 !== _errs16) break;
+                    }
+                  }
+                }
+                var valid6 = 0 === _errs14;
+              } else valid6 = !0;
+              if (valid6) {
+                if (void 0 !== data1.created_at) {
+                  let data9 = data1.created_at, _errs23 = 0;
+                  if ("number" != typeof data9 || data9 % 1 || isNaN(data9) || !isFinite(data9)) return validate470.errors = [ {
+                    instancePath: instancePath + "/exclusion_zones/" + i0 + "/created_at",
+                    schemaPath: "#/$defs/ExclusionZone/properties/created_at/type",
+                    keyword: "type",
+                    params: {
+                      type: "integer"
+                    }
+                  } ], !1;
+                  if (0 === _errs23 && "number" == typeof data9 && isFinite(data9) && (data9 < 0 || isNaN(data9))) return validate470.errors = [ {
+                    instancePath: instancePath + "/exclusion_zones/" + i0 + "/created_at",
+                    schemaPath: "#/$defs/ExclusionZone/properties/created_at/minimum",
+                    keyword: "minimum",
+                    params: {
+                      comparison: ">=",
+                      limit: 0
+                    }
+                  } ], !1;
+                  var valid10 = 0 === _errs23;
+                } else valid10 = !0;
+                if (valid10 && void 0 !== data1.updated_at) {
+                  let data10 = data1.updated_at, _errs25 = 0;
+                  if ("number" != typeof data10 || data10 % 1 || isNaN(data10) || !isFinite(data10)) return validate470.errors = [ {
+                    instancePath: instancePath + "/exclusion_zones/" + i0 + "/updated_at",
+                    schemaPath: "#/$defs/ExclusionZone/properties/updated_at/type",
+                    keyword: "type",
+                    params: {
+                      type: "integer"
+                    }
+                  } ], !1;
+                  if (0 === _errs25 && "number" == typeof data10 && isFinite(data10) && (data10 < 0 || isNaN(data10))) return validate470.errors = [ {
+                    instancePath: instancePath + "/exclusion_zones/" + i0 + "/updated_at",
+                    schemaPath: "#/$defs/ExclusionZone/properties/updated_at/minimum",
+                    keyword: "minimum",
+                    params: {
+                      comparison: ">=",
+                      limit: 0
+                    }
+                  } ], !1;
+                }
+              }
+            }
+          }
+        }
+        if (0 !== _errs4) break;
+      }
+    }
+  }
+  return validate470.errors = [], !0;
+}
+
+validate470.evaluated = {
+  props: !0,
+  dynamicProps: !1,
+  dynamicItems: !1
+};
+
+var __contract_FleetLocation = validate163, schema169 = {
   type: "object",
   properties: {
     uuid: {
@@ -63336,12 +64484,12 @@ validate269.evaluated = {
   dynamicItems: !1
 };
 
-var __contract_IceServersResponse = validate474;
+var __contract_IceServersResponse = validate480;
 
-function validate474(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let evaluated0 = validate474.evaluated;
+function validate480(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate480.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
-  !data || "object" != typeof data || Array.isArray(data)) return validate474.errors = [ {
+  !data || "object" != typeof data || Array.isArray(data)) return validate480.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/type",
     keyword: "type",
@@ -63349,7 +64497,7 @@ function validate474(data, {instancePath: instancePath = "", parentData: parentD
       type: "object"
     }
   } ], !1;
-  if (void 0 === data.ice_servers) return validate474.errors = [ {
+  if (void 0 === data.ice_servers) return validate480.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -63359,7 +64507,7 @@ function validate474(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   if (void 0 !== data.ice_servers) {
     let data0 = data.ice_servers;
-    if (!Array.isArray(data0)) return validate474.errors = [ {
+    if (!Array.isArray(data0)) return validate480.errors = [ {
       instancePath: instancePath + "/ice_servers",
       schemaPath: "#/properties/ice_servers/type",
       keyword: "type",
@@ -63372,7 +64520,7 @@ function validate474(data, {instancePath: instancePath = "", parentData: parentD
       for (let i0 = 0; i0 < len0; i0++) {
         let data1 = data0[i0], _errs4 = 0;
         if (0 === _errs4) {
-          if (!data1 || "object" != typeof data1 || Array.isArray(data1)) return validate474.errors = [ {
+          if (!data1 || "object" != typeof data1 || Array.isArray(data1)) return validate480.errors = [ {
             instancePath: instancePath + "/ice_servers/" + i0,
             schemaPath: "#/properties/ice_servers/items/type",
             keyword: "type",
@@ -63380,7 +64528,7 @@ function validate474(data, {instancePath: instancePath = "", parentData: parentD
               type: "object"
             }
           } ], !1;
-          if (void 0 === data1.urls) return validate474.errors = [ {
+          if (void 0 === data1.urls) return validate480.errors = [ {
             instancePath: instancePath + "/ice_servers/" + i0,
             schemaPath: "#/properties/ice_servers/items/required",
             keyword: "required",
@@ -63391,7 +64539,7 @@ function validate474(data, {instancePath: instancePath = "", parentData: parentD
           if (void 0 !== data1.urls) {
             let data2 = data1.urls, _errs7 = 0;
             if (0 === _errs7) {
-              if (!Array.isArray(data2)) return validate474.errors = [ {
+              if (!Array.isArray(data2)) return validate480.errors = [ {
                 instancePath: instancePath + "/ice_servers/" + i0 + "/urls",
                 schemaPath: "#/properties/ice_servers/items/properties/urls/type",
                 keyword: "type",
@@ -63399,7 +64547,7 @@ function validate474(data, {instancePath: instancePath = "", parentData: parentD
                   type: "array"
                 }
               } ], !1;
-              if (data2.length < 1) return validate474.errors = [ {
+              if (data2.length < 1) return validate480.errors = [ {
                 instancePath: instancePath + "/ice_servers/" + i0 + "/urls",
                 schemaPath: "#/properties/ice_servers/items/properties/urls/minItems",
                 keyword: "minItems",
@@ -63411,7 +64559,7 @@ function validate474(data, {instancePath: instancePath = "", parentData: parentD
                 let len1 = data2.length;
                 for (let i1 = 0; i1 < len1; i1++) {
                   let _errs9 = 0;
-                  if ("string" != typeof data2[i1]) return validate474.errors = [ {
+                  if ("string" != typeof data2[i1]) return validate480.errors = [ {
                     instancePath: instancePath + "/ice_servers/" + i0 + "/urls/" + i1,
                     schemaPath: "#/properties/ice_servers/items/properties/urls/items/type",
                     keyword: "type",
@@ -63428,7 +64576,7 @@ function validate474(data, {instancePath: instancePath = "", parentData: parentD
           if (valid2) {
             if (void 0 !== data1.username) {
               let _errs11 = 0;
-              if ("string" != typeof data1.username) return validate474.errors = [ {
+              if ("string" != typeof data1.username) return validate480.errors = [ {
                 instancePath: instancePath + "/ice_servers/" + i0 + "/username",
                 schemaPath: "#/properties/ice_servers/items/properties/username/type",
                 keyword: "type",
@@ -63438,7 +64586,7 @@ function validate474(data, {instancePath: instancePath = "", parentData: parentD
               } ], !1;
               var valid4 = 0 === _errs11;
             } else valid4 = !0;
-            if (valid4 && void 0 !== data1.credential && "string" != typeof data1.credential) return validate474.errors = [ {
+            if (valid4 && void 0 !== data1.credential && "string" != typeof data1.credential) return validate480.errors = [ {
               instancePath: instancePath + "/ice_servers/" + i0 + "/credential",
               schemaPath: "#/properties/ice_servers/items/properties/credential/type",
               keyword: "type",
@@ -63452,10 +64600,10 @@ function validate474(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate474.errors = [], !0;
+  return validate480.errors = [], !0;
 }
 
-validate474.evaluated = {
+validate480.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
@@ -68561,7 +69709,7 @@ validate426.evaluated = {
   dynamicItems: !1
 };
 
-var __contract_IntegrationCapabilities = validate502, schema626 = {
+var __contract_IntegrationCapabilities = validate508, schema633 = {
   type: "object",
   properties: {
     contract_versions: {
@@ -68750,7 +69898,7 @@ var __contract_IntegrationCapabilities = validate502, schema626 = {
   required: [ "contract_versions", "source", "principal", "operations", "limits", "history", "delivery", "cameras" ],
   additionalProperties: !0,
   description: "Capability document scoped to the calling principal (contract §9)."
-}, schema625 = {
+}, schema632 = {
   type: "object",
   properties: {
     supported: {
@@ -68768,11 +69916,11 @@ var __contract_IntegrationCapabilities = validate502, schema626 = {
   additionalProperties: !0
 }, pattern215 = new RegExp("^urn:lightnvr:[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$", "u");
 
-function validate502(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let vErrors = [], errors = 0, evaluated0 = validate502.evaluated;
+function validate508(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let vErrors = [], errors = 0, evaluated0 = validate508.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
   0 === errors) {
-    if (!data || "object" != typeof data || Array.isArray(data)) return validate502.errors = [ {
+    if (!data || "object" != typeof data || Array.isArray(data)) return validate508.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/type",
       keyword: "type",
@@ -68780,7 +69928,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
         type: "object"
       }
     } ], !1;
-    if (void 0 === data.contract_versions) return validate502.errors = [ {
+    if (void 0 === data.contract_versions) return validate508.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -68788,7 +69936,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "contract_versions"
       }
     } ], !1;
-    if (void 0 === data.source) return validate502.errors = [ {
+    if (void 0 === data.source) return validate508.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -68796,7 +69944,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "source"
       }
     } ], !1;
-    if (void 0 === data.principal) return validate502.errors = [ {
+    if (void 0 === data.principal) return validate508.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -68804,7 +69952,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "principal"
       }
     } ], !1;
-    if (void 0 === data.operations) return validate502.errors = [ {
+    if (void 0 === data.operations) return validate508.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -68812,7 +69960,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "operations"
       }
     } ], !1;
-    if (void 0 === data.limits) return validate502.errors = [ {
+    if (void 0 === data.limits) return validate508.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -68820,7 +69968,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "limits"
       }
     } ], !1;
-    if (void 0 === data.history) return validate502.errors = [ {
+    if (void 0 === data.history) return validate508.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -68828,7 +69976,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "history"
       }
     } ], !1;
-    if (void 0 === data.delivery) return validate502.errors = [ {
+    if (void 0 === data.delivery) return validate508.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -68836,7 +69984,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "delivery"
       }
     } ], !1;
-    if (void 0 === data.cameras) return validate502.errors = [ {
+    if (void 0 === data.cameras) return validate508.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -68847,7 +69995,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
     if (void 0 !== data.contract_versions) {
       let data0 = data.contract_versions, _errs2 = errors;
       if (errors === _errs2) {
-        if (!data0 || "object" != typeof data0 || Array.isArray(data0)) return validate502.errors = [ {
+        if (!data0 || "object" != typeof data0 || Array.isArray(data0)) return validate508.errors = [ {
           instancePath: instancePath + "/contract_versions",
           schemaPath: "#/properties/contract_versions/type",
           keyword: "type",
@@ -68855,7 +70003,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
             type: "object"
           }
         } ], !1;
-        if (void 0 === data0.observations) return validate502.errors = [ {
+        if (void 0 === data0.observations) return validate508.errors = [ {
           instancePath: instancePath + "/contract_versions",
           schemaPath: "#/properties/contract_versions/required",
           keyword: "required",
@@ -68863,7 +70011,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
             missingProperty: "observations"
           }
         } ], !1;
-        if (void 0 === data0.classifications) return validate502.errors = [ {
+        if (void 0 === data0.classifications) return validate508.errors = [ {
           instancePath: instancePath + "/contract_versions",
           schemaPath: "#/properties/contract_versions/required",
           keyword: "required",
@@ -68871,7 +70019,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
             missingProperty: "classifications"
           }
         } ], !1;
-        if (void 0 === data0.observation_event) return validate502.errors = [ {
+        if (void 0 === data0.observation_event) return validate508.errors = [ {
           instancePath: instancePath + "/contract_versions",
           schemaPath: "#/properties/contract_versions/required",
           keyword: "required",
@@ -68881,7 +70029,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
         } ], !1;
         if (void 0 !== data0.observations) {
           let data1 = data0.observations, _errs5 = errors;
-          if ("number" != typeof data1 || data1 % 1 || isNaN(data1) || !isFinite(data1)) return validate502.errors = [ {
+          if ("number" != typeof data1 || data1 % 1 || isNaN(data1) || !isFinite(data1)) return validate508.errors = [ {
             instancePath: instancePath + "/contract_versions/observations",
             schemaPath: "#/properties/contract_versions/properties/observations/type",
             keyword: "type",
@@ -68889,7 +70037,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
               type: "integer"
             }
           } ], !1;
-          if (errors === _errs5 && "number" == typeof data1 && isFinite(data1) && (data1 < 1 || isNaN(data1))) return validate502.errors = [ {
+          if (errors === _errs5 && "number" == typeof data1 && isFinite(data1) && (data1 < 1 || isNaN(data1))) return validate508.errors = [ {
             instancePath: instancePath + "/contract_versions/observations",
             schemaPath: "#/properties/contract_versions/properties/observations/minimum",
             keyword: "minimum",
@@ -68903,7 +70051,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
         if (valid1) {
           if (void 0 !== data0.classifications) {
             let data2 = data0.classifications, _errs7 = errors;
-            if ("number" != typeof data2 || data2 % 1 || isNaN(data2) || !isFinite(data2)) return validate502.errors = [ {
+            if ("number" != typeof data2 || data2 % 1 || isNaN(data2) || !isFinite(data2)) return validate508.errors = [ {
               instancePath: instancePath + "/contract_versions/classifications",
               schemaPath: "#/properties/contract_versions/properties/classifications/type",
               keyword: "type",
@@ -68911,7 +70059,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                 type: "integer"
               }
             } ], !1;
-            if (errors === _errs7 && "number" == typeof data2 && isFinite(data2) && (data2 < 1 || isNaN(data2))) return validate502.errors = [ {
+            if (errors === _errs7 && "number" == typeof data2 && isFinite(data2) && (data2 < 1 || isNaN(data2))) return validate508.errors = [ {
               instancePath: instancePath + "/contract_versions/classifications",
               schemaPath: "#/properties/contract_versions/properties/classifications/minimum",
               keyword: "minimum",
@@ -68924,7 +70072,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
           } else valid2 = !0;
           if (valid2 && void 0 !== data0.observation_event) {
             let data3 = data0.observation_event;
-            if ("string" != typeof data3) return validate502.errors = [ {
+            if ("string" != typeof data3) return validate508.errors = [ {
               instancePath: instancePath + "/contract_versions/observation_event",
               schemaPath: "#/properties/contract_versions/properties/observation_event/type",
               keyword: "type",
@@ -68932,7 +70080,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                 type: "string"
               }
             } ], !1;
-            if (func1(data3) < 1) return validate502.errors = [ {
+            if (func1(data3) < 1) return validate508.errors = [ {
               instancePath: instancePath + "/contract_versions/observation_event",
               schemaPath: "#/properties/contract_versions/properties/observation_event/minLength",
               keyword: "minLength",
@@ -68949,7 +70097,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
       if (void 0 !== data.source) {
         let data4 = data.source, _errs11 = errors;
         if (errors === _errs11) {
-          if (!data4 || "object" != typeof data4 || Array.isArray(data4)) return validate502.errors = [ {
+          if (!data4 || "object" != typeof data4 || Array.isArray(data4)) return validate508.errors = [ {
             instancePath: instancePath + "/source",
             schemaPath: "#/properties/source/type",
             keyword: "type",
@@ -68957,7 +70105,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
               type: "object"
             }
           } ], !1;
-          if (void 0 === data4.id) return validate502.errors = [ {
+          if (void 0 === data4.id) return validate508.errors = [ {
             instancePath: instancePath + "/source",
             schemaPath: "#/properties/source/required",
             keyword: "required",
@@ -68965,7 +70113,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
               missingProperty: "id"
             }
           } ], !1;
-          if (void 0 === data4.kind) return validate502.errors = [ {
+          if (void 0 === data4.kind) return validate508.errors = [ {
             instancePath: instancePath + "/source",
             schemaPath: "#/properties/source/required",
             keyword: "required",
@@ -68973,7 +70121,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
               missingProperty: "kind"
             }
           } ], !1;
-          if (void 0 === data4.installation_uuid) return validate502.errors = [ {
+          if (void 0 === data4.installation_uuid) return validate508.errors = [ {
             instancePath: instancePath + "/source",
             schemaPath: "#/properties/source/required",
             keyword: "required",
@@ -68981,7 +70129,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
               missingProperty: "installation_uuid"
             }
           } ], !1;
-          if (void 0 === data4.product_version) return validate502.errors = [ {
+          if (void 0 === data4.product_version) return validate508.errors = [ {
             instancePath: instancePath + "/source",
             schemaPath: "#/properties/source/required",
             keyword: "required",
@@ -68992,7 +70140,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
           if (void 0 !== data4.id) {
             let data5 = data4.id, _errs14 = errors;
             if (errors === _errs14) {
-              if ("string" != typeof data5) return validate502.errors = [ {
+              if ("string" != typeof data5) return validate508.errors = [ {
                 instancePath: instancePath + "/source/id",
                 schemaPath: "#/properties/source/properties/id/type",
                 keyword: "type",
@@ -69000,7 +70148,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   type: "string"
                 }
               } ], !1;
-              if (!pattern215.test(data5)) return validate502.errors = [ {
+              if (!pattern215.test(data5)) return validate508.errors = [ {
                 instancePath: instancePath + "/source/id",
                 schemaPath: "#/properties/source/properties/id/pattern",
                 keyword: "pattern",
@@ -69014,7 +70162,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
           if (valid5) {
             if (void 0 !== data4.kind) {
               let _errs16 = errors;
-              if ("lightnvr" !== data4.kind) return validate502.errors = [ {
+              if ("lightnvr" !== data4.kind) return validate508.errors = [ {
                 instancePath: instancePath + "/source/kind",
                 schemaPath: "#/properties/source/properties/kind/const",
                 keyword: "const",
@@ -69027,7 +70175,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
             if (valid6) {
               if (void 0 !== data4.installation_uuid) {
                 let data7 = data4.installation_uuid, _errs17 = errors;
-                if ("string" != typeof data7) return validate502.errors = [ {
+                if ("string" != typeof data7) return validate508.errors = [ {
                   instancePath: instancePath + "/source/installation_uuid",
                   schemaPath: "#/$defs/ObservationUuid/type",
                   keyword: "type",
@@ -69035,7 +70183,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     type: "string"
                   }
                 } ], !1;
-                if (!pattern159.test(data7)) return validate502.errors = [ {
+                if (!pattern159.test(data7)) return validate508.errors = [ {
                   instancePath: instancePath + "/source/installation_uuid",
                   schemaPath: "#/$defs/ObservationUuid/pattern",
                   keyword: "pattern",
@@ -69047,7 +70195,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
               } else valid7 = !0;
               if (valid7 && void 0 !== data4.product_version) {
                 let data8 = data4.product_version;
-                if ("string" != typeof data8) return validate502.errors = [ {
+                if ("string" != typeof data8) return validate508.errors = [ {
                   instancePath: instancePath + "/source/product_version",
                   schemaPath: "#/properties/source/properties/product_version/type",
                   keyword: "type",
@@ -69055,7 +70203,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     type: "string"
                   }
                 } ], !1;
-                if (func1(data8) < 1) return validate502.errors = [ {
+                if (func1(data8) < 1) return validate508.errors = [ {
                   instancePath: instancePath + "/source/product_version",
                   schemaPath: "#/properties/source/properties/product_version/minLength",
                   keyword: "minLength",
@@ -69073,7 +70221,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
         if (void 0 !== data.principal) {
           let data9 = data.principal, _errs22 = errors;
           if (errors === _errs22) {
-            if (!data9 || "object" != typeof data9 || Array.isArray(data9)) return validate502.errors = [ {
+            if (!data9 || "object" != typeof data9 || Array.isArray(data9)) return validate508.errors = [ {
               instancePath: instancePath + "/principal",
               schemaPath: "#/properties/principal/type",
               keyword: "type",
@@ -69081,7 +70229,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                 type: "object"
               }
             } ], !1;
-            if (void 0 === data9.writer_namespace) return validate502.errors = [ {
+            if (void 0 === data9.writer_namespace) return validate508.errors = [ {
               instancePath: instancePath + "/principal",
               schemaPath: "#/properties/principal/required",
               keyword: "required",
@@ -69091,15 +70239,15 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
             } ], !1;
             if (void 0 !== data9.writer_namespace) {
               let data10 = data9.writer_namespace, _errs25 = errors;
-              if ("string" != typeof data10 && null !== data10) return validate502.errors = [ {
+              if ("string" != typeof data10 && null !== data10) return validate508.errors = [ {
                 instancePath: instancePath + "/principal/writer_namespace",
                 schemaPath: "#/properties/principal/properties/writer_namespace/type",
                 keyword: "type",
                 params: {
-                  type: schema626.properties.principal.properties.writer_namespace.type
+                  type: schema633.properties.principal.properties.writer_namespace.type
                 }
               } ], !1;
-              if (errors === _errs25 && "string" == typeof data10 && !pattern161.test(data10)) return validate502.errors = [ {
+              if (errors === _errs25 && "string" == typeof data10 && !pattern161.test(data10)) return validate508.errors = [ {
                 instancePath: instancePath + "/principal/writer_namespace",
                 schemaPath: "#/properties/principal/properties/writer_namespace/pattern",
                 keyword: "pattern",
@@ -69115,7 +70263,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
           if (void 0 !== data.operations) {
             let data11 = data.operations, _errs27 = errors;
             if (errors === _errs27) {
-              if (!data11 || "object" != typeof data11 || Array.isArray(data11)) return validate502.errors = [ {
+              if (!data11 || "object" != typeof data11 || Array.isArray(data11)) return validate508.errors = [ {
                 instancePath: instancePath + "/operations",
                 schemaPath: "#/properties/operations/type",
                 keyword: "type",
@@ -69123,7 +70271,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   type: "object"
                 }
               } ], !1;
-              if (void 0 === data11["observations.history"]) return validate502.errors = [ {
+              if (void 0 === data11["observations.history"]) return validate508.errors = [ {
                 instancePath: instancePath + "/operations",
                 schemaPath: "#/properties/operations/required",
                 keyword: "required",
@@ -69131,7 +70279,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   missingProperty: "observations.history"
                 }
               } ], !1;
-              if (void 0 === data11["observations.snapshot"]) return validate502.errors = [ {
+              if (void 0 === data11["observations.snapshot"]) return validate508.errors = [ {
                 instancePath: instancePath + "/operations",
                 schemaPath: "#/properties/operations/required",
                 keyword: "required",
@@ -69139,7 +70287,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   missingProperty: "observations.snapshot"
                 }
               } ], !1;
-              if (void 0 === data11["observations.annotate"]) return validate502.errors = [ {
+              if (void 0 === data11["observations.annotate"]) return validate508.errors = [ {
                 instancePath: instancePath + "/operations",
                 schemaPath: "#/properties/operations/required",
                 keyword: "required",
@@ -69147,7 +70295,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   missingProperty: "observations.annotate"
                 }
               } ], !1;
-              if (void 0 === data11.track_lifecycle) return validate502.errors = [ {
+              if (void 0 === data11.track_lifecycle) return validate508.errors = [ {
                 instancePath: instancePath + "/operations",
                 schemaPath: "#/properties/operations/required",
                 keyword: "required",
@@ -69155,7 +70303,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   missingProperty: "track_lifecycle"
                 }
               } ], !1;
-              if (void 0 === data11.recorded_frame) return validate502.errors = [ {
+              if (void 0 === data11.recorded_frame) return validate508.errors = [ {
                 instancePath: instancePath + "/operations",
                 schemaPath: "#/properties/operations/required",
                 keyword: "required",
@@ -69163,7 +70311,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   missingProperty: "recorded_frame"
                 }
               } ], !1;
-              if (void 0 === data11.event_clip) return validate502.errors = [ {
+              if (void 0 === data11.event_clip) return validate508.errors = [ {
                 instancePath: instancePath + "/operations",
                 schemaPath: "#/properties/operations/required",
                 keyword: "required",
@@ -69171,7 +70319,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   missingProperty: "event_clip"
                 }
               } ], !1;
-              if (void 0 === data11.range_clip) return validate502.errors = [ {
+              if (void 0 === data11.range_clip) return validate508.errors = [ {
                 instancePath: instancePath + "/operations",
                 schemaPath: "#/properties/operations/required",
                 keyword: "required",
@@ -69183,7 +70331,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                 let _errs29 = errors;
                 for (let key0 in data11) if ("observations.history" !== key0 && "observations.snapshot" !== key0 && "observations.annotate" !== key0 && "track_lifecycle" !== key0 && "recorded_frame" !== key0 && "event_clip" !== key0 && "range_clip" !== key0) {
                   let data12 = data11[key0], _errs30 = errors;
-                  if (!data12 || "object" != typeof data12 || Array.isArray(data12)) return validate502.errors = [ {
+                  if (!data12 || "object" != typeof data12 || Array.isArray(data12)) return validate508.errors = [ {
                     instancePath: instancePath + "/operations/" + key0.replace(/~/g, "~0").replace(/\//g, "~1"),
                     schemaPath: "#/$defs/IntegrationCapabilityOperation/type",
                     keyword: "type",
@@ -69191,7 +70339,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                       type: "object"
                     }
                   } ], !1;
-                  if (void 0 === data12.supported) return validate502.errors = [ {
+                  if (void 0 === data12.supported) return validate508.errors = [ {
                     instancePath: instancePath + "/operations/" + key0.replace(/~/g, "~0").replace(/\//g, "~1"),
                     schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                     keyword: "required",
@@ -69199,7 +70347,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                       missingProperty: "supported"
                     }
                   } ], !1;
-                  if (void 0 === data12.authorized) return validate502.errors = [ {
+                  if (void 0 === data12.authorized) return validate508.errors = [ {
                     instancePath: instancePath + "/operations/" + key0.replace(/~/g, "~0").replace(/\//g, "~1"),
                     schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                     keyword: "required",
@@ -69209,7 +70357,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   } ], !1;
                   if (void 0 !== data12.supported) {
                     let _errs34 = errors;
-                    if ("boolean" != typeof data12.supported) return validate502.errors = [ {
+                    if ("boolean" != typeof data12.supported) return validate508.errors = [ {
                       instancePath: instancePath + "/operations/" + key0.replace(/~/g, "~0").replace(/\//g, "~1") + "/supported",
                       schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/supported/type",
                       keyword: "type",
@@ -69222,7 +70370,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   if (valid15) {
                     if (void 0 !== data12.authorized) {
                       let _errs36 = errors;
-                      if ("boolean" != typeof data12.authorized) return validate502.errors = [ {
+                      if ("boolean" != typeof data12.authorized) return validate508.errors = [ {
                         instancePath: instancePath + "/operations/" + key0.replace(/~/g, "~0").replace(/\//g, "~1") + "/authorized",
                         schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/authorized/type",
                         keyword: "type",
@@ -69234,7 +70382,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     } else valid16 = !0;
                     if (valid16 && void 0 !== data12.reason) {
                       let data15 = data12.reason;
-                      if ("string" != typeof data15) return validate502.errors = [ {
+                      if ("string" != typeof data15) return validate508.errors = [ {
                         instancePath: instancePath + "/operations/" + key0.replace(/~/g, "~0").replace(/\//g, "~1") + "/reason",
                         schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/type",
                         keyword: "type",
@@ -69242,12 +70390,12 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                           type: "string"
                         }
                       } ], !1;
-                      if ("not_implemented" !== data15 && "not_available_in_this_version" !== data15 && "not_authorized" !== data15 && "invalid_writer_namespace" !== data15 && "reserved_writer_namespace" !== data15) return validate502.errors = [ {
+                      if ("not_implemented" !== data15 && "not_available_in_this_version" !== data15 && "not_authorized" !== data15 && "invalid_writer_namespace" !== data15 && "reserved_writer_namespace" !== data15) return validate508.errors = [ {
                         instancePath: instancePath + "/operations/" + key0.replace(/~/g, "~0").replace(/\//g, "~1") + "/reason",
                         schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/enum",
                         keyword: "enum",
                         params: {
-                          allowedValues: schema625.properties.reason.enum
+                          allowedValues: schema632.properties.reason.enum
                         }
                       } ], !1;
                     }
@@ -69257,7 +70405,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                 if (_errs29 === errors) {
                   if (void 0 !== data11["observations.history"]) {
                     let data16 = data11["observations.history"], _errs40 = errors;
-                    if (!data16 || "object" != typeof data16 || Array.isArray(data16)) return validate502.errors = [ {
+                    if (!data16 || "object" != typeof data16 || Array.isArray(data16)) return validate508.errors = [ {
                       instancePath: instancePath + "/operations/observations.history",
                       schemaPath: "#/$defs/IntegrationCapabilityOperation/type",
                       keyword: "type",
@@ -69265,7 +70413,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                         type: "object"
                       }
                     } ], !1;
-                    if (void 0 === data16.supported) return validate502.errors = [ {
+                    if (void 0 === data16.supported) return validate508.errors = [ {
                       instancePath: instancePath + "/operations/observations.history",
                       schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                       keyword: "required",
@@ -69273,7 +70421,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                         missingProperty: "supported"
                       }
                     } ], !1;
-                    if (void 0 === data16.authorized) return validate502.errors = [ {
+                    if (void 0 === data16.authorized) return validate508.errors = [ {
                       instancePath: instancePath + "/operations/observations.history",
                       schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                       keyword: "required",
@@ -69283,7 +70431,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     } ], !1;
                     if (void 0 !== data16.supported) {
                       let _errs44 = errors;
-                      if ("boolean" != typeof data16.supported) return validate502.errors = [ {
+                      if ("boolean" != typeof data16.supported) return validate508.errors = [ {
                         instancePath: instancePath + "/operations/observations.history/supported",
                         schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/supported/type",
                         keyword: "type",
@@ -69296,7 +70444,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     if (valid20) {
                       if (void 0 !== data16.authorized) {
                         let _errs46 = errors;
-                        if ("boolean" != typeof data16.authorized) return validate502.errors = [ {
+                        if ("boolean" != typeof data16.authorized) return validate508.errors = [ {
                           instancePath: instancePath + "/operations/observations.history/authorized",
                           schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/authorized/type",
                           keyword: "type",
@@ -69308,7 +70456,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                       } else valid21 = !0;
                       if (valid21 && void 0 !== data16.reason) {
                         let data19 = data16.reason;
-                        if ("string" != typeof data19) return validate502.errors = [ {
+                        if ("string" != typeof data19) return validate508.errors = [ {
                           instancePath: instancePath + "/operations/observations.history/reason",
                           schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/type",
                           keyword: "type",
@@ -69316,12 +70464,12 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                             type: "string"
                           }
                         } ], !1;
-                        if ("not_implemented" !== data19 && "not_available_in_this_version" !== data19 && "not_authorized" !== data19 && "invalid_writer_namespace" !== data19 && "reserved_writer_namespace" !== data19) return validate502.errors = [ {
+                        if ("not_implemented" !== data19 && "not_available_in_this_version" !== data19 && "not_authorized" !== data19 && "invalid_writer_namespace" !== data19 && "reserved_writer_namespace" !== data19) return validate508.errors = [ {
                           instancePath: instancePath + "/operations/observations.history/reason",
                           schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/enum",
                           keyword: "enum",
                           params: {
-                            allowedValues: schema625.properties.reason.enum
+                            allowedValues: schema632.properties.reason.enum
                           }
                         } ], !1;
                       }
@@ -69331,7 +70479,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   if (valid18) {
                     if (void 0 !== data11["observations.snapshot"]) {
                       let data20 = data11["observations.snapshot"], _errs50 = errors;
-                      if (!data20 || "object" != typeof data20 || Array.isArray(data20)) return validate502.errors = [ {
+                      if (!data20 || "object" != typeof data20 || Array.isArray(data20)) return validate508.errors = [ {
                         instancePath: instancePath + "/operations/observations.snapshot",
                         schemaPath: "#/$defs/IntegrationCapabilityOperation/type",
                         keyword: "type",
@@ -69339,7 +70487,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                           type: "object"
                         }
                       } ], !1;
-                      if (void 0 === data20.supported) return validate502.errors = [ {
+                      if (void 0 === data20.supported) return validate508.errors = [ {
                         instancePath: instancePath + "/operations/observations.snapshot",
                         schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                         keyword: "required",
@@ -69347,7 +70495,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                           missingProperty: "supported"
                         }
                       } ], !1;
-                      if (void 0 === data20.authorized) return validate502.errors = [ {
+                      if (void 0 === data20.authorized) return validate508.errors = [ {
                         instancePath: instancePath + "/operations/observations.snapshot",
                         schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                         keyword: "required",
@@ -69357,7 +70505,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                       } ], !1;
                       if (void 0 !== data20.supported) {
                         let _errs54 = errors;
-                        if ("boolean" != typeof data20.supported) return validate502.errors = [ {
+                        if ("boolean" != typeof data20.supported) return validate508.errors = [ {
                           instancePath: instancePath + "/operations/observations.snapshot/supported",
                           schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/supported/type",
                           keyword: "type",
@@ -69370,7 +70518,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                       if (valid25) {
                         if (void 0 !== data20.authorized) {
                           let _errs56 = errors;
-                          if ("boolean" != typeof data20.authorized) return validate502.errors = [ {
+                          if ("boolean" != typeof data20.authorized) return validate508.errors = [ {
                             instancePath: instancePath + "/operations/observations.snapshot/authorized",
                             schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/authorized/type",
                             keyword: "type",
@@ -69382,7 +70530,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                         } else valid26 = !0;
                         if (valid26 && void 0 !== data20.reason) {
                           let data23 = data20.reason;
-                          if ("string" != typeof data23) return validate502.errors = [ {
+                          if ("string" != typeof data23) return validate508.errors = [ {
                             instancePath: instancePath + "/operations/observations.snapshot/reason",
                             schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/type",
                             keyword: "type",
@@ -69390,12 +70538,12 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                               type: "string"
                             }
                           } ], !1;
-                          if ("not_implemented" !== data23 && "not_available_in_this_version" !== data23 && "not_authorized" !== data23 && "invalid_writer_namespace" !== data23 && "reserved_writer_namespace" !== data23) return validate502.errors = [ {
+                          if ("not_implemented" !== data23 && "not_available_in_this_version" !== data23 && "not_authorized" !== data23 && "invalid_writer_namespace" !== data23 && "reserved_writer_namespace" !== data23) return validate508.errors = [ {
                             instancePath: instancePath + "/operations/observations.snapshot/reason",
                             schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/enum",
                             keyword: "enum",
                             params: {
-                              allowedValues: schema625.properties.reason.enum
+                              allowedValues: schema632.properties.reason.enum
                             }
                           } ], !1;
                         }
@@ -69405,7 +70553,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     if (valid23) {
                       if (void 0 !== data11["observations.annotate"]) {
                         let data24 = data11["observations.annotate"], _errs60 = errors;
-                        if (!data24 || "object" != typeof data24 || Array.isArray(data24)) return validate502.errors = [ {
+                        if (!data24 || "object" != typeof data24 || Array.isArray(data24)) return validate508.errors = [ {
                           instancePath: instancePath + "/operations/observations.annotate",
                           schemaPath: "#/$defs/IntegrationCapabilityOperation/type",
                           keyword: "type",
@@ -69413,7 +70561,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                             type: "object"
                           }
                         } ], !1;
-                        if (void 0 === data24.supported) return validate502.errors = [ {
+                        if (void 0 === data24.supported) return validate508.errors = [ {
                           instancePath: instancePath + "/operations/observations.annotate",
                           schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                           keyword: "required",
@@ -69421,7 +70569,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                             missingProperty: "supported"
                           }
                         } ], !1;
-                        if (void 0 === data24.authorized) return validate502.errors = [ {
+                        if (void 0 === data24.authorized) return validate508.errors = [ {
                           instancePath: instancePath + "/operations/observations.annotate",
                           schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                           keyword: "required",
@@ -69431,7 +70579,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                         } ], !1;
                         if (void 0 !== data24.supported) {
                           let _errs64 = errors;
-                          if ("boolean" != typeof data24.supported) return validate502.errors = [ {
+                          if ("boolean" != typeof data24.supported) return validate508.errors = [ {
                             instancePath: instancePath + "/operations/observations.annotate/supported",
                             schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/supported/type",
                             keyword: "type",
@@ -69444,7 +70592,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                         if (valid30) {
                           if (void 0 !== data24.authorized) {
                             let _errs66 = errors;
-                            if ("boolean" != typeof data24.authorized) return validate502.errors = [ {
+                            if ("boolean" != typeof data24.authorized) return validate508.errors = [ {
                               instancePath: instancePath + "/operations/observations.annotate/authorized",
                               schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/authorized/type",
                               keyword: "type",
@@ -69456,7 +70604,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                           } else valid31 = !0;
                           if (valid31 && void 0 !== data24.reason) {
                             let data27 = data24.reason;
-                            if ("string" != typeof data27) return validate502.errors = [ {
+                            if ("string" != typeof data27) return validate508.errors = [ {
                               instancePath: instancePath + "/operations/observations.annotate/reason",
                               schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/type",
                               keyword: "type",
@@ -69464,12 +70612,12 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                 type: "string"
                               }
                             } ], !1;
-                            if ("not_implemented" !== data27 && "not_available_in_this_version" !== data27 && "not_authorized" !== data27 && "invalid_writer_namespace" !== data27 && "reserved_writer_namespace" !== data27) return validate502.errors = [ {
+                            if ("not_implemented" !== data27 && "not_available_in_this_version" !== data27 && "not_authorized" !== data27 && "invalid_writer_namespace" !== data27 && "reserved_writer_namespace" !== data27) return validate508.errors = [ {
                               instancePath: instancePath + "/operations/observations.annotate/reason",
                               schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/enum",
                               keyword: "enum",
                               params: {
-                                allowedValues: schema625.properties.reason.enum
+                                allowedValues: schema632.properties.reason.enum
                               }
                             } ], !1;
                           }
@@ -69479,7 +70627,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                       if (valid28) {
                         if (void 0 !== data11.track_lifecycle) {
                           let data28 = data11.track_lifecycle, _errs70 = errors;
-                          if (!data28 || "object" != typeof data28 || Array.isArray(data28)) return validate502.errors = [ {
+                          if (!data28 || "object" != typeof data28 || Array.isArray(data28)) return validate508.errors = [ {
                             instancePath: instancePath + "/operations/track_lifecycle",
                             schemaPath: "#/$defs/IntegrationCapabilityOperation/type",
                             keyword: "type",
@@ -69487,7 +70635,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                               type: "object"
                             }
                           } ], !1;
-                          if (void 0 === data28.supported) return validate502.errors = [ {
+                          if (void 0 === data28.supported) return validate508.errors = [ {
                             instancePath: instancePath + "/operations/track_lifecycle",
                             schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                             keyword: "required",
@@ -69495,7 +70643,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                               missingProperty: "supported"
                             }
                           } ], !1;
-                          if (void 0 === data28.authorized) return validate502.errors = [ {
+                          if (void 0 === data28.authorized) return validate508.errors = [ {
                             instancePath: instancePath + "/operations/track_lifecycle",
                             schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                             keyword: "required",
@@ -69505,7 +70653,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                           } ], !1;
                           if (void 0 !== data28.supported) {
                             let _errs74 = errors;
-                            if ("boolean" != typeof data28.supported) return validate502.errors = [ {
+                            if ("boolean" != typeof data28.supported) return validate508.errors = [ {
                               instancePath: instancePath + "/operations/track_lifecycle/supported",
                               schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/supported/type",
                               keyword: "type",
@@ -69518,7 +70666,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                           if (valid35) {
                             if (void 0 !== data28.authorized) {
                               let _errs76 = errors;
-                              if ("boolean" != typeof data28.authorized) return validate502.errors = [ {
+                              if ("boolean" != typeof data28.authorized) return validate508.errors = [ {
                                 instancePath: instancePath + "/operations/track_lifecycle/authorized",
                                 schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/authorized/type",
                                 keyword: "type",
@@ -69530,7 +70678,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                             } else valid36 = !0;
                             if (valid36 && void 0 !== data28.reason) {
                               let data31 = data28.reason;
-                              if ("string" != typeof data31) return validate502.errors = [ {
+                              if ("string" != typeof data31) return validate508.errors = [ {
                                 instancePath: instancePath + "/operations/track_lifecycle/reason",
                                 schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/type",
                                 keyword: "type",
@@ -69538,12 +70686,12 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                   type: "string"
                                 }
                               } ], !1;
-                              if ("not_implemented" !== data31 && "not_available_in_this_version" !== data31 && "not_authorized" !== data31 && "invalid_writer_namespace" !== data31 && "reserved_writer_namespace" !== data31) return validate502.errors = [ {
+                              if ("not_implemented" !== data31 && "not_available_in_this_version" !== data31 && "not_authorized" !== data31 && "invalid_writer_namespace" !== data31 && "reserved_writer_namespace" !== data31) return validate508.errors = [ {
                                 instancePath: instancePath + "/operations/track_lifecycle/reason",
                                 schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/enum",
                                 keyword: "enum",
                                 params: {
-                                  allowedValues: schema625.properties.reason.enum
+                                  allowedValues: schema632.properties.reason.enum
                                 }
                               } ], !1;
                             }
@@ -69553,7 +70701,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                         if (valid33) {
                           if (void 0 !== data11.recorded_frame) {
                             let data32 = data11.recorded_frame, _errs80 = errors;
-                            if (!data32 || "object" != typeof data32 || Array.isArray(data32)) return validate502.errors = [ {
+                            if (!data32 || "object" != typeof data32 || Array.isArray(data32)) return validate508.errors = [ {
                               instancePath: instancePath + "/operations/recorded_frame",
                               schemaPath: "#/$defs/IntegrationCapabilityOperation/type",
                               keyword: "type",
@@ -69561,7 +70709,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                 type: "object"
                               }
                             } ], !1;
-                            if (void 0 === data32.supported) return validate502.errors = [ {
+                            if (void 0 === data32.supported) return validate508.errors = [ {
                               instancePath: instancePath + "/operations/recorded_frame",
                               schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                               keyword: "required",
@@ -69569,7 +70717,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                 missingProperty: "supported"
                               }
                             } ], !1;
-                            if (void 0 === data32.authorized) return validate502.errors = [ {
+                            if (void 0 === data32.authorized) return validate508.errors = [ {
                               instancePath: instancePath + "/operations/recorded_frame",
                               schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                               keyword: "required",
@@ -69579,7 +70727,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                             } ], !1;
                             if (void 0 !== data32.supported) {
                               let _errs84 = errors;
-                              if ("boolean" != typeof data32.supported) return validate502.errors = [ {
+                              if ("boolean" != typeof data32.supported) return validate508.errors = [ {
                                 instancePath: instancePath + "/operations/recorded_frame/supported",
                                 schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/supported/type",
                                 keyword: "type",
@@ -69592,7 +70740,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                             if (valid40) {
                               if (void 0 !== data32.authorized) {
                                 let _errs86 = errors;
-                                if ("boolean" != typeof data32.authorized) return validate502.errors = [ {
+                                if ("boolean" != typeof data32.authorized) return validate508.errors = [ {
                                   instancePath: instancePath + "/operations/recorded_frame/authorized",
                                   schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/authorized/type",
                                   keyword: "type",
@@ -69604,7 +70752,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                               } else valid41 = !0;
                               if (valid41 && void 0 !== data32.reason) {
                                 let data35 = data32.reason;
-                                if ("string" != typeof data35) return validate502.errors = [ {
+                                if ("string" != typeof data35) return validate508.errors = [ {
                                   instancePath: instancePath + "/operations/recorded_frame/reason",
                                   schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/type",
                                   keyword: "type",
@@ -69612,12 +70760,12 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                     type: "string"
                                   }
                                 } ], !1;
-                                if ("not_implemented" !== data35 && "not_available_in_this_version" !== data35 && "not_authorized" !== data35 && "invalid_writer_namespace" !== data35 && "reserved_writer_namespace" !== data35) return validate502.errors = [ {
+                                if ("not_implemented" !== data35 && "not_available_in_this_version" !== data35 && "not_authorized" !== data35 && "invalid_writer_namespace" !== data35 && "reserved_writer_namespace" !== data35) return validate508.errors = [ {
                                   instancePath: instancePath + "/operations/recorded_frame/reason",
                                   schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/enum",
                                   keyword: "enum",
                                   params: {
-                                    allowedValues: schema625.properties.reason.enum
+                                    allowedValues: schema632.properties.reason.enum
                                   }
                                 } ], !1;
                               }
@@ -69627,7 +70775,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                           if (valid38) {
                             if (void 0 !== data11.event_clip) {
                               let data36 = data11.event_clip, _errs90 = errors;
-                              if (!data36 || "object" != typeof data36 || Array.isArray(data36)) return validate502.errors = [ {
+                              if (!data36 || "object" != typeof data36 || Array.isArray(data36)) return validate508.errors = [ {
                                 instancePath: instancePath + "/operations/event_clip",
                                 schemaPath: "#/$defs/IntegrationCapabilityOperation/type",
                                 keyword: "type",
@@ -69635,7 +70783,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                   type: "object"
                                 }
                               } ], !1;
-                              if (void 0 === data36.supported) return validate502.errors = [ {
+                              if (void 0 === data36.supported) return validate508.errors = [ {
                                 instancePath: instancePath + "/operations/event_clip",
                                 schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                                 keyword: "required",
@@ -69643,7 +70791,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                   missingProperty: "supported"
                                 }
                               } ], !1;
-                              if (void 0 === data36.authorized) return validate502.errors = [ {
+                              if (void 0 === data36.authorized) return validate508.errors = [ {
                                 instancePath: instancePath + "/operations/event_clip",
                                 schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                                 keyword: "required",
@@ -69653,7 +70801,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                               } ], !1;
                               if (void 0 !== data36.supported) {
                                 let _errs94 = errors;
-                                if ("boolean" != typeof data36.supported) return validate502.errors = [ {
+                                if ("boolean" != typeof data36.supported) return validate508.errors = [ {
                                   instancePath: instancePath + "/operations/event_clip/supported",
                                   schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/supported/type",
                                   keyword: "type",
@@ -69666,7 +70814,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                               if (valid45) {
                                 if (void 0 !== data36.authorized) {
                                   let _errs96 = errors;
-                                  if ("boolean" != typeof data36.authorized) return validate502.errors = [ {
+                                  if ("boolean" != typeof data36.authorized) return validate508.errors = [ {
                                     instancePath: instancePath + "/operations/event_clip/authorized",
                                     schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/authorized/type",
                                     keyword: "type",
@@ -69678,7 +70826,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                 } else valid46 = !0;
                                 if (valid46 && void 0 !== data36.reason) {
                                   let data39 = data36.reason;
-                                  if ("string" != typeof data39) return validate502.errors = [ {
+                                  if ("string" != typeof data39) return validate508.errors = [ {
                                     instancePath: instancePath + "/operations/event_clip/reason",
                                     schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/type",
                                     keyword: "type",
@@ -69686,12 +70834,12 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                       type: "string"
                                     }
                                   } ], !1;
-                                  if ("not_implemented" !== data39 && "not_available_in_this_version" !== data39 && "not_authorized" !== data39 && "invalid_writer_namespace" !== data39 && "reserved_writer_namespace" !== data39) return validate502.errors = [ {
+                                  if ("not_implemented" !== data39 && "not_available_in_this_version" !== data39 && "not_authorized" !== data39 && "invalid_writer_namespace" !== data39 && "reserved_writer_namespace" !== data39) return validate508.errors = [ {
                                     instancePath: instancePath + "/operations/event_clip/reason",
                                     schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/enum",
                                     keyword: "enum",
                                     params: {
-                                      allowedValues: schema625.properties.reason.enum
+                                      allowedValues: schema632.properties.reason.enum
                                     }
                                   } ], !1;
                                 }
@@ -69700,7 +70848,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                             } else valid43 = !0;
                             if (valid43 && void 0 !== data11.range_clip) {
                               let data40 = data11.range_clip;
-                              if (!data40 || "object" != typeof data40 || Array.isArray(data40)) return validate502.errors = [ {
+                              if (!data40 || "object" != typeof data40 || Array.isArray(data40)) return validate508.errors = [ {
                                 instancePath: instancePath + "/operations/range_clip",
                                 schemaPath: "#/$defs/IntegrationCapabilityOperation/type",
                                 keyword: "type",
@@ -69708,7 +70856,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                   type: "object"
                                 }
                               } ], !1;
-                              if (void 0 === data40.supported) return validate502.errors = [ {
+                              if (void 0 === data40.supported) return validate508.errors = [ {
                                 instancePath: instancePath + "/operations/range_clip",
                                 schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                                 keyword: "required",
@@ -69716,7 +70864,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                   missingProperty: "supported"
                                 }
                               } ], !1;
-                              if (void 0 === data40.authorized) return validate502.errors = [ {
+                              if (void 0 === data40.authorized) return validate508.errors = [ {
                                 instancePath: instancePath + "/operations/range_clip",
                                 schemaPath: "#/$defs/IntegrationCapabilityOperation/required",
                                 keyword: "required",
@@ -69726,7 +70874,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                               } ], !1;
                               if (void 0 !== data40.supported) {
                                 let _errs104 = errors;
-                                if ("boolean" != typeof data40.supported) return validate502.errors = [ {
+                                if ("boolean" != typeof data40.supported) return validate508.errors = [ {
                                   instancePath: instancePath + "/operations/range_clip/supported",
                                   schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/supported/type",
                                   keyword: "type",
@@ -69739,7 +70887,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                               if (valid50) {
                                 if (void 0 !== data40.authorized) {
                                   let _errs106 = errors;
-                                  if ("boolean" != typeof data40.authorized) return validate502.errors = [ {
+                                  if ("boolean" != typeof data40.authorized) return validate508.errors = [ {
                                     instancePath: instancePath + "/operations/range_clip/authorized",
                                     schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/authorized/type",
                                     keyword: "type",
@@ -69751,7 +70899,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                 } else valid51 = !0;
                                 if (valid51 && void 0 !== data40.reason) {
                                   let data43 = data40.reason;
-                                  if ("string" != typeof data43) return validate502.errors = [ {
+                                  if ("string" != typeof data43) return validate508.errors = [ {
                                     instancePath: instancePath + "/operations/range_clip/reason",
                                     schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/type",
                                     keyword: "type",
@@ -69759,12 +70907,12 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                       type: "string"
                                     }
                                   } ], !1;
-                                  if ("not_implemented" !== data43 && "not_available_in_this_version" !== data43 && "not_authorized" !== data43 && "invalid_writer_namespace" !== data43 && "reserved_writer_namespace" !== data43) return validate502.errors = [ {
+                                  if ("not_implemented" !== data43 && "not_available_in_this_version" !== data43 && "not_authorized" !== data43 && "invalid_writer_namespace" !== data43 && "reserved_writer_namespace" !== data43) return validate508.errors = [ {
                                     instancePath: instancePath + "/operations/range_clip/reason",
                                     schemaPath: "#/$defs/IntegrationCapabilityOperation/properties/reason/enum",
                                     keyword: "enum",
                                     params: {
-                                      allowedValues: schema625.properties.reason.enum
+                                      allowedValues: schema632.properties.reason.enum
                                     }
                                   } ], !1;
                                 }
@@ -69784,7 +70932,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
             if (void 0 !== data.limits) {
               let data44 = data.limits, _errs110 = errors;
               if (errors === _errs110) {
-                if (!data44 || "object" != typeof data44 || Array.isArray(data44)) return validate502.errors = [ {
+                if (!data44 || "object" != typeof data44 || Array.isArray(data44)) return validate508.errors = [ {
                   instancePath: instancePath + "/limits",
                   schemaPath: "#/properties/limits/type",
                   keyword: "type",
@@ -69792,7 +70940,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     type: "object"
                   }
                 } ], !1;
-                if (void 0 === data44.history_page_default) return validate502.errors = [ {
+                if (void 0 === data44.history_page_default) return validate508.errors = [ {
                   instancePath: instancePath + "/limits",
                   schemaPath: "#/properties/limits/required",
                   keyword: "required",
@@ -69800,7 +70948,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     missingProperty: "history_page_default"
                   }
                 } ], !1;
-                if (void 0 === data44.history_page_max) return validate502.errors = [ {
+                if (void 0 === data44.history_page_max) return validate508.errors = [ {
                   instancePath: instancePath + "/limits",
                   schemaPath: "#/properties/limits/required",
                   keyword: "required",
@@ -69808,7 +70956,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     missingProperty: "history_page_max"
                   }
                 } ], !1;
-                if (void 0 === data44.history_filter_cameras_max) return validate502.errors = [ {
+                if (void 0 === data44.history_filter_cameras_max) return validate508.errors = [ {
                   instancePath: instancePath + "/limits",
                   schemaPath: "#/properties/limits/required",
                   keyword: "required",
@@ -69816,7 +70964,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     missingProperty: "history_filter_cameras_max"
                   }
                 } ], !1;
-                if (void 0 === data44.history_filter_labels_max) return validate502.errors = [ {
+                if (void 0 === data44.history_filter_labels_max) return validate508.errors = [ {
                   instancePath: instancePath + "/limits",
                   schemaPath: "#/properties/limits/required",
                   keyword: "required",
@@ -69824,7 +70972,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     missingProperty: "history_filter_labels_max"
                   }
                 } ], !1;
-                if (void 0 === data44.max_objects_per_batch) return validate502.errors = [ {
+                if (void 0 === data44.max_objects_per_batch) return validate508.errors = [ {
                   instancePath: instancePath + "/limits",
                   schemaPath: "#/properties/limits/required",
                   keyword: "required",
@@ -69832,7 +70980,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     missingProperty: "max_objects_per_batch"
                   }
                 } ], !1;
-                if (void 0 === data44.label_max_bytes) return validate502.errors = [ {
+                if (void 0 === data44.label_max_bytes) return validate508.errors = [ {
                   instancePath: instancePath + "/limits",
                   schemaPath: "#/properties/limits/required",
                   keyword: "required",
@@ -69840,7 +70988,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     missingProperty: "label_max_bytes"
                   }
                 } ], !1;
-                if (void 0 === data44.snapshot_retry_after_max_seconds) return validate502.errors = [ {
+                if (void 0 === data44.snapshot_retry_after_max_seconds) return validate508.errors = [ {
                   instancePath: instancePath + "/limits",
                   schemaPath: "#/properties/limits/required",
                   keyword: "required",
@@ -69848,7 +70996,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     missingProperty: "snapshot_retry_after_max_seconds"
                   }
                 } ], !1;
-                if (void 0 === data44.annotations_per_observation_max) return validate502.errors = [ {
+                if (void 0 === data44.annotations_per_observation_max) return validate508.errors = [ {
                   instancePath: instancePath + "/limits",
                   schemaPath: "#/properties/limits/required",
                   keyword: "required",
@@ -69858,7 +71006,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                 } ], !1;
                 if (void 0 !== data44.history_page_default) {
                   let data45 = data44.history_page_default, _errs113 = errors;
-                  if ("number" != typeof data45 || data45 % 1 || isNaN(data45) || !isFinite(data45)) return validate502.errors = [ {
+                  if ("number" != typeof data45 || data45 % 1 || isNaN(data45) || !isFinite(data45)) return validate508.errors = [ {
                     instancePath: instancePath + "/limits/history_page_default",
                     schemaPath: "#/properties/limits/properties/history_page_default/type",
                     keyword: "type",
@@ -69866,7 +71014,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                       type: "integer"
                     }
                   } ], !1;
-                  if (errors === _errs113 && "number" == typeof data45 && isFinite(data45) && (data45 < 1 || isNaN(data45))) return validate502.errors = [ {
+                  if (errors === _errs113 && "number" == typeof data45 && isFinite(data45) && (data45 < 1 || isNaN(data45))) return validate508.errors = [ {
                     instancePath: instancePath + "/limits/history_page_default",
                     schemaPath: "#/properties/limits/properties/history_page_default/minimum",
                     keyword: "minimum",
@@ -69880,7 +71028,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                 if (valid54) {
                   if (void 0 !== data44.history_page_max) {
                     let data46 = data44.history_page_max, _errs115 = errors;
-                    if ("number" != typeof data46 || data46 % 1 || isNaN(data46) || !isFinite(data46)) return validate502.errors = [ {
+                    if ("number" != typeof data46 || data46 % 1 || isNaN(data46) || !isFinite(data46)) return validate508.errors = [ {
                       instancePath: instancePath + "/limits/history_page_max",
                       schemaPath: "#/properties/limits/properties/history_page_max/type",
                       keyword: "type",
@@ -69888,7 +71036,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                         type: "integer"
                       }
                     } ], !1;
-                    if (errors === _errs115 && "number" == typeof data46 && isFinite(data46) && (data46 < 1 || isNaN(data46))) return validate502.errors = [ {
+                    if (errors === _errs115 && "number" == typeof data46 && isFinite(data46) && (data46 < 1 || isNaN(data46))) return validate508.errors = [ {
                       instancePath: instancePath + "/limits/history_page_max",
                       schemaPath: "#/properties/limits/properties/history_page_max/minimum",
                       keyword: "minimum",
@@ -69902,7 +71050,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   if (valid55) {
                     if (void 0 !== data44.history_filter_cameras_max) {
                       let data47 = data44.history_filter_cameras_max, _errs117 = errors;
-                      if ("number" != typeof data47 || data47 % 1 || isNaN(data47) || !isFinite(data47)) return validate502.errors = [ {
+                      if ("number" != typeof data47 || data47 % 1 || isNaN(data47) || !isFinite(data47)) return validate508.errors = [ {
                         instancePath: instancePath + "/limits/history_filter_cameras_max",
                         schemaPath: "#/properties/limits/properties/history_filter_cameras_max/type",
                         keyword: "type",
@@ -69910,7 +71058,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                           type: "integer"
                         }
                       } ], !1;
-                      if (errors === _errs117 && "number" == typeof data47 && isFinite(data47) && (data47 < 1 || isNaN(data47))) return validate502.errors = [ {
+                      if (errors === _errs117 && "number" == typeof data47 && isFinite(data47) && (data47 < 1 || isNaN(data47))) return validate508.errors = [ {
                         instancePath: instancePath + "/limits/history_filter_cameras_max",
                         schemaPath: "#/properties/limits/properties/history_filter_cameras_max/minimum",
                         keyword: "minimum",
@@ -69924,7 +71072,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     if (valid56) {
                       if (void 0 !== data44.history_filter_labels_max) {
                         let data48 = data44.history_filter_labels_max, _errs119 = errors;
-                        if ("number" != typeof data48 || data48 % 1 || isNaN(data48) || !isFinite(data48)) return validate502.errors = [ {
+                        if ("number" != typeof data48 || data48 % 1 || isNaN(data48) || !isFinite(data48)) return validate508.errors = [ {
                           instancePath: instancePath + "/limits/history_filter_labels_max",
                           schemaPath: "#/properties/limits/properties/history_filter_labels_max/type",
                           keyword: "type",
@@ -69932,7 +71080,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                             type: "integer"
                           }
                         } ], !1;
-                        if (errors === _errs119 && "number" == typeof data48 && isFinite(data48) && (data48 < 1 || isNaN(data48))) return validate502.errors = [ {
+                        if (errors === _errs119 && "number" == typeof data48 && isFinite(data48) && (data48 < 1 || isNaN(data48))) return validate508.errors = [ {
                           instancePath: instancePath + "/limits/history_filter_labels_max",
                           schemaPath: "#/properties/limits/properties/history_filter_labels_max/minimum",
                           keyword: "minimum",
@@ -69946,7 +71094,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                       if (valid57) {
                         if (void 0 !== data44.max_objects_per_batch) {
                           let data49 = data44.max_objects_per_batch, _errs121 = errors;
-                          if ("number" != typeof data49 || data49 % 1 || isNaN(data49) || !isFinite(data49)) return validate502.errors = [ {
+                          if ("number" != typeof data49 || data49 % 1 || isNaN(data49) || !isFinite(data49)) return validate508.errors = [ {
                             instancePath: instancePath + "/limits/max_objects_per_batch",
                             schemaPath: "#/properties/limits/properties/max_objects_per_batch/type",
                             keyword: "type",
@@ -69954,7 +71102,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                               type: "integer"
                             }
                           } ], !1;
-                          if (errors === _errs121 && "number" == typeof data49 && isFinite(data49) && (data49 < 1 || isNaN(data49))) return validate502.errors = [ {
+                          if (errors === _errs121 && "number" == typeof data49 && isFinite(data49) && (data49 < 1 || isNaN(data49))) return validate508.errors = [ {
                             instancePath: instancePath + "/limits/max_objects_per_batch",
                             schemaPath: "#/properties/limits/properties/max_objects_per_batch/minimum",
                             keyword: "minimum",
@@ -69968,7 +71116,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                         if (valid58) {
                           if (void 0 !== data44.label_max_bytes) {
                             let data50 = data44.label_max_bytes, _errs123 = errors;
-                            if ("number" != typeof data50 || data50 % 1 || isNaN(data50) || !isFinite(data50)) return validate502.errors = [ {
+                            if ("number" != typeof data50 || data50 % 1 || isNaN(data50) || !isFinite(data50)) return validate508.errors = [ {
                               instancePath: instancePath + "/limits/label_max_bytes",
                               schemaPath: "#/properties/limits/properties/label_max_bytes/type",
                               keyword: "type",
@@ -69976,7 +71124,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                 type: "integer"
                               }
                             } ], !1;
-                            if (errors === _errs123 && "number" == typeof data50 && isFinite(data50) && (data50 < 1 || isNaN(data50))) return validate502.errors = [ {
+                            if (errors === _errs123 && "number" == typeof data50 && isFinite(data50) && (data50 < 1 || isNaN(data50))) return validate508.errors = [ {
                               instancePath: instancePath + "/limits/label_max_bytes",
                               schemaPath: "#/properties/limits/properties/label_max_bytes/minimum",
                               keyword: "minimum",
@@ -69990,7 +71138,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                           if (valid59) {
                             if (void 0 !== data44.snapshot_retry_after_max_seconds) {
                               let data51 = data44.snapshot_retry_after_max_seconds, _errs125 = errors;
-                              if ("number" != typeof data51 || data51 % 1 || isNaN(data51) || !isFinite(data51)) return validate502.errors = [ {
+                              if ("number" != typeof data51 || data51 % 1 || isNaN(data51) || !isFinite(data51)) return validate508.errors = [ {
                                 instancePath: instancePath + "/limits/snapshot_retry_after_max_seconds",
                                 schemaPath: "#/properties/limits/properties/snapshot_retry_after_max_seconds/type",
                                 keyword: "type",
@@ -69998,7 +71146,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                   type: "integer"
                                 }
                               } ], !1;
-                              if (errors === _errs125 && "number" == typeof data51 && isFinite(data51) && (data51 < 1 || isNaN(data51))) return validate502.errors = [ {
+                              if (errors === _errs125 && "number" == typeof data51 && isFinite(data51) && (data51 < 1 || isNaN(data51))) return validate508.errors = [ {
                                 instancePath: instancePath + "/limits/snapshot_retry_after_max_seconds",
                                 schemaPath: "#/properties/limits/properties/snapshot_retry_after_max_seconds/minimum",
                                 keyword: "minimum",
@@ -70011,7 +71159,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                             } else valid60 = !0;
                             if (valid60 && void 0 !== data44.annotations_per_observation_max) {
                               let data52 = data44.annotations_per_observation_max, _errs127 = errors;
-                              if ("number" != typeof data52 || data52 % 1 || isNaN(data52) || !isFinite(data52)) return validate502.errors = [ {
+                              if ("number" != typeof data52 || data52 % 1 || isNaN(data52) || !isFinite(data52)) return validate508.errors = [ {
                                 instancePath: instancePath + "/limits/annotations_per_observation_max",
                                 schemaPath: "#/properties/limits/properties/annotations_per_observation_max/type",
                                 keyword: "type",
@@ -70019,7 +71167,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                   type: "integer"
                                 }
                               } ], !1;
-                              if (errors === _errs127 && "number" == typeof data52 && isFinite(data52) && (data52 < 1 || isNaN(data52))) return validate502.errors = [ {
+                              if (errors === _errs127 && "number" == typeof data52 && isFinite(data52) && (data52 < 1 || isNaN(data52))) return validate508.errors = [ {
                                 instancePath: instancePath + "/limits/annotations_per_observation_max",
                                 schemaPath: "#/properties/limits/properties/annotations_per_observation_max/minimum",
                                 keyword: "minimum",
@@ -70042,7 +71190,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
               if (void 0 !== data.history) {
                 let data53 = data.history, _errs129 = errors;
                 if (errors === _errs129) {
-                  if (!data53 || "object" != typeof data53 || Array.isArray(data53)) return validate502.errors = [ {
+                  if (!data53 || "object" != typeof data53 || Array.isArray(data53)) return validate508.errors = [ {
                     instancePath: instancePath + "/history",
                     schemaPath: "#/properties/history/type",
                     keyword: "type",
@@ -70050,7 +71198,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                       type: "object"
                     }
                   } ], !1;
-                  if (void 0 === data53.retention_days) return validate502.errors = [ {
+                  if (void 0 === data53.retention_days) return validate508.errors = [ {
                     instancePath: instancePath + "/history",
                     schemaPath: "#/properties/history/required",
                     keyword: "required",
@@ -70058,7 +71206,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                       missingProperty: "retention_days"
                     }
                   } ], !1;
-                  if (void 0 === data53.oldest_cursor) return validate502.errors = [ {
+                  if (void 0 === data53.oldest_cursor) return validate508.errors = [ {
                     instancePath: instancePath + "/history",
                     schemaPath: "#/properties/history/required",
                     keyword: "required",
@@ -70066,7 +71214,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                       missingProperty: "oldest_cursor"
                     }
                   } ], !1;
-                  if (void 0 === data53.oldest_observed_at) return validate502.errors = [ {
+                  if (void 0 === data53.oldest_observed_at) return validate508.errors = [ {
                     instancePath: instancePath + "/history",
                     schemaPath: "#/properties/history/required",
                     keyword: "required",
@@ -70076,7 +71224,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   } ], !1;
                   if (void 0 !== data53.retention_days) {
                     let data54 = data53.retention_days, _errs132 = errors;
-                    if ("number" != typeof data54 || data54 % 1 || isNaN(data54) || !isFinite(data54)) return validate502.errors = [ {
+                    if ("number" != typeof data54 || data54 % 1 || isNaN(data54) || !isFinite(data54)) return validate508.errors = [ {
                       instancePath: instancePath + "/history/retention_days",
                       schemaPath: "#/properties/history/properties/retention_days/type",
                       keyword: "type",
@@ -70084,7 +71232,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                         type: "integer"
                       }
                     } ], !1;
-                    if (errors === _errs132 && "number" == typeof data54 && isFinite(data54) && (data54 < 1 || isNaN(data54))) return validate502.errors = [ {
+                    if (errors === _errs132 && "number" == typeof data54 && isFinite(data54) && (data54 < 1 || isNaN(data54))) return validate508.errors = [ {
                       instancePath: instancePath + "/history/retention_days",
                       schemaPath: "#/properties/history/properties/retention_days/minimum",
                       keyword: "minimum",
@@ -70098,15 +71246,15 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                   if (valid63) {
                     if (void 0 !== data53.oldest_cursor) {
                       let data55 = data53.oldest_cursor, _errs134 = errors;
-                      if ("string" != typeof data55 && null !== data55) return validate502.errors = [ {
+                      if ("string" != typeof data55 && null !== data55) return validate508.errors = [ {
                         instancePath: instancePath + "/history/oldest_cursor",
                         schemaPath: "#/properties/history/properties/oldest_cursor/type",
                         keyword: "type",
                         params: {
-                          type: schema626.properties.history.properties.oldest_cursor.type
+                          type: schema633.properties.history.properties.oldest_cursor.type
                         }
                       } ], !1;
-                      if (errors === _errs134 && "string" == typeof data55 && func1(data55) > 256) return validate502.errors = [ {
+                      if (errors === _errs134 && "string" == typeof data55 && func1(data55) > 256) return validate508.errors = [ {
                         instancePath: instancePath + "/history/oldest_cursor",
                         schemaPath: "#/properties/history/properties/oldest_cursor/maxLength",
                         keyword: "maxLength",
@@ -70162,7 +71310,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                           keyword: "anyOf",
                           params: {}
                         };
-                        return vErrors.push(err3), errors++, validate502.errors = vErrors, !1;
+                        return vErrors.push(err3), errors++, validate508.errors = vErrors, !1;
                       }
                       errors = _errs137, vErrors.length = _errs137;
                     }
@@ -70174,7 +71322,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                 if (void 0 !== data.delivery) {
                   let data57 = data.delivery, _errs143 = errors;
                   if (errors === _errs143) {
-                    if (!data57 || "object" != typeof data57 || Array.isArray(data57)) return validate502.errors = [ {
+                    if (!data57 || "object" != typeof data57 || Array.isArray(data57)) return validate508.errors = [ {
                       instancePath: instancePath + "/delivery",
                       schemaPath: "#/properties/delivery/type",
                       keyword: "type",
@@ -70182,7 +71330,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                         type: "object"
                       }
                     } ], !1;
-                    if (void 0 === data57.mqtt_enabled) return validate502.errors = [ {
+                    if (void 0 === data57.mqtt_enabled) return validate508.errors = [ {
                       instancePath: instancePath + "/delivery",
                       schemaPath: "#/properties/delivery/required",
                       keyword: "required",
@@ -70190,7 +71338,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                         missingProperty: "mqtt_enabled"
                       }
                     } ], !1;
-                    if (void 0 === data57.topic) return validate502.errors = [ {
+                    if (void 0 === data57.topic) return validate508.errors = [ {
                       instancePath: instancePath + "/delivery",
                       schemaPath: "#/properties/delivery/required",
                       keyword: "required",
@@ -70200,7 +71348,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     } ], !1;
                     if (void 0 !== data57.mqtt_enabled) {
                       let _errs146 = errors;
-                      if ("boolean" != typeof data57.mqtt_enabled) return validate502.errors = [ {
+                      if ("boolean" != typeof data57.mqtt_enabled) return validate508.errors = [ {
                         instancePath: instancePath + "/delivery/mqtt_enabled",
                         schemaPath: "#/properties/delivery/properties/mqtt_enabled/type",
                         keyword: "type",
@@ -70212,12 +71360,12 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     } else valid69 = !0;
                     if (valid69 && void 0 !== data57.topic) {
                       let data59 = data57.topic;
-                      if ("string" != typeof data59 && null !== data59) return validate502.errors = [ {
+                      if ("string" != typeof data59 && null !== data59) return validate508.errors = [ {
                         instancePath: instancePath + "/delivery/topic",
                         schemaPath: "#/properties/delivery/properties/topic/type",
                         keyword: "type",
                         params: {
-                          type: schema626.properties.delivery.properties.topic.type
+                          type: schema633.properties.delivery.properties.topic.type
                         }
                       } ], !1;
                     }
@@ -70226,7 +71374,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                 } else valid68 = !0;
                 if (valid68 && void 0 !== data.cameras) {
                   let data60 = data.cameras;
-                  if (!Array.isArray(data60)) return validate502.errors = [ {
+                  if (!Array.isArray(data60)) return validate508.errors = [ {
                     instancePath: instancePath + "/cameras",
                     schemaPath: "#/properties/cameras/type",
                     keyword: "type",
@@ -70234,7 +71382,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                       type: "array"
                     }
                   } ], !1;
-                  if (data60.length > 1024) return validate502.errors = [ {
+                  if (data60.length > 1024) return validate508.errors = [ {
                     instancePath: instancePath + "/cameras",
                     schemaPath: "#/properties/cameras/maxItems",
                     keyword: "maxItems",
@@ -70247,7 +71395,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                     for (let i0 = 0; i0 < len0; i0++) {
                       let data61 = data60[i0], _errs152 = errors;
                       if (errors === _errs152) {
-                        if (!data61 || "object" != typeof data61 || Array.isArray(data61)) return validate502.errors = [ {
+                        if (!data61 || "object" != typeof data61 || Array.isArray(data61)) return validate508.errors = [ {
                           instancePath: instancePath + "/cameras/" + i0,
                           schemaPath: "#/properties/cameras/items/type",
                           keyword: "type",
@@ -70255,7 +71403,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                             type: "object"
                           }
                         } ], !1;
-                        if (void 0 === data61.camera_uuid) return validate502.errors = [ {
+                        if (void 0 === data61.camera_uuid) return validate508.errors = [ {
                           instancePath: instancePath + "/cameras/" + i0,
                           schemaPath: "#/properties/cameras/items/required",
                           keyword: "required",
@@ -70263,7 +71411,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                             missingProperty: "camera_uuid"
                           }
                         } ], !1;
-                        if (void 0 === data61.evidence_enabled) return validate502.errors = [ {
+                        if (void 0 === data61.evidence_enabled) return validate508.errors = [ {
                           instancePath: instancePath + "/cameras/" + i0,
                           schemaPath: "#/properties/cameras/items/required",
                           keyword: "required",
@@ -70271,7 +71419,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                             missingProperty: "evidence_enabled"
                           }
                         } ], !1;
-                        if (void 0 === data61.actions) return validate502.errors = [ {
+                        if (void 0 === data61.actions) return validate508.errors = [ {
                           instancePath: instancePath + "/cameras/" + i0,
                           schemaPath: "#/properties/cameras/items/required",
                           keyword: "required",
@@ -70281,7 +71429,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                         } ], !1;
                         if (void 0 !== data61.camera_uuid) {
                           let data62 = data61.camera_uuid, _errs155 = errors;
-                          if ("string" != typeof data62) return validate502.errors = [ {
+                          if ("string" != typeof data62) return validate508.errors = [ {
                             instancePath: instancePath + "/cameras/" + i0 + "/camera_uuid",
                             schemaPath: "#/$defs/ObservationUuid/type",
                             keyword: "type",
@@ -70289,7 +71437,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                               type: "string"
                             }
                           } ], !1;
-                          if (!pattern159.test(data62)) return validate502.errors = [ {
+                          if (!pattern159.test(data62)) return validate508.errors = [ {
                             instancePath: instancePath + "/cameras/" + i0 + "/camera_uuid",
                             schemaPath: "#/$defs/ObservationUuid/pattern",
                             keyword: "pattern",
@@ -70302,7 +71450,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                         if (valid73) {
                           if (void 0 !== data61.evidence_enabled) {
                             let _errs158 = errors;
-                            if ("boolean" != typeof data61.evidence_enabled) return validate502.errors = [ {
+                            if ("boolean" != typeof data61.evidence_enabled) return validate508.errors = [ {
                               instancePath: instancePath + "/cameras/" + i0 + "/evidence_enabled",
                               schemaPath: "#/properties/cameras/items/properties/evidence_enabled/type",
                               keyword: "type",
@@ -70314,7 +71462,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                           } else valid75 = !0;
                           if (valid75 && void 0 !== data61.actions) {
                             let data64 = data61.actions;
-                            if (!Array.isArray(data64)) return validate502.errors = [ {
+                            if (!Array.isArray(data64)) return validate508.errors = [ {
                               instancePath: instancePath + "/cameras/" + i0 + "/actions",
                               schemaPath: "#/properties/cameras/items/properties/actions/type",
                               keyword: "type",
@@ -70327,7 +71475,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                               let len1 = data64.length;
                               for (let i1 = 0; i1 < len1; i1++) {
                                 let data65 = data64[i1], _errs162 = errors;
-                                if ("string" != typeof data65) return validate502.errors = [ {
+                                if ("string" != typeof data65) return validate508.errors = [ {
                                   instancePath: instancePath + "/cameras/" + i0 + "/actions/" + i1,
                                   schemaPath: "#/properties/cameras/items/properties/actions/items/type",
                                   keyword: "type",
@@ -70335,12 +71483,12 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                     type: "string"
                                   }
                                 } ], !1;
-                                if ("live.view" !== data65 && "snapshot.create" !== data65 && "observations.annotate" !== data65) return validate502.errors = [ {
+                                if ("live.view" !== data65 && "snapshot.create" !== data65 && "observations.annotate" !== data65) return validate508.errors = [ {
                                   instancePath: instancePath + "/cameras/" + i0 + "/actions/" + i1,
                                   schemaPath: "#/properties/cameras/items/properties/actions/items/enum",
                                   keyword: "enum",
                                   params: {
-                                    allowedValues: schema626.properties.cameras.items.properties.actions.items.enum
+                                    allowedValues: schema633.properties.cameras.items.properties.actions.items.enum
                                   }
                                 } ], !1;
                                 if (!(valid77 = _errs162 === errors)) break;
@@ -70352,7 +71500,7 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
                                   for (;i2--; ) {
                                     let item0 = data64[i2];
                                     if ("string" == typeof item0) {
-                                      if ("number" == typeof indices0[item0]) return j0 = indices0[item0], validate502.errors = [ {
+                                      if ("number" == typeof indices0[item0]) return j0 = indices0[item0], validate508.errors = [ {
                                         instancePath: instancePath + "/cameras/" + i0 + "/actions",
                                         schemaPath: "#/properties/cameras/items/properties/actions/uniqueItems",
                                         keyword: "uniqueItems",
@@ -70381,10 +71529,10 @@ function validate502(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate502.errors = vErrors, 0 === errors;
+  return validate508.errors = vErrors, 0 === errors;
 }
 
-validate502.evaluated = {
+validate508.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
@@ -75469,7 +76617,7 @@ validate311.evaluated = {
   dynamicItems: !1
 };
 
-var __contract_Observation = validate492, schema579 = {
+var __contract_Observation = validate498, schema586 = {
   type: "object",
   properties: {
     engine_key: {
@@ -75493,7 +76641,7 @@ var __contract_Observation = validate492, schema579 = {
   },
   required: [ "engine_key", "engine_type", "model", "model_version" ],
   additionalProperties: !0
-}, schema583 = {
+}, schema590 = {
   type: "object",
   properties: {
     asset_id: {
@@ -75615,14 +76763,14 @@ var __contract_Observation = validate492, schema579 = {
       }
     }
   } ]
-}, schema576 = {
+}, schema583 = {
   type: "string",
   enum: [ "queue_full", "budget_exhausted", "encode_failed", "write_failed", "interrupted", "no_matching_media", "disabled", "retention_expired", "deleted" ],
   description: "Bounded reason (contract §4.3). Consumers treat an unknown reason by its state."
-}, schema575 = {
+}, schema582 = {
   type: "string",
   enum: [ "pending", "ready", "unavailable", "expired" ]
-}, schema578 = {
+}, schema585 = {
   type: "object",
   properties: {
     mode: {
@@ -75667,8 +76815,8 @@ var __contract_Observation = validate492, schema579 = {
   description: "Audit record of the inference-to-stored-image mapping: x = (u - pad_x) / scale_x, y = (v - pad_y) / scale_y (contract §4.4)."
 }, pattern209 = new RegExp("^/api/observations/[0-9a-f-]{36}/snapshot$", "u");
 
-function validate484(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let vErrors = [], errors = 0, evaluated0 = validate484.evaluated;
+function validate490(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let vErrors = [], errors = 0, evaluated0 = validate490.evaluated;
   evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0);
   let valid1, _errs1 = errors, _errs2 = errors, _errs3 = errors;
   if (errors === _errs3) if (data && "object" == typeof data && !Array.isArray(data)) {
@@ -75688,7 +76836,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
   if (errors = _errs2, vErrors.length = _errs2, _valid0) {
     let _errs6 = errors;
     if (errors === _errs6) {
-      if (!data || "object" != typeof data || Array.isArray(data)) return validate484.errors = [ {
+      if (!data || "object" != typeof data || Array.isArray(data)) return validate490.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/allOf/0/then/type",
         keyword: "type",
@@ -75696,7 +76844,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
           type: "object"
         }
       } ], !1;
-      if (void 0 !== data.reason && null !== data.reason) return validate484.errors = [ {
+      if (void 0 !== data.reason && null !== data.reason) return validate490.errors = [ {
         instancePath: instancePath + "/reason",
         schemaPath: "#/allOf/0/then/properties/reason/type",
         keyword: "type",
@@ -75709,7 +76857,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
   } else {
     let _errs10 = errors;
     if (errors === _errs10) {
-      if (!data || "object" != typeof data || Array.isArray(data)) return validate484.errors = [ {
+      if (!data || "object" != typeof data || Array.isArray(data)) return validate490.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/allOf/0/else/type",
         keyword: "type",
@@ -75719,7 +76867,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
       } ], !1;
       if (void 0 !== data.reason) {
         let data2 = data.reason;
-        if ("string" != typeof data2) return validate484.errors = [ {
+        if ("string" != typeof data2) return validate490.errors = [ {
           instancePath: instancePath + "/reason",
           schemaPath: "#/$defs/ObservationEvidenceReason/type",
           keyword: "type",
@@ -75727,12 +76875,12 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
             type: "string"
           }
         } ], !1;
-        if ("queue_full" !== data2 && "budget_exhausted" !== data2 && "encode_failed" !== data2 && "write_failed" !== data2 && "interrupted" !== data2 && "no_matching_media" !== data2 && "disabled" !== data2 && "retention_expired" !== data2 && "deleted" !== data2) return validate484.errors = [ {
+        if ("queue_full" !== data2 && "budget_exhausted" !== data2 && "encode_failed" !== data2 && "write_failed" !== data2 && "interrupted" !== data2 && "no_matching_media" !== data2 && "disabled" !== data2 && "retention_expired" !== data2 && "deleted" !== data2) return validate490.errors = [ {
           instancePath: instancePath + "/reason",
           schemaPath: "#/$defs/ObservationEvidenceReason/enum",
           keyword: "enum",
           params: {
-            allowedValues: schema576.enum
+            allowedValues: schema583.enum
           }
         } ], !1;
       }
@@ -75748,7 +76896,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         failingKeyword: ifClause0
       }
     };
-    return vErrors.push(err2), errors++, validate484.errors = vErrors, !1;
+    return vErrors.push(err2), errors++, validate490.errors = vErrors, !1;
   }
   if (_errs1 === errors) {
     let valid6, _errs16 = errors, _errs17 = errors;
@@ -75766,7 +76914,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
     if (errors = _errs16, vErrors.length = _errs16, _valid3) {
       let _errs20 = errors;
       if (errors === _errs20) {
-        if (!data || "object" != typeof data || Array.isArray(data)) return validate484.errors = [ {
+        if (!data || "object" != typeof data || Array.isArray(data)) return validate490.errors = [ {
           instancePath: instancePath,
           schemaPath: "#/allOf/1/then/type",
           keyword: "type",
@@ -75774,7 +76922,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
             type: "object"
           }
         } ], !1;
-        if (void 0 === data.snapshot_url) return validate484.errors = [ {
+        if (void 0 === data.snapshot_url) return validate490.errors = [ {
           instancePath: instancePath,
           schemaPath: "#/allOf/1/then/required",
           keyword: "required",
@@ -75782,7 +76930,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
             missingProperty: "snapshot_url"
           }
         } ], !1;
-        if (void 0 !== data.snapshot_url && "string" != typeof data.snapshot_url) return validate484.errors = [ {
+        if (void 0 !== data.snapshot_url && "string" != typeof data.snapshot_url) return validate490.errors = [ {
           instancePath: instancePath + "/snapshot_url",
           schemaPath: "#/allOf/1/then/properties/snapshot_url/type",
           keyword: "type",
@@ -75794,7 +76942,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
       valid6 = _errs20 === errors, ifClause1 = "then";
     } else {
       let _errs24 = errors;
-      if (!data || "object" != typeof data || Array.isArray(data)) return validate484.errors = [ {
+      if (!data || "object" != typeof data || Array.isArray(data)) return validate490.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/allOf/1/else/type",
         keyword: "type",
@@ -75810,7 +76958,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         let err6 = {};
         vErrors.push(err6), errors++;
       }
-      if (_errs27 === errors) return validate484.errors = [ {
+      if (_errs27 === errors) return validate490.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/allOf/1/else/not",
         keyword: "not",
@@ -75827,11 +76975,11 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
           failingKeyword: ifClause1
         }
       };
-      return vErrors.push(err8), errors++, validate484.errors = vErrors, !1;
+      return vErrors.push(err8), errors++, validate490.errors = vErrors, !1;
     }
   }
   if (0 === errors) {
-    if (!data || "object" != typeof data || Array.isArray(data)) return validate484.errors = [ {
+    if (!data || "object" != typeof data || Array.isArray(data)) return validate490.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/type",
       keyword: "type",
@@ -75839,7 +76987,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         type: "object"
       }
     } ], !1;
-    if (void 0 === data.asset_id) return validate484.errors = [ {
+    if (void 0 === data.asset_id) return validate490.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -75847,7 +76995,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "asset_id"
       }
     } ], !1;
-    if (void 0 === data.state) return validate484.errors = [ {
+    if (void 0 === data.state) return validate490.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -75855,7 +77003,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "state"
       }
     } ], !1;
-    if (void 0 === data.reason) return validate484.errors = [ {
+    if (void 0 === data.reason) return validate490.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -75863,7 +77011,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "reason"
       }
     } ], !1;
-    if (void 0 === data.origin) return validate484.errors = [ {
+    if (void 0 === data.origin) return validate490.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -75871,7 +77019,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "origin"
       }
     } ], !1;
-    if (void 0 === data.media_type) return validate484.errors = [ {
+    if (void 0 === data.media_type) return validate490.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -75879,7 +77027,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "media_type"
       }
     } ], !1;
-    if (void 0 === data.width) return validate484.errors = [ {
+    if (void 0 === data.width) return validate490.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -75887,7 +77035,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "width"
       }
     } ], !1;
-    if (void 0 === data.height) return validate484.errors = [ {
+    if (void 0 === data.height) return validate490.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -75895,7 +77043,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "height"
       }
     } ], !1;
-    if (void 0 === data.bytes) return validate484.errors = [ {
+    if (void 0 === data.bytes) return validate490.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -75903,7 +77051,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "bytes"
       }
     } ], !1;
-    if (void 0 === data.captured_at) return validate484.errors = [ {
+    if (void 0 === data.captured_at) return validate490.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -75911,7 +77059,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "captured_at"
       }
     } ], !1;
-    if (void 0 === data.expires_at) return validate484.errors = [ {
+    if (void 0 === data.expires_at) return validate490.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -75919,7 +77067,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "expires_at"
       }
     } ], !1;
-    if (void 0 === data.transform) return validate484.errors = [ {
+    if (void 0 === data.transform) return validate490.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -75929,7 +77077,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     if (void 0 !== data.asset_id) {
       let data6 = data.asset_id, _errs32 = errors;
-      if ("string" != typeof data6) return validate484.errors = [ {
+      if ("string" != typeof data6) return validate490.errors = [ {
         instancePath: instancePath + "/asset_id",
         schemaPath: "#/$defs/ObservationUuid/type",
         keyword: "type",
@@ -75937,7 +77085,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
           type: "string"
         }
       } ], !1;
-      if (!pattern159.test(data6)) return validate484.errors = [ {
+      if (!pattern159.test(data6)) return validate490.errors = [ {
         instancePath: instancePath + "/asset_id",
         schemaPath: "#/$defs/ObservationUuid/pattern",
         keyword: "pattern",
@@ -75950,7 +77098,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
     if (valid11) {
       if (void 0 !== data.state) {
         let data7 = data.state, _errs35 = errors;
-        if ("string" != typeof data7) return validate484.errors = [ {
+        if ("string" != typeof data7) return validate490.errors = [ {
           instancePath: instancePath + "/state",
           schemaPath: "#/$defs/ObservationEvidenceState/type",
           keyword: "type",
@@ -75958,12 +77106,12 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
             type: "string"
           }
         } ], !1;
-        if ("pending" !== data7 && "ready" !== data7 && "unavailable" !== data7 && "expired" !== data7) return validate484.errors = [ {
+        if ("pending" !== data7 && "ready" !== data7 && "unavailable" !== data7 && "expired" !== data7) return validate490.errors = [ {
           instancePath: instancePath + "/state",
           schemaPath: "#/$defs/ObservationEvidenceState/enum",
           keyword: "enum",
           params: {
-            allowedValues: schema575.enum
+            allowedValues: schema582.enum
           }
         } ], !1;
         var valid13 = _errs35 === errors;
@@ -75988,7 +77136,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
               schemaPath: "#/$defs/ObservationEvidenceReason/enum",
               keyword: "enum",
               params: {
-                allowedValues: schema576.enum
+                allowedValues: schema583.enum
               }
             };
             vErrors.push(err10), errors++;
@@ -76014,7 +77162,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
               keyword: "anyOf",
               params: {}
             };
-            return vErrors.push(err12), errors++, validate484.errors = vErrors, !1;
+            return vErrors.push(err12), errors++, validate490.errors = vErrors, !1;
           }
           errors = _errs39, vErrors.length = _errs39;
           var valid15 = _errs38 === errors;
@@ -76022,20 +77170,20 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
         if (valid15) {
           if (void 0 !== data.origin) {
             let data9 = data.origin, _errs45 = errors;
-            if ("string" != typeof data9 && null !== data9) return validate484.errors = [ {
+            if ("string" != typeof data9 && null !== data9) return validate490.errors = [ {
               instancePath: instancePath + "/origin",
               schemaPath: "#/properties/origin/type",
               keyword: "type",
               params: {
-                type: schema583.properties.origin.type
+                type: schema590.properties.origin.type
               }
             } ], !1;
-            if ("inference_input" !== data9 && "submitted_image" !== data9 && null !== data9) return validate484.errors = [ {
+            if ("inference_input" !== data9 && "submitted_image" !== data9 && null !== data9) return validate490.errors = [ {
               instancePath: instancePath + "/origin",
               schemaPath: "#/properties/origin/enum",
               keyword: "enum",
               params: {
-                allowedValues: schema583.properties.origin.enum
+                allowedValues: schema590.properties.origin.enum
               }
             } ], !1;
             var valid18 = _errs45 === errors;
@@ -76043,20 +77191,20 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
           if (valid18) {
             if (void 0 !== data.media_type) {
               let data10 = data.media_type, _errs47 = errors;
-              if ("string" != typeof data10 && null !== data10) return validate484.errors = [ {
+              if ("string" != typeof data10 && null !== data10) return validate490.errors = [ {
                 instancePath: instancePath + "/media_type",
                 schemaPath: "#/properties/media_type/type",
                 keyword: "type",
                 params: {
-                  type: schema583.properties.media_type.type
+                  type: schema590.properties.media_type.type
                 }
               } ], !1;
-              if ("image/jpeg" !== data10 && null !== data10) return validate484.errors = [ {
+              if ("image/jpeg" !== data10 && null !== data10) return validate490.errors = [ {
                 instancePath: instancePath + "/media_type",
                 schemaPath: "#/properties/media_type/enum",
                 keyword: "enum",
                 params: {
-                  allowedValues: schema583.properties.media_type.enum
+                  allowedValues: schema590.properties.media_type.enum
                 }
               } ], !1;
               var valid19 = _errs47 === errors;
@@ -76064,15 +77212,15 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
             if (valid19) {
               if (void 0 !== data.width) {
                 let data11 = data.width, _errs49 = errors;
-                if (("number" != typeof data11 || data11 % 1 || isNaN(data11) || !isFinite(data11)) && null !== data11) return validate484.errors = [ {
+                if (("number" != typeof data11 || data11 % 1 || isNaN(data11) || !isFinite(data11)) && null !== data11) return validate490.errors = [ {
                   instancePath: instancePath + "/width",
                   schemaPath: "#/properties/width/type",
                   keyword: "type",
                   params: {
-                    type: schema583.properties.width.type
+                    type: schema590.properties.width.type
                   }
                 } ], !1;
-                if (errors === _errs49 && "number" == typeof data11 && isFinite(data11) && (data11 < 1 || isNaN(data11))) return validate484.errors = [ {
+                if (errors === _errs49 && "number" == typeof data11 && isFinite(data11) && (data11 < 1 || isNaN(data11))) return validate490.errors = [ {
                   instancePath: instancePath + "/width",
                   schemaPath: "#/properties/width/minimum",
                   keyword: "minimum",
@@ -76086,15 +77234,15 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
               if (valid20) {
                 if (void 0 !== data.height) {
                   let data12 = data.height, _errs51 = errors;
-                  if (("number" != typeof data12 || data12 % 1 || isNaN(data12) || !isFinite(data12)) && null !== data12) return validate484.errors = [ {
+                  if (("number" != typeof data12 || data12 % 1 || isNaN(data12) || !isFinite(data12)) && null !== data12) return validate490.errors = [ {
                     instancePath: instancePath + "/height",
                     schemaPath: "#/properties/height/type",
                     keyword: "type",
                     params: {
-                      type: schema583.properties.height.type
+                      type: schema590.properties.height.type
                     }
                   } ], !1;
-                  if (errors === _errs51 && "number" == typeof data12 && isFinite(data12) && (data12 < 1 || isNaN(data12))) return validate484.errors = [ {
+                  if (errors === _errs51 && "number" == typeof data12 && isFinite(data12) && (data12 < 1 || isNaN(data12))) return validate490.errors = [ {
                     instancePath: instancePath + "/height",
                     schemaPath: "#/properties/height/minimum",
                     keyword: "minimum",
@@ -76108,15 +77256,15 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
                 if (valid21) {
                   if (void 0 !== data.bytes) {
                     let data13 = data.bytes, _errs53 = errors;
-                    if (("number" != typeof data13 || data13 % 1 || isNaN(data13) || !isFinite(data13)) && null !== data13) return validate484.errors = [ {
+                    if (("number" != typeof data13 || data13 % 1 || isNaN(data13) || !isFinite(data13)) && null !== data13) return validate490.errors = [ {
                       instancePath: instancePath + "/bytes",
                       schemaPath: "#/properties/bytes/type",
                       keyword: "type",
                       params: {
-                        type: schema583.properties.bytes.type
+                        type: schema590.properties.bytes.type
                       }
                     } ], !1;
-                    if (errors === _errs53 && "number" == typeof data13 && isFinite(data13) && (data13 < 0 || isNaN(data13))) return validate484.errors = [ {
+                    if (errors === _errs53 && "number" == typeof data13 && isFinite(data13) && (data13 < 0 || isNaN(data13))) return validate490.errors = [ {
                       instancePath: instancePath + "/bytes",
                       schemaPath: "#/properties/bytes/minimum",
                       keyword: "minimum",
@@ -76174,7 +77322,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
                           keyword: "anyOf",
                           params: {}
                         };
-                        return vErrors.push(err16), errors++, validate484.errors = vErrors, !1;
+                        return vErrors.push(err16), errors++, validate490.errors = vErrors, !1;
                       }
                       errors = _errs56, vErrors.length = _errs56;
                       var valid23 = _errs55 === errors;
@@ -76226,7 +77374,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
                             keyword: "anyOf",
                             params: {}
                           };
-                          return vErrors.push(err20), errors++, validate484.errors = vErrors, !1;
+                          return vErrors.push(err20), errors++, validate490.errors = vErrors, !1;
                         }
                         errors = _errs63, vErrors.length = _errs63;
                         var valid26 = _errs62 === errors;
@@ -76344,7 +77492,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
                                   schemaPath: "#/$defs/ObservationTransform/properties/mode/enum",
                                   keyword: "enum",
                                   params: {
-                                    allowedValues: schema578.properties.mode.enum
+                                    allowedValues: schema585.properties.mode.enum
                                   }
                                 };
                                 vErrors.push(err31), errors++;
@@ -76616,14 +77764,14 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
                               keyword: "anyOf",
                               params: {}
                             };
-                            return vErrors.push(err50), errors++, validate484.errors = vErrors, !1;
+                            return vErrors.push(err50), errors++, validate490.errors = vErrors, !1;
                           }
                           errors = _errs70, vErrors.length = _errs70;
                           var valid29 = _errs69 === errors;
                         } else valid29 = !0;
                         if (valid29 && void 0 !== data.snapshot_url) {
                           let data26 = data.snapshot_url;
-                          if ("string" != typeof data26) return validate484.errors = [ {
+                          if ("string" != typeof data26) return validate490.errors = [ {
                             instancePath: instancePath + "/snapshot_url",
                             schemaPath: "#/properties/snapshot_url/type",
                             keyword: "type",
@@ -76631,7 +77779,7 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
                               type: "string"
                             }
                           } ], !1;
-                          if (!pattern209.test(data26)) return validate484.errors = [ {
+                          if (!pattern209.test(data26)) return validate490.errors = [ {
                             instancePath: instancePath + "/snapshot_url",
                             schemaPath: "#/properties/snapshot_url/pattern",
                             keyword: "pattern",
@@ -76651,10 +77799,10 @@ function validate484(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate484.errors = vErrors, 0 === errors;
+  return validate490.errors = vErrors, 0 === errors;
 }
 
-validate484.evaluated = {
+validate490.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
@@ -76662,10 +77810,10 @@ validate484.evaluated = {
 
 var pattern206 = new RegExp("^[0-9]{1,64}$", "u");
 
-function validate482(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let evaluated0 = validate482.evaluated;
+function validate488(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate488.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
-  !data || "object" != typeof data || Array.isArray(data)) return validate482.errors = [ {
+  !data || "object" != typeof data || Array.isArray(data)) return validate488.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/type",
     keyword: "type",
@@ -76673,7 +77821,7 @@ function validate482(data, {instancePath: instancePath = "", parentData: parentD
       type: "object"
     }
   } ], !1;
-  if (void 0 === data.id) return validate482.errors = [ {
+  if (void 0 === data.id) return validate488.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -76681,7 +77829,7 @@ function validate482(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "id"
     }
   } ], !1;
-  if (void 0 === data.namespace) return validate482.errors = [ {
+  if (void 0 === data.namespace) return validate488.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -76689,7 +77837,7 @@ function validate482(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "namespace"
     }
   } ], !1;
-  if (void 0 === data.session) return validate482.errors = [ {
+  if (void 0 === data.session) return validate488.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -76700,7 +77848,7 @@ function validate482(data, {instancePath: instancePath = "", parentData: parentD
   if (void 0 !== data.id) {
     let data0 = data.id, _errs2 = 0;
     if (0 === _errs2) {
-      if ("string" != typeof data0) return validate482.errors = [ {
+      if ("string" != typeof data0) return validate488.errors = [ {
         instancePath: instancePath + "/id",
         schemaPath: "#/properties/id/type",
         keyword: "type",
@@ -76708,7 +77856,7 @@ function validate482(data, {instancePath: instancePath = "", parentData: parentD
           type: "string"
         }
       } ], !1;
-      if (!pattern206.test(data0)) return validate482.errors = [ {
+      if (!pattern206.test(data0)) return validate488.errors = [ {
         instancePath: instancePath + "/id",
         schemaPath: "#/properties/id/pattern",
         keyword: "pattern",
@@ -76723,7 +77871,7 @@ function validate482(data, {instancePath: instancePath = "", parentData: parentD
     if (void 0 !== data.namespace) {
       let data1 = data.namespace, _errs4 = 0;
       if (0 === _errs4) {
-        if ("string" != typeof data1) return validate482.errors = [ {
+        if ("string" != typeof data1) return validate488.errors = [ {
           instancePath: instancePath + "/namespace",
           schemaPath: "#/properties/namespace/type",
           keyword: "type",
@@ -76731,7 +77879,7 @@ function validate482(data, {instancePath: instancePath = "", parentData: parentD
             type: "string"
           }
         } ], !1;
-        if (func1(data1) > 64) return validate482.errors = [ {
+        if (func1(data1) > 64) return validate488.errors = [ {
           instancePath: instancePath + "/namespace",
           schemaPath: "#/properties/namespace/maxLength",
           keyword: "maxLength",
@@ -76739,7 +77887,7 @@ function validate482(data, {instancePath: instancePath = "", parentData: parentD
             limit: 64
           }
         } ], !1;
-        if (func1(data1) < 1) return validate482.errors = [ {
+        if (func1(data1) < 1) return validate488.errors = [ {
           instancePath: instancePath + "/namespace",
           schemaPath: "#/properties/namespace/minLength",
           keyword: "minLength",
@@ -76752,7 +77900,7 @@ function validate482(data, {instancePath: instancePath = "", parentData: parentD
     } else valid1 = !0;
     if (valid1 && void 0 !== data.session) {
       let data2 = data.session;
-      if ("string" != typeof data2) return validate482.errors = [ {
+      if ("string" != typeof data2) return validate488.errors = [ {
         instancePath: instancePath + "/session",
         schemaPath: "#/$defs/ObservationUuid/type",
         keyword: "type",
@@ -76760,7 +77908,7 @@ function validate482(data, {instancePath: instancePath = "", parentData: parentD
           type: "string"
         }
       } ], !1;
-      if (!pattern159.test(data2)) return validate482.errors = [ {
+      if (!pattern159.test(data2)) return validate488.errors = [ {
         instancePath: instancePath + "/session",
         schemaPath: "#/$defs/ObservationUuid/pattern",
         keyword: "pattern",
@@ -76770,14 +77918,14 @@ function validate482(data, {instancePath: instancePath = "", parentData: parentD
       } ], !1;
     }
   }
-  return validate482.errors = [], !0;
+  return validate488.errors = [], !0;
 }
 
-function validate486(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let vErrors = [], errors = 0, evaluated0 = validate486.evaluated;
+function validate492(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let vErrors = [], errors = 0, evaluated0 = validate492.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
   0 === errors) {
-    if (!data || "object" != typeof data || Array.isArray(data)) return validate486.errors = [ {
+    if (!data || "object" != typeof data || Array.isArray(data)) return validate492.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/type",
       keyword: "type",
@@ -76785,7 +77933,7 @@ function validate486(data, {instancePath: instancePath = "", parentData: parentD
         type: "object"
       }
     } ], !1;
-    if (void 0 === data.automated) return validate486.errors = [ {
+    if (void 0 === data.automated) return validate492.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76793,7 +77941,7 @@ function validate486(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "automated"
       }
     } ], !1;
-    if (void 0 === data.owner_confirmed) return validate486.errors = [ {
+    if (void 0 === data.owner_confirmed) return validate492.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76804,7 +77952,7 @@ function validate486(data, {instancePath: instancePath = "", parentData: parentD
     if (void 0 !== data.automated) {
       let data0 = data.automated, _errs2 = errors;
       if (errors === _errs2) {
-        if (!Array.isArray(data0)) return validate486.errors = [ {
+        if (!Array.isArray(data0)) return validate492.errors = [ {
           instancePath: instancePath + "/automated",
           schemaPath: "#/properties/automated/type",
           keyword: "type",
@@ -76812,7 +77960,7 @@ function validate486(data, {instancePath: instancePath = "", parentData: parentD
             type: "array"
           }
         } ], !1;
-        if (data0.length > 8) return validate486.errors = [ {
+        if (data0.length > 8) return validate492.errors = [ {
           instancePath: instancePath + "/automated",
           schemaPath: "#/properties/automated/maxItems",
           keyword: "maxItems",
@@ -76838,7 +77986,7 @@ function validate486(data, {instancePath: instancePath = "", parentData: parentD
     } else valid0 = !0;
     if (valid0 && void 0 !== data.owner_confirmed) {
       let data2 = data.owner_confirmed;
-      if (!Array.isArray(data2)) return validate486.errors = [ {
+      if (!Array.isArray(data2)) return validate492.errors = [ {
         instancePath: instancePath + "/owner_confirmed",
         schemaPath: "#/properties/owner_confirmed/type",
         keyword: "type",
@@ -76846,7 +77994,7 @@ function validate486(data, {instancePath: instancePath = "", parentData: parentD
           type: "array"
         }
       } ], !1;
-      if (data2.length > 8) return validate486.errors = [ {
+      if (data2.length > 8) return validate492.errors = [ {
         instancePath: instancePath + "/owner_confirmed",
         schemaPath: "#/properties/owner_confirmed/maxItems",
         keyword: "maxItems",
@@ -76869,14 +78017,14 @@ function validate486(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate486.errors = vErrors, 0 === errors;
+  return validate492.errors = vErrors, 0 === errors;
 }
 
-function validate492(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let vErrors = [], errors = 0, evaluated0 = validate492.evaluated;
+function validate498(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let vErrors = [], errors = 0, evaluated0 = validate498.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
   0 === errors) {
-    if (!data || "object" != typeof data || Array.isArray(data)) return validate492.errors = [ {
+    if (!data || "object" != typeof data || Array.isArray(data)) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/type",
       keyword: "type",
@@ -76884,7 +78032,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         type: "object"
       }
     } ], !1;
-    if (void 0 === data.id) return validate492.errors = [ {
+    if (void 0 === data.id) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76892,7 +78040,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "id"
       }
     } ], !1;
-    if (void 0 === data.source) return validate492.errors = [ {
+    if (void 0 === data.source) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76900,7 +78048,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "source"
       }
     } ], !1;
-    if (void 0 === data.camera_uuid) return validate492.errors = [ {
+    if (void 0 === data.camera_uuid) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76908,7 +78056,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "camera_uuid"
       }
     } ], !1;
-    if (void 0 === data.stream_name_at_capture) return validate492.errors = [ {
+    if (void 0 === data.stream_name_at_capture) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76916,7 +78064,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "stream_name_at_capture"
       }
     } ], !1;
-    if (void 0 === data.batch_id) return validate492.errors = [ {
+    if (void 0 === data.batch_id) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76924,7 +78072,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "batch_id"
       }
     } ], !1;
-    if (void 0 === data.object_index) return validate492.errors = [ {
+    if (void 0 === data.object_index) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76932,7 +78080,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "object_index"
       }
     } ], !1;
-    if (void 0 === data.observed_at) return validate492.errors = [ {
+    if (void 0 === data.observed_at) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76940,7 +78088,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "observed_at"
       }
     } ], !1;
-    if (void 0 === data.created_at) return validate492.errors = [ {
+    if (void 0 === data.created_at) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76948,7 +78096,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "created_at"
       }
     } ], !1;
-    if (void 0 === data.detector) return validate492.errors = [ {
+    if (void 0 === data.detector) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76956,7 +78104,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "detector"
       }
     } ], !1;
-    if (void 0 === data.label) return validate492.errors = [ {
+    if (void 0 === data.label) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76964,7 +78112,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "label"
       }
     } ], !1;
-    if (void 0 === data.confidence) return validate492.errors = [ {
+    if (void 0 === data.confidence) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76972,7 +78120,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "confidence"
       }
     } ], !1;
-    if (void 0 === data.box) return validate492.errors = [ {
+    if (void 0 === data.box) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76980,7 +78128,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "box"
       }
     } ], !1;
-    if (void 0 === data.evidence) return validate492.errors = [ {
+    if (void 0 === data.evidence) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76988,7 +78136,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "evidence"
       }
     } ], !1;
-    if (void 0 === data.track) return validate492.errors = [ {
+    if (void 0 === data.track) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -76996,7 +78144,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "track"
       }
     } ], !1;
-    if (void 0 === data.recording_reference) return validate492.errors = [ {
+    if (void 0 === data.recording_reference) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -77004,7 +78152,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "recording_reference"
       }
     } ], !1;
-    if (void 0 === data.revision) return validate492.errors = [ {
+    if (void 0 === data.revision) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -77012,7 +78160,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "revision"
       }
     } ], !1;
-    if (void 0 === data.classifications) return validate492.errors = [ {
+    if (void 0 === data.classifications) return validate498.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -77022,7 +78170,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     if (void 0 !== data.id) {
       let data0 = data.id, _errs2 = errors;
-      if ("string" != typeof data0) return validate492.errors = [ {
+      if ("string" != typeof data0) return validate498.errors = [ {
         instancePath: instancePath + "/id",
         schemaPath: "#/$defs/ObservationUuid/type",
         keyword: "type",
@@ -77030,7 +78178,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
           type: "string"
         }
       } ], !1;
-      if (!pattern159.test(data0)) return validate492.errors = [ {
+      if (!pattern159.test(data0)) return validate498.errors = [ {
         instancePath: instancePath + "/id",
         schemaPath: "#/$defs/ObservationUuid/pattern",
         keyword: "pattern",
@@ -77044,7 +78192,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
       if (void 0 !== data.source) {
         let data1 = data.source, _errs5 = errors;
         if (errors === _errs5) {
-          if ("string" != typeof data1) return validate492.errors = [ {
+          if ("string" != typeof data1) return validate498.errors = [ {
             instancePath: instancePath + "/source",
             schemaPath: "#/properties/source/type",
             keyword: "type",
@@ -77052,7 +78200,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
               type: "string"
             }
           } ], !1;
-          if (!pattern215.test(data1)) return validate492.errors = [ {
+          if (!pattern215.test(data1)) return validate498.errors = [ {
             instancePath: instancePath + "/source",
             schemaPath: "#/properties/source/pattern",
             keyword: "pattern",
@@ -77066,7 +78214,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
       if (valid2) {
         if (void 0 !== data.camera_uuid) {
           let data2 = data.camera_uuid, _errs7 = errors;
-          if ("string" != typeof data2) return validate492.errors = [ {
+          if ("string" != typeof data2) return validate498.errors = [ {
             instancePath: instancePath + "/camera_uuid",
             schemaPath: "#/$defs/ObservationUuid/type",
             keyword: "type",
@@ -77074,7 +78222,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
               type: "string"
             }
           } ], !1;
-          if (!pattern159.test(data2)) return validate492.errors = [ {
+          if (!pattern159.test(data2)) return validate498.errors = [ {
             instancePath: instancePath + "/camera_uuid",
             schemaPath: "#/$defs/ObservationUuid/pattern",
             keyword: "pattern",
@@ -77088,7 +78236,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
           if (void 0 !== data.stream_name_at_capture) {
             let data3 = data.stream_name_at_capture, _errs10 = errors;
             if (errors === _errs10) {
-              if ("string" != typeof data3) return validate492.errors = [ {
+              if ("string" != typeof data3) return validate498.errors = [ {
                 instancePath: instancePath + "/stream_name_at_capture",
                 schemaPath: "#/properties/stream_name_at_capture/type",
                 keyword: "type",
@@ -77096,7 +78244,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                   type: "string"
                 }
               } ], !1;
-              if (func1(data3) > 63) return validate492.errors = [ {
+              if (func1(data3) > 63) return validate498.errors = [ {
                 instancePath: instancePath + "/stream_name_at_capture",
                 schemaPath: "#/properties/stream_name_at_capture/maxLength",
                 keyword: "maxLength",
@@ -77110,7 +78258,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
           if (valid5) {
             if (void 0 !== data.batch_id) {
               let data4 = data.batch_id, _errs12 = errors;
-              if ("string" != typeof data4) return validate492.errors = [ {
+              if ("string" != typeof data4) return validate498.errors = [ {
                 instancePath: instancePath + "/batch_id",
                 schemaPath: "#/$defs/ObservationUuid/type",
                 keyword: "type",
@@ -77118,7 +78266,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                   type: "string"
                 }
               } ], !1;
-              if (!pattern159.test(data4)) return validate492.errors = [ {
+              if (!pattern159.test(data4)) return validate498.errors = [ {
                 instancePath: instancePath + "/batch_id",
                 schemaPath: "#/$defs/ObservationUuid/pattern",
                 keyword: "pattern",
@@ -77131,7 +78279,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
             if (valid6) {
               if (void 0 !== data.object_index) {
                 let data5 = data.object_index, _errs15 = errors;
-                if ("number" != typeof data5 || data5 % 1 || isNaN(data5) || !isFinite(data5)) return validate492.errors = [ {
+                if ("number" != typeof data5 || data5 % 1 || isNaN(data5) || !isFinite(data5)) return validate498.errors = [ {
                   instancePath: instancePath + "/object_index",
                   schemaPath: "#/properties/object_index/type",
                   keyword: "type",
@@ -77140,7 +78288,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                   }
                 } ], !1;
                 if (errors === _errs15 && "number" == typeof data5 && isFinite(data5)) {
-                  if (data5 > 19 || isNaN(data5)) return validate492.errors = [ {
+                  if (data5 > 19 || isNaN(data5)) return validate498.errors = [ {
                     instancePath: instancePath + "/object_index",
                     schemaPath: "#/properties/object_index/maximum",
                     keyword: "maximum",
@@ -77149,7 +78297,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                       limit: 19
                     }
                   } ], !1;
-                  if (data5 < 0 || isNaN(data5)) return validate492.errors = [ {
+                  if (data5 < 0 || isNaN(data5)) return validate498.errors = [ {
                     instancePath: instancePath + "/object_index",
                     schemaPath: "#/properties/object_index/minimum",
                     keyword: "minimum",
@@ -77164,7 +78312,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
               if (valid8) {
                 if (void 0 !== data.observed_at) {
                   let data6 = data.observed_at, _errs17 = errors;
-                  if ("string" != typeof data6) return validate492.errors = [ {
+                  if ("string" != typeof data6) return validate498.errors = [ {
                     instancePath: instancePath + "/observed_at",
                     schemaPath: "#/$defs/ObservationTime/type",
                     keyword: "type",
@@ -77172,7 +78320,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                       type: "string"
                     }
                   } ], !1;
-                  if (!formats2.validate(data6)) return validate492.errors = [ {
+                  if (!formats2.validate(data6)) return validate498.errors = [ {
                     instancePath: instancePath + "/observed_at",
                     schemaPath: "#/$defs/ObservationTime/format",
                     keyword: "format",
@@ -77185,7 +78333,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                 if (valid9) {
                   if (void 0 !== data.created_at) {
                     let data7 = data.created_at, _errs20 = errors;
-                    if ("string" != typeof data7) return validate492.errors = [ {
+                    if ("string" != typeof data7) return validate498.errors = [ {
                       instancePath: instancePath + "/created_at",
                       schemaPath: "#/$defs/ObservationTime/type",
                       keyword: "type",
@@ -77193,7 +78341,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                         type: "string"
                       }
                     } ], !1;
-                    if (!formats2.validate(data7)) return validate492.errors = [ {
+                    if (!formats2.validate(data7)) return validate498.errors = [ {
                       instancePath: instancePath + "/created_at",
                       schemaPath: "#/$defs/ObservationTime/format",
                       keyword: "format",
@@ -77206,7 +78354,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                   if (valid11) {
                     if (void 0 !== data.detector) {
                       let data8 = data.detector, _errs23 = errors;
-                      if (!data8 || "object" != typeof data8 || Array.isArray(data8)) return validate492.errors = [ {
+                      if (!data8 || "object" != typeof data8 || Array.isArray(data8)) return validate498.errors = [ {
                         instancePath: instancePath + "/detector",
                         schemaPath: "#/$defs/ObservationDetector/type",
                         keyword: "type",
@@ -77214,7 +78362,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                           type: "object"
                         }
                       } ], !1;
-                      if (void 0 === data8.engine_key) return validate492.errors = [ {
+                      if (void 0 === data8.engine_key) return validate498.errors = [ {
                         instancePath: instancePath + "/detector",
                         schemaPath: "#/$defs/ObservationDetector/required",
                         keyword: "required",
@@ -77222,7 +78370,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                           missingProperty: "engine_key"
                         }
                       } ], !1;
-                      if (void 0 === data8.engine_type) return validate492.errors = [ {
+                      if (void 0 === data8.engine_type) return validate498.errors = [ {
                         instancePath: instancePath + "/detector",
                         schemaPath: "#/$defs/ObservationDetector/required",
                         keyword: "required",
@@ -77230,7 +78378,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                           missingProperty: "engine_type"
                         }
                       } ], !1;
-                      if (void 0 === data8.model) return validate492.errors = [ {
+                      if (void 0 === data8.model) return validate498.errors = [ {
                         instancePath: instancePath + "/detector",
                         schemaPath: "#/$defs/ObservationDetector/required",
                         keyword: "required",
@@ -77238,7 +78386,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                           missingProperty: "model"
                         }
                       } ], !1;
-                      if (void 0 === data8.model_version) return validate492.errors = [ {
+                      if (void 0 === data8.model_version) return validate498.errors = [ {
                         instancePath: instancePath + "/detector",
                         schemaPath: "#/$defs/ObservationDetector/required",
                         keyword: "required",
@@ -77249,7 +78397,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                       if (void 0 !== data8.engine_key) {
                         let data9 = data8.engine_key, _errs27 = errors;
                         if (errors === _errs27) {
-                          if ("string" != typeof data9) return validate492.errors = [ {
+                          if ("string" != typeof data9) return validate498.errors = [ {
                             instancePath: instancePath + "/detector/engine_key",
                             schemaPath: "#/$defs/ObservationDetector/properties/engine_key/type",
                             keyword: "type",
@@ -77257,7 +78405,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                               type: "string"
                             }
                           } ], !1;
-                          if (func1(data9) > 64) return validate492.errors = [ {
+                          if (func1(data9) > 64) return validate498.errors = [ {
                             instancePath: instancePath + "/detector/engine_key",
                             schemaPath: "#/$defs/ObservationDetector/properties/engine_key/maxLength",
                             keyword: "maxLength",
@@ -77265,7 +78413,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                               limit: 64
                             }
                           } ], !1;
-                          if (func1(data9) < 1) return validate492.errors = [ {
+                          if (func1(data9) < 1) return validate498.errors = [ {
                             instancePath: instancePath + "/detector/engine_key",
                             schemaPath: "#/$defs/ObservationDetector/properties/engine_key/minLength",
                             keyword: "minLength",
@@ -77279,7 +78427,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                       if (valid15) {
                         if (void 0 !== data8.engine_type) {
                           let data10 = data8.engine_type, _errs29 = errors;
-                          if ("string" != typeof data10) return validate492.errors = [ {
+                          if ("string" != typeof data10) return validate498.errors = [ {
                             instancePath: instancePath + "/detector/engine_type",
                             schemaPath: "#/$defs/ObservationDetector/properties/engine_type/type",
                             keyword: "type",
@@ -77287,12 +78435,12 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                               type: "string"
                             }
                           } ], !1;
-                          if ("object" !== data10 && "api" !== data10 && "onvif" !== data10 && "external" !== data10) return validate492.errors = [ {
+                          if ("object" !== data10 && "api" !== data10 && "onvif" !== data10 && "external" !== data10) return validate498.errors = [ {
                             instancePath: instancePath + "/detector/engine_type",
                             schemaPath: "#/$defs/ObservationDetector/properties/engine_type/enum",
                             keyword: "enum",
                             params: {
-                              allowedValues: schema579.properties.engine_type.enum
+                              allowedValues: schema586.properties.engine_type.enum
                             }
                           } ], !1;
                           var valid16 = _errs29 === errors;
@@ -77300,15 +78448,15 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                         if (valid16) {
                           if (void 0 !== data8.model) {
                             let data11 = data8.model, _errs31 = errors;
-                            if ("string" != typeof data11 && null !== data11) return validate492.errors = [ {
+                            if ("string" != typeof data11 && null !== data11) return validate498.errors = [ {
                               instancePath: instancePath + "/detector/model",
                               schemaPath: "#/$defs/ObservationDetector/properties/model/type",
                               keyword: "type",
                               params: {
-                                type: schema579.properties.model.type
+                                type: schema586.properties.model.type
                               }
                             } ], !1;
-                            if (errors === _errs31 && "string" == typeof data11 && func1(data11) > 128) return validate492.errors = [ {
+                            if (errors === _errs31 && "string" == typeof data11 && func1(data11) > 128) return validate498.errors = [ {
                               instancePath: instancePath + "/detector/model",
                               schemaPath: "#/$defs/ObservationDetector/properties/model/maxLength",
                               keyword: "maxLength",
@@ -77320,15 +78468,15 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                           } else valid17 = !0;
                           if (valid17 && void 0 !== data8.model_version) {
                             let data12 = data8.model_version, _errs33 = errors;
-                            if ("string" != typeof data12 && null !== data12) return validate492.errors = [ {
+                            if ("string" != typeof data12 && null !== data12) return validate498.errors = [ {
                               instancePath: instancePath + "/detector/model_version",
                               schemaPath: "#/$defs/ObservationDetector/properties/model_version/type",
                               keyword: "type",
                               params: {
-                                type: schema579.properties.model_version.type
+                                type: schema586.properties.model_version.type
                               }
                             } ], !1;
-                            if (errors === _errs33 && "string" == typeof data12 && func1(data12) > 64) return validate492.errors = [ {
+                            if (errors === _errs33 && "string" == typeof data12 && func1(data12) > 64) return validate498.errors = [ {
                               instancePath: instancePath + "/detector/model_version",
                               schemaPath: "#/$defs/ObservationDetector/properties/model_version/maxLength",
                               keyword: "maxLength",
@@ -77345,7 +78493,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                       if (void 0 !== data.label) {
                         let data13 = data.label, _errs35 = errors;
                         if (errors === _errs35) {
-                          if ("string" != typeof data13) return validate492.errors = [ {
+                          if ("string" != typeof data13) return validate498.errors = [ {
                             instancePath: instancePath + "/label",
                             schemaPath: "#/properties/label/type",
                             keyword: "type",
@@ -77353,7 +78501,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                               type: "string"
                             }
                           } ], !1;
-                          if (func1(data13) > 31) return validate492.errors = [ {
+                          if (func1(data13) > 31) return validate498.errors = [ {
                             instancePath: instancePath + "/label",
                             schemaPath: "#/properties/label/maxLength",
                             keyword: "maxLength",
@@ -77361,7 +78509,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                               limit: 31
                             }
                           } ], !1;
-                          if (func1(data13) < 1) return validate492.errors = [ {
+                          if (func1(data13) < 1) return validate498.errors = [ {
                             instancePath: instancePath + "/label",
                             schemaPath: "#/properties/label/minLength",
                             keyword: "minLength",
@@ -77376,7 +78524,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                         if (void 0 !== data.confidence) {
                           let data14 = data.confidence, _errs37 = errors;
                           if (errors === _errs37) {
-                            if ("number" != typeof data14 || !isFinite(data14)) return validate492.errors = [ {
+                            if ("number" != typeof data14 || !isFinite(data14)) return validate498.errors = [ {
                               instancePath: instancePath + "/confidence",
                               schemaPath: "#/properties/confidence/type",
                               keyword: "type",
@@ -77384,7 +78532,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                                 type: "number"
                               }
                             } ], !1;
-                            if (data14 > 1 || isNaN(data14)) return validate492.errors = [ {
+                            if (data14 > 1 || isNaN(data14)) return validate498.errors = [ {
                               instancePath: instancePath + "/confidence",
                               schemaPath: "#/properties/confidence/maximum",
                               keyword: "maximum",
@@ -77393,7 +78541,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                                 limit: 1
                               }
                             } ], !1;
-                            if (data14 < 0 || isNaN(data14)) return validate492.errors = [ {
+                            if (data14 < 0 || isNaN(data14)) return validate498.errors = [ {
                               instancePath: instancePath + "/confidence",
                               schemaPath: "#/properties/confidence/minimum",
                               keyword: "minimum",
@@ -77667,7 +78815,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                                 keyword: "anyOf",
                                 params: {}
                               };
-                              return vErrors.push(err20), errors++, validate492.errors = vErrors, !1;
+                              return vErrors.push(err20), errors++, validate498.errors = vErrors, !1;
                             }
                             errors = _errs40, vErrors.length = _errs40;
                             var valid21 = _errs39 === errors;
@@ -77675,25 +78823,25 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                           if (valid21) {
                             if (void 0 !== data.evidence) {
                               let _errs56 = errors;
-                              validate484(data.evidence, {
+                              validate490(data.evidence, {
                                 instancePath: instancePath + "/evidence",
                                 parentData: data,
                                 parentDataProperty: "evidence",
                                 rootData: rootData,
                                 dynamicAnchors: dynamicAnchors
-                              }) || (vErrors = vErrors.concat(validate484.errors), errors = vErrors.length);
+                              }) || (vErrors = vErrors.concat(validate490.errors), errors = vErrors.length);
                               var valid29 = _errs56 === errors;
                             } else valid29 = !0;
                             if (valid29) {
                               if (void 0 !== data.track) {
                                 let data22 = data.track, _errs57 = errors, _errs58 = errors, valid31 = !1, _errs59 = errors;
-                                validate482(data22, {
+                                validate488(data22, {
                                   instancePath: instancePath + "/track",
                                   parentData: data,
                                   parentDataProperty: "track",
                                   rootData: rootData,
                                   dynamicAnchors: dynamicAnchors
-                                }) || (vErrors = vErrors.concat(validate482.errors), errors = vErrors.length);
+                                }) || (vErrors = vErrors.concat(validate488.errors), errors = vErrors.length);
                                 var _valid1 = _errs59 === errors;
                                 valid31 = valid31 || _valid1;
                                 let _errs60 = errors;
@@ -77715,7 +78863,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                                     keyword: "anyOf",
                                     params: {}
                                   };
-                                  return vErrors.push(err22), errors++, validate492.errors = vErrors, !1;
+                                  return vErrors.push(err22), errors++, validate498.errors = vErrors, !1;
                                 }
                                 errors = _errs58, vErrors.length = _errs58;
                                 var valid30 = _errs57 === errors;
@@ -77792,7 +78940,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                                       keyword: "anyOf",
                                       params: {}
                                     };
-                                    return vErrors.push(err28), errors++, validate492.errors = vErrors, !1;
+                                    return vErrors.push(err28), errors++, validate498.errors = vErrors, !1;
                                   }
                                   errors = _errs63, vErrors.length = _errs63;
                                   var valid32 = _errs62 === errors;
@@ -77800,7 +78948,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                                 if (valid32) {
                                   if (void 0 !== data.revision) {
                                     let data25 = data.revision, _errs72 = errors;
-                                    if ("number" != typeof data25 || data25 % 1 || isNaN(data25) || !isFinite(data25)) return validate492.errors = [ {
+                                    if ("number" != typeof data25 || data25 % 1 || isNaN(data25) || !isFinite(data25)) return validate498.errors = [ {
                                       instancePath: instancePath + "/revision",
                                       schemaPath: "#/properties/revision/type",
                                       keyword: "type",
@@ -77808,7 +78956,7 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                                         type: "integer"
                                       }
                                     } ], !1;
-                                    if (errors === _errs72 && "number" == typeof data25 && isFinite(data25) && (data25 < 1 || isNaN(data25))) return validate492.errors = [ {
+                                    if (errors === _errs72 && "number" == typeof data25 && isFinite(data25) && (data25 < 1 || isNaN(data25))) return validate498.errors = [ {
                                       instancePath: instancePath + "/revision",
                                       schemaPath: "#/properties/revision/minimum",
                                       keyword: "minimum",
@@ -77819,13 +78967,13 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
                                     } ], !1;
                                     var valid36 = _errs72 === errors;
                                   } else valid36 = !0;
-                                  valid36 && void 0 !== data.classifications && (validate486(data.classifications, {
+                                  valid36 && void 0 !== data.classifications && (validate492(data.classifications, {
                                     instancePath: instancePath + "/classifications",
                                     parentData: data,
                                     parentDataProperty: "classifications",
                                     rootData: rootData,
                                     dynamicAnchors: dynamicAnchors
-                                  }) || (vErrors = vErrors.concat(validate486.errors), errors = vErrors.length));
+                                  }) || (vErrors = vErrors.concat(validate492.errors), errors = vErrors.length));
                                 }
                               }
                             }
@@ -77842,14 +78990,10 @@ function validate492(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate492.errors = vErrors, 0 === errors;
+  return validate498.errors = vErrors, 0 === errors;
 }
 
-validate482.evaluated = {
-  props: !0,
-  dynamicProps: !1,
-  dynamicItems: !1
-}, validate486.evaluated = {
+validate488.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
@@ -77857,9 +79001,13 @@ validate482.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
+}, validate498.evaluated = {
+  props: !0,
+  dynamicProps: !1,
+  dynamicItems: !1
 };
 
-var __contract_ObservationChangeEvent = validate498, schema611 = {
+var __contract_ObservationChangeEvent = validate504, schema618 = {
   type: "object",
   properties: {
     observation_id: {
@@ -77963,8 +79111,8 @@ var __contract_ObservationChangeEvent = validate498, schema611 = {
   } ]
 };
 
-function validate498(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let vErrors = [], errors = 0, evaluated0 = validate498.evaluated;
+function validate504(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let vErrors = [], errors = 0, evaluated0 = validate504.evaluated;
   evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0);
   let valid1, _errs1 = errors, _errs2 = errors, _errs3 = errors;
   if (errors === _errs3) if (data && "object" == typeof data && !Array.isArray(data)) {
@@ -77984,7 +79132,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
   if (errors = _errs2, vErrors.length = _errs2, _valid0) {
     let _errs6 = errors;
     if (errors === _errs6) {
-      if (!data || "object" != typeof data || Array.isArray(data)) return validate498.errors = [ {
+      if (!data || "object" != typeof data || Array.isArray(data)) return validate504.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/allOf/0/then/type",
         keyword: "type",
@@ -77992,7 +79140,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
           type: "object"
         }
       } ], !1;
-      if (void 0 !== data.evidence_reason && null !== data.evidence_reason) return validate498.errors = [ {
+      if (void 0 !== data.evidence_reason && null !== data.evidence_reason) return validate504.errors = [ {
         instancePath: instancePath + "/evidence_reason",
         schemaPath: "#/allOf/0/then/properties/evidence_reason/type",
         keyword: "type",
@@ -78005,7 +79153,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
   } else {
     let _errs10 = errors;
     if (errors === _errs10) {
-      if (!data || "object" != typeof data || Array.isArray(data)) return validate498.errors = [ {
+      if (!data || "object" != typeof data || Array.isArray(data)) return validate504.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/allOf/0/else/type",
         keyword: "type",
@@ -78015,7 +79163,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
       } ], !1;
       if (void 0 !== data.evidence_reason) {
         let data2 = data.evidence_reason;
-        if ("string" != typeof data2) return validate498.errors = [ {
+        if ("string" != typeof data2) return validate504.errors = [ {
           instancePath: instancePath + "/evidence_reason",
           schemaPath: "#/$defs/ObservationEvidenceReason/type",
           keyword: "type",
@@ -78023,12 +79171,12 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
             type: "string"
           }
         } ], !1;
-        if ("queue_full" !== data2 && "budget_exhausted" !== data2 && "encode_failed" !== data2 && "write_failed" !== data2 && "interrupted" !== data2 && "no_matching_media" !== data2 && "disabled" !== data2 && "retention_expired" !== data2 && "deleted" !== data2) return validate498.errors = [ {
+        if ("queue_full" !== data2 && "budget_exhausted" !== data2 && "encode_failed" !== data2 && "write_failed" !== data2 && "interrupted" !== data2 && "no_matching_media" !== data2 && "disabled" !== data2 && "retention_expired" !== data2 && "deleted" !== data2) return validate504.errors = [ {
           instancePath: instancePath + "/evidence_reason",
           schemaPath: "#/$defs/ObservationEvidenceReason/enum",
           keyword: "enum",
           params: {
-            allowedValues: schema576.enum
+            allowedValues: schema583.enum
           }
         } ], !1;
       }
@@ -78044,7 +79192,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
         failingKeyword: ifClause0
       }
     };
-    return vErrors.push(err2), errors++, validate498.errors = vErrors, !1;
+    return vErrors.push(err2), errors++, validate504.errors = vErrors, !1;
   }
   if (_errs1 === errors) {
     let valid6, _errs16 = errors, _errs17 = errors;
@@ -78062,7 +79210,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
     if (errors = _errs16, vErrors.length = _errs16, _valid3) {
       let _errs20 = errors;
       if (errors === _errs20) {
-        if (!data || "object" != typeof data || Array.isArray(data)) return validate498.errors = [ {
+        if (!data || "object" != typeof data || Array.isArray(data)) return validate504.errors = [ {
           instancePath: instancePath,
           schemaPath: "#/allOf/1/then/type",
           keyword: "type",
@@ -78070,7 +79218,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
             type: "object"
           }
         } ], !1;
-        if (void 0 === data.snapshot_url) return validate498.errors = [ {
+        if (void 0 === data.snapshot_url) return validate504.errors = [ {
           instancePath: instancePath,
           schemaPath: "#/allOf/1/then/required",
           keyword: "required",
@@ -78078,7 +79226,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
             missingProperty: "snapshot_url"
           }
         } ], !1;
-        if (void 0 !== data.snapshot_url && "string" != typeof data.snapshot_url) return validate498.errors = [ {
+        if (void 0 !== data.snapshot_url && "string" != typeof data.snapshot_url) return validate504.errors = [ {
           instancePath: instancePath + "/snapshot_url",
           schemaPath: "#/allOf/1/then/properties/snapshot_url/type",
           keyword: "type",
@@ -78090,7 +79238,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
       valid6 = _errs20 === errors, ifClause1 = "then";
     } else {
       let _errs24 = errors;
-      if (!data || "object" != typeof data || Array.isArray(data)) return validate498.errors = [ {
+      if (!data || "object" != typeof data || Array.isArray(data)) return validate504.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/allOf/1/else/type",
         keyword: "type",
@@ -78106,7 +79254,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
         let err6 = {};
         vErrors.push(err6), errors++;
       }
-      if (_errs27 === errors) return validate498.errors = [ {
+      if (_errs27 === errors) return validate504.errors = [ {
         instancePath: instancePath,
         schemaPath: "#/allOf/1/else/not",
         keyword: "not",
@@ -78123,11 +79271,11 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
           failingKeyword: ifClause1
         }
       };
-      return vErrors.push(err8), errors++, validate498.errors = vErrors, !1;
+      return vErrors.push(err8), errors++, validate504.errors = vErrors, !1;
     }
   }
   if (0 === errors) {
-    if (!data || "object" != typeof data || Array.isArray(data)) return validate498.errors = [ {
+    if (!data || "object" != typeof data || Array.isArray(data)) return validate504.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/type",
       keyword: "type",
@@ -78135,7 +79283,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
         type: "object"
       }
     } ], !1;
-    if (void 0 === data.observation_id) return validate498.errors = [ {
+    if (void 0 === data.observation_id) return validate504.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -78143,7 +79291,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "observation_id"
       }
     } ], !1;
-    if (void 0 === data.revision) return validate498.errors = [ {
+    if (void 0 === data.revision) return validate504.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -78151,7 +79299,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "revision"
       }
     } ], !1;
-    if (void 0 === data.camera_uuid) return validate498.errors = [ {
+    if (void 0 === data.camera_uuid) return validate504.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -78159,7 +79307,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "camera_uuid"
       }
     } ], !1;
-    if (void 0 === data.label) return validate498.errors = [ {
+    if (void 0 === data.label) return validate504.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -78167,7 +79315,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "label"
       }
     } ], !1;
-    if (void 0 === data.observed_at) return validate498.errors = [ {
+    if (void 0 === data.observed_at) return validate504.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -78175,7 +79323,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "observed_at"
       }
     } ], !1;
-    if (void 0 === data.change_cause) return validate498.errors = [ {
+    if (void 0 === data.change_cause) return validate504.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -78183,7 +79331,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "change_cause"
       }
     } ], !1;
-    if (void 0 === data.evidence_state) return validate498.errors = [ {
+    if (void 0 === data.evidence_state) return validate504.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -78191,7 +79339,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "evidence_state"
       }
     } ], !1;
-    if (void 0 === data.evidence_reason) return validate498.errors = [ {
+    if (void 0 === data.evidence_reason) return validate504.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -78199,7 +79347,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "evidence_reason"
       }
     } ], !1;
-    if (void 0 === data.asset_id) return validate498.errors = [ {
+    if (void 0 === data.asset_id) return validate504.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -78209,7 +79357,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     if (void 0 !== data.observation_id) {
       let data6 = data.observation_id, _errs32 = errors;
-      if ("string" != typeof data6) return validate498.errors = [ {
+      if ("string" != typeof data6) return validate504.errors = [ {
         instancePath: instancePath + "/observation_id",
         schemaPath: "#/$defs/ObservationUuid/type",
         keyword: "type",
@@ -78217,7 +79365,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
           type: "string"
         }
       } ], !1;
-      if (!pattern159.test(data6)) return validate498.errors = [ {
+      if (!pattern159.test(data6)) return validate504.errors = [ {
         instancePath: instancePath + "/observation_id",
         schemaPath: "#/$defs/ObservationUuid/pattern",
         keyword: "pattern",
@@ -78230,7 +79378,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
     if (valid11) {
       if (void 0 !== data.revision) {
         let data7 = data.revision, _errs35 = errors;
-        if ("number" != typeof data7 || data7 % 1 || isNaN(data7) || !isFinite(data7)) return validate498.errors = [ {
+        if ("number" != typeof data7 || data7 % 1 || isNaN(data7) || !isFinite(data7)) return validate504.errors = [ {
           instancePath: instancePath + "/revision",
           schemaPath: "#/properties/revision/type",
           keyword: "type",
@@ -78238,7 +79386,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
             type: "integer"
           }
         } ], !1;
-        if (errors === _errs35 && "number" == typeof data7 && isFinite(data7) && (data7 < 1 || isNaN(data7))) return validate498.errors = [ {
+        if (errors === _errs35 && "number" == typeof data7 && isFinite(data7) && (data7 < 1 || isNaN(data7))) return validate504.errors = [ {
           instancePath: instancePath + "/revision",
           schemaPath: "#/properties/revision/minimum",
           keyword: "minimum",
@@ -78252,7 +79400,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
       if (valid13) {
         if (void 0 !== data.camera_uuid) {
           let data8 = data.camera_uuid, _errs37 = errors;
-          if ("string" != typeof data8) return validate498.errors = [ {
+          if ("string" != typeof data8) return validate504.errors = [ {
             instancePath: instancePath + "/camera_uuid",
             schemaPath: "#/$defs/ObservationUuid/type",
             keyword: "type",
@@ -78260,7 +79408,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
               type: "string"
             }
           } ], !1;
-          if (!pattern159.test(data8)) return validate498.errors = [ {
+          if (!pattern159.test(data8)) return validate504.errors = [ {
             instancePath: instancePath + "/camera_uuid",
             schemaPath: "#/$defs/ObservationUuid/pattern",
             keyword: "pattern",
@@ -78274,7 +79422,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
           if (void 0 !== data.label) {
             let data9 = data.label, _errs40 = errors;
             if (errors === _errs40) {
-              if ("string" != typeof data9) return validate498.errors = [ {
+              if ("string" != typeof data9) return validate504.errors = [ {
                 instancePath: instancePath + "/label",
                 schemaPath: "#/properties/label/type",
                 keyword: "type",
@@ -78282,7 +79430,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
                   type: "string"
                 }
               } ], !1;
-              if (func1(data9) > 31) return validate498.errors = [ {
+              if (func1(data9) > 31) return validate504.errors = [ {
                 instancePath: instancePath + "/label",
                 schemaPath: "#/properties/label/maxLength",
                 keyword: "maxLength",
@@ -78290,7 +79438,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
                   limit: 31
                 }
               } ], !1;
-              if (func1(data9) < 1) return validate498.errors = [ {
+              if (func1(data9) < 1) return validate504.errors = [ {
                 instancePath: instancePath + "/label",
                 schemaPath: "#/properties/label/minLength",
                 keyword: "minLength",
@@ -78304,7 +79452,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
           if (valid16) {
             if (void 0 !== data.observed_at) {
               let data10 = data.observed_at, _errs42 = errors;
-              if ("string" != typeof data10) return validate498.errors = [ {
+              if ("string" != typeof data10) return validate504.errors = [ {
                 instancePath: instancePath + "/observed_at",
                 schemaPath: "#/$defs/ObservationTime/type",
                 keyword: "type",
@@ -78312,7 +79460,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
                   type: "string"
                 }
               } ], !1;
-              if (!formats2.validate(data10)) return validate498.errors = [ {
+              if (!formats2.validate(data10)) return validate504.errors = [ {
                 instancePath: instancePath + "/observed_at",
                 schemaPath: "#/$defs/ObservationTime/format",
                 keyword: "format",
@@ -78325,7 +79473,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
             if (valid17) {
               if (void 0 !== data.change_cause) {
                 let data11 = data.change_cause, _errs45 = errors;
-                if ("string" != typeof data11) return validate498.errors = [ {
+                if ("string" != typeof data11) return validate504.errors = [ {
                   instancePath: instancePath + "/change_cause",
                   schemaPath: "#/properties/change_cause/type",
                   keyword: "type",
@@ -78333,12 +79481,12 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
                     type: "string"
                   }
                 } ], !1;
-                if ("created" !== data11 && "evidence" !== data11 && "classification" !== data11) return validate498.errors = [ {
+                if ("created" !== data11 && "evidence" !== data11 && "classification" !== data11) return validate504.errors = [ {
                   instancePath: instancePath + "/change_cause",
                   schemaPath: "#/properties/change_cause/enum",
                   keyword: "enum",
                   params: {
-                    allowedValues: schema611.properties.change_cause.enum
+                    allowedValues: schema618.properties.change_cause.enum
                   }
                 } ], !1;
                 var valid19 = _errs45 === errors;
@@ -78346,7 +79494,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
               if (valid19) {
                 if (void 0 !== data.evidence_state) {
                   let data12 = data.evidence_state, _errs47 = errors;
-                  if ("string" != typeof data12) return validate498.errors = [ {
+                  if ("string" != typeof data12) return validate504.errors = [ {
                     instancePath: instancePath + "/evidence_state",
                     schemaPath: "#/$defs/ObservationEvidenceState/type",
                     keyword: "type",
@@ -78354,12 +79502,12 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
                       type: "string"
                     }
                   } ], !1;
-                  if ("pending" !== data12 && "ready" !== data12 && "unavailable" !== data12 && "expired" !== data12) return validate498.errors = [ {
+                  if ("pending" !== data12 && "ready" !== data12 && "unavailable" !== data12 && "expired" !== data12) return validate504.errors = [ {
                     instancePath: instancePath + "/evidence_state",
                     schemaPath: "#/$defs/ObservationEvidenceState/enum",
                     keyword: "enum",
                     params: {
-                      allowedValues: schema575.enum
+                      allowedValues: schema582.enum
                     }
                   } ], !1;
                   var valid20 = _errs47 === errors;
@@ -78384,7 +79532,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
                         schemaPath: "#/$defs/ObservationEvidenceReason/enum",
                         keyword: "enum",
                         params: {
-                          allowedValues: schema576.enum
+                          allowedValues: schema583.enum
                         }
                       };
                       vErrors.push(err10), errors++;
@@ -78410,7 +79558,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
                         keyword: "anyOf",
                         params: {}
                       };
-                      return vErrors.push(err12), errors++, validate498.errors = vErrors, !1;
+                      return vErrors.push(err12), errors++, validate504.errors = vErrors, !1;
                     }
                     errors = _errs51, vErrors.length = _errs51;
                     var valid22 = _errs50 === errors;
@@ -78418,7 +79566,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
                   if (valid22) {
                     if (void 0 !== data.asset_id) {
                       let data14 = data.asset_id, _errs57 = errors;
-                      if ("string" != typeof data14) return validate498.errors = [ {
+                      if ("string" != typeof data14) return validate504.errors = [ {
                         instancePath: instancePath + "/asset_id",
                         schemaPath: "#/$defs/ObservationUuid/type",
                         keyword: "type",
@@ -78426,7 +79574,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
                           type: "string"
                         }
                       } ], !1;
-                      if (!pattern159.test(data14)) return validate498.errors = [ {
+                      if (!pattern159.test(data14)) return validate504.errors = [ {
                         instancePath: instancePath + "/asset_id",
                         schemaPath: "#/$defs/ObservationUuid/pattern",
                         keyword: "pattern",
@@ -78438,7 +79586,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
                     } else valid25 = !0;
                     if (valid25 && void 0 !== data.snapshot_url) {
                       let data15 = data.snapshot_url;
-                      if ("string" != typeof data15) return validate498.errors = [ {
+                      if ("string" != typeof data15) return validate504.errors = [ {
                         instancePath: instancePath + "/snapshot_url",
                         schemaPath: "#/properties/snapshot_url/type",
                         keyword: "type",
@@ -78446,7 +79594,7 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
                           type: "string"
                         }
                       } ], !1;
-                      if (!pattern209.test(data15)) return validate498.errors = [ {
+                      if (!pattern209.test(data15)) return validate504.errors = [ {
                         instancePath: instancePath + "/snapshot_url",
                         schemaPath: "#/properties/snapshot_url/pattern",
                         keyword: "pattern",
@@ -78464,21 +79612,21 @@ function validate498(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate498.errors = vErrors, 0 === errors;
+  return validate504.errors = vErrors, 0 === errors;
 }
 
-validate498.evaluated = {
+validate504.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
 };
 
-var __contract_ObservationClassification = validate485;
+var __contract_ObservationClassification = validate491;
 
-function validate485(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let evaluated0 = validate485.evaluated;
+function validate491(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate491.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
-  !data || "object" != typeof data || Array.isArray(data)) return validate485.errors = [ {
+  !data || "object" != typeof data || Array.isArray(data)) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/type",
     keyword: "type",
@@ -78486,7 +79634,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       type: "object"
     }
   } ], !1;
-  if (void 0 === data.key) return validate485.errors = [ {
+  if (void 0 === data.key) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78494,7 +79642,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "key"
     }
   } ], !1;
-  if (void 0 === data.writer_namespace) return validate485.errors = [ {
+  if (void 0 === data.writer_namespace) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78502,7 +79650,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "writer_namespace"
     }
   } ], !1;
-  if (void 0 === data.classifier) return validate485.errors = [ {
+  if (void 0 === data.classifier) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78510,7 +79658,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "classifier"
     }
   } ], !1;
-  if (void 0 === data.model_version) return validate485.errors = [ {
+  if (void 0 === data.model_version) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78518,7 +79666,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "model_version"
     }
   } ], !1;
-  if (void 0 === data.label) return validate485.errors = [ {
+  if (void 0 === data.label) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78526,7 +79674,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "label"
     }
   } ], !1;
-  if (void 0 === data.taxonomy_id) return validate485.errors = [ {
+  if (void 0 === data.taxonomy_id) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78534,7 +79682,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "taxonomy_id"
     }
   } ], !1;
-  if (void 0 === data.confidence) return validate485.errors = [ {
+  if (void 0 === data.confidence) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78542,7 +79690,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "confidence"
     }
   } ], !1;
-  if (void 0 === data.classified_at) return validate485.errors = [ {
+  if (void 0 === data.classified_at) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78550,7 +79698,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "classified_at"
     }
   } ], !1;
-  if (void 0 === data.input_asset_id) return validate485.errors = [ {
+  if (void 0 === data.input_asset_id) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78558,7 +79706,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "input_asset_id"
     }
   } ], !1;
-  if (void 0 === data.input_revision) return validate485.errors = [ {
+  if (void 0 === data.input_revision) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78566,7 +79714,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "input_revision"
     }
   } ], !1;
-  if (void 0 === data.kind) return validate485.errors = [ {
+  if (void 0 === data.kind) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78574,7 +79722,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "kind"
     }
   } ], !1;
-  if (void 0 === data.annotation_revision) return validate485.errors = [ {
+  if (void 0 === data.annotation_revision) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78582,7 +79730,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "annotation_revision"
     }
   } ], !1;
-  if (void 0 === data.created_at) return validate485.errors = [ {
+  if (void 0 === data.created_at) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78590,7 +79738,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "created_at"
     }
   } ], !1;
-  if (void 0 === data.updated_at) return validate485.errors = [ {
+  if (void 0 === data.updated_at) return validate491.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -78601,7 +79749,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
   if (void 0 !== data.key) {
     let data0 = data.key, _errs2 = 0;
     if (0 === _errs2) {
-      if ("string" != typeof data0) return validate485.errors = [ {
+      if ("string" != typeof data0) return validate491.errors = [ {
         instancePath: instancePath + "/key",
         schemaPath: "#/properties/key/type",
         keyword: "type",
@@ -78609,7 +79757,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
           type: "string"
         }
       } ], !1;
-      if (!pattern160.test(data0)) return validate485.errors = [ {
+      if (!pattern160.test(data0)) return validate491.errors = [ {
         instancePath: instancePath + "/key",
         schemaPath: "#/properties/key/pattern",
         keyword: "pattern",
@@ -78624,7 +79772,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
     if (void 0 !== data.writer_namespace) {
       let data1 = data.writer_namespace, _errs4 = 0;
       if (0 === _errs4) {
-        if ("string" != typeof data1) return validate485.errors = [ {
+        if ("string" != typeof data1) return validate491.errors = [ {
           instancePath: instancePath + "/writer_namespace",
           schemaPath: "#/properties/writer_namespace/type",
           keyword: "type",
@@ -78632,7 +79780,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
             type: "string"
           }
         } ], !1;
-        if (!pattern161.test(data1)) return validate485.errors = [ {
+        if (!pattern161.test(data1)) return validate491.errors = [ {
           instancePath: instancePath + "/writer_namespace",
           schemaPath: "#/properties/writer_namespace/pattern",
           keyword: "pattern",
@@ -78647,7 +79795,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       if (void 0 !== data.classifier) {
         let data2 = data.classifier, _errs6 = 0;
         if (0 === _errs6) {
-          if ("string" != typeof data2) return validate485.errors = [ {
+          if ("string" != typeof data2) return validate491.errors = [ {
             instancePath: instancePath + "/classifier",
             schemaPath: "#/properties/classifier/type",
             keyword: "type",
@@ -78655,7 +79803,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
               type: "string"
             }
           } ], !1;
-          if (func1(data2) > 64) return validate485.errors = [ {
+          if (func1(data2) > 64) return validate491.errors = [ {
             instancePath: instancePath + "/classifier",
             schemaPath: "#/properties/classifier/maxLength",
             keyword: "maxLength",
@@ -78663,7 +79811,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
               limit: 64
             }
           } ], !1;
-          if (func1(data2) < 1) return validate485.errors = [ {
+          if (func1(data2) < 1) return validate491.errors = [ {
             instancePath: instancePath + "/classifier",
             schemaPath: "#/properties/classifier/minLength",
             keyword: "minLength",
@@ -78677,7 +79825,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       if (valid2) {
         if (void 0 !== data.model_version) {
           let data3 = data.model_version, _errs8 = 0;
-          if ("string" != typeof data3 && null !== data3) return validate485.errors = [ {
+          if ("string" != typeof data3 && null !== data3) return validate491.errors = [ {
             instancePath: instancePath + "/model_version",
             schemaPath: "#/properties/model_version/type",
             keyword: "type",
@@ -78685,7 +79833,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
               type: schema428.properties.model_version.type
             }
           } ], !1;
-          if (0 === _errs8 && "string" == typeof data3 && func1(data3) > 64) return validate485.errors = [ {
+          if (0 === _errs8 && "string" == typeof data3 && func1(data3) > 64) return validate491.errors = [ {
             instancePath: instancePath + "/model_version",
             schemaPath: "#/properties/model_version/maxLength",
             keyword: "maxLength",
@@ -78699,7 +79847,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
           if (void 0 !== data.label) {
             let data4 = data.label, _errs10 = 0;
             if (0 === _errs10) {
-              if ("string" != typeof data4) return validate485.errors = [ {
+              if ("string" != typeof data4) return validate491.errors = [ {
                 instancePath: instancePath + "/label",
                 schemaPath: "#/properties/label/type",
                 keyword: "type",
@@ -78707,7 +79855,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                   type: "string"
                 }
               } ], !1;
-              if (func1(data4) > 128) return validate485.errors = [ {
+              if (func1(data4) > 128) return validate491.errors = [ {
                 instancePath: instancePath + "/label",
                 schemaPath: "#/properties/label/maxLength",
                 keyword: "maxLength",
@@ -78715,7 +79863,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                   limit: 128
                 }
               } ], !1;
-              if (func1(data4) < 1) return validate485.errors = [ {
+              if (func1(data4) < 1) return validate491.errors = [ {
                 instancePath: instancePath + "/label",
                 schemaPath: "#/properties/label/minLength",
                 keyword: "minLength",
@@ -78729,7 +79877,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
           if (valid4) {
             if (void 0 !== data.taxonomy_id) {
               let data5 = data.taxonomy_id, _errs12 = 0;
-              if ("string" != typeof data5 && null !== data5) return validate485.errors = [ {
+              if ("string" != typeof data5 && null !== data5) return validate491.errors = [ {
                 instancePath: instancePath + "/taxonomy_id",
                 schemaPath: "#/properties/taxonomy_id/type",
                 keyword: "type",
@@ -78737,7 +79885,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                   type: schema428.properties.taxonomy_id.type
                 }
               } ], !1;
-              if (0 === _errs12 && "string" == typeof data5 && func1(data5) > 64) return validate485.errors = [ {
+              if (0 === _errs12 && "string" == typeof data5 && func1(data5) > 64) return validate491.errors = [ {
                 instancePath: instancePath + "/taxonomy_id",
                 schemaPath: "#/properties/taxonomy_id/maxLength",
                 keyword: "maxLength",
@@ -78751,7 +79899,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
               if (void 0 !== data.confidence) {
                 let data6 = data.confidence, _errs14 = 0;
                 if (0 === _errs14) {
-                  if ("number" != typeof data6 || !isFinite(data6)) return validate485.errors = [ {
+                  if ("number" != typeof data6 || !isFinite(data6)) return validate491.errors = [ {
                     instancePath: instancePath + "/confidence",
                     schemaPath: "#/properties/confidence/type",
                     keyword: "type",
@@ -78759,7 +79907,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                       type: "number"
                     }
                   } ], !1;
-                  if (data6 > 1 || isNaN(data6)) return validate485.errors = [ {
+                  if (data6 > 1 || isNaN(data6)) return validate491.errors = [ {
                     instancePath: instancePath + "/confidence",
                     schemaPath: "#/properties/confidence/maximum",
                     keyword: "maximum",
@@ -78768,7 +79916,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                       limit: 1
                     }
                   } ], !1;
-                  if (data6 < 0 || isNaN(data6)) return validate485.errors = [ {
+                  if (data6 < 0 || isNaN(data6)) return validate491.errors = [ {
                     instancePath: instancePath + "/confidence",
                     schemaPath: "#/properties/confidence/minimum",
                     keyword: "minimum",
@@ -78783,7 +79931,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
               if (valid6) {
                 if (void 0 !== data.classified_at) {
                   let data7 = data.classified_at, _errs16 = 0;
-                  if ("string" != typeof data7) return validate485.errors = [ {
+                  if ("string" != typeof data7) return validate491.errors = [ {
                     instancePath: instancePath + "/classified_at",
                     schemaPath: "#/$defs/ObservationTime/type",
                     keyword: "type",
@@ -78791,7 +79939,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                       type: "string"
                     }
                   } ], !1;
-                  if (!formats2.validate(data7)) return validate485.errors = [ {
+                  if (!formats2.validate(data7)) return validate491.errors = [ {
                     instancePath: instancePath + "/classified_at",
                     schemaPath: "#/$defs/ObservationTime/format",
                     keyword: "format",
@@ -78804,7 +79952,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                 if (valid7) {
                   if (void 0 !== data.input_asset_id) {
                     let data8 = data.input_asset_id, _errs19 = 0;
-                    if ("string" != typeof data8) return validate485.errors = [ {
+                    if ("string" != typeof data8) return validate491.errors = [ {
                       instancePath: instancePath + "/input_asset_id",
                       schemaPath: "#/$defs/ObservationUuid/type",
                       keyword: "type",
@@ -78812,7 +79960,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                         type: "string"
                       }
                     } ], !1;
-                    if (!pattern159.test(data8)) return validate485.errors = [ {
+                    if (!pattern159.test(data8)) return validate491.errors = [ {
                       instancePath: instancePath + "/input_asset_id",
                       schemaPath: "#/$defs/ObservationUuid/pattern",
                       keyword: "pattern",
@@ -78825,7 +79973,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                   if (valid9) {
                     if (void 0 !== data.input_revision) {
                       let data9 = data.input_revision, _errs22 = 0;
-                      if ("number" != typeof data9 || data9 % 1 || isNaN(data9) || !isFinite(data9)) return validate485.errors = [ {
+                      if ("number" != typeof data9 || data9 % 1 || isNaN(data9) || !isFinite(data9)) return validate491.errors = [ {
                         instancePath: instancePath + "/input_revision",
                         schemaPath: "#/properties/input_revision/type",
                         keyword: "type",
@@ -78833,7 +79981,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                           type: "integer"
                         }
                       } ], !1;
-                      if (0 === _errs22 && "number" == typeof data9 && isFinite(data9) && (data9 < 1 || isNaN(data9))) return validate485.errors = [ {
+                      if (0 === _errs22 && "number" == typeof data9 && isFinite(data9) && (data9 < 1 || isNaN(data9))) return validate491.errors = [ {
                         instancePath: instancePath + "/input_revision",
                         schemaPath: "#/properties/input_revision/minimum",
                         keyword: "minimum",
@@ -78847,7 +79995,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                     if (valid11) {
                       if (void 0 !== data.kind) {
                         let data10 = data.kind, _errs24 = 0;
-                        if ("string" != typeof data10) return validate485.errors = [ {
+                        if ("string" != typeof data10) return validate491.errors = [ {
                           instancePath: instancePath + "/kind",
                           schemaPath: "#/properties/kind/type",
                           keyword: "type",
@@ -78855,7 +80003,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                             type: "string"
                           }
                         } ], !1;
-                        if ("automated" !== data10 && "owner_confirmed" !== data10) return validate485.errors = [ {
+                        if ("automated" !== data10 && "owner_confirmed" !== data10) return validate491.errors = [ {
                           instancePath: instancePath + "/kind",
                           schemaPath: "#/properties/kind/enum",
                           keyword: "enum",
@@ -78868,7 +80016,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                       if (valid12) {
                         if (void 0 !== data.annotation_revision) {
                           let data11 = data.annotation_revision, _errs26 = 0;
-                          if ("number" != typeof data11 || data11 % 1 || isNaN(data11) || !isFinite(data11)) return validate485.errors = [ {
+                          if ("number" != typeof data11 || data11 % 1 || isNaN(data11) || !isFinite(data11)) return validate491.errors = [ {
                             instancePath: instancePath + "/annotation_revision",
                             schemaPath: "#/properties/annotation_revision/type",
                             keyword: "type",
@@ -78876,7 +80024,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                               type: "integer"
                             }
                           } ], !1;
-                          if (0 === _errs26 && "number" == typeof data11 && isFinite(data11) && (data11 < 1 || isNaN(data11))) return validate485.errors = [ {
+                          if (0 === _errs26 && "number" == typeof data11 && isFinite(data11) && (data11 < 1 || isNaN(data11))) return validate491.errors = [ {
                             instancePath: instancePath + "/annotation_revision",
                             schemaPath: "#/properties/annotation_revision/minimum",
                             keyword: "minimum",
@@ -78890,7 +80038,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                         if (valid13) {
                           if (void 0 !== data.created_at) {
                             let data12 = data.created_at, _errs28 = 0;
-                            if ("string" != typeof data12) return validate485.errors = [ {
+                            if ("string" != typeof data12) return validate491.errors = [ {
                               instancePath: instancePath + "/created_at",
                               schemaPath: "#/$defs/ObservationTime/type",
                               keyword: "type",
@@ -78898,7 +80046,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                                 type: "string"
                               }
                             } ], !1;
-                            if (!formats2.validate(data12)) return validate485.errors = [ {
+                            if (!formats2.validate(data12)) return validate491.errors = [ {
                               instancePath: instancePath + "/created_at",
                               schemaPath: "#/$defs/ObservationTime/format",
                               keyword: "format",
@@ -78910,7 +80058,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                           } else valid14 = !0;
                           if (valid14 && void 0 !== data.updated_at) {
                             let data13 = data.updated_at;
-                            if ("string" != typeof data13) return validate485.errors = [ {
+                            if ("string" != typeof data13) return validate491.errors = [ {
                               instancePath: instancePath + "/updated_at",
                               schemaPath: "#/$defs/ObservationTime/type",
                               keyword: "type",
@@ -78918,7 +80066,7 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
                                 type: "string"
                               }
                             } ], !1;
-                            if (!formats2.validate(data13)) return validate485.errors = [ {
+                            if (!formats2.validate(data13)) return validate491.errors = [ {
                               instancePath: instancePath + "/updated_at",
                               schemaPath: "#/$defs/ObservationTime/format",
                               keyword: "format",
@@ -78939,22 +80087,22 @@ function validate485(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate485.errors = [], !0;
+  return validate491.errors = [], !0;
 }
 
-validate485.evaluated = {
+validate491.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
 };
 
-var __contract_ObservationClassificationResult = validate490;
+var __contract_ObservationClassificationResult = validate496;
 
-function validate490(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let vErrors = [], errors = 0, evaluated0 = validate490.evaluated;
+function validate496(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let vErrors = [], errors = 0, evaluated0 = validate496.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
   0 === errors) {
-    if (!data || "object" != typeof data || Array.isArray(data)) return validate490.errors = [ {
+    if (!data || "object" != typeof data || Array.isArray(data)) return validate496.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/type",
       keyword: "type",
@@ -78962,7 +80110,7 @@ function validate490(data, {instancePath: instancePath = "", parentData: parentD
         type: "object"
       }
     } ], !1;
-    if (void 0 === data.changed) return validate490.errors = [ {
+    if (void 0 === data.changed) return validate496.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -78970,7 +80118,7 @@ function validate490(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "changed"
       }
     } ], !1;
-    if (void 0 === data.observation_revision) return validate490.errors = [ {
+    if (void 0 === data.observation_revision) return validate496.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -78978,7 +80126,7 @@ function validate490(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "observation_revision"
       }
     } ], !1;
-    if (void 0 === data.annotation) return validate490.errors = [ {
+    if (void 0 === data.annotation) return validate496.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -78988,7 +80136,7 @@ function validate490(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     if (void 0 !== data.changed) {
       let _errs2 = errors;
-      if ("boolean" != typeof data.changed) return validate490.errors = [ {
+      if ("boolean" != typeof data.changed) return validate496.errors = [ {
         instancePath: instancePath + "/changed",
         schemaPath: "#/properties/changed/type",
         keyword: "type",
@@ -79001,7 +80149,7 @@ function validate490(data, {instancePath: instancePath = "", parentData: parentD
     if (valid0) {
       if (void 0 !== data.observation_revision) {
         let data1 = data.observation_revision, _errs4 = errors;
-        if ("number" != typeof data1 || data1 % 1 || isNaN(data1) || !isFinite(data1)) return validate490.errors = [ {
+        if ("number" != typeof data1 || data1 % 1 || isNaN(data1) || !isFinite(data1)) return validate496.errors = [ {
           instancePath: instancePath + "/observation_revision",
           schemaPath: "#/properties/observation_revision/type",
           keyword: "type",
@@ -79009,7 +80157,7 @@ function validate490(data, {instancePath: instancePath = "", parentData: parentD
             type: "integer"
           }
         } ], !1;
-        if (errors === _errs4 && "number" == typeof data1 && isFinite(data1) && (data1 < 1 || isNaN(data1))) return validate490.errors = [ {
+        if (errors === _errs4 && "number" == typeof data1 && isFinite(data1) && (data1 < 1 || isNaN(data1))) return validate496.errors = [ {
           instancePath: instancePath + "/observation_revision",
           schemaPath: "#/properties/observation_revision/minimum",
           keyword: "minimum",
@@ -79029,16 +80177,16 @@ function validate490(data, {instancePath: instancePath = "", parentData: parentD
       }) || (vErrors = vErrors.concat(validate370.errors), errors = vErrors.length));
     }
   }
-  return validate490.errors = vErrors, 0 === errors;
+  return validate496.errors = vErrors, 0 === errors;
 }
 
-validate490.evaluated = {
+validate496.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
 };
 
-var __contract_ObservationClassificationWrite = validate489, schema597 = {
+var __contract_ObservationClassificationWrite = validate495, schema604 = {
   type: "object",
   properties: {
     classifier: {
@@ -79097,10 +80245,10 @@ var __contract_ObservationClassificationWrite = validate489, schema597 = {
   description: "PUT body (contract §10.3). Closed: unknown fields return 400. The writer namespace is derived by the server from the authenticated user, never from this body."
 };
 
-function validate489(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let evaluated0 = validate489.evaluated;
+function validate495(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate495.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
-  !data || "object" != typeof data || Array.isArray(data)) return validate489.errors = [ {
+  !data || "object" != typeof data || Array.isArray(data)) return validate495.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/type",
     keyword: "type",
@@ -79108,7 +80256,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
       type: "object"
     }
   } ], !1;
-  if (void 0 === data.classifier) return validate489.errors = [ {
+  if (void 0 === data.classifier) return validate495.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -79116,7 +80264,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "classifier"
     }
   } ], !1;
-  if (void 0 === data.label) return validate489.errors = [ {
+  if (void 0 === data.label) return validate495.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -79124,7 +80272,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "label"
     }
   } ], !1;
-  if (void 0 === data.confidence) return validate489.errors = [ {
+  if (void 0 === data.confidence) return validate495.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -79132,7 +80280,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "confidence"
     }
   } ], !1;
-  if (void 0 === data.classified_at) return validate489.errors = [ {
+  if (void 0 === data.classified_at) return validate495.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -79140,7 +80288,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "classified_at"
     }
   } ], !1;
-  if (void 0 === data.input_asset_id) return validate489.errors = [ {
+  if (void 0 === data.input_asset_id) return validate495.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -79148,7 +80296,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "input_asset_id"
     }
   } ], !1;
-  if (void 0 === data.input_revision) return validate489.errors = [ {
+  if (void 0 === data.input_revision) return validate495.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -79156,7 +80304,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "input_revision"
     }
   } ], !1;
-  if (void 0 === data.kind) return validate489.errors = [ {
+  if (void 0 === data.kind) return validate495.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -79166,7 +80314,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   {
     let _errs1 = 0;
-    for (let key0 in data) if (!func3.call(schema597.properties, key0)) return validate489.errors = [ {
+    for (let key0 in data) if (!func3.call(schema604.properties, key0)) return validate495.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/additionalProperties",
       keyword: "additionalProperties",
@@ -79178,7 +80326,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
       if (void 0 !== data.classifier) {
         let data0 = data.classifier, _errs2 = 0;
         if (0 === _errs2) {
-          if ("string" != typeof data0) return validate489.errors = [ {
+          if ("string" != typeof data0) return validate495.errors = [ {
             instancePath: instancePath + "/classifier",
             schemaPath: "#/properties/classifier/type",
             keyword: "type",
@@ -79186,7 +80334,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
               type: "string"
             }
           } ], !1;
-          if (func1(data0) > 64) return validate489.errors = [ {
+          if (func1(data0) > 64) return validate495.errors = [ {
             instancePath: instancePath + "/classifier",
             schemaPath: "#/properties/classifier/maxLength",
             keyword: "maxLength",
@@ -79194,7 +80342,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
               limit: 64
             }
           } ], !1;
-          if (func1(data0) < 1) return validate489.errors = [ {
+          if (func1(data0) < 1) return validate495.errors = [ {
             instancePath: instancePath + "/classifier",
             schemaPath: "#/properties/classifier/minLength",
             keyword: "minLength",
@@ -79208,15 +80356,15 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
       if (valid0) {
         if (void 0 !== data.model_version) {
           let data1 = data.model_version, _errs4 = 0;
-          if ("string" != typeof data1 && null !== data1) return validate489.errors = [ {
+          if ("string" != typeof data1 && null !== data1) return validate495.errors = [ {
             instancePath: instancePath + "/model_version",
             schemaPath: "#/properties/model_version/type",
             keyword: "type",
             params: {
-              type: schema597.properties.model_version.type
+              type: schema604.properties.model_version.type
             }
           } ], !1;
-          if (0 === _errs4 && "string" == typeof data1 && func1(data1) > 64) return validate489.errors = [ {
+          if (0 === _errs4 && "string" == typeof data1 && func1(data1) > 64) return validate495.errors = [ {
             instancePath: instancePath + "/model_version",
             schemaPath: "#/properties/model_version/maxLength",
             keyword: "maxLength",
@@ -79230,7 +80378,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
           if (void 0 !== data.label) {
             let data2 = data.label, _errs6 = 0;
             if (0 === _errs6) {
-              if ("string" != typeof data2) return validate489.errors = [ {
+              if ("string" != typeof data2) return validate495.errors = [ {
                 instancePath: instancePath + "/label",
                 schemaPath: "#/properties/label/type",
                 keyword: "type",
@@ -79238,7 +80386,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                   type: "string"
                 }
               } ], !1;
-              if (func1(data2) > 128) return validate489.errors = [ {
+              if (func1(data2) > 128) return validate495.errors = [ {
                 instancePath: instancePath + "/label",
                 schemaPath: "#/properties/label/maxLength",
                 keyword: "maxLength",
@@ -79246,7 +80394,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                   limit: 128
                 }
               } ], !1;
-              if (func1(data2) < 1) return validate489.errors = [ {
+              if (func1(data2) < 1) return validate495.errors = [ {
                 instancePath: instancePath + "/label",
                 schemaPath: "#/properties/label/minLength",
                 keyword: "minLength",
@@ -79260,15 +80408,15 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
           if (valid2) {
             if (void 0 !== data.taxonomy_id) {
               let data3 = data.taxonomy_id, _errs8 = 0;
-              if ("string" != typeof data3 && null !== data3) return validate489.errors = [ {
+              if ("string" != typeof data3 && null !== data3) return validate495.errors = [ {
                 instancePath: instancePath + "/taxonomy_id",
                 schemaPath: "#/properties/taxonomy_id/type",
                 keyword: "type",
                 params: {
-                  type: schema597.properties.taxonomy_id.type
+                  type: schema604.properties.taxonomy_id.type
                 }
               } ], !1;
-              if (0 === _errs8 && "string" == typeof data3 && func1(data3) > 64) return validate489.errors = [ {
+              if (0 === _errs8 && "string" == typeof data3 && func1(data3) > 64) return validate495.errors = [ {
                 instancePath: instancePath + "/taxonomy_id",
                 schemaPath: "#/properties/taxonomy_id/maxLength",
                 keyword: "maxLength",
@@ -79282,7 +80430,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
               if (void 0 !== data.confidence) {
                 let data4 = data.confidence, _errs10 = 0;
                 if (0 === _errs10) {
-                  if ("number" != typeof data4 || !isFinite(data4)) return validate489.errors = [ {
+                  if ("number" != typeof data4 || !isFinite(data4)) return validate495.errors = [ {
                     instancePath: instancePath + "/confidence",
                     schemaPath: "#/properties/confidence/type",
                     keyword: "type",
@@ -79290,7 +80438,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                       type: "number"
                     }
                   } ], !1;
-                  if (data4 > 1 || isNaN(data4)) return validate489.errors = [ {
+                  if (data4 > 1 || isNaN(data4)) return validate495.errors = [ {
                     instancePath: instancePath + "/confidence",
                     schemaPath: "#/properties/confidence/maximum",
                     keyword: "maximum",
@@ -79299,7 +80447,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                       limit: 1
                     }
                   } ], !1;
-                  if (data4 < 0 || isNaN(data4)) return validate489.errors = [ {
+                  if (data4 < 0 || isNaN(data4)) return validate495.errors = [ {
                     instancePath: instancePath + "/confidence",
                     schemaPath: "#/properties/confidence/minimum",
                     keyword: "minimum",
@@ -79314,7 +80462,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
               if (valid4) {
                 if (void 0 !== data.classified_at) {
                   let data5 = data.classified_at, _errs12 = 0;
-                  if ("string" != typeof data5) return validate489.errors = [ {
+                  if ("string" != typeof data5) return validate495.errors = [ {
                     instancePath: instancePath + "/classified_at",
                     schemaPath: "#/$defs/ObservationTime/type",
                     keyword: "type",
@@ -79322,7 +80470,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                       type: "string"
                     }
                   } ], !1;
-                  if (!formats2.validate(data5)) return validate489.errors = [ {
+                  if (!formats2.validate(data5)) return validate495.errors = [ {
                     instancePath: instancePath + "/classified_at",
                     schemaPath: "#/$defs/ObservationTime/format",
                     keyword: "format",
@@ -79335,7 +80483,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                 if (valid5) {
                   if (void 0 !== data.input_asset_id) {
                     let data6 = data.input_asset_id, _errs15 = 0;
-                    if ("string" != typeof data6) return validate489.errors = [ {
+                    if ("string" != typeof data6) return validate495.errors = [ {
                       instancePath: instancePath + "/input_asset_id",
                       schemaPath: "#/$defs/ObservationUuid/type",
                       keyword: "type",
@@ -79343,7 +80491,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                         type: "string"
                       }
                     } ], !1;
-                    if (!pattern159.test(data6)) return validate489.errors = [ {
+                    if (!pattern159.test(data6)) return validate495.errors = [ {
                       instancePath: instancePath + "/input_asset_id",
                       schemaPath: "#/$defs/ObservationUuid/pattern",
                       keyword: "pattern",
@@ -79356,7 +80504,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                   if (valid7) {
                     if (void 0 !== data.input_revision) {
                       let data7 = data.input_revision, _errs18 = 0;
-                      if ("number" != typeof data7 || data7 % 1 || isNaN(data7) || !isFinite(data7)) return validate489.errors = [ {
+                      if ("number" != typeof data7 || data7 % 1 || isNaN(data7) || !isFinite(data7)) return validate495.errors = [ {
                         instancePath: instancePath + "/input_revision",
                         schemaPath: "#/properties/input_revision/type",
                         keyword: "type",
@@ -79364,7 +80512,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                           type: "integer"
                         }
                       } ], !1;
-                      if (0 === _errs18 && "number" == typeof data7 && isFinite(data7) && (data7 < 1 || isNaN(data7))) return validate489.errors = [ {
+                      if (0 === _errs18 && "number" == typeof data7 && isFinite(data7) && (data7 < 1 || isNaN(data7))) return validate495.errors = [ {
                         instancePath: instancePath + "/input_revision",
                         schemaPath: "#/properties/input_revision/minimum",
                         keyword: "minimum",
@@ -79378,7 +80526,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                     if (valid9) {
                       if (void 0 !== data.kind) {
                         let data8 = data.kind, _errs20 = 0;
-                        if ("string" != typeof data8) return validate489.errors = [ {
+                        if ("string" != typeof data8) return validate495.errors = [ {
                           instancePath: instancePath + "/kind",
                           schemaPath: "#/properties/kind/type",
                           keyword: "type",
@@ -79386,12 +80534,12 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                             type: "string"
                           }
                         } ], !1;
-                        if ("automated" !== data8 && "owner_confirmed" !== data8) return validate489.errors = [ {
+                        if ("automated" !== data8 && "owner_confirmed" !== data8) return validate495.errors = [ {
                           instancePath: instancePath + "/kind",
                           schemaPath: "#/properties/kind/enum",
                           keyword: "enum",
                           params: {
-                            allowedValues: schema597.properties.kind.enum
+                            allowedValues: schema604.properties.kind.enum
                           }
                         } ], !1;
                         var valid10 = 0 === _errs20;
@@ -79399,7 +80547,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                       if (valid10) {
                         if (void 0 !== data.expected_revision) {
                           let data9 = data.expected_revision, _errs22 = 0;
-                          if ("number" != typeof data9 || data9 % 1 || isNaN(data9) || !isFinite(data9)) return validate489.errors = [ {
+                          if ("number" != typeof data9 || data9 % 1 || isNaN(data9) || !isFinite(data9)) return validate495.errors = [ {
                             instancePath: instancePath + "/expected_revision",
                             schemaPath: "#/properties/expected_revision/type",
                             keyword: "type",
@@ -79407,7 +80555,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                               type: "integer"
                             }
                           } ], !1;
-                          if (0 === _errs22 && "number" == typeof data9 && isFinite(data9) && (data9 < 0 || isNaN(data9))) return validate489.errors = [ {
+                          if (0 === _errs22 && "number" == typeof data9 && isFinite(data9) && (data9 < 0 || isNaN(data9))) return validate495.errors = [ {
                             instancePath: instancePath + "/expected_revision",
                             schemaPath: "#/properties/expected_revision/minimum",
                             keyword: "minimum",
@@ -79421,7 +80569,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                         if (valid11) {
                           if (void 0 !== data.writer_namespace) {
                             let _errs24 = 0;
-                            if ("string" != typeof data.writer_namespace) return validate489.errors = [ {
+                            if ("string" != typeof data.writer_namespace) return validate495.errors = [ {
                               instancePath: instancePath + "/writer_namespace",
                               schemaPath: "#/properties/writer_namespace/type",
                               keyword: "type",
@@ -79431,7 +80579,7 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
                             } ], !1;
                             var valid12 = 0 === _errs24;
                           } else valid12 = !0;
-                          if (valid12 && void 0 !== data.writer && "string" != typeof data.writer) return validate489.errors = [ {
+                          if (valid12 && void 0 !== data.writer && "string" != typeof data.writer) return validate495.errors = [ {
                             instancePath: instancePath + "/writer",
                             schemaPath: "#/properties/writer/type",
                             keyword: "type",
@@ -79451,16 +80599,16 @@ function validate489(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate489.errors = [], !0;
+  return validate495.errors = [], !0;
 }
 
-validate489.evaluated = {
+validate495.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
 };
 
-var __contract_ObservationError = validate499, schema619 = {
+var __contract_ObservationError = validate505, schema626 = {
   type: "object",
   properties: {
     error: {
@@ -79519,11 +80667,11 @@ var __contract_ObservationError = validate499, schema619 = {
   description: "Coded error (contract §11, D2): a valid ApiError with a string error and a stable code. Clients branch on status and code, never on the message."
 };
 
-function validate499(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let vErrors = [], errors = 0, evaluated0 = validate499.evaluated;
+function validate505(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let vErrors = [], errors = 0, evaluated0 = validate505.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
   0 === errors) {
-    if (!data || "object" != typeof data || Array.isArray(data)) return validate499.errors = [ {
+    if (!data || "object" != typeof data || Array.isArray(data)) return validate505.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/type",
       keyword: "type",
@@ -79531,7 +80679,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
         type: "object"
       }
     } ], !1;
-    if (void 0 === data.error) return validate499.errors = [ {
+    if (void 0 === data.error) return validate505.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -79539,7 +80687,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "error"
       }
     } ], !1;
-    if (void 0 === data.code) return validate499.errors = [ {
+    if (void 0 === data.code) return validate505.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -79549,7 +80697,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
     } ], !1;
     if (void 0 !== data.error) {
       let _errs2 = errors;
-      if ("string" != typeof data.error) return validate499.errors = [ {
+      if ("string" != typeof data.error) return validate505.errors = [ {
         instancePath: instancePath + "/error",
         schemaPath: "#/properties/error/type",
         keyword: "type",
@@ -79562,7 +80710,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
     if (valid0) {
       if (void 0 !== data.code) {
         let data1 = data.code, _errs4 = errors;
-        if ("string" != typeof data1) return validate499.errors = [ {
+        if ("string" != typeof data1) return validate505.errors = [ {
           instancePath: instancePath + "/code",
           schemaPath: "#/properties/code/type",
           keyword: "type",
@@ -79570,12 +80718,12 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
             type: "string"
           }
         } ], !1;
-        if ("invalid_request" !== data1 && "invalid_cursor" !== data1 && "forbidden" !== data1 && "namespace_forbidden" !== data1 && "observation_not_found" !== data1 && "evidence_unavailable" !== data1 && "evidence_pending" !== data1 && "evidence_expired" !== data1 && "cursor_expired" !== data1 && "revision_conflict" !== data1 && "owner_decision_locked" !== data1 && "annotation_limit" !== data1 && "evidence_mismatch" !== data1 && "not_implemented" !== data1 && "service_unavailable" !== data1 && "internal_error" !== data1) return validate499.errors = [ {
+        if ("invalid_request" !== data1 && "invalid_cursor" !== data1 && "forbidden" !== data1 && "namespace_forbidden" !== data1 && "observation_not_found" !== data1 && "evidence_unavailable" !== data1 && "evidence_pending" !== data1 && "evidence_expired" !== data1 && "cursor_expired" !== data1 && "revision_conflict" !== data1 && "owner_decision_locked" !== data1 && "annotation_limit" !== data1 && "evidence_mismatch" !== data1 && "not_implemented" !== data1 && "service_unavailable" !== data1 && "internal_error" !== data1) return validate505.errors = [ {
           instancePath: instancePath + "/code",
           schemaPath: "#/properties/code/enum",
           keyword: "enum",
           params: {
-            allowedValues: schema619.properties.code.enum
+            allowedValues: schema626.properties.code.enum
           }
         } ], !1;
         var valid1 = _errs4 === errors;
@@ -79583,7 +80731,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
       if (valid1) {
         if (void 0 !== data.field) {
           let _errs6 = errors;
-          if ("string" != typeof data.field) return validate499.errors = [ {
+          if ("string" != typeof data.field) return validate505.errors = [ {
             instancePath: instancePath + "/field",
             schemaPath: "#/properties/field/type",
             keyword: "type",
@@ -79596,7 +80744,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
         if (valid2) {
           if (void 0 !== data.reason) {
             let data3 = data.reason, _errs8 = errors;
-            if ("string" != typeof data3) return validate499.errors = [ {
+            if ("string" != typeof data3) return validate505.errors = [ {
               instancePath: instancePath + "/reason",
               schemaPath: "#/$defs/ObservationEvidenceReason/type",
               keyword: "type",
@@ -79604,12 +80752,12 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                 type: "string"
               }
             } ], !1;
-            if ("queue_full" !== data3 && "budget_exhausted" !== data3 && "encode_failed" !== data3 && "write_failed" !== data3 && "interrupted" !== data3 && "no_matching_media" !== data3 && "disabled" !== data3 && "retention_expired" !== data3 && "deleted" !== data3) return validate499.errors = [ {
+            if ("queue_full" !== data3 && "budget_exhausted" !== data3 && "encode_failed" !== data3 && "write_failed" !== data3 && "interrupted" !== data3 && "no_matching_media" !== data3 && "disabled" !== data3 && "retention_expired" !== data3 && "deleted" !== data3) return validate505.errors = [ {
               instancePath: instancePath + "/reason",
               schemaPath: "#/$defs/ObservationEvidenceReason/enum",
               keyword: "enum",
               params: {
-                allowedValues: schema576.enum
+                allowedValues: schema583.enum
               }
             } ], !1;
             var valid3 = _errs8 === errors;
@@ -79617,7 +80765,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
           if (valid3) {
             if (void 0 !== data.retry_after_seconds) {
               let data4 = data.retry_after_seconds, _errs11 = errors;
-              if ("number" != typeof data4 || data4 % 1 || isNaN(data4) || !isFinite(data4)) return validate499.errors = [ {
+              if ("number" != typeof data4 || data4 % 1 || isNaN(data4) || !isFinite(data4)) return validate505.errors = [ {
                 instancePath: instancePath + "/retry_after_seconds",
                 schemaPath: "#/properties/retry_after_seconds/type",
                 keyword: "type",
@@ -79626,7 +80774,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                 }
               } ], !1;
               if (errors === _errs11 && "number" == typeof data4 && isFinite(data4)) {
-                if (data4 > 30 || isNaN(data4)) return validate499.errors = [ {
+                if (data4 > 30 || isNaN(data4)) return validate505.errors = [ {
                   instancePath: instancePath + "/retry_after_seconds",
                   schemaPath: "#/properties/retry_after_seconds/maximum",
                   keyword: "maximum",
@@ -79635,7 +80783,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                     limit: 30
                   }
                 } ], !1;
-                if (data4 < 1 || isNaN(data4)) return validate499.errors = [ {
+                if (data4 < 1 || isNaN(data4)) return validate505.errors = [ {
                   instancePath: instancePath + "/retry_after_seconds",
                   schemaPath: "#/properties/retry_after_seconds/minimum",
                   keyword: "minimum",
@@ -79694,7 +80842,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                     keyword: "anyOf",
                     params: {}
                   };
-                  return vErrors.push(err3), errors++, validate499.errors = vErrors, !1;
+                  return vErrors.push(err3), errors++, validate505.errors = vErrors, !1;
                 }
                 errors = _errs14, vErrors.length = _errs14;
                 var valid6 = _errs13 === errors;
@@ -79703,7 +80851,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                 if (void 0 !== data.oldest_cursor) {
                   let data6 = data.oldest_cursor, _errs20 = errors;
                   if (errors === _errs20) {
-                    if ("string" != typeof data6) return validate499.errors = [ {
+                    if ("string" != typeof data6) return validate505.errors = [ {
                       instancePath: instancePath + "/oldest_cursor",
                       schemaPath: "#/properties/oldest_cursor/type",
                       keyword: "type",
@@ -79711,7 +80859,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                         type: "string"
                       }
                     } ], !1;
-                    if (func1(data6) > 256) return validate499.errors = [ {
+                    if (func1(data6) > 256) return validate505.errors = [ {
                       instancePath: instancePath + "/oldest_cursor",
                       schemaPath: "#/properties/oldest_cursor/maxLength",
                       keyword: "maxLength",
@@ -79719,7 +80867,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                         limit: 256
                       }
                     } ], !1;
-                    if (func1(data6) < 1) return validate499.errors = [ {
+                    if (func1(data6) < 1) return validate505.errors = [ {
                       instancePath: instancePath + "/oldest_cursor",
                       schemaPath: "#/properties/oldest_cursor/minLength",
                       keyword: "minLength",
@@ -79777,7 +80925,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                         keyword: "anyOf",
                         params: {}
                       };
-                      return vErrors.push(err7), errors++, validate499.errors = vErrors, !1;
+                      return vErrors.push(err7), errors++, validate505.errors = vErrors, !1;
                     }
                     errors = _errs23, vErrors.length = _errs23;
                     var valid10 = _errs22 === errors;
@@ -79797,7 +80945,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                     if (valid13) {
                       if (void 0 !== data.limit) {
                         let data9 = data.limit, _errs30 = errors;
-                        if ("number" != typeof data9 || data9 % 1 || isNaN(data9) || !isFinite(data9)) return validate499.errors = [ {
+                        if ("number" != typeof data9 || data9 % 1 || isNaN(data9) || !isFinite(data9)) return validate505.errors = [ {
                           instancePath: instancePath + "/limit",
                           schemaPath: "#/properties/limit/type",
                           keyword: "type",
@@ -79805,7 +80953,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                             type: "integer"
                           }
                         } ], !1;
-                        if (errors === _errs30 && "number" == typeof data9 && isFinite(data9) && (data9 < 1 || isNaN(data9))) return validate499.errors = [ {
+                        if (errors === _errs30 && "number" == typeof data9 && isFinite(data9) && (data9 < 1 || isNaN(data9))) return validate505.errors = [ {
                           instancePath: instancePath + "/limit",
                           schemaPath: "#/properties/limit/minimum",
                           keyword: "minimum",
@@ -79819,7 +80967,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                       if (valid14) {
                         if (void 0 !== data.observation_asset_id) {
                           let data10 = data.observation_asset_id, _errs32 = errors;
-                          if ("string" != typeof data10) return validate499.errors = [ {
+                          if ("string" != typeof data10) return validate505.errors = [ {
                             instancePath: instancePath + "/observation_asset_id",
                             schemaPath: "#/$defs/ObservationUuid/type",
                             keyword: "type",
@@ -79827,7 +80975,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                               type: "string"
                             }
                           } ], !1;
-                          if (!pattern159.test(data10)) return validate499.errors = [ {
+                          if (!pattern159.test(data10)) return validate505.errors = [ {
                             instancePath: instancePath + "/observation_asset_id",
                             schemaPath: "#/$defs/ObservationUuid/pattern",
                             keyword: "pattern",
@@ -79839,7 +80987,7 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                         } else valid15 = !0;
                         if (valid15 && void 0 !== data.evidence_state) {
                           let data11 = data.evidence_state;
-                          if ("string" != typeof data11) return validate499.errors = [ {
+                          if ("string" != typeof data11) return validate505.errors = [ {
                             instancePath: instancePath + "/evidence_state",
                             schemaPath: "#/$defs/ObservationEvidenceState/type",
                             keyword: "type",
@@ -79847,12 +80995,12 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
                               type: "string"
                             }
                           } ], !1;
-                          if ("pending" !== data11 && "ready" !== data11 && "unavailable" !== data11 && "expired" !== data11) return validate499.errors = [ {
+                          if ("pending" !== data11 && "ready" !== data11 && "unavailable" !== data11 && "expired" !== data11) return validate505.errors = [ {
                             instancePath: instancePath + "/evidence_state",
                             schemaPath: "#/$defs/ObservationEvidenceState/enum",
                             keyword: "enum",
                             params: {
-                              allowedValues: schema575.enum
+                              allowedValues: schema582.enum
                             }
                           } ], !1;
                         }
@@ -79867,22 +81015,22 @@ function validate499(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate499.errors = vErrors, 0 === errors;
+  return validate505.errors = vErrors, 0 === errors;
 }
 
-validate499.evaluated = {
+validate505.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
 };
 
-var __contract_ObservationEvidence = validate484, __contract_ObservationPage = validate496;
+var __contract_ObservationEvidence = validate490, __contract_ObservationPage = validate502;
 
-function validate496(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let vErrors = [], errors = 0, evaluated0 = validate496.evaluated;
+function validate502(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let vErrors = [], errors = 0, evaluated0 = validate502.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
   0 === errors) {
-    if (!data || "object" != typeof data || Array.isArray(data)) return validate496.errors = [ {
+    if (!data || "object" != typeof data || Array.isArray(data)) return validate502.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/type",
       keyword: "type",
@@ -79890,7 +81038,7 @@ function validate496(data, {instancePath: instancePath = "", parentData: parentD
         type: "object"
       }
     } ], !1;
-    if (void 0 === data.items) return validate496.errors = [ {
+    if (void 0 === data.items) return validate502.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -79898,7 +81046,7 @@ function validate496(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "items"
       }
     } ], !1;
-    if (void 0 === data.next_cursor) return validate496.errors = [ {
+    if (void 0 === data.next_cursor) return validate502.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -79906,7 +81054,7 @@ function validate496(data, {instancePath: instancePath = "", parentData: parentD
         missingProperty: "next_cursor"
       }
     } ], !1;
-    if (void 0 === data.has_more) return validate496.errors = [ {
+    if (void 0 === data.has_more) return validate502.errors = [ {
       instancePath: instancePath,
       schemaPath: "#/required",
       keyword: "required",
@@ -79917,7 +81065,7 @@ function validate496(data, {instancePath: instancePath = "", parentData: parentD
     if (void 0 !== data.items) {
       let data0 = data.items, _errs2 = errors;
       if (errors === _errs2) {
-        if (!Array.isArray(data0)) return validate496.errors = [ {
+        if (!Array.isArray(data0)) return validate502.errors = [ {
           instancePath: instancePath + "/items",
           schemaPath: "#/properties/items/type",
           keyword: "type",
@@ -79925,7 +81073,7 @@ function validate496(data, {instancePath: instancePath = "", parentData: parentD
             type: "array"
           }
         } ], !1;
-        if (data0.length > 500) return validate496.errors = [ {
+        if (data0.length > 500) return validate502.errors = [ {
           instancePath: instancePath + "/items",
           schemaPath: "#/properties/items/maxItems",
           keyword: "maxItems",
@@ -79937,13 +81085,13 @@ function validate496(data, {instancePath: instancePath = "", parentData: parentD
           let len0 = data0.length;
           for (let i0 = 0; i0 < len0; i0++) {
             let _errs4 = errors;
-            if (validate492(data0[i0], {
+            if (validate498(data0[i0], {
               instancePath: instancePath + "/items/" + i0,
               parentData: data0,
               parentDataProperty: i0,
               rootData: rootData,
               dynamicAnchors: dynamicAnchors
-            }) || (vErrors = vErrors.concat(validate492.errors), errors = vErrors.length), _errs4 !== errors) break;
+            }) || (vErrors = vErrors.concat(validate498.errors), errors = vErrors.length), _errs4 !== errors) break;
           }
         }
       }
@@ -79953,7 +81101,7 @@ function validate496(data, {instancePath: instancePath = "", parentData: parentD
       if (void 0 !== data.next_cursor) {
         let data2 = data.next_cursor, _errs5 = errors;
         if (errors === _errs5) {
-          if ("string" != typeof data2) return validate496.errors = [ {
+          if ("string" != typeof data2) return validate502.errors = [ {
             instancePath: instancePath + "/next_cursor",
             schemaPath: "#/properties/next_cursor/type",
             keyword: "type",
@@ -79961,7 +81109,7 @@ function validate496(data, {instancePath: instancePath = "", parentData: parentD
               type: "string"
             }
           } ], !1;
-          if (func1(data2) > 256) return validate496.errors = [ {
+          if (func1(data2) > 256) return validate502.errors = [ {
             instancePath: instancePath + "/next_cursor",
             schemaPath: "#/properties/next_cursor/maxLength",
             keyword: "maxLength",
@@ -79969,7 +81117,7 @@ function validate496(data, {instancePath: instancePath = "", parentData: parentD
               limit: 256
             }
           } ], !1;
-          if (func1(data2) < 1) return validate496.errors = [ {
+          if (func1(data2) < 1) return validate502.errors = [ {
             instancePath: instancePath + "/next_cursor",
             schemaPath: "#/properties/next_cursor/minLength",
             keyword: "minLength",
@@ -79980,7 +81128,7 @@ function validate496(data, {instancePath: instancePath = "", parentData: parentD
         }
         var valid2 = _errs5 === errors;
       } else valid2 = !0;
-      if (valid2 && void 0 !== data.has_more && "boolean" != typeof data.has_more) return validate496.errors = [ {
+      if (valid2 && void 0 !== data.has_more && "boolean" != typeof data.has_more) return validate502.errors = [ {
         instancePath: instancePath + "/has_more",
         schemaPath: "#/properties/has_more/type",
         keyword: "type",
@@ -79990,10 +81138,10 @@ function validate496(data, {instancePath: instancePath = "", parentData: parentD
       } ], !1;
     }
   }
-  return validate496.errors = vErrors, 0 === errors;
+  return validate502.errors = vErrors, 0 === errors;
 }
 
-validate496.evaluated = {
+validate502.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
@@ -81361,12 +82509,12 @@ validate266.evaluated = {
   dynamicItems: !1
 };
 
-var __contract_ObservationTransform = validate480;
+var __contract_ObservationTransform = validate486;
 
-function validate480(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let evaluated0 = validate480.evaluated;
+function validate486(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate486.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
-  !data || "object" != typeof data || Array.isArray(data)) return validate480.errors = [ {
+  !data || "object" != typeof data || Array.isArray(data)) return validate486.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/type",
     keyword: "type",
@@ -81374,7 +82522,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
       type: "object"
     }
   } ], !1;
-  if (void 0 === data.mode) return validate480.errors = [ {
+  if (void 0 === data.mode) return validate486.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -81382,7 +82530,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "mode"
     }
   } ], !1;
-  if (void 0 === data.source_width) return validate480.errors = [ {
+  if (void 0 === data.source_width) return validate486.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -81390,7 +82538,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "source_width"
     }
   } ], !1;
-  if (void 0 === data.source_height) return validate480.errors = [ {
+  if (void 0 === data.source_height) return validate486.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -81398,7 +82546,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "source_height"
     }
   } ], !1;
-  if (void 0 === data.inference_width) return validate480.errors = [ {
+  if (void 0 === data.inference_width) return validate486.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -81406,7 +82554,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "inference_width"
     }
   } ], !1;
-  if (void 0 === data.inference_height) return validate480.errors = [ {
+  if (void 0 === data.inference_height) return validate486.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -81414,7 +82562,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "inference_height"
     }
   } ], !1;
-  if (void 0 === data.scale_x) return validate480.errors = [ {
+  if (void 0 === data.scale_x) return validate486.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -81422,7 +82570,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "scale_x"
     }
   } ], !1;
-  if (void 0 === data.scale_y) return validate480.errors = [ {
+  if (void 0 === data.scale_y) return validate486.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -81430,7 +82578,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "scale_y"
     }
   } ], !1;
-  if (void 0 === data.pad_x) return validate480.errors = [ {
+  if (void 0 === data.pad_x) return validate486.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -81438,7 +82586,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "pad_x"
     }
   } ], !1;
-  if (void 0 === data.pad_y) return validate480.errors = [ {
+  if (void 0 === data.pad_y) return validate486.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -81448,7 +82596,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   if (void 0 !== data.mode) {
     let data0 = data.mode, _errs2 = 0;
-    if ("string" != typeof data0) return validate480.errors = [ {
+    if ("string" != typeof data0) return validate486.errors = [ {
       instancePath: instancePath + "/mode",
       schemaPath: "#/properties/mode/type",
       keyword: "type",
@@ -81456,12 +82604,12 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
         type: "string"
       }
     } ], !1;
-    if ("none" !== data0 && "resize" !== data0 && "letterbox" !== data0) return validate480.errors = [ {
+    if ("none" !== data0 && "resize" !== data0 && "letterbox" !== data0) return validate486.errors = [ {
       instancePath: instancePath + "/mode",
       schemaPath: "#/properties/mode/enum",
       keyword: "enum",
       params: {
-        allowedValues: schema578.properties.mode.enum
+        allowedValues: schema585.properties.mode.enum
       }
     } ], !1;
     var valid0 = 0 === _errs2;
@@ -81469,7 +82617,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
   if (valid0) {
     if (void 0 !== data.source_width) {
       let data1 = data.source_width, _errs4 = 0;
-      if ("number" != typeof data1 || data1 % 1 || isNaN(data1) || !isFinite(data1)) return validate480.errors = [ {
+      if ("number" != typeof data1 || data1 % 1 || isNaN(data1) || !isFinite(data1)) return validate486.errors = [ {
         instancePath: instancePath + "/source_width",
         schemaPath: "#/properties/source_width/type",
         keyword: "type",
@@ -81477,7 +82625,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
           type: "integer"
         }
       } ], !1;
-      if (0 === _errs4 && "number" == typeof data1 && isFinite(data1) && (data1 < 1 || isNaN(data1))) return validate480.errors = [ {
+      if (0 === _errs4 && "number" == typeof data1 && isFinite(data1) && (data1 < 1 || isNaN(data1))) return validate486.errors = [ {
         instancePath: instancePath + "/source_width",
         schemaPath: "#/properties/source_width/minimum",
         keyword: "minimum",
@@ -81491,7 +82639,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
     if (valid1) {
       if (void 0 !== data.source_height) {
         let data2 = data.source_height, _errs6 = 0;
-        if ("number" != typeof data2 || data2 % 1 || isNaN(data2) || !isFinite(data2)) return validate480.errors = [ {
+        if ("number" != typeof data2 || data2 % 1 || isNaN(data2) || !isFinite(data2)) return validate486.errors = [ {
           instancePath: instancePath + "/source_height",
           schemaPath: "#/properties/source_height/type",
           keyword: "type",
@@ -81499,7 +82647,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
             type: "integer"
           }
         } ], !1;
-        if (0 === _errs6 && "number" == typeof data2 && isFinite(data2) && (data2 < 1 || isNaN(data2))) return validate480.errors = [ {
+        if (0 === _errs6 && "number" == typeof data2 && isFinite(data2) && (data2 < 1 || isNaN(data2))) return validate486.errors = [ {
           instancePath: instancePath + "/source_height",
           schemaPath: "#/properties/source_height/minimum",
           keyword: "minimum",
@@ -81513,7 +82661,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
       if (valid2) {
         if (void 0 !== data.inference_width) {
           let data3 = data.inference_width, _errs8 = 0;
-          if ("number" != typeof data3 || data3 % 1 || isNaN(data3) || !isFinite(data3)) return validate480.errors = [ {
+          if ("number" != typeof data3 || data3 % 1 || isNaN(data3) || !isFinite(data3)) return validate486.errors = [ {
             instancePath: instancePath + "/inference_width",
             schemaPath: "#/properties/inference_width/type",
             keyword: "type",
@@ -81521,7 +82669,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
               type: "integer"
             }
           } ], !1;
-          if (0 === _errs8 && "number" == typeof data3 && isFinite(data3) && (data3 < 1 || isNaN(data3))) return validate480.errors = [ {
+          if (0 === _errs8 && "number" == typeof data3 && isFinite(data3) && (data3 < 1 || isNaN(data3))) return validate486.errors = [ {
             instancePath: instancePath + "/inference_width",
             schemaPath: "#/properties/inference_width/minimum",
             keyword: "minimum",
@@ -81535,7 +82683,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
         if (valid3) {
           if (void 0 !== data.inference_height) {
             let data4 = data.inference_height, _errs10 = 0;
-            if ("number" != typeof data4 || data4 % 1 || isNaN(data4) || !isFinite(data4)) return validate480.errors = [ {
+            if ("number" != typeof data4 || data4 % 1 || isNaN(data4) || !isFinite(data4)) return validate486.errors = [ {
               instancePath: instancePath + "/inference_height",
               schemaPath: "#/properties/inference_height/type",
               keyword: "type",
@@ -81543,7 +82691,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
                 type: "integer"
               }
             } ], !1;
-            if (0 === _errs10 && "number" == typeof data4 && isFinite(data4) && (data4 < 1 || isNaN(data4))) return validate480.errors = [ {
+            if (0 === _errs10 && "number" == typeof data4 && isFinite(data4) && (data4 < 1 || isNaN(data4))) return validate486.errors = [ {
               instancePath: instancePath + "/inference_height",
               schemaPath: "#/properties/inference_height/minimum",
               keyword: "minimum",
@@ -81558,7 +82706,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
             if (void 0 !== data.scale_x) {
               let data5 = data.scale_x, _errs12 = 0;
               if (0 === _errs12) {
-                if ("number" != typeof data5 || !isFinite(data5)) return validate480.errors = [ {
+                if ("number" != typeof data5 || !isFinite(data5)) return validate486.errors = [ {
                   instancePath: instancePath + "/scale_x",
                   schemaPath: "#/properties/scale_x/type",
                   keyword: "type",
@@ -81566,7 +82714,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
                     type: "number"
                   }
                 } ], !1;
-                if (data5 <= 0 || isNaN(data5)) return validate480.errors = [ {
+                if (data5 <= 0 || isNaN(data5)) return validate486.errors = [ {
                   instancePath: instancePath + "/scale_x",
                   schemaPath: "#/properties/scale_x/exclusiveMinimum",
                   keyword: "exclusiveMinimum",
@@ -81582,7 +82730,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
               if (void 0 !== data.scale_y) {
                 let data6 = data.scale_y, _errs14 = 0;
                 if (0 === _errs14) {
-                  if ("number" != typeof data6 || !isFinite(data6)) return validate480.errors = [ {
+                  if ("number" != typeof data6 || !isFinite(data6)) return validate486.errors = [ {
                     instancePath: instancePath + "/scale_y",
                     schemaPath: "#/properties/scale_y/type",
                     keyword: "type",
@@ -81590,7 +82738,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
                       type: "number"
                     }
                   } ], !1;
-                  if (data6 <= 0 || isNaN(data6)) return validate480.errors = [ {
+                  if (data6 <= 0 || isNaN(data6)) return validate486.errors = [ {
                     instancePath: instancePath + "/scale_y",
                     schemaPath: "#/properties/scale_y/exclusiveMinimum",
                     keyword: "exclusiveMinimum",
@@ -81606,7 +82754,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
                 if (void 0 !== data.pad_x) {
                   let data7 = data.pad_x, _errs16 = 0;
                   if (0 === _errs16) {
-                    if ("number" != typeof data7 || !isFinite(data7)) return validate480.errors = [ {
+                    if ("number" != typeof data7 || !isFinite(data7)) return validate486.errors = [ {
                       instancePath: instancePath + "/pad_x",
                       schemaPath: "#/properties/pad_x/type",
                       keyword: "type",
@@ -81614,7 +82762,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
                         type: "number"
                       }
                     } ], !1;
-                    if (data7 < 0 || isNaN(data7)) return validate480.errors = [ {
+                    if (data7 < 0 || isNaN(data7)) return validate486.errors = [ {
                       instancePath: instancePath + "/pad_x",
                       schemaPath: "#/properties/pad_x/minimum",
                       keyword: "minimum",
@@ -81628,7 +82776,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
                 } else valid7 = !0;
                 if (valid7 && void 0 !== data.pad_y) {
                   let data8 = data.pad_y;
-                  if ("number" != typeof data8 || !isFinite(data8)) return validate480.errors = [ {
+                  if ("number" != typeof data8 || !isFinite(data8)) return validate486.errors = [ {
                     instancePath: instancePath + "/pad_y",
                     schemaPath: "#/properties/pad_y/type",
                     keyword: "type",
@@ -81636,7 +82784,7 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
                       type: "number"
                     }
                   } ], !1;
-                  if (data8 < 0 || isNaN(data8)) return validate480.errors = [ {
+                  if (data8 < 0 || isNaN(data8)) return validate486.errors = [ {
                     instancePath: instancePath + "/pad_y",
                     schemaPath: "#/properties/pad_y/minimum",
                     keyword: "minimum",
@@ -81653,10 +82801,10 @@ function validate480(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate480.errors = [], !0;
+  return validate486.errors = [], !0;
 }
 
-validate480.evaluated = {
+validate486.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
@@ -110569,7 +111717,7 @@ validate457.evaluated = {
   dynamicItems: !1
 };
 
-var __contract_StreamDetectionEngine = validate471, schema567 = {
+var __contract_StreamDetectionEngine = validate477, schema574 = {
   type: "object",
   properties: {
     key: {
@@ -110617,10 +111765,10 @@ var __contract_StreamDetectionEngine = validate471, schema567 = {
   additionalProperties: !0
 }, pattern201 = new RegExp("^[a-z0-9_-]+$", "u");
 
-function validate471(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let evaluated0 = validate471.evaluated;
+function validate477(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate477.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
-  !data || "object" != typeof data || Array.isArray(data)) return validate471.errors = [ {
+  !data || "object" != typeof data || Array.isArray(data)) return validate477.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/type",
     keyword: "type",
@@ -110628,7 +111776,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
       type: "object"
     }
   } ], !1;
-  if (void 0 === data.key) return validate471.errors = [ {
+  if (void 0 === data.key) return validate477.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -110636,7 +111784,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "key"
     }
   } ], !1;
-  if (void 0 === data.type) return validate471.errors = [ {
+  if (void 0 === data.type) return validate477.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -110644,7 +111792,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "type"
     }
   } ], !1;
-  if (void 0 === data.model_path) return validate471.errors = [ {
+  if (void 0 === data.model_path) return validate477.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -110652,7 +111800,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "model_path"
     }
   } ], !1;
-  if (void 0 === data.enabled) return validate471.errors = [ {
+  if (void 0 === data.enabled) return validate477.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -110660,7 +111808,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "enabled"
     }
   } ], !1;
-  if (void 0 === data.threshold) return validate471.errors = [ {
+  if (void 0 === data.threshold) return validate477.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -110668,7 +111816,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "threshold"
     }
   } ], !1;
-  if (void 0 === data.interval_seconds) return validate471.errors = [ {
+  if (void 0 === data.interval_seconds) return validate477.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -110676,7 +111824,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "interval_seconds"
     }
   } ], !1;
-  if (void 0 === data.sort_order) return validate471.errors = [ {
+  if (void 0 === data.sort_order) return validate477.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -110684,7 +111832,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "sort_order"
     }
   } ], !1;
-  if (void 0 === data.config) return validate471.errors = [ {
+  if (void 0 === data.config) return validate477.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -110692,7 +111840,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "config"
     }
   } ], !1;
-  if (void 0 === data.managed_by_legacy_stream_fields) return validate471.errors = [ {
+  if (void 0 === data.managed_by_legacy_stream_fields) return validate477.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -110703,7 +111851,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
   if (void 0 !== data.key) {
     let data0 = data.key, _errs2 = 0;
     if (0 === _errs2) {
-      if ("string" != typeof data0) return validate471.errors = [ {
+      if ("string" != typeof data0) return validate477.errors = [ {
         instancePath: instancePath + "/key",
         schemaPath: "#/properties/key/type",
         keyword: "type",
@@ -110711,7 +111859,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
           type: "string"
         }
       } ], !1;
-      if (func1(data0) > 63) return validate471.errors = [ {
+      if (func1(data0) > 63) return validate477.errors = [ {
         instancePath: instancePath + "/key",
         schemaPath: "#/properties/key/maxLength",
         keyword: "maxLength",
@@ -110719,7 +111867,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
           limit: 63
         }
       } ], !1;
-      if (func1(data0) < 1) return validate471.errors = [ {
+      if (func1(data0) < 1) return validate477.errors = [ {
         instancePath: instancePath + "/key",
         schemaPath: "#/properties/key/minLength",
         keyword: "minLength",
@@ -110727,7 +111875,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
           limit: 1
         }
       } ], !1;
-      if (!pattern201.test(data0)) return validate471.errors = [ {
+      if (!pattern201.test(data0)) return validate477.errors = [ {
         instancePath: instancePath + "/key",
         schemaPath: "#/properties/key/pattern",
         keyword: "pattern",
@@ -110741,7 +111889,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
   if (valid0) {
     if (void 0 !== data.type) {
       let data1 = data.type, _errs4 = 0;
-      if ("string" != typeof data1) return validate471.errors = [ {
+      if ("string" != typeof data1) return validate477.errors = [ {
         instancePath: instancePath + "/type",
         schemaPath: "#/properties/type/type",
         keyword: "type",
@@ -110749,12 +111897,12 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
           type: "string"
         }
       } ], !1;
-      if ("object" !== data1 && "motion" !== data1 && "onvif" !== data1 && "api" !== data1 && "external" !== data1) return validate471.errors = [ {
+      if ("object" !== data1 && "motion" !== data1 && "onvif" !== data1 && "api" !== data1 && "external" !== data1) return validate477.errors = [ {
         instancePath: instancePath + "/type",
         schemaPath: "#/properties/type/enum",
         keyword: "enum",
         params: {
-          allowedValues: schema567.properties.type.enum
+          allowedValues: schema574.properties.type.enum
         }
       } ], !1;
       var valid1 = 0 === _errs4;
@@ -110763,7 +111911,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
       if (void 0 !== data.model_path) {
         let data2 = data.model_path, _errs6 = 0;
         if (0 === _errs6) {
-          if ("string" != typeof data2) return validate471.errors = [ {
+          if ("string" != typeof data2) return validate477.errors = [ {
             instancePath: instancePath + "/model_path",
             schemaPath: "#/properties/model_path/type",
             keyword: "type",
@@ -110771,7 +111919,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
               type: "string"
             }
           } ], !1;
-          if (func1(data2) > 511) return validate471.errors = [ {
+          if (func1(data2) > 511) return validate477.errors = [ {
             instancePath: instancePath + "/model_path",
             schemaPath: "#/properties/model_path/maxLength",
             keyword: "maxLength",
@@ -110785,7 +111933,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
       if (valid2) {
         if (void 0 !== data.enabled) {
           let _errs8 = 0;
-          if ("boolean" != typeof data.enabled) return validate471.errors = [ {
+          if ("boolean" != typeof data.enabled) return validate477.errors = [ {
             instancePath: instancePath + "/enabled",
             schemaPath: "#/properties/enabled/type",
             keyword: "type",
@@ -110799,7 +111947,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
           if (void 0 !== data.threshold) {
             let data4 = data.threshold, _errs10 = 0;
             if (0 === _errs10) {
-              if ("number" != typeof data4 || !isFinite(data4)) return validate471.errors = [ {
+              if ("number" != typeof data4 || !isFinite(data4)) return validate477.errors = [ {
                 instancePath: instancePath + "/threshold",
                 schemaPath: "#/properties/threshold/type",
                 keyword: "type",
@@ -110807,7 +111955,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
                   type: "number"
                 }
               } ], !1;
-              if (data4 > 1 || isNaN(data4)) return validate471.errors = [ {
+              if (data4 > 1 || isNaN(data4)) return validate477.errors = [ {
                 instancePath: instancePath + "/threshold",
                 schemaPath: "#/properties/threshold/maximum",
                 keyword: "maximum",
@@ -110816,7 +111964,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
                   limit: 1
                 }
               } ], !1;
-              if (data4 < 0 || isNaN(data4)) return validate471.errors = [ {
+              if (data4 < 0 || isNaN(data4)) return validate477.errors = [ {
                 instancePath: instancePath + "/threshold",
                 schemaPath: "#/properties/threshold/minimum",
                 keyword: "minimum",
@@ -110831,7 +111979,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
           if (valid4) {
             if (void 0 !== data.interval_seconds) {
               let data5 = data.interval_seconds, _errs12 = 0;
-              if ("number" != typeof data5 || data5 % 1 || isNaN(data5) || !isFinite(data5)) return validate471.errors = [ {
+              if ("number" != typeof data5 || data5 % 1 || isNaN(data5) || !isFinite(data5)) return validate477.errors = [ {
                 instancePath: instancePath + "/interval_seconds",
                 schemaPath: "#/properties/interval_seconds/type",
                 keyword: "type",
@@ -110840,7 +111988,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
                 }
               } ], !1;
               if (0 === _errs12 && "number" == typeof data5 && isFinite(data5)) {
-                if (data5 > 86400 || isNaN(data5)) return validate471.errors = [ {
+                if (data5 > 86400 || isNaN(data5)) return validate477.errors = [ {
                   instancePath: instancePath + "/interval_seconds",
                   schemaPath: "#/properties/interval_seconds/maximum",
                   keyword: "maximum",
@@ -110849,7 +111997,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
                     limit: 86400
                   }
                 } ], !1;
-                if (data5 < 1 || isNaN(data5)) return validate471.errors = [ {
+                if (data5 < 1 || isNaN(data5)) return validate477.errors = [ {
                   instancePath: instancePath + "/interval_seconds",
                   schemaPath: "#/properties/interval_seconds/minimum",
                   keyword: "minimum",
@@ -110864,7 +112012,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
             if (valid5) {
               if (void 0 !== data.sort_order) {
                 let data6 = data.sort_order, _errs14 = 0;
-                if ("number" != typeof data6 || data6 % 1 || isNaN(data6) || !isFinite(data6)) return validate471.errors = [ {
+                if ("number" != typeof data6 || data6 % 1 || isNaN(data6) || !isFinite(data6)) return validate477.errors = [ {
                   instancePath: instancePath + "/sort_order",
                   schemaPath: "#/properties/sort_order/type",
                   keyword: "type",
@@ -110873,7 +112021,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
                   }
                 } ], !1;
                 if (0 === _errs14 && "number" == typeof data6 && isFinite(data6)) {
-                  if (data6 > 2147483647 || isNaN(data6)) return validate471.errors = [ {
+                  if (data6 > 2147483647 || isNaN(data6)) return validate477.errors = [ {
                     instancePath: instancePath + "/sort_order",
                     schemaPath: "#/properties/sort_order/maximum",
                     keyword: "maximum",
@@ -110882,7 +112030,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
                       limit: 2147483647
                     }
                   } ], !1;
-                  if (data6 < -2147483648 || isNaN(data6)) return validate471.errors = [ {
+                  if (data6 < -2147483648 || isNaN(data6)) return validate477.errors = [ {
                     instancePath: instancePath + "/sort_order",
                     schemaPath: "#/properties/sort_order/minimum",
                     keyword: "minimum",
@@ -110897,7 +112045,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
               if (valid6) {
                 if (void 0 !== data.config) {
                   let data7 = data.config, _errs16 = 0;
-                  if (0 === _errs16 && (!data7 || "object" != typeof data7 || Array.isArray(data7))) return validate471.errors = [ {
+                  if (0 === _errs16 && (!data7 || "object" != typeof data7 || Array.isArray(data7))) return validate477.errors = [ {
                     instancePath: instancePath + "/config",
                     schemaPath: "#/properties/config/type",
                     keyword: "type",
@@ -110907,7 +112055,7 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
                   } ], !1;
                   var valid7 = 0 === _errs16;
                 } else valid7 = !0;
-                if (valid7 && void 0 !== data.managed_by_legacy_stream_fields && "boolean" != typeof data.managed_by_legacy_stream_fields) return validate471.errors = [ {
+                if (valid7 && void 0 !== data.managed_by_legacy_stream_fields && "boolean" != typeof data.managed_by_legacy_stream_fields) return validate477.errors = [ {
                   instancePath: instancePath + "/managed_by_legacy_stream_fields",
                   schemaPath: "#/properties/managed_by_legacy_stream_fields/type",
                   keyword: "type",
@@ -110922,16 +112070,16 @@ function validate471(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate471.errors = [], !0;
+  return validate477.errors = [], !0;
 }
 
-validate471.evaluated = {
+validate477.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
 };
 
-var __contract_StreamDetectionEngineWrite = validate470, schema566 = {
+var __contract_StreamDetectionEngineWrite = validate476, schema573 = {
   type: "object",
   properties: {
     key: {
@@ -110976,10 +112124,10 @@ var __contract_StreamDetectionEngineWrite = validate470, schema566 = {
   additionalProperties: !0
 };
 
-function validate470(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let evaluated0 = validate470.evaluated;
+function validate476(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate476.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
-  !data || "object" != typeof data || Array.isArray(data)) return validate470.errors = [ {
+  !data || "object" != typeof data || Array.isArray(data)) return validate476.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/type",
     keyword: "type",
@@ -110987,7 +112135,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
       type: "object"
     }
   } ], !1;
-  if (void 0 === data.key) return validate470.errors = [ {
+  if (void 0 === data.key) return validate476.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -110995,7 +112143,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "key"
     }
   } ], !1;
-  if (void 0 === data.type) return validate470.errors = [ {
+  if (void 0 === data.type) return validate476.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -111003,7 +112151,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "type"
     }
   } ], !1;
-  if (void 0 === data.threshold) return validate470.errors = [ {
+  if (void 0 === data.threshold) return validate476.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -111011,7 +112159,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "threshold"
     }
   } ], !1;
-  if (void 0 === data.interval_seconds) return validate470.errors = [ {
+  if (void 0 === data.interval_seconds) return validate476.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -111022,7 +112170,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
   if (void 0 !== data.key) {
     let data0 = data.key, _errs2 = 0;
     if (0 === _errs2) {
-      if ("string" != typeof data0) return validate470.errors = [ {
+      if ("string" != typeof data0) return validate476.errors = [ {
         instancePath: instancePath + "/key",
         schemaPath: "#/properties/key/type",
         keyword: "type",
@@ -111030,7 +112178,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
           type: "string"
         }
       } ], !1;
-      if (func1(data0) > 63) return validate470.errors = [ {
+      if (func1(data0) > 63) return validate476.errors = [ {
         instancePath: instancePath + "/key",
         schemaPath: "#/properties/key/maxLength",
         keyword: "maxLength",
@@ -111038,7 +112186,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
           limit: 63
         }
       } ], !1;
-      if (func1(data0) < 1) return validate470.errors = [ {
+      if (func1(data0) < 1) return validate476.errors = [ {
         instancePath: instancePath + "/key",
         schemaPath: "#/properties/key/minLength",
         keyword: "minLength",
@@ -111046,7 +112194,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
           limit: 1
         }
       } ], !1;
-      if (!pattern201.test(data0)) return validate470.errors = [ {
+      if (!pattern201.test(data0)) return validate476.errors = [ {
         instancePath: instancePath + "/key",
         schemaPath: "#/properties/key/pattern",
         keyword: "pattern",
@@ -111060,7 +112208,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
   if (valid0) {
     if (void 0 !== data.type) {
       let data1 = data.type, _errs4 = 0;
-      if ("string" != typeof data1) return validate470.errors = [ {
+      if ("string" != typeof data1) return validate476.errors = [ {
         instancePath: instancePath + "/type",
         schemaPath: "#/properties/type/type",
         keyword: "type",
@@ -111068,12 +112216,12 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
           type: "string"
         }
       } ], !1;
-      if ("object" !== data1 && "motion" !== data1 && "onvif" !== data1 && "api" !== data1 && "external" !== data1) return validate470.errors = [ {
+      if ("object" !== data1 && "motion" !== data1 && "onvif" !== data1 && "api" !== data1 && "external" !== data1) return validate476.errors = [ {
         instancePath: instancePath + "/type",
         schemaPath: "#/properties/type/enum",
         keyword: "enum",
         params: {
-          allowedValues: schema566.properties.type.enum
+          allowedValues: schema573.properties.type.enum
         }
       } ], !1;
       var valid1 = 0 === _errs4;
@@ -111082,7 +112230,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
       if (void 0 !== data.model_path) {
         let data2 = data.model_path, _errs6 = 0;
         if (0 === _errs6) {
-          if ("string" != typeof data2) return validate470.errors = [ {
+          if ("string" != typeof data2) return validate476.errors = [ {
             instancePath: instancePath + "/model_path",
             schemaPath: "#/properties/model_path/type",
             keyword: "type",
@@ -111090,7 +112238,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
               type: "string"
             }
           } ], !1;
-          if (func1(data2) > 511) return validate470.errors = [ {
+          if (func1(data2) > 511) return validate476.errors = [ {
             instancePath: instancePath + "/model_path",
             schemaPath: "#/properties/model_path/maxLength",
             keyword: "maxLength",
@@ -111104,7 +112252,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
       if (valid2) {
         if (void 0 !== data.enabled) {
           let _errs8 = 0;
-          if ("boolean" != typeof data.enabled) return validate470.errors = [ {
+          if ("boolean" != typeof data.enabled) return validate476.errors = [ {
             instancePath: instancePath + "/enabled",
             schemaPath: "#/properties/enabled/type",
             keyword: "type",
@@ -111118,7 +112266,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
           if (void 0 !== data.threshold) {
             let data4 = data.threshold, _errs10 = 0;
             if (0 === _errs10) {
-              if ("number" != typeof data4 || !isFinite(data4)) return validate470.errors = [ {
+              if ("number" != typeof data4 || !isFinite(data4)) return validate476.errors = [ {
                 instancePath: instancePath + "/threshold",
                 schemaPath: "#/properties/threshold/type",
                 keyword: "type",
@@ -111126,7 +112274,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
                   type: "number"
                 }
               } ], !1;
-              if (data4 > 1 || isNaN(data4)) return validate470.errors = [ {
+              if (data4 > 1 || isNaN(data4)) return validate476.errors = [ {
                 instancePath: instancePath + "/threshold",
                 schemaPath: "#/properties/threshold/maximum",
                 keyword: "maximum",
@@ -111135,7 +112283,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
                   limit: 1
                 }
               } ], !1;
-              if (data4 < 0 || isNaN(data4)) return validate470.errors = [ {
+              if (data4 < 0 || isNaN(data4)) return validate476.errors = [ {
                 instancePath: instancePath + "/threshold",
                 schemaPath: "#/properties/threshold/minimum",
                 keyword: "minimum",
@@ -111150,7 +112298,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
           if (valid4) {
             if (void 0 !== data.interval_seconds) {
               let data5 = data.interval_seconds, _errs12 = 0;
-              if ("number" != typeof data5 || data5 % 1 || isNaN(data5) || !isFinite(data5)) return validate470.errors = [ {
+              if ("number" != typeof data5 || data5 % 1 || isNaN(data5) || !isFinite(data5)) return validate476.errors = [ {
                 instancePath: instancePath + "/interval_seconds",
                 schemaPath: "#/properties/interval_seconds/type",
                 keyword: "type",
@@ -111159,7 +112307,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
                 }
               } ], !1;
               if (0 === _errs12 && "number" == typeof data5 && isFinite(data5)) {
-                if (data5 > 86400 || isNaN(data5)) return validate470.errors = [ {
+                if (data5 > 86400 || isNaN(data5)) return validate476.errors = [ {
                   instancePath: instancePath + "/interval_seconds",
                   schemaPath: "#/properties/interval_seconds/maximum",
                   keyword: "maximum",
@@ -111168,7 +112316,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
                     limit: 86400
                   }
                 } ], !1;
-                if (data5 < 1 || isNaN(data5)) return validate470.errors = [ {
+                if (data5 < 1 || isNaN(data5)) return validate476.errors = [ {
                   instancePath: instancePath + "/interval_seconds",
                   schemaPath: "#/properties/interval_seconds/minimum",
                   keyword: "minimum",
@@ -111183,7 +112331,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
             if (valid5) {
               if (void 0 !== data.sort_order) {
                 let data6 = data.sort_order, _errs14 = 0;
-                if ("number" != typeof data6 || data6 % 1 || isNaN(data6) || !isFinite(data6)) return validate470.errors = [ {
+                if ("number" != typeof data6 || data6 % 1 || isNaN(data6) || !isFinite(data6)) return validate476.errors = [ {
                   instancePath: instancePath + "/sort_order",
                   schemaPath: "#/properties/sort_order/type",
                   keyword: "type",
@@ -111192,7 +112340,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
                   }
                 } ], !1;
                 if (0 === _errs14 && "number" == typeof data6 && isFinite(data6)) {
-                  if (data6 > 2147483647 || isNaN(data6)) return validate470.errors = [ {
+                  if (data6 > 2147483647 || isNaN(data6)) return validate476.errors = [ {
                     instancePath: instancePath + "/sort_order",
                     schemaPath: "#/properties/sort_order/maximum",
                     keyword: "maximum",
@@ -111201,7 +112349,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
                       limit: 2147483647
                     }
                   } ], !1;
-                  if (data6 < -2147483648 || isNaN(data6)) return validate470.errors = [ {
+                  if (data6 < -2147483648 || isNaN(data6)) return validate476.errors = [ {
                     instancePath: instancePath + "/sort_order",
                     schemaPath: "#/properties/sort_order/minimum",
                     keyword: "minimum",
@@ -111215,7 +112363,7 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
               } else valid6 = !0;
               if (valid6 && void 0 !== data.config) {
                 let data7 = data.config;
-                if (!data7 || "object" != typeof data7 || Array.isArray(data7)) return validate470.errors = [ {
+                if (!data7 || "object" != typeof data7 || Array.isArray(data7)) return validate476.errors = [ {
                   instancePath: instancePath + "/config",
                   schemaPath: "#/properties/config/type",
                   keyword: "type",
@@ -111230,21 +112378,21 @@ function validate470(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate470.errors = [], !0;
+  return validate476.errors = [], !0;
 }
 
-validate470.evaluated = {
+validate476.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
 };
 
-var __contract_StreamDetectionEngines = validate473;
+var __contract_StreamDetectionEngines = validate479;
 
-function validate473(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let evaluated0 = validate473.evaluated;
+function validate479(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate479.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
-  !data || "object" != typeof data || Array.isArray(data)) return validate473.errors = [ {
+  !data || "object" != typeof data || Array.isArray(data)) return validate479.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/type",
     keyword: "type",
@@ -111252,7 +112400,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
       type: "object"
     }
   } ], !1;
-  if (void 0 === data.stream_name) return validate473.errors = [ {
+  if (void 0 === data.stream_name) return validate479.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -111260,7 +112408,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "stream_name"
     }
   } ], !1;
-  if (void 0 === data.engines) return validate473.errors = [ {
+  if (void 0 === data.engines) return validate479.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -111268,7 +112416,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "engines"
     }
   } ], !1;
-  if (void 0 === data.count) return validate473.errors = [ {
+  if (void 0 === data.count) return validate479.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -111276,7 +112424,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "count"
     }
   } ], !1;
-  if (void 0 === data.trigger_policy) return validate473.errors = [ {
+  if (void 0 === data.trigger_policy) return validate479.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -111284,7 +112432,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "trigger_policy"
     }
   } ], !1;
-  if (void 0 === data.restart_required) return validate473.errors = [ {
+  if (void 0 === data.restart_required) return validate479.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -111294,7 +112442,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   if (void 0 !== data.stream_name) {
     let _errs2 = 0;
-    if ("string" != typeof data.stream_name) return validate473.errors = [ {
+    if ("string" != typeof data.stream_name) return validate479.errors = [ {
       instancePath: instancePath + "/stream_name",
       schemaPath: "#/properties/stream_name/type",
       keyword: "type",
@@ -111308,7 +112456,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
     if (void 0 !== data.engines) {
       let data1 = data.engines, _errs4 = 0;
       if (0 === _errs4) {
-        if (!Array.isArray(data1)) return validate473.errors = [ {
+        if (!Array.isArray(data1)) return validate479.errors = [ {
           instancePath: instancePath + "/engines",
           schemaPath: "#/properties/engines/type",
           keyword: "type",
@@ -111320,7 +112468,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
           let len0 = data1.length;
           for (let i0 = 0; i0 < len0; i0++) {
             let data2 = data1[i0], _errs6 = 0;
-            if (!data2 || "object" != typeof data2 || Array.isArray(data2)) return validate473.errors = [ {
+            if (!data2 || "object" != typeof data2 || Array.isArray(data2)) return validate479.errors = [ {
               instancePath: instancePath + "/engines/" + i0,
               schemaPath: "#/$defs/StreamDetectionEngine/type",
               keyword: "type",
@@ -111328,7 +112476,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                 type: "object"
               }
             } ], !1;
-            if (void 0 === data2.key) return validate473.errors = [ {
+            if (void 0 === data2.key) return validate479.errors = [ {
               instancePath: instancePath + "/engines/" + i0,
               schemaPath: "#/$defs/StreamDetectionEngine/required",
               keyword: "required",
@@ -111336,7 +112484,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                 missingProperty: "key"
               }
             } ], !1;
-            if (void 0 === data2.type) return validate473.errors = [ {
+            if (void 0 === data2.type) return validate479.errors = [ {
               instancePath: instancePath + "/engines/" + i0,
               schemaPath: "#/$defs/StreamDetectionEngine/required",
               keyword: "required",
@@ -111344,7 +112492,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                 missingProperty: "type"
               }
             } ], !1;
-            if (void 0 === data2.model_path) return validate473.errors = [ {
+            if (void 0 === data2.model_path) return validate479.errors = [ {
               instancePath: instancePath + "/engines/" + i0,
               schemaPath: "#/$defs/StreamDetectionEngine/required",
               keyword: "required",
@@ -111352,7 +112500,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                 missingProperty: "model_path"
               }
             } ], !1;
-            if (void 0 === data2.enabled) return validate473.errors = [ {
+            if (void 0 === data2.enabled) return validate479.errors = [ {
               instancePath: instancePath + "/engines/" + i0,
               schemaPath: "#/$defs/StreamDetectionEngine/required",
               keyword: "required",
@@ -111360,7 +112508,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                 missingProperty: "enabled"
               }
             } ], !1;
-            if (void 0 === data2.threshold) return validate473.errors = [ {
+            if (void 0 === data2.threshold) return validate479.errors = [ {
               instancePath: instancePath + "/engines/" + i0,
               schemaPath: "#/$defs/StreamDetectionEngine/required",
               keyword: "required",
@@ -111368,7 +112516,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                 missingProperty: "threshold"
               }
             } ], !1;
-            if (void 0 === data2.interval_seconds) return validate473.errors = [ {
+            if (void 0 === data2.interval_seconds) return validate479.errors = [ {
               instancePath: instancePath + "/engines/" + i0,
               schemaPath: "#/$defs/StreamDetectionEngine/required",
               keyword: "required",
@@ -111376,7 +112524,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                 missingProperty: "interval_seconds"
               }
             } ], !1;
-            if (void 0 === data2.sort_order) return validate473.errors = [ {
+            if (void 0 === data2.sort_order) return validate479.errors = [ {
               instancePath: instancePath + "/engines/" + i0,
               schemaPath: "#/$defs/StreamDetectionEngine/required",
               keyword: "required",
@@ -111384,7 +112532,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                 missingProperty: "sort_order"
               }
             } ], !1;
-            if (void 0 === data2.config) return validate473.errors = [ {
+            if (void 0 === data2.config) return validate479.errors = [ {
               instancePath: instancePath + "/engines/" + i0,
               schemaPath: "#/$defs/StreamDetectionEngine/required",
               keyword: "required",
@@ -111392,7 +112540,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                 missingProperty: "config"
               }
             } ], !1;
-            if (void 0 === data2.managed_by_legacy_stream_fields) return validate473.errors = [ {
+            if (void 0 === data2.managed_by_legacy_stream_fields) return validate479.errors = [ {
               instancePath: instancePath + "/engines/" + i0,
               schemaPath: "#/$defs/StreamDetectionEngine/required",
               keyword: "required",
@@ -111403,7 +112551,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
             if (void 0 !== data2.key) {
               let data3 = data2.key, _errs10 = 0;
               if (0 === _errs10) {
-                if ("string" != typeof data3) return validate473.errors = [ {
+                if ("string" != typeof data3) return validate479.errors = [ {
                   instancePath: instancePath + "/engines/" + i0 + "/key",
                   schemaPath: "#/$defs/StreamDetectionEngine/properties/key/type",
                   keyword: "type",
@@ -111411,7 +112559,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                     type: "string"
                   }
                 } ], !1;
-                if (func1(data3) > 63) return validate473.errors = [ {
+                if (func1(data3) > 63) return validate479.errors = [ {
                   instancePath: instancePath + "/engines/" + i0 + "/key",
                   schemaPath: "#/$defs/StreamDetectionEngine/properties/key/maxLength",
                   keyword: "maxLength",
@@ -111419,7 +112567,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                     limit: 63
                   }
                 } ], !1;
-                if (func1(data3) < 1) return validate473.errors = [ {
+                if (func1(data3) < 1) return validate479.errors = [ {
                   instancePath: instancePath + "/engines/" + i0 + "/key",
                   schemaPath: "#/$defs/StreamDetectionEngine/properties/key/minLength",
                   keyword: "minLength",
@@ -111427,7 +112575,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                     limit: 1
                   }
                 } ], !1;
-                if (!pattern201.test(data3)) return validate473.errors = [ {
+                if (!pattern201.test(data3)) return validate479.errors = [ {
                   instancePath: instancePath + "/engines/" + i0 + "/key",
                   schemaPath: "#/$defs/StreamDetectionEngine/properties/key/pattern",
                   keyword: "pattern",
@@ -111441,7 +112589,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
             if (valid4) {
               if (void 0 !== data2.type) {
                 let data4 = data2.type, _errs12 = 0;
-                if ("string" != typeof data4) return validate473.errors = [ {
+                if ("string" != typeof data4) return validate479.errors = [ {
                   instancePath: instancePath + "/engines/" + i0 + "/type",
                   schemaPath: "#/$defs/StreamDetectionEngine/properties/type/type",
                   keyword: "type",
@@ -111449,12 +112597,12 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                     type: "string"
                   }
                 } ], !1;
-                if ("object" !== data4 && "motion" !== data4 && "onvif" !== data4 && "api" !== data4 && "external" !== data4) return validate473.errors = [ {
+                if ("object" !== data4 && "motion" !== data4 && "onvif" !== data4 && "api" !== data4 && "external" !== data4) return validate479.errors = [ {
                   instancePath: instancePath + "/engines/" + i0 + "/type",
                   schemaPath: "#/$defs/StreamDetectionEngine/properties/type/enum",
                   keyword: "enum",
                   params: {
-                    allowedValues: schema567.properties.type.enum
+                    allowedValues: schema574.properties.type.enum
                   }
                 } ], !1;
                 var valid5 = 0 === _errs12;
@@ -111463,7 +112611,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                 if (void 0 !== data2.model_path) {
                   let data5 = data2.model_path, _errs14 = 0;
                   if (0 === _errs14) {
-                    if ("string" != typeof data5) return validate473.errors = [ {
+                    if ("string" != typeof data5) return validate479.errors = [ {
                       instancePath: instancePath + "/engines/" + i0 + "/model_path",
                       schemaPath: "#/$defs/StreamDetectionEngine/properties/model_path/type",
                       keyword: "type",
@@ -111471,7 +112619,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                         type: "string"
                       }
                     } ], !1;
-                    if (func1(data5) > 511) return validate473.errors = [ {
+                    if (func1(data5) > 511) return validate479.errors = [ {
                       instancePath: instancePath + "/engines/" + i0 + "/model_path",
                       schemaPath: "#/$defs/StreamDetectionEngine/properties/model_path/maxLength",
                       keyword: "maxLength",
@@ -111485,7 +112633,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                 if (valid6) {
                   if (void 0 !== data2.enabled) {
                     let _errs16 = 0;
-                    if ("boolean" != typeof data2.enabled) return validate473.errors = [ {
+                    if ("boolean" != typeof data2.enabled) return validate479.errors = [ {
                       instancePath: instancePath + "/engines/" + i0 + "/enabled",
                       schemaPath: "#/$defs/StreamDetectionEngine/properties/enabled/type",
                       keyword: "type",
@@ -111499,7 +112647,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                     if (void 0 !== data2.threshold) {
                       let data7 = data2.threshold, _errs18 = 0;
                       if (0 === _errs18) {
-                        if ("number" != typeof data7 || !isFinite(data7)) return validate473.errors = [ {
+                        if ("number" != typeof data7 || !isFinite(data7)) return validate479.errors = [ {
                           instancePath: instancePath + "/engines/" + i0 + "/threshold",
                           schemaPath: "#/$defs/StreamDetectionEngine/properties/threshold/type",
                           keyword: "type",
@@ -111507,7 +112655,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                             type: "number"
                           }
                         } ], !1;
-                        if (data7 > 1 || isNaN(data7)) return validate473.errors = [ {
+                        if (data7 > 1 || isNaN(data7)) return validate479.errors = [ {
                           instancePath: instancePath + "/engines/" + i0 + "/threshold",
                           schemaPath: "#/$defs/StreamDetectionEngine/properties/threshold/maximum",
                           keyword: "maximum",
@@ -111516,7 +112664,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                             limit: 1
                           }
                         } ], !1;
-                        if (data7 < 0 || isNaN(data7)) return validate473.errors = [ {
+                        if (data7 < 0 || isNaN(data7)) return validate479.errors = [ {
                           instancePath: instancePath + "/engines/" + i0 + "/threshold",
                           schemaPath: "#/$defs/StreamDetectionEngine/properties/threshold/minimum",
                           keyword: "minimum",
@@ -111531,7 +112679,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                     if (valid8) {
                       if (void 0 !== data2.interval_seconds) {
                         let data8 = data2.interval_seconds, _errs20 = 0;
-                        if ("number" != typeof data8 || data8 % 1 || isNaN(data8) || !isFinite(data8)) return validate473.errors = [ {
+                        if ("number" != typeof data8 || data8 % 1 || isNaN(data8) || !isFinite(data8)) return validate479.errors = [ {
                           instancePath: instancePath + "/engines/" + i0 + "/interval_seconds",
                           schemaPath: "#/$defs/StreamDetectionEngine/properties/interval_seconds/type",
                           keyword: "type",
@@ -111540,7 +112688,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                           }
                         } ], !1;
                         if (0 === _errs20 && "number" == typeof data8 && isFinite(data8)) {
-                          if (data8 > 86400 || isNaN(data8)) return validate473.errors = [ {
+                          if (data8 > 86400 || isNaN(data8)) return validate479.errors = [ {
                             instancePath: instancePath + "/engines/" + i0 + "/interval_seconds",
                             schemaPath: "#/$defs/StreamDetectionEngine/properties/interval_seconds/maximum",
                             keyword: "maximum",
@@ -111549,7 +112697,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                               limit: 86400
                             }
                           } ], !1;
-                          if (data8 < 1 || isNaN(data8)) return validate473.errors = [ {
+                          if (data8 < 1 || isNaN(data8)) return validate479.errors = [ {
                             instancePath: instancePath + "/engines/" + i0 + "/interval_seconds",
                             schemaPath: "#/$defs/StreamDetectionEngine/properties/interval_seconds/minimum",
                             keyword: "minimum",
@@ -111564,7 +112712,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                       if (valid9) {
                         if (void 0 !== data2.sort_order) {
                           let data9 = data2.sort_order, _errs22 = 0;
-                          if ("number" != typeof data9 || data9 % 1 || isNaN(data9) || !isFinite(data9)) return validate473.errors = [ {
+                          if ("number" != typeof data9 || data9 % 1 || isNaN(data9) || !isFinite(data9)) return validate479.errors = [ {
                             instancePath: instancePath + "/engines/" + i0 + "/sort_order",
                             schemaPath: "#/$defs/StreamDetectionEngine/properties/sort_order/type",
                             keyword: "type",
@@ -111573,7 +112721,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                             }
                           } ], !1;
                           if (0 === _errs22 && "number" == typeof data9 && isFinite(data9)) {
-                            if (data9 > 2147483647 || isNaN(data9)) return validate473.errors = [ {
+                            if (data9 > 2147483647 || isNaN(data9)) return validate479.errors = [ {
                               instancePath: instancePath + "/engines/" + i0 + "/sort_order",
                               schemaPath: "#/$defs/StreamDetectionEngine/properties/sort_order/maximum",
                               keyword: "maximum",
@@ -111582,7 +112730,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                                 limit: 2147483647
                               }
                             } ], !1;
-                            if (data9 < -2147483648 || isNaN(data9)) return validate473.errors = [ {
+                            if (data9 < -2147483648 || isNaN(data9)) return validate479.errors = [ {
                               instancePath: instancePath + "/engines/" + i0 + "/sort_order",
                               schemaPath: "#/$defs/StreamDetectionEngine/properties/sort_order/minimum",
                               keyword: "minimum",
@@ -111597,7 +112745,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                         if (valid10) {
                           if (void 0 !== data2.config) {
                             let data10 = data2.config, _errs24 = 0;
-                            if (0 === _errs24 && (!data10 || "object" != typeof data10 || Array.isArray(data10))) return validate473.errors = [ {
+                            if (0 === _errs24 && (!data10 || "object" != typeof data10 || Array.isArray(data10))) return validate479.errors = [ {
                               instancePath: instancePath + "/engines/" + i0 + "/config",
                               schemaPath: "#/$defs/StreamDetectionEngine/properties/config/type",
                               keyword: "type",
@@ -111607,7 +112755,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
                             } ], !1;
                             var valid11 = 0 === _errs24;
                           } else valid11 = !0;
-                          if (valid11 && void 0 !== data2.managed_by_legacy_stream_fields && "boolean" != typeof data2.managed_by_legacy_stream_fields) return validate473.errors = [ {
+                          if (valid11 && void 0 !== data2.managed_by_legacy_stream_fields && "boolean" != typeof data2.managed_by_legacy_stream_fields) return validate479.errors = [ {
                             instancePath: instancePath + "/engines/" + i0 + "/managed_by_legacy_stream_fields",
                             schemaPath: "#/$defs/StreamDetectionEngine/properties/managed_by_legacy_stream_fields/type",
                             keyword: "type",
@@ -111631,7 +112779,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
     if (valid1) {
       if (void 0 !== data.count) {
         let data12 = data.count, _errs29 = 0;
-        if ("number" != typeof data12 || data12 % 1 || isNaN(data12) || !isFinite(data12)) return validate473.errors = [ {
+        if ("number" != typeof data12 || data12 % 1 || isNaN(data12) || !isFinite(data12)) return validate479.errors = [ {
           instancePath: instancePath + "/count",
           schemaPath: "#/properties/count/type",
           keyword: "type",
@@ -111644,7 +112792,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
       if (valid13) {
         if (void 0 !== data.trigger_policy) {
           let data13 = data.trigger_policy, _errs31 = 0;
-          if ("string" != typeof data13) return validate473.errors = [ {
+          if ("string" != typeof data13) return validate479.errors = [ {
             instancePath: instancePath + "/trigger_policy",
             schemaPath: "#/properties/trigger_policy/type",
             keyword: "type",
@@ -111652,7 +112800,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
               type: "string"
             }
           } ], !1;
-          if ("any_of" !== data13) return validate473.errors = [ {
+          if ("any_of" !== data13) return validate479.errors = [ {
             instancePath: instancePath + "/trigger_policy",
             schemaPath: "#/properties/trigger_policy/const",
             keyword: "const",
@@ -111662,7 +112810,7 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
           } ], !1;
           var valid14 = 0 === _errs31;
         } else valid14 = !0;
-        if (valid14 && void 0 !== data.restart_required && "boolean" != typeof data.restart_required) return validate473.errors = [ {
+        if (valid14 && void 0 !== data.restart_required && "boolean" != typeof data.restart_required) return validate479.errors = [ {
           instancePath: instancePath + "/restart_required",
           schemaPath: "#/properties/restart_required/type",
           keyword: "type",
@@ -111673,21 +112821,21 @@ function validate473(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate473.errors = [], !0;
+  return validate479.errors = [], !0;
 }
 
-validate473.evaluated = {
+validate479.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
 };
 
-var __contract_StreamDetectionEnginesRequest = validate472;
+var __contract_StreamDetectionEnginesRequest = validate478;
 
-function validate472(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let evaluated0 = validate472.evaluated;
+function validate478(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate478.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
-  !data || "object" != typeof data || Array.isArray(data)) return validate472.errors = [ {
+  !data || "object" != typeof data || Array.isArray(data)) return validate478.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/type",
     keyword: "type",
@@ -111695,7 +112843,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
       type: "object"
     }
   } ], !1;
-  if (void 0 === data.engines) return validate472.errors = [ {
+  if (void 0 === data.engines) return validate478.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -111705,7 +112853,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   if (void 0 !== data.engines) {
     let data0 = data.engines;
-    if (!Array.isArray(data0)) return validate472.errors = [ {
+    if (!Array.isArray(data0)) return validate478.errors = [ {
       instancePath: instancePath + "/engines",
       schemaPath: "#/properties/engines/type",
       keyword: "type",
@@ -111713,7 +112861,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
         type: "array"
       }
     } ], !1;
-    if (data0.length > 7) return validate472.errors = [ {
+    if (data0.length > 7) return validate478.errors = [ {
       instancePath: instancePath + "/engines",
       schemaPath: "#/properties/engines/maxItems",
       keyword: "maxItems",
@@ -111725,7 +112873,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
       let len0 = data0.length;
       for (let i0 = 0; i0 < len0; i0++) {
         let data1 = data0[i0], _errs4 = 0;
-        if (!data1 || "object" != typeof data1 || Array.isArray(data1)) return validate472.errors = [ {
+        if (!data1 || "object" != typeof data1 || Array.isArray(data1)) return validate478.errors = [ {
           instancePath: instancePath + "/engines/" + i0,
           schemaPath: "#/$defs/StreamDetectionEngineWrite/type",
           keyword: "type",
@@ -111733,7 +112881,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
             type: "object"
           }
         } ], !1;
-        if (void 0 === data1.key) return validate472.errors = [ {
+        if (void 0 === data1.key) return validate478.errors = [ {
           instancePath: instancePath + "/engines/" + i0,
           schemaPath: "#/$defs/StreamDetectionEngineWrite/required",
           keyword: "required",
@@ -111741,7 +112889,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
             missingProperty: "key"
           }
         } ], !1;
-        if (void 0 === data1.type) return validate472.errors = [ {
+        if (void 0 === data1.type) return validate478.errors = [ {
           instancePath: instancePath + "/engines/" + i0,
           schemaPath: "#/$defs/StreamDetectionEngineWrite/required",
           keyword: "required",
@@ -111749,7 +112897,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
             missingProperty: "type"
           }
         } ], !1;
-        if (void 0 === data1.threshold) return validate472.errors = [ {
+        if (void 0 === data1.threshold) return validate478.errors = [ {
           instancePath: instancePath + "/engines/" + i0,
           schemaPath: "#/$defs/StreamDetectionEngineWrite/required",
           keyword: "required",
@@ -111757,7 +112905,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
             missingProperty: "threshold"
           }
         } ], !1;
-        if (void 0 === data1.interval_seconds) return validate472.errors = [ {
+        if (void 0 === data1.interval_seconds) return validate478.errors = [ {
           instancePath: instancePath + "/engines/" + i0,
           schemaPath: "#/$defs/StreamDetectionEngineWrite/required",
           keyword: "required",
@@ -111768,7 +112916,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
         if (void 0 !== data1.key) {
           let data2 = data1.key, _errs8 = 0;
           if (0 === _errs8) {
-            if ("string" != typeof data2) return validate472.errors = [ {
+            if ("string" != typeof data2) return validate478.errors = [ {
               instancePath: instancePath + "/engines/" + i0 + "/key",
               schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/key/type",
               keyword: "type",
@@ -111776,7 +112924,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                 type: "string"
               }
             } ], !1;
-            if (func1(data2) > 63) return validate472.errors = [ {
+            if (func1(data2) > 63) return validate478.errors = [ {
               instancePath: instancePath + "/engines/" + i0 + "/key",
               schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/key/maxLength",
               keyword: "maxLength",
@@ -111784,7 +112932,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                 limit: 63
               }
             } ], !1;
-            if (func1(data2) < 1) return validate472.errors = [ {
+            if (func1(data2) < 1) return validate478.errors = [ {
               instancePath: instancePath + "/engines/" + i0 + "/key",
               schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/key/minLength",
               keyword: "minLength",
@@ -111792,7 +112940,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                 limit: 1
               }
             } ], !1;
-            if (!pattern201.test(data2)) return validate472.errors = [ {
+            if (!pattern201.test(data2)) return validate478.errors = [ {
               instancePath: instancePath + "/engines/" + i0 + "/key",
               schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/key/pattern",
               keyword: "pattern",
@@ -111806,7 +112954,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
         if (valid3) {
           if (void 0 !== data1.type) {
             let data3 = data1.type, _errs10 = 0;
-            if ("string" != typeof data3) return validate472.errors = [ {
+            if ("string" != typeof data3) return validate478.errors = [ {
               instancePath: instancePath + "/engines/" + i0 + "/type",
               schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/type/type",
               keyword: "type",
@@ -111814,12 +112962,12 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                 type: "string"
               }
             } ], !1;
-            if ("object" !== data3 && "motion" !== data3 && "onvif" !== data3 && "api" !== data3 && "external" !== data3) return validate472.errors = [ {
+            if ("object" !== data3 && "motion" !== data3 && "onvif" !== data3 && "api" !== data3 && "external" !== data3) return validate478.errors = [ {
               instancePath: instancePath + "/engines/" + i0 + "/type",
               schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/type/enum",
               keyword: "enum",
               params: {
-                allowedValues: schema566.properties.type.enum
+                allowedValues: schema573.properties.type.enum
               }
             } ], !1;
             var valid4 = 0 === _errs10;
@@ -111828,7 +112976,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
             if (void 0 !== data1.model_path) {
               let data4 = data1.model_path, _errs12 = 0;
               if (0 === _errs12) {
-                if ("string" != typeof data4) return validate472.errors = [ {
+                if ("string" != typeof data4) return validate478.errors = [ {
                   instancePath: instancePath + "/engines/" + i0 + "/model_path",
                   schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/model_path/type",
                   keyword: "type",
@@ -111836,7 +112984,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                     type: "string"
                   }
                 } ], !1;
-                if (func1(data4) > 511) return validate472.errors = [ {
+                if (func1(data4) > 511) return validate478.errors = [ {
                   instancePath: instancePath + "/engines/" + i0 + "/model_path",
                   schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/model_path/maxLength",
                   keyword: "maxLength",
@@ -111850,7 +112998,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
             if (valid5) {
               if (void 0 !== data1.enabled) {
                 let _errs14 = 0;
-                if ("boolean" != typeof data1.enabled) return validate472.errors = [ {
+                if ("boolean" != typeof data1.enabled) return validate478.errors = [ {
                   instancePath: instancePath + "/engines/" + i0 + "/enabled",
                   schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/enabled/type",
                   keyword: "type",
@@ -111864,7 +113012,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                 if (void 0 !== data1.threshold) {
                   let data6 = data1.threshold, _errs16 = 0;
                   if (0 === _errs16) {
-                    if ("number" != typeof data6 || !isFinite(data6)) return validate472.errors = [ {
+                    if ("number" != typeof data6 || !isFinite(data6)) return validate478.errors = [ {
                       instancePath: instancePath + "/engines/" + i0 + "/threshold",
                       schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/threshold/type",
                       keyword: "type",
@@ -111872,7 +113020,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                         type: "number"
                       }
                     } ], !1;
-                    if (data6 > 1 || isNaN(data6)) return validate472.errors = [ {
+                    if (data6 > 1 || isNaN(data6)) return validate478.errors = [ {
                       instancePath: instancePath + "/engines/" + i0 + "/threshold",
                       schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/threshold/maximum",
                       keyword: "maximum",
@@ -111881,7 +113029,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                         limit: 1
                       }
                     } ], !1;
-                    if (data6 < 0 || isNaN(data6)) return validate472.errors = [ {
+                    if (data6 < 0 || isNaN(data6)) return validate478.errors = [ {
                       instancePath: instancePath + "/engines/" + i0 + "/threshold",
                       schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/threshold/minimum",
                       keyword: "minimum",
@@ -111896,7 +113044,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                 if (valid7) {
                   if (void 0 !== data1.interval_seconds) {
                     let data7 = data1.interval_seconds, _errs18 = 0;
-                    if ("number" != typeof data7 || data7 % 1 || isNaN(data7) || !isFinite(data7)) return validate472.errors = [ {
+                    if ("number" != typeof data7 || data7 % 1 || isNaN(data7) || !isFinite(data7)) return validate478.errors = [ {
                       instancePath: instancePath + "/engines/" + i0 + "/interval_seconds",
                       schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/interval_seconds/type",
                       keyword: "type",
@@ -111905,7 +113053,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                       }
                     } ], !1;
                     if (0 === _errs18 && "number" == typeof data7 && isFinite(data7)) {
-                      if (data7 > 86400 || isNaN(data7)) return validate472.errors = [ {
+                      if (data7 > 86400 || isNaN(data7)) return validate478.errors = [ {
                         instancePath: instancePath + "/engines/" + i0 + "/interval_seconds",
                         schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/interval_seconds/maximum",
                         keyword: "maximum",
@@ -111914,7 +113062,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                           limit: 86400
                         }
                       } ], !1;
-                      if (data7 < 1 || isNaN(data7)) return validate472.errors = [ {
+                      if (data7 < 1 || isNaN(data7)) return validate478.errors = [ {
                         instancePath: instancePath + "/engines/" + i0 + "/interval_seconds",
                         schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/interval_seconds/minimum",
                         keyword: "minimum",
@@ -111929,7 +113077,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                   if (valid8) {
                     if (void 0 !== data1.sort_order) {
                       let data8 = data1.sort_order, _errs20 = 0;
-                      if ("number" != typeof data8 || data8 % 1 || isNaN(data8) || !isFinite(data8)) return validate472.errors = [ {
+                      if ("number" != typeof data8 || data8 % 1 || isNaN(data8) || !isFinite(data8)) return validate478.errors = [ {
                         instancePath: instancePath + "/engines/" + i0 + "/sort_order",
                         schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/sort_order/type",
                         keyword: "type",
@@ -111938,7 +113086,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                         }
                       } ], !1;
                       if (0 === _errs20 && "number" == typeof data8 && isFinite(data8)) {
-                        if (data8 > 2147483647 || isNaN(data8)) return validate472.errors = [ {
+                        if (data8 > 2147483647 || isNaN(data8)) return validate478.errors = [ {
                           instancePath: instancePath + "/engines/" + i0 + "/sort_order",
                           schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/sort_order/maximum",
                           keyword: "maximum",
@@ -111947,7 +113095,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                             limit: 2147483647
                           }
                         } ], !1;
-                        if (data8 < -2147483648 || isNaN(data8)) return validate472.errors = [ {
+                        if (data8 < -2147483648 || isNaN(data8)) return validate478.errors = [ {
                           instancePath: instancePath + "/engines/" + i0 + "/sort_order",
                           schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/sort_order/minimum",
                           keyword: "minimum",
@@ -111961,7 +113109,7 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
                     } else valid9 = !0;
                     if (valid9 && void 0 !== data1.config) {
                       let data9 = data1.config;
-                      if (!data9 || "object" != typeof data9 || Array.isArray(data9)) return validate472.errors = [ {
+                      if (!data9 || "object" != typeof data9 || Array.isArray(data9)) return validate478.errors = [ {
                         instancePath: instancePath + "/engines/" + i0 + "/config",
                         schemaPath: "#/$defs/StreamDetectionEngineWrite/properties/config/type",
                         keyword: "type",
@@ -111980,10 +113128,10 @@ function validate472(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate472.errors = [], !0;
+  return validate478.errors = [], !0;
 }
 
-validate472.evaluated = {
+validate478.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
@@ -114255,12 +115403,12 @@ validate458.evaluated = {
   dynamicItems: !1
 };
 
-var __contract_StreamRetention = validate469;
+var __contract_StreamRetention = validate475;
 
-function validate469(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let evaluated0 = validate469.evaluated;
+function validate475(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate475.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
-  !data || "object" != typeof data || Array.isArray(data)) return validate469.errors = [ {
+  !data || "object" != typeof data || Array.isArray(data)) return validate475.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/type",
     keyword: "type",
@@ -114268,7 +115416,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
       type: "object"
     }
   } ], !1;
-  if (void 0 === data.stream_name) return validate469.errors = [ {
+  if (void 0 === data.stream_name) return validate475.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -114276,7 +115424,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "stream_name"
     }
   } ], !1;
-  if (void 0 === data.retention_days) return validate469.errors = [ {
+  if (void 0 === data.retention_days) return validate475.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -114284,7 +115432,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "retention_days"
     }
   } ], !1;
-  if (void 0 === data.detection_retention_days) return validate469.errors = [ {
+  if (void 0 === data.detection_retention_days) return validate475.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -114292,7 +115440,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
       missingProperty: "detection_retention_days"
     }
   } ], !1;
-  if (void 0 === data.max_storage_mb) return validate469.errors = [ {
+  if (void 0 === data.max_storage_mb) return validate475.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/required",
     keyword: "required",
@@ -114302,7 +115450,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   if (void 0 !== data.stream_name) {
     let _errs2 = 0;
-    if ("string" != typeof data.stream_name) return validate469.errors = [ {
+    if ("string" != typeof data.stream_name) return validate475.errors = [ {
       instancePath: instancePath + "/stream_name",
       schemaPath: "#/properties/stream_name/type",
       keyword: "type",
@@ -114315,7 +115463,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
   if (valid0) {
     if (void 0 !== data.retention_days) {
       let data1 = data.retention_days, _errs4 = 0;
-      if ("number" != typeof data1 || data1 % 1 || isNaN(data1) || !isFinite(data1)) return validate469.errors = [ {
+      if ("number" != typeof data1 || data1 % 1 || isNaN(data1) || !isFinite(data1)) return validate475.errors = [ {
         instancePath: instancePath + "/retention_days",
         schemaPath: "#/properties/retention_days/type",
         keyword: "type",
@@ -114324,7 +115472,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
         }
       } ], !1;
       if (0 === _errs4 && "number" == typeof data1 && isFinite(data1)) {
-        if (data1 > 365 || isNaN(data1)) return validate469.errors = [ {
+        if (data1 > 365 || isNaN(data1)) return validate475.errors = [ {
           instancePath: instancePath + "/retention_days",
           schemaPath: "#/properties/retention_days/maximum",
           keyword: "maximum",
@@ -114333,7 +115481,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
             limit: 365
           }
         } ], !1;
-        if (data1 < -1 || isNaN(data1)) return validate469.errors = [ {
+        if (data1 < -1 || isNaN(data1)) return validate475.errors = [ {
           instancePath: instancePath + "/retention_days",
           schemaPath: "#/properties/retention_days/minimum",
           keyword: "minimum",
@@ -114348,7 +115496,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
     if (valid1) {
       if (void 0 !== data.detection_retention_days) {
         let data2 = data.detection_retention_days, _errs6 = 0;
-        if ("number" != typeof data2 || data2 % 1 || isNaN(data2) || !isFinite(data2)) return validate469.errors = [ {
+        if ("number" != typeof data2 || data2 % 1 || isNaN(data2) || !isFinite(data2)) return validate475.errors = [ {
           instancePath: instancePath + "/detection_retention_days",
           schemaPath: "#/properties/detection_retention_days/type",
           keyword: "type",
@@ -114357,7 +115505,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
           }
         } ], !1;
         if (0 === _errs6 && "number" == typeof data2 && isFinite(data2)) {
-          if (data2 > 365 || isNaN(data2)) return validate469.errors = [ {
+          if (data2 > 365 || isNaN(data2)) return validate475.errors = [ {
             instancePath: instancePath + "/detection_retention_days",
             schemaPath: "#/properties/detection_retention_days/maximum",
             keyword: "maximum",
@@ -114366,7 +115514,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
               limit: 365
             }
           } ], !1;
-          if (data2 < -1 || isNaN(data2)) return validate469.errors = [ {
+          if (data2 < -1 || isNaN(data2)) return validate475.errors = [ {
             instancePath: instancePath + "/detection_retention_days",
             schemaPath: "#/properties/detection_retention_days/minimum",
             keyword: "minimum",
@@ -114381,7 +115529,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
       if (valid2) {
         if (void 0 !== data.max_storage_mb) {
           let data3 = data.max_storage_mb, _errs8 = 0;
-          if ("number" != typeof data3 || data3 % 1 || isNaN(data3) || !isFinite(data3)) return validate469.errors = [ {
+          if ("number" != typeof data3 || data3 % 1 || isNaN(data3) || !isFinite(data3)) return validate475.errors = [ {
             instancePath: instancePath + "/max_storage_mb",
             schemaPath: "#/properties/max_storage_mb/type",
             keyword: "type",
@@ -114390,7 +115538,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
             }
           } ], !1;
           if (0 === _errs8 && "number" == typeof data3 && isFinite(data3)) {
-            if (data3 > 9007199254740991 || isNaN(data3)) return validate469.errors = [ {
+            if (data3 > 9007199254740991 || isNaN(data3)) return validate475.errors = [ {
               instancePath: instancePath + "/max_storage_mb",
               schemaPath: "#/properties/max_storage_mb/maximum",
               keyword: "maximum",
@@ -114399,7 +115547,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
                 limit: 9007199254740991
               }
             } ], !1;
-            if (data3 < 0 || isNaN(data3)) return validate469.errors = [ {
+            if (data3 < 0 || isNaN(data3)) return validate475.errors = [ {
               instancePath: instancePath + "/max_storage_mb",
               schemaPath: "#/properties/max_storage_mb/minimum",
               keyword: "minimum",
@@ -114411,7 +115559,7 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
           }
           var valid3 = 0 === _errs8;
         } else valid3 = !0;
-        if (valid3 && void 0 !== data.message && "string" != typeof data.message) return validate469.errors = [ {
+        if (valid3 && void 0 !== data.message && "string" != typeof data.message) return validate475.errors = [ {
           instancePath: instancePath + "/message",
           schemaPath: "#/properties/message/type",
           keyword: "type",
@@ -114422,21 +115570,21 @@ function validate469(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate469.errors = [], !0;
+  return validate475.errors = [], !0;
 }
 
-validate469.evaluated = {
+validate475.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
 };
 
-var __contract_StreamRetentionRequest = validate468;
+var __contract_StreamRetentionRequest = validate474;
 
-function validate468(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
-  let evaluated0 = validate468.evaluated;
+function validate474(data, {instancePath: instancePath = "", parentData: parentData, parentDataProperty: parentDataProperty, rootData: rootData = data, dynamicAnchors: dynamicAnchors = {}} = {}) {
+  let evaluated0 = validate474.evaluated;
   if (evaluated0.dynamicProps && (evaluated0.props = void 0), evaluated0.dynamicItems && (evaluated0.items = void 0),
-  !data || "object" != typeof data || Array.isArray(data)) return validate468.errors = [ {
+  !data || "object" != typeof data || Array.isArray(data)) return validate474.errors = [ {
     instancePath: instancePath,
     schemaPath: "#/type",
     keyword: "type",
@@ -114446,7 +115594,7 @@ function validate468(data, {instancePath: instancePath = "", parentData: parentD
   } ], !1;
   if (void 0 !== data.retention_days) {
     let data0 = data.retention_days, _errs2 = 0;
-    if ("number" != typeof data0 || data0 % 1 || isNaN(data0) || !isFinite(data0)) return validate468.errors = [ {
+    if ("number" != typeof data0 || data0 % 1 || isNaN(data0) || !isFinite(data0)) return validate474.errors = [ {
       instancePath: instancePath + "/retention_days",
       schemaPath: "#/properties/retention_days/type",
       keyword: "type",
@@ -114455,7 +115603,7 @@ function validate468(data, {instancePath: instancePath = "", parentData: parentD
       }
     } ], !1;
     if (0 === _errs2 && "number" == typeof data0 && isFinite(data0)) {
-      if (data0 > 365 || isNaN(data0)) return validate468.errors = [ {
+      if (data0 > 365 || isNaN(data0)) return validate474.errors = [ {
         instancePath: instancePath + "/retention_days",
         schemaPath: "#/properties/retention_days/maximum",
         keyword: "maximum",
@@ -114464,7 +115612,7 @@ function validate468(data, {instancePath: instancePath = "", parentData: parentD
           limit: 365
         }
       } ], !1;
-      if (data0 < -1 || isNaN(data0)) return validate468.errors = [ {
+      if (data0 < -1 || isNaN(data0)) return validate474.errors = [ {
         instancePath: instancePath + "/retention_days",
         schemaPath: "#/properties/retention_days/minimum",
         keyword: "minimum",
@@ -114479,7 +115627,7 @@ function validate468(data, {instancePath: instancePath = "", parentData: parentD
   if (valid0) {
     if (void 0 !== data.detection_retention_days) {
       let data1 = data.detection_retention_days, _errs4 = 0;
-      if ("number" != typeof data1 || data1 % 1 || isNaN(data1) || !isFinite(data1)) return validate468.errors = [ {
+      if ("number" != typeof data1 || data1 % 1 || isNaN(data1) || !isFinite(data1)) return validate474.errors = [ {
         instancePath: instancePath + "/detection_retention_days",
         schemaPath: "#/properties/detection_retention_days/type",
         keyword: "type",
@@ -114488,7 +115636,7 @@ function validate468(data, {instancePath: instancePath = "", parentData: parentD
         }
       } ], !1;
       if (0 === _errs4 && "number" == typeof data1 && isFinite(data1)) {
-        if (data1 > 365 || isNaN(data1)) return validate468.errors = [ {
+        if (data1 > 365 || isNaN(data1)) return validate474.errors = [ {
           instancePath: instancePath + "/detection_retention_days",
           schemaPath: "#/properties/detection_retention_days/maximum",
           keyword: "maximum",
@@ -114497,7 +115645,7 @@ function validate468(data, {instancePath: instancePath = "", parentData: parentD
             limit: 365
           }
         } ], !1;
-        if (data1 < -1 || isNaN(data1)) return validate468.errors = [ {
+        if (data1 < -1 || isNaN(data1)) return validate474.errors = [ {
           instancePath: instancePath + "/detection_retention_days",
           schemaPath: "#/properties/detection_retention_days/minimum",
           keyword: "minimum",
@@ -114511,7 +115659,7 @@ function validate468(data, {instancePath: instancePath = "", parentData: parentD
     } else valid1 = !0;
     if (valid1 && void 0 !== data.max_storage_mb) {
       let data2 = data.max_storage_mb, _errs6 = 0;
-      if ("number" != typeof data2 || data2 % 1 || isNaN(data2) || !isFinite(data2)) return validate468.errors = [ {
+      if ("number" != typeof data2 || data2 % 1 || isNaN(data2) || !isFinite(data2)) return validate474.errors = [ {
         instancePath: instancePath + "/max_storage_mb",
         schemaPath: "#/properties/max_storage_mb/type",
         keyword: "type",
@@ -114520,7 +115668,7 @@ function validate468(data, {instancePath: instancePath = "", parentData: parentD
         }
       } ], !1;
       if (0 === _errs6 && "number" == typeof data2 && isFinite(data2)) {
-        if (data2 > 9007199254740991 || isNaN(data2)) return validate468.errors = [ {
+        if (data2 > 9007199254740991 || isNaN(data2)) return validate474.errors = [ {
           instancePath: instancePath + "/max_storage_mb",
           schemaPath: "#/properties/max_storage_mb/maximum",
           keyword: "maximum",
@@ -114529,7 +115677,7 @@ function validate468(data, {instancePath: instancePath = "", parentData: parentD
             limit: 9007199254740991
           }
         } ], !1;
-        if (data2 < 0 || isNaN(data2)) return validate468.errors = [ {
+        if (data2 < 0 || isNaN(data2)) return validate474.errors = [ {
           instancePath: instancePath + "/max_storage_mb",
           schemaPath: "#/properties/max_storage_mb/minimum",
           keyword: "minimum",
@@ -114541,10 +115689,10 @@ function validate468(data, {instancePath: instancePath = "", parentData: parentD
       }
     }
   }
-  return validate468.errors = [], !0;
+  return validate474.errors = [], !0;
 }
 
-validate468.evaluated = {
+validate474.evaluated = {
   props: !0,
   dynamicProps: !1,
   dynamicItems: !1
@@ -129101,6 +130249,54 @@ function validateEvidenceTimelineTrack(value) {
   })), valid;
 }
 
+function validateExclusionZone(value) {
+  let valid = __contract_ExclusionZone(value);
+  return validateExclusionZone.errors = valid ? null : (__contract_ExclusionZone.errors || []).map(({keyword: keyword, schemaPath: schemaPath}) => ({
+    keyword: keyword,
+    schemaPath: schemaPath
+  })), valid;
+}
+
+function validateExclusionZoneDeleted(value) {
+  let valid = __contract_ExclusionZoneDeleted(value);
+  return validateExclusionZoneDeleted.errors = valid ? null : (__contract_ExclusionZoneDeleted.errors || []).map(({keyword: keyword, schemaPath: schemaPath}) => ({
+    keyword: keyword,
+    schemaPath: schemaPath
+  })), valid;
+}
+
+function validateExclusionZoneSaved(value) {
+  let valid = __contract_ExclusionZoneSaved(value);
+  return validateExclusionZoneSaved.errors = valid ? null : (__contract_ExclusionZoneSaved.errors || []).map(({keyword: keyword, schemaPath: schemaPath}) => ({
+    keyword: keyword,
+    schemaPath: schemaPath
+  })), valid;
+}
+
+function validateExclusionZoneUpdated(value) {
+  let valid = __contract_ExclusionZoneUpdated(value);
+  return validateExclusionZoneUpdated.errors = valid ? null : (__contract_ExclusionZoneUpdated.errors || []).map(({keyword: keyword, schemaPath: schemaPath}) => ({
+    keyword: keyword,
+    schemaPath: schemaPath
+  })), valid;
+}
+
+function validateExclusionZoneWrite(value) {
+  let valid = __contract_ExclusionZoneWrite(value);
+  return validateExclusionZoneWrite.errors = valid ? null : (__contract_ExclusionZoneWrite.errors || []).map(({keyword: keyword, schemaPath: schemaPath}) => ({
+    keyword: keyword,
+    schemaPath: schemaPath
+  })), valid;
+}
+
+function validateExclusionZones(value) {
+  let valid = __contract_ExclusionZones(value);
+  return validateExclusionZones.errors = valid ? null : (__contract_ExclusionZones.errors || []).map(({keyword: keyword, schemaPath: schemaPath}) => ({
+    keyword: keyword,
+    schemaPath: schemaPath
+  })), valid;
+}
+
 function validateFleetLocation(value) {
   let valid = __contract_FleetLocation(value);
   return validateFleetLocation.errors = valid ? null : (__contract_FleetLocation.errors || []).map(({keyword: keyword, schemaPath: schemaPath}) => ({
@@ -130847,15 +132043,18 @@ validateEvidenceSegment.errors = null, validateEvidenceSegmentAt.errors = null,
 validateEvidenceSegmentAtRequest.errors = null, validateEvidenceSyncComplete.errors = null,
 validateEvidenceThumbnailRequest.errors = null, validateEvidenceThumbnailSample.errors = null,
 validateEvidenceThumbnails.errors = null, validateEvidenceTimeline.errors = null,
-validateEvidenceTimelineTrack.errors = null, validateFleetLocation.errors = null,
-validateFleetLocationCreate.errors = null, validateFleetLocationUpdate.errors = null,
-validateFleetLocationsResponse.errors = null, validateFleetMutationAck.errors = null,
-validateFleetPreviewRequest.errors = null, validateFleetPreviewResponse.errors = null,
-validateFleetQueryRequest.errors = null, validateFleetQueryResponse.errors = null,
-validateFleetRevisionRequest.errors = null, validateFleetSavedView.errors = null,
-validateFleetSavedViewsResponse.errors = null, validateFleetTag.errors = null, validateFleetTagCreate.errors = null,
-validateFleetTagMergeRequest.errors = null, validateFleetTagMergeResult.errors = null,
-validateFleetTagUpdate.errors = null, validateFleetTagsResponse.errors = null, validateFleetViewCreate.errors = null,
+validateEvidenceTimelineTrack.errors = null, validateExclusionZone.errors = null,
+validateExclusionZoneDeleted.errors = null, validateExclusionZoneSaved.errors = null,
+validateExclusionZoneUpdated.errors = null, validateExclusionZoneWrite.errors = null,
+validateExclusionZones.errors = null, validateFleetLocation.errors = null, validateFleetLocationCreate.errors = null,
+validateFleetLocationUpdate.errors = null, validateFleetLocationsResponse.errors = null,
+validateFleetMutationAck.errors = null, validateFleetPreviewRequest.errors = null,
+validateFleetPreviewResponse.errors = null, validateFleetQueryRequest.errors = null,
+validateFleetQueryResponse.errors = null, validateFleetRevisionRequest.errors = null,
+validateFleetSavedView.errors = null, validateFleetSavedViewsResponse.errors = null,
+validateFleetTag.errors = null, validateFleetTagCreate.errors = null, validateFleetTagMergeRequest.errors = null,
+validateFleetTagMergeResult.errors = null, validateFleetTagUpdate.errors = null,
+validateFleetTagsResponse.errors = null, validateFleetViewCreate.errors = null,
 validateFleetViewUpdate.errors = null, validateFloorPlan.errors = null, validateFloorPlanCamera.errors = null,
 validateFloorPlanCameraRequest.errors = null, validateFloorPlanCreate.errors = null,
 validateFloorPlanDeletion.errors = null, validateFloorPlanUpdate.errors = null,
@@ -130945,4 +132144,4 @@ validateTotpSetupResponse.errors = null, validateTotpStatusResponse.errors = nul
 validateTrustedDevicesResponse.errors = null, validateWorkspacesResponse.errors = null,
 validateWorkspacesUpdate.errors = null;
 
-export { validateAdminActionCatalog, validateAdminActionCatalogEntry, validateAdminAuthorizationRole, validateAdminPolicyGrant, validateAdminPolicyWrite, validateAdminRoleDeleted, validateAdminRoleWrite, validateAdminRoleWritten, validateAdminRoles, validateAdminSimulation, validateAdminSimulationRequest, validateAdminUser, validateAdminUserCreate, validateAdminUserDeleted, validateAdminUserPolicy, validateAdminUserUpdate, validateAdminUsers, validateAdminVersionRequest, validateApiError, validateApiTokenCreateRequest, validateApiTokenCreated, validateApiTokenList, validateApiTokenMetadata, validateAuditDecisionMode, validateAuditEvent, validateAuditEventsPage, validateAuditSettings, validateAuditSettingsWrite, validateAuthSessionsResponse, validateAuthVerifyResponse, validateCameraCollection, validateCameraCollectionCreate, validateCameraCollectionMembersRequest, validateCameraCollectionMembersResponse, validateCameraCollectionPreview, validateCameraCollectionUpdate, validateCameraCollectionsResponse, validateCameraFavorite, validateCameraFavoriteRemoval, validateCameraFavoritesResponse, validateCameraLocationAssignment, validateCameraLocationAssignmentRequest, validateCameraTagAssignmentsRequest, validateCameraTagAssignmentsResponse, validateCameraUuid, validateClientConfig, validateCredentialRevoked, validateDaynightRequest, validateDaynightResponse, validateDaynightUpdated, validateDetectionZone, validateDetectionZoneWrite, validateDeviceCommandResult, validateDeviceEmptyRequest, validateDeviceFloatRange, validateDeviceSuccess, validateEventCameraScope, validateEventCatalog, validateEventDestination, validateEventDestinationCreate, validateEventDestinationUpdate, validateEventDestinations, validateEventMutationAck, validateEventPredicate, validateEventRoute, validateEventRouteCreate, validateEventRoutePreview, validateEventRoutePreviewRequest, validateEventRouteUpdate, validateEventRoutes, validateEventSchedule, validateEvidenceBookmark, validateEvidenceBookmarkCreate, validateEvidenceBookmarkDelete, validateEvidenceBookmarkDeleted, validateEvidenceBookmarkFilters, validateEvidenceBookmarkResult, validateEvidenceBookmarkUpdate, validateEvidenceBookmarks, validateEvidenceDetection, validateEvidenceDetections, validateEvidenceFileCheck, validateEvidenceFileDeleted, validateEvidenceLprDeleted, validateEvidenceLprExportRequest, validateEvidenceLprRead, validateEvidenceLprReads, validateEvidenceLprSearchRequest, validateEvidenceModel, validateEvidenceModels, validateEvidencePreview, validateEvidencePreviewRecording, validateEvidenceProtectedCount, validateEvidenceRangeRequest, validateEvidenceSearch, validateEvidenceSearchRequest, validateEvidenceSearchResult, validateEvidenceSegment, validateEvidenceSegmentAt, validateEvidenceSegmentAtRequest, validateEvidenceSyncComplete, validateEvidenceThumbnailRequest, validateEvidenceThumbnailSample, validateEvidenceThumbnails, validateEvidenceTimeline, validateEvidenceTimelineTrack, validateFleetLocation, validateFleetLocationCreate, validateFleetLocationUpdate, validateFleetLocationsResponse, validateFleetMutationAck, validateFleetPreviewRequest, validateFleetPreviewResponse, validateFleetQueryRequest, validateFleetQueryResponse, validateFleetRevisionRequest, validateFleetSavedView, validateFleetSavedViewsResponse, validateFleetTag, validateFleetTagCreate, validateFleetTagMergeRequest, validateFleetTagMergeResult, validateFleetTagUpdate, validateFleetTagsResponse, validateFleetViewCreate, validateFleetViewUpdate, validateFloorPlan, validateFloorPlanCamera, validateFloorPlanCameraRequest, validateFloorPlanCreate, validateFloorPlanDeletion, validateFloorPlanUpdate, validateFloorPlansResponse, validateFloorSketch, validateFloorSketchArea, validateFloorSketchLabel, validateFloorSketchRect, validateFloorSketchWall, validateGo2rtcConfigurationInput, validateGo2rtcConfigurationValidation, validateGo2rtcEffectiveConfiguration, validateGo2rtcOverrideDiagnostics, validateHlsHealth, validateHostHealth, validateHostHealthIncidents, validateIceServersResponse, validateImagingModeLevel, validateImagingModeLevelUpdate, validateImagingModeOptions, validateImagingOptions, validateImagingOptionsResponse, validateImagingSettings, validateImagingSettingsRequest, validateImagingSettingsResponse, validateIntegrationCapabilities, validateLegacyApiKeyCreated, validateLiveCameraSlot, validateLiveLayout, validateLiveLayoutCreate, validateLiveLayoutUpdate, validateLiveLayoutsResponse, validateLiveStreamSummaryPage, validateLoginConfig, validateLoginLockoutCleared, validateLoginMfaChallenge, validateLoginRequest, validateLoginResponse, validateLoginSuccess, validateLogoutResponse, validateLprStreamSummaryPage, validateMotionTrigger, validateMotionTriggered, validateObservation, validateObservationChangeEvent, validateObservationClassification, validateObservationClassificationResult, validateObservationClassificationWrite, validateObservationError, validateObservationEvidence, validateObservationPage, validateObservationPipelineDiagnostics, validateObservationTransform, validateOnvifAddRequest, validateOnvifAddResult, validateOnvifClaimRequest, validateOnvifDevice, validateOnvifDevicesResponse, validateOnvifDiscoveryRequest, validateOnvifDiscoveryStatus, validateOnvifProfile, validateOnvifProfilesResponse, validateOnvifTestRequest, validateOpenApiDocument, validatePasswordAdminReset, validatePasswordChangeRequest, validatePasswordChangedResponse, validatePasswordLockRequest, validatePasswordSelfChange, validatePlayerTelemetry, validateProcessLiveness, validatePtzAxesRequest, validatePtzCapabilities, validatePtzGotoPresetRequest, validatePtzPresetRequest, validatePtzPresetResult, validatePtzPresets, validateRecordingBatchProtectionRequest, validateRecordingBatchProtectionResult, validateRecordingBatchTagsRequest, validateRecordingBatchTagsResult, validateRecordingDeletionFilter, validateRecordingDeletionJobAccepted, validateRecordingDeletionProgress, validateRecordingDeletionRequest, validateRecordingDeletionResult, validateRecordingDetail, validateRecordingDetectionLabels, validateRecordingExportAccepted, validateRecordingExportRequest, validateRecordingExportStatus, validateRecordingPlaybackPreparing, validateRecordingPlaybackReady, validateRecordingProtectionRequest, validateRecordingProtectionResult, validateRecordingRetentionRequest, validateRecordingRetentionResult, validateRecordingTags, validateRecordingTagsById, validateRecordingTagsRequest, validateRecordingTimeline, validateRecordingTimelineByIds, validateRecordingsPage, validateSetupCompleteRequest, validateSetupStatus, validateSetupUpdate, validateSetupUpdated, validateStorageArchiveDeletion, validateStorageArchiveResponse, validateStorageArchiveRetryRequest, validateStorageArchiveRetryResponse, validateStorageCleanupRequest, validateStorageCleanupResponse, validateStorageCompliancePolicy, validateStorageComplianceResponse, validateStorageComplianceTarget, validateStorageComplianceViolation, validateStorageHealthResponse, validateStorageMigration, validateStorageMigrationCreate, validateStorageMigrationsResponse, validateStoragePoliciesResponse, validateStoragePolicy, validateStoragePolicyApplyRequest, validateStoragePolicyApplyResponse, validateStoragePolicyConflict, validateStoragePolicyCreate, validateStoragePolicyPreview, validateStoragePolicyPreviewRequest, validateStoragePolicyPreviewSample, validateStoragePolicyUpdate, validateStoragePolicyWinner, validateStoragePool, validateStoragePoolCreate, validateStoragePoolMember, validateStoragePoolMemberRequest, validateStoragePoolUpdate, validateStoragePoolsResponse, validateStorageTarget, validateStorageTargetCreate, validateStorageTargetHealth, validateStorageTargetUpdate, validateStorageTargetsResponse, validateStreamCompatibilityList, validateStreamCreateRequest, validateStreamCreated, validateStreamDeleteAccepted, validateStreamDetectionEngine, validateStreamDetectionEngineWrite, validateStreamDetectionEngines, validateStreamDetectionEnginesRequest, validateStreamFullResponse, validateStreamHealth, validateStreamHealthHistory, validateStreamPrivacyUpdated, validateStreamProbeRequest, validateStreamProbeResponse, validateStreamRecordingChanged, validateStreamRecordingRequest, validateStreamRecordingState, validateStreamRefreshAccepted, validateStreamRetention, validateStreamRetentionRequest, validateStreamSingleResponse, validateStreamSummaryPage, validateStreamUpdateAccepted, validateStreamUpdateRequest, validateStreamZones, validateStreamZonesDeleted, validateStreamZonesRequest, validateStreamZonesSaved, validateSuccessResponse, validateSystemActionAccepted, validateSystemBackupCreated, validateSystemInformation, validateSystemLogs, validateSystemSettings, validateSystemSettingsSaved, validateSystemSettingsUpdate, validateSystemStatus, validateTotpChangedResponse, validateTotpCodeRequest, validateTotpLoginRequest, validateTotpLoginResponse, validateTotpSetupResponse, validateTotpStatusResponse, validateTrustedDevicesResponse, validateWorkspacesResponse, validateWorkspacesUpdate };
+export { validateAdminActionCatalog, validateAdminActionCatalogEntry, validateAdminAuthorizationRole, validateAdminPolicyGrant, validateAdminPolicyWrite, validateAdminRoleDeleted, validateAdminRoleWrite, validateAdminRoleWritten, validateAdminRoles, validateAdminSimulation, validateAdminSimulationRequest, validateAdminUser, validateAdminUserCreate, validateAdminUserDeleted, validateAdminUserPolicy, validateAdminUserUpdate, validateAdminUsers, validateAdminVersionRequest, validateApiError, validateApiTokenCreateRequest, validateApiTokenCreated, validateApiTokenList, validateApiTokenMetadata, validateAuditDecisionMode, validateAuditEvent, validateAuditEventsPage, validateAuditSettings, validateAuditSettingsWrite, validateAuthSessionsResponse, validateAuthVerifyResponse, validateCameraCollection, validateCameraCollectionCreate, validateCameraCollectionMembersRequest, validateCameraCollectionMembersResponse, validateCameraCollectionPreview, validateCameraCollectionUpdate, validateCameraCollectionsResponse, validateCameraFavorite, validateCameraFavoriteRemoval, validateCameraFavoritesResponse, validateCameraLocationAssignment, validateCameraLocationAssignmentRequest, validateCameraTagAssignmentsRequest, validateCameraTagAssignmentsResponse, validateCameraUuid, validateClientConfig, validateCredentialRevoked, validateDaynightRequest, validateDaynightResponse, validateDaynightUpdated, validateDetectionZone, validateDetectionZoneWrite, validateDeviceCommandResult, validateDeviceEmptyRequest, validateDeviceFloatRange, validateDeviceSuccess, validateEventCameraScope, validateEventCatalog, validateEventDestination, validateEventDestinationCreate, validateEventDestinationUpdate, validateEventDestinations, validateEventMutationAck, validateEventPredicate, validateEventRoute, validateEventRouteCreate, validateEventRoutePreview, validateEventRoutePreviewRequest, validateEventRouteUpdate, validateEventRoutes, validateEventSchedule, validateEvidenceBookmark, validateEvidenceBookmarkCreate, validateEvidenceBookmarkDelete, validateEvidenceBookmarkDeleted, validateEvidenceBookmarkFilters, validateEvidenceBookmarkResult, validateEvidenceBookmarkUpdate, validateEvidenceBookmarks, validateEvidenceDetection, validateEvidenceDetections, validateEvidenceFileCheck, validateEvidenceFileDeleted, validateEvidenceLprDeleted, validateEvidenceLprExportRequest, validateEvidenceLprRead, validateEvidenceLprReads, validateEvidenceLprSearchRequest, validateEvidenceModel, validateEvidenceModels, validateEvidencePreview, validateEvidencePreviewRecording, validateEvidenceProtectedCount, validateEvidenceRangeRequest, validateEvidenceSearch, validateEvidenceSearchRequest, validateEvidenceSearchResult, validateEvidenceSegment, validateEvidenceSegmentAt, validateEvidenceSegmentAtRequest, validateEvidenceSyncComplete, validateEvidenceThumbnailRequest, validateEvidenceThumbnailSample, validateEvidenceThumbnails, validateEvidenceTimeline, validateEvidenceTimelineTrack, validateExclusionZone, validateExclusionZoneDeleted, validateExclusionZoneSaved, validateExclusionZoneUpdated, validateExclusionZoneWrite, validateExclusionZones, validateFleetLocation, validateFleetLocationCreate, validateFleetLocationUpdate, validateFleetLocationsResponse, validateFleetMutationAck, validateFleetPreviewRequest, validateFleetPreviewResponse, validateFleetQueryRequest, validateFleetQueryResponse, validateFleetRevisionRequest, validateFleetSavedView, validateFleetSavedViewsResponse, validateFleetTag, validateFleetTagCreate, validateFleetTagMergeRequest, validateFleetTagMergeResult, validateFleetTagUpdate, validateFleetTagsResponse, validateFleetViewCreate, validateFleetViewUpdate, validateFloorPlan, validateFloorPlanCamera, validateFloorPlanCameraRequest, validateFloorPlanCreate, validateFloorPlanDeletion, validateFloorPlanUpdate, validateFloorPlansResponse, validateFloorSketch, validateFloorSketchArea, validateFloorSketchLabel, validateFloorSketchRect, validateFloorSketchWall, validateGo2rtcConfigurationInput, validateGo2rtcConfigurationValidation, validateGo2rtcEffectiveConfiguration, validateGo2rtcOverrideDiagnostics, validateHlsHealth, validateHostHealth, validateHostHealthIncidents, validateIceServersResponse, validateImagingModeLevel, validateImagingModeLevelUpdate, validateImagingModeOptions, validateImagingOptions, validateImagingOptionsResponse, validateImagingSettings, validateImagingSettingsRequest, validateImagingSettingsResponse, validateIntegrationCapabilities, validateLegacyApiKeyCreated, validateLiveCameraSlot, validateLiveLayout, validateLiveLayoutCreate, validateLiveLayoutUpdate, validateLiveLayoutsResponse, validateLiveStreamSummaryPage, validateLoginConfig, validateLoginLockoutCleared, validateLoginMfaChallenge, validateLoginRequest, validateLoginResponse, validateLoginSuccess, validateLogoutResponse, validateLprStreamSummaryPage, validateMotionTrigger, validateMotionTriggered, validateObservation, validateObservationChangeEvent, validateObservationClassification, validateObservationClassificationResult, validateObservationClassificationWrite, validateObservationError, validateObservationEvidence, validateObservationPage, validateObservationPipelineDiagnostics, validateObservationTransform, validateOnvifAddRequest, validateOnvifAddResult, validateOnvifClaimRequest, validateOnvifDevice, validateOnvifDevicesResponse, validateOnvifDiscoveryRequest, validateOnvifDiscoveryStatus, validateOnvifProfile, validateOnvifProfilesResponse, validateOnvifTestRequest, validateOpenApiDocument, validatePasswordAdminReset, validatePasswordChangeRequest, validatePasswordChangedResponse, validatePasswordLockRequest, validatePasswordSelfChange, validatePlayerTelemetry, validateProcessLiveness, validatePtzAxesRequest, validatePtzCapabilities, validatePtzGotoPresetRequest, validatePtzPresetRequest, validatePtzPresetResult, validatePtzPresets, validateRecordingBatchProtectionRequest, validateRecordingBatchProtectionResult, validateRecordingBatchTagsRequest, validateRecordingBatchTagsResult, validateRecordingDeletionFilter, validateRecordingDeletionJobAccepted, validateRecordingDeletionProgress, validateRecordingDeletionRequest, validateRecordingDeletionResult, validateRecordingDetail, validateRecordingDetectionLabels, validateRecordingExportAccepted, validateRecordingExportRequest, validateRecordingExportStatus, validateRecordingPlaybackPreparing, validateRecordingPlaybackReady, validateRecordingProtectionRequest, validateRecordingProtectionResult, validateRecordingRetentionRequest, validateRecordingRetentionResult, validateRecordingTags, validateRecordingTagsById, validateRecordingTagsRequest, validateRecordingTimeline, validateRecordingTimelineByIds, validateRecordingsPage, validateSetupCompleteRequest, validateSetupStatus, validateSetupUpdate, validateSetupUpdated, validateStorageArchiveDeletion, validateStorageArchiveResponse, validateStorageArchiveRetryRequest, validateStorageArchiveRetryResponse, validateStorageCleanupRequest, validateStorageCleanupResponse, validateStorageCompliancePolicy, validateStorageComplianceResponse, validateStorageComplianceTarget, validateStorageComplianceViolation, validateStorageHealthResponse, validateStorageMigration, validateStorageMigrationCreate, validateStorageMigrationsResponse, validateStoragePoliciesResponse, validateStoragePolicy, validateStoragePolicyApplyRequest, validateStoragePolicyApplyResponse, validateStoragePolicyConflict, validateStoragePolicyCreate, validateStoragePolicyPreview, validateStoragePolicyPreviewRequest, validateStoragePolicyPreviewSample, validateStoragePolicyUpdate, validateStoragePolicyWinner, validateStoragePool, validateStoragePoolCreate, validateStoragePoolMember, validateStoragePoolMemberRequest, validateStoragePoolUpdate, validateStoragePoolsResponse, validateStorageTarget, validateStorageTargetCreate, validateStorageTargetHealth, validateStorageTargetUpdate, validateStorageTargetsResponse, validateStreamCompatibilityList, validateStreamCreateRequest, validateStreamCreated, validateStreamDeleteAccepted, validateStreamDetectionEngine, validateStreamDetectionEngineWrite, validateStreamDetectionEngines, validateStreamDetectionEnginesRequest, validateStreamFullResponse, validateStreamHealth, validateStreamHealthHistory, validateStreamPrivacyUpdated, validateStreamProbeRequest, validateStreamProbeResponse, validateStreamRecordingChanged, validateStreamRecordingRequest, validateStreamRecordingState, validateStreamRefreshAccepted, validateStreamRetention, validateStreamRetentionRequest, validateStreamSingleResponse, validateStreamSummaryPage, validateStreamUpdateAccepted, validateStreamUpdateRequest, validateStreamZones, validateStreamZonesDeleted, validateStreamZonesRequest, validateStreamZonesSaved, validateSuccessResponse, validateSystemActionAccepted, validateSystemBackupCreated, validateSystemInformation, validateSystemLogs, validateSystemSettings, validateSystemSettingsSaved, validateSystemSettingsUpdate, validateSystemStatus, validateTotpChangedResponse, validateTotpCodeRequest, validateTotpLoginRequest, validateTotpLoginResponse, validateTotpSetupResponse, validateTotpStatusResponse, validateTrustedDevicesResponse, validateWorkspacesResponse, validateWorkspacesUpdate };

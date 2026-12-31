@@ -3316,6 +3316,7 @@ static void append_engine_result(unified_detection_ctx_t *ctx,
                                  detection_result_t *candidate) {
     if (candidate->count <= 0) return;
     filter_detections_by_zones(ctx->stream_name, candidate);
+    filter_detections_by_exclusion_zones_stream(ctx->stream_name, candidate);
     filter_detections_by_stream_objects(ctx->stream_name, candidate);
     log_if_all_below_threshold(ctx->stream_name, candidate, engine->threshold);
     for (int i = 0; i < candidate->count && combined->count < MAX_DETECTIONS; ++i) {
@@ -3594,6 +3595,7 @@ static bool detect_on_decoded_frame(unified_detection_ctx_t *ctx,
     }
 
     filter_detections_by_zones(ctx->stream_name, result);
+    filter_detections_by_exclusion_zones_stream(ctx->stream_name, result);
     filter_detections_by_stream_objects(ctx->stream_name, result);
     log_if_all_below_threshold(ctx->stream_name, result, ctx->detection_threshold);
 

@@ -1217,6 +1217,27 @@ int detect_motion(const char *stream_name, const unsigned char *frame_data,
         if (zone_mask) {
             // build_motion_zone_mask sets all true when no zones are configured
             build_motion_zone_mask(stream_name, stream->grid_size, zone_mask);
+            // Exclusion overlay: a cell whose center lies inside an exclusion
+            // zone never counts as motion evidence. Exclusion wins over
+            // inclusion — clear the cell even if it is inside an inclusion
+            // zone. Exclusion cells are simply removed from zone_mask.
+            bool exclusion_mask_buf[1024];
+            bool *exclusion_mask = (mask_size <= (int)(sizeof(exclusion_mask_buf) / sizeof(exclusion_mask_buf[0])))
+                                       ? exclusion_mask_buf
+                                       : (bool *)malloc(mask_size * sizeof(bool));
+            if (exclusion_mask) {
+                if (build_motion_exclusion_mask(stream_name, stream->grid_size,
+                                                exclusion_mask) >= 0) {
+                    for (int i = 0; i < mask_size; i++) {
+                        if (exclusion_mask[i]) {
+                            zone_mask[i] = false;
+                        }
+                    }
+                }
+                if (exclusion_mask != exclusion_mask_buf) {
+                    free(exclusion_mask);
+                }
+            }
         }
     }
 

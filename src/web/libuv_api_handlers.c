@@ -26,6 +26,7 @@
 #include "web/api_handlers_system.h"
 #include "web/api_handlers_system_health.h"
 #include "web/api_handlers_zones.h"
+#include "web/api_handlers_exclusion_zones.h"
 #include "web/api_handlers_ptz.h"
 #include "web/api_handlers_imaging.h"
 #include "web/api_handlers_detection.h"
@@ -225,6 +226,12 @@ int register_all_libuv_handlers(http_server_handle_t server) {
     http_server_register_handler(server, "/api/streams/#/zones", "GET", handle_get_zones);
     http_server_register_handler(server, "/api/streams/#/zones", "POST", handle_post_zones);
     http_server_register_handler(server, "/api/streams/#/zones", "DELETE", handle_delete_zones);
+
+    // Exclusion Zones API
+    http_server_register_handler(server, "/api/streams/#/exclusion-zones", "GET", handle_get_exclusion_zones);
+    http_server_register_handler(server, "/api/streams/#/exclusion-zones", "POST", handle_post_exclusion_zones);
+    http_server_register_handler(server, "/api/streams/#/exclusion-zones/#", "PUT", handle_put_exclusion_zone);
+    http_server_register_handler(server, "/api/streams/#/exclusion-zones/#", "DELETE", handle_delete_exclusion_zone);
 
     // Stream Retention API
     http_server_register_handler(server, "/api/streams/#/retention", "GET", handle_get_stream_retention);

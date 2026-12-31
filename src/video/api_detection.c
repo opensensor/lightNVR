@@ -1082,7 +1082,8 @@ static int finalize_detections(const char *context, const char *stream_name,
     }
 
     log_info("%s: Filtering %d detections by zones for stream %s", context, result->count, stream_name);
-    if (filter_detections_by_zones(stream_name, result) != 0) {
+    if (filter_detections_by_zones(stream_name, result) != 0 ||
+        filter_detections_by_exclusion_zones_stream(stream_name, result) != 0) {
         log_error("%s: Failed to filter detections by zones for stream %s, aborting detection pipeline for this frame",
                   context, stream_name);
         free(image->jpeg);

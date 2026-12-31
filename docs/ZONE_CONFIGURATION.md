@@ -251,3 +251,149 @@ Combine multiple zones for comprehensive monitoring:
 - Reduce the number of zones (the limit is 16 per stream)
 - Simplify polygon shapes (fewer points)
 - Use larger zones rather than many small ones
+
+## Exclusion zones
+
+Exclusion zones are the inverse of detection zones: a detection whose **anchor point** lies
+inside an exclusion zone is **suppressed** — no event is recorded and no alert is emitted for it.
+Pixels remain visible. **An exclusion zone is not a privacy mask**; it filters detector
+output, not video.
+
+### Anchor point
+
+The anchor point is the **center of the detection's bounding box**:
+`(x + width/2, y + height/2)` in normalized image coordinates (0.0–1.0). This is the same
+anchor used by detection (inclusion) zones. A detection is suppressed when its anchor
+falls inside **any** exclusion zone. Points exactly on a polygon edge count as inside.
+
+Exclusion zones have no enabled flag, colour, class filter or confidence threshold: every
+configured exclusion zone suppresses matching detections. Inclusion and exclusion are
+evaluated as independent filters; when a detection is inside both, **exclusion wins** — the
+detection is dropped. Each stream can have up to 64 exclusion zones of 3 to 32 points,
+stored in the `exclusion_zones` table (migration `0105_exclusion_zones.sql`).
+
+Unlike inclusion zones, which are saved as a single bulk request, exclusion zones are saved
+**per zone** through their own CRUD API and are applied immediately — no "save all" step.
+
+### Drawing exclusion zones in the UI
+
+1. Open **Streams** and **Edit** the stream.
+2. Under **Exclusion Zones**, click **Configure Exclusion Zones**.
+3. Draw the polygon exactly as for detection zones (amber/dashed rendering), then click
+   **Complete Zone**. The zone is created immediately via the API.
+4. Rename a zone by editing its name field (saved on blur/Enter), drag points or the whole
+   polygon to reshape it (persisted on release), or delete it with the per-row trash button
+   or the delete mode.
+
+The exclusion-zone list is independent of the detection-zone list; renaming or deleting one
+never affects the other.
+
+### API endpoints
+
+All endpoints require the `camera.configure` action on the camera.
+
+#### List exclusion zones
+
+```http
+GET /api/streams/{stream_name}/exclusion-zones
+```
+
+```json
+{
+  "exclusion_zones": [
+    {
+      "id": "3f6b2f6e-…",
+      "stream_name": "front_door",
+      "name": "Driveway",
+      "polygon": [{"x": 0.1, "y": 0.2}, {"x": 0.6, "y": 0.2}, {"x": 0.6, "y": 0.9}],
+      "created_at": 1767000000,
+      "updated_at": 1767000000
+    }
+  ]
+}
+```
+
+#### Create an exclusion zone
+
+```http
+POST /api/streams/{stream_name}/exclusion-zones
+Content-Type: application/json
+
+{
+  "name": "Driveway",
+  "polygon": [{"x": 0.1, "y": 0.2}, {"x": 0.6, "y": 0.2}, {"x": 0.6, "y": 0.9}]
+}
+```
+
+Returns `200` with `{"success": true, "id": "...", "created": true, "message": "Exclusion zone created"}`.
+Saving with the name of an existing zone for the same stream **overwrites** that zone in
+place (`created: false`) — save-by-name semantics, same as named upserts elsewhere. An
+optional client-provided `id` (≤ 63 chars) may be supplied; it is rejected with `409` if an
+exclusion zone with that id already exists.
+
+Validation: `name` must be a non-empty string shorter than 64 characters; `polygon` must
+contain 3–32 points, each with finite coordinates in `[0.0, 1.0]`, no repeated vertices and
+no self-intersections. Violations return `400`.
+
+#### Update an exclusion zone
+
+```http
+PUT /api/streams/{stream_name}/exclusion-zones/{zone_id}
+Content-Type: application/json
+
+{
+  "name": "Driveway (south)",
+  "polygon": [{"x": 0.1, "y": 0.2}, {"x": 0.7, "y": 0.2}, {"x": 0.7, "y": 0.9}]
+}
+```
+
+Returns `200` with `{"success": true, "id": "...", "message": "Exclusion zone updated"}`.
+`404` if the zone does not exist, `409` if another zone on the same stream already has the
+requested name.
+
+#### Delete an exclusion zone
+
+```http
+DELETE /api/streams/{stream_name}/exclusion-zones/{zone_id}
+```
+
+Returns `200` with `{"success": true, "message": "Exclusion zone deleted"}`, or `404` if the
+zone does not exist.
+
+### Audit behaviour
+
+Every mutation is audited with action `camera.configure`, target type `exclusion_zone`
+(the zone id as the target), and operation one of:
+
+- `exclusion_zone.create` — zone created (including save-by-name replacement)
+- `exclusion_zone.update` — zone updated (rename and/or redraw)
+- `exclusion_zone.delete` — zone deleted
+
+The audit context carries `stream_name` and `name`; the outcome is recorded as `success`
+or `failure`. Reads (list) are not audited as configuration changes. If the audit sink is
+unavailable the mutation still completes (audit is best-effort and never changes the API
+outcome), matching the behaviour of the other camera-configuration audit paths.
+
+### Failure semantics
+
+- A database failure while listing zones leaves a detection **unsuppressed** (fail-open,
+  mirroring the inclusion filter), with an error logged.
+- Exclusion is evaluated after inclusion on the same detection array; a detection dropped
+  by exclusion does not produce events, recordings flagged as containing activity, or
+  notification deliveries.
+
+### Example: silence a driveway but keep the porch
+
+Cover only the road segment that should not alert:
+
+```json
+{
+  "name": "Street",
+  "polygon": [
+    {"x": 0.0, "y": 0.75},
+    {"x": 1.0, "y": 0.75},
+    {"x": 1.0, "y": 1.0},
+    {"x": 0.0, "y": 1.0}
+  ]
+}
+```
