@@ -108,6 +108,12 @@ export declare const validateEvidenceThumbnailSample: ContractValidator<componen
 export declare const validateEvidenceThumbnails: ContractValidator<components["schemas"]["EvidenceThumbnails"]>;
 export declare const validateEvidenceTimeline: ContractValidator<components["schemas"]["EvidenceTimeline"]>;
 export declare const validateEvidenceTimelineTrack: ContractValidator<components["schemas"]["EvidenceTimelineTrack"]>;
+export declare const validateExclusionZone: ContractValidator<components["schemas"]["ExclusionZone"]>;
+export declare const validateExclusionZoneDeleted: ContractValidator<components["schemas"]["ExclusionZoneDeleted"]>;
+export declare const validateExclusionZoneSaved: ContractValidator<components["schemas"]["ExclusionZoneSaved"]>;
+export declare const validateExclusionZoneUpdated: ContractValidator<components["schemas"]["ExclusionZoneUpdated"]>;
+export declare const validateExclusionZoneWrite: ContractValidator<components["schemas"]["ExclusionZoneWrite"]>;
+export declare const validateExclusionZones: ContractValidator<components["schemas"]["ExclusionZones"]>;
 export declare const validateFleetLocation: ContractValidator<components["schemas"]["FleetLocation"]>;
 export declare const validateFleetLocationCreate: ContractValidator<components["schemas"]["FleetLocationCreate"]>;
 export declare const validateFleetLocationUpdate: ContractValidator<components["schemas"]["FleetLocationUpdate"]>;

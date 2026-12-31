@@ -42,6 +42,27 @@ export interface ZonesResponse {
   zones?: DetectionZone[];
 }
 
+/**
+ * Exclusion zone as returned by the exclusion-zone CRUD API
+ * (api_handlers_exclusion_zones.c). Unlike detection zones they carry no
+ * enabled flag, colour or class filter; the polygon fully describes the zone.
+ * Anchor semantics: a detection is suppressed when the centre of its bounding
+ * box falls inside the polygon. Pixels remain visible — this is not a privacy
+ * mask.
+ */
+export interface ExclusionZone {
+  id: string;
+  stream_name: string;
+  name: string;
+  polygon: ZonePoint[];
+  created_at: number;
+  updated_at: number;
+}
+
+export interface ExclusionZonesResponse {
+  exclusion_zones: ExclusionZone[];
+}
+
 // ---------------------------------------------------------------------------
 // Stream API: api_handlers_streams_get.c, api_handlers_streams_test.c
 // ---------------------------------------------------------------------------
@@ -264,6 +285,8 @@ export interface ExpandedSections {
   sightHealth: boolean;
   go2rtcOverride: boolean;
   restream: boolean;
+  /** Accordion open state for the exclusion-zones section; defaults to closed. */
+  exclusionZones?: boolean;
 }
 
 export type StreamBulkAction = 'enable' | 'disable' | 'delete';

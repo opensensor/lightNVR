@@ -7,6 +7,7 @@ import { getStreamZones } from '../../api/mediaLifecycle.ts';
 
 import { useState, useEffect, useRef, useCallback } from 'preact/hooks';
 import { ZoneEditor } from './ZoneEditor.tsx';
+import { ExclusionZoneEditor } from './ExclusionZoneEditor.tsx';
 import { AsyncButton } from './AsyncButton.tsx';
 import { obfuscateUrlCredentials } from '../../utils/url-utils.ts';
 import { useI18n } from '../../i18n.ts';
@@ -373,6 +374,7 @@ export function StreamConfigModal({
 }: StreamConfigModalProps) {
   const { t } = useI18n();
   const [showZoneEditor, setShowZoneEditor] = useState(false);
+  const [showExclusionZoneEditor, setShowExclusionZoneEditor] = useState(false);
   const [detectionZones, setDetectionZones] = useState<DetectionZone[]>(currentStream.detectionZones || []);
 
   // Keep a ref to onInputChange so the zones-load effect never needs it as a
@@ -442,6 +444,14 @@ export function StreamConfigModal({
           zones={detectionZones}
           onZonesChange={handleZonesChange}
           onClose={() => setShowZoneEditor(false)}
+        />
+      )}
+      {showExclusionZoneEditor && (
+        <ExclusionZoneEditor
+          streamName={currentStream.name}
+          streamWidth={currentStream.width}
+          streamHeight={currentStream.height}
+          onClose={() => setShowExclusionZoneEditor(false)}
         />
       )}
     <div id="stream-modal" className="app-modal-overlay fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center p-4">
@@ -1482,6 +1492,40 @@ export function StreamConfigModal({
                         </ul>
                       </div>
                     </div>
+                  </div>
+                </div>
+              </AccordionSection>
+            )}
+
+            {/* Exclusion Zones Section — suppression overlays; same visibility rules as detection zones */}
+            {currentStream.detectionEnabled && !isCloning && (
+              <AccordionSection
+                title={t('exclusionZones.title')}
+                isExpanded={!!expandedSections.exclusionZones}
+                onToggle={() => onToggleSection('exclusionZones')}
+                badge={t('exclusionZones.badge')}
+              >
+                <div className="space-y-4">
+                  <p className="text-sm text-muted-foreground">
+                    {t('exclusionZones.help')}
+                  </p>
+                  <p className="text-xs text-muted-foreground">
+                    {t('exclusionZones.anchorNote')}
+                  </p>
+
+                  <div className="flex items-center justify-between p-4 bg-muted rounded-lg">
+                    <div>
+                      <p className="font-medium">
+                        {t('exclusionZones.subtitleShort')}
+                      </p>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => setShowExclusionZoneEditor(true)}
+                      className="btn-primary"
+                    >
+                      {t('exclusionZones.configure')}
+                    </button>
                   </div>
                 </div>
               </AccordionSection>

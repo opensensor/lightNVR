@@ -2575,6 +2575,23 @@ static const char migration_0104_down[] =
     "\n"
     "SELECT 1;";
 
+static const char migration_0105_up[] =
+    "CREATE TABLE IF NOT EXISTS exclusion_zones (\n"
+    "    id TEXT PRIMARY KEY,\n"
+    "    stream_name TEXT NOT NULL,\n"
+    "    name TEXT NOT NULL,\n"
+    "    polygon TEXT NOT NULL,\n"
+    "    created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),\n"
+    "    updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),\n"
+    "    UNIQUE(stream_name, name)\n"
+    ");\n"
+    "\n"
+    "CREATE INDEX IF NOT EXISTS idx_exclusion_zones_stream ON exclusion_zones(stream_name);";
+
+static const char migration_0105_down[] =
+    "DROP INDEX IF EXISTS idx_exclusion_zones_stream;\n"
+    "DROP TABLE IF EXISTS exclusion_zones;";
+
 static const char migration_0108_up[] =
     "ALTER TABLE streams ADD COLUMN sight_health_enabled INTEGER NOT NULL DEFAULT 0\n"
     "    CHECK (sight_health_enabled IN (0, 1));\n"
@@ -3314,6 +3331,13 @@ static const migration_t embedded_migrations_data[] = {
         .is_embedded = true
     },
     {
+        .version = "0105",
+        .description = "exclusion_zones",
+        .sql_up = migration_0105_up,
+        .sql_down = migration_0105_down,
+        .is_embedded = true
+    },
+    {
         .version = "0108",
         .description = "sight_health",
         .sql_up = migration_0108_up,
@@ -3322,6 +3346,6 @@ static const migration_t embedded_migrations_data[] = {
     },
 };
 
-#define EMBEDDED_MIGRATIONS_COUNT 105
+#define EMBEDDED_MIGRATIONS_COUNT 106
 
 #endif /* DB_EMBEDDED_MIGRATIONS_H */

@@ -10,6 +10,7 @@
 
 #include "video/zone_filter.h"
 #include "database/db_zones.h"
+#include "database/db_exclusion_zones.h"
 #include "database/db_streams.h"
 #include "core/logger.h"
 #include "core/config.h"
@@ -330,6 +331,211 @@ int filter_detections_by_stream_objects(const char *stream_name, detection_resul
     memcpy(result, &filtered, sizeof(detection_result_t));
 
     return 0;
+}
+
+/**
+ * Check if a point lies on a polygon edge (within tolerance).
+ * Exclusion zones treat boundary anchors as inside, so detection anchors
+ * that sit exactly on an edge are suppressed.
+ */
+static bool point_on_segment(float px, float py,
+                             float ax, float ay, float bx, float by) {
+    float abx = bx - ax;
+    float aby = by - ay;
+    float len = sqrtf(abx * abx + aby * aby);
+    if (len == 0.0f) {
+        return false;
+    }
+    float apx = px - ax;
+    float apy = py - ay;
+    /* Perpendicular distance from the point to the line through a-b. */
+    float cross = abx * apy - aby * apx;
+    if (fabsf(cross) / len > 1e-6f) {
+        return false;
+    }
+    /* Reject points on the line but beyond the segment ends. */
+    float min_x = fminf(ax, bx) - 1e-6f, max_x = fmaxf(ax, bx) + 1e-6f;
+    float min_y = fminf(ay, by) - 1e-6f, max_y = fmaxf(ay, by) + 1e-6f;
+    return px >= min_x && px <= max_x && py >= min_y && py <= max_y;
+}
+
+/**
+ * Like point_in_polygon, but points on the polygon boundary count as inside.
+ * Used by the exclusion-zone path so that boundary anchors are suppressed.
+ */
+static bool point_in_exclusion_polygon(float x, float y,
+                                       const zone_point_t *polygon,
+                                       int polygon_count) {
+    if (!polygon || polygon_count < 3) {
+        return false;
+    }
+
+    for (int i = 0, j = polygon_count - 1; i < polygon_count; j = i++) {
+        if (point_on_segment(x, y,
+                             polygon[j].x, polygon[j].y,
+                             polygon[i].x, polygon[i].y)) {
+            return true;
+        }
+    }
+    return point_in_polygon(x, y, polygon, polygon_count);
+}
+
+/**
+ * Check if a detection's anchor point (bounding-box center) is within an
+ * exclusion zone.
+ */
+static bool detection_in_exclusion_zone(const detection_t *detection,
+                                        const exclusion_zone_t *zone) {
+    if (!detection || !zone) {
+        return false;
+    }
+
+    float center_x = detection->x + (detection->width / 2.0f);
+    float center_y = detection->y + (detection->height / 2.0f);
+
+    return point_in_exclusion_polygon(center_x, center_y,
+                                      zone->polygon, zone->polygon_count);
+}
+
+/**
+ * Suppress detections whose anchor point lies inside any exclusion zone.
+ * See zone_filter.h for the full contract. Bounding-box center is the anchor;
+ * boundary anchors count as inside.
+ */
+int filter_detections_by_exclusion_zones(detection_t *detections, int *count,
+                                         const exclusion_zone_t *exclusion_zones,
+                                         int max_zones) {
+    if (!detections || !count || (max_zones > 0 && !exclusion_zones)) {
+        log_error("Invalid parameters for filter_detections_by_exclusion_zones");
+        return -1;
+    }
+
+    if (*count <= 0) {
+        return 0;
+    }
+
+    /* No exclusion zones -> zero behavior change. */
+    if (!exclusion_zones || max_zones <= 0) {
+        return 0;
+    }
+
+    int kept = 0;
+    for (int i = 0; i < *count; i++) {
+        detection_t *det = &detections[i];
+        const exclusion_zone_t *hit = NULL;
+
+        for (int z = 0; z < max_zones; z++) {
+            if (detection_in_exclusion_zone(det, &exclusion_zones[z])) {
+                hit = &exclusion_zones[z];
+                break;
+            }
+        }
+
+        if (hit) {
+            log_debug("Detection %s (%.2f%%) suppressed by exclusion zone %s at [%.2f, %.2f]",
+                     det->label, det->confidence * 100.0f, hit->name,
+                     det->x + det->width / 2.0f, det->y + det->height / 2.0f);
+            continue;
+        }
+
+        if (kept != i) {
+            detections[kept] = detections[i];
+        }
+        kept++;
+    }
+
+    log_debug("Exclusion zone filtering: %d detections -> %d detections",
+              *count, kept);
+    *count = kept;
+    return 0;
+}
+
+/**
+ * Filter detections for a stream using its configured exclusion zones.
+ * Fetches zones per call (same pattern as filter_detections_by_zones).
+ */
+int filter_detections_by_exclusion_zones_stream(const char *stream_name,
+                                                detection_result_t *result) {
+    if (!stream_name || !result) {
+        log_error("Invalid parameters for filter_detections_by_exclusion_zones_stream");
+        return -1;
+    }
+
+    if (result->count == 0) {
+        return 0;
+    }
+
+    exclusion_zone_t zones[MAX_EXCLUSION_ZONES_PER_STREAM];
+    int zone_count = list_exclusion_zones(stream_name, zones, MAX_EXCLUSION_ZONES_PER_STREAM);
+
+    if (zone_count < 0) {
+        log_error("Failed to get exclusion zones for stream %s", stream_name);
+        /* Fail open (leave result unchanged), mirroring the inclusion filter */
+        return -1;
+    }
+
+    if (zone_count == 0) {
+        return 0;
+    }
+
+    int count = result->count;
+    int rc = filter_detections_by_exclusion_zones(result->detections, &count,
+                                                  zones, zone_count);
+    result->count = count;
+    return rc;
+}
+
+/**
+ * Suppress detections based on exclusion zones configured for a stream.
+ *
+ * Exclusion zones suppress detections whose anchor point (bounding-box
+ * center) lies inside the polygon. Pixels remain visible; only analytics
+ * are filtered. Exclusion wins over inclusion: a detection inside both an
+ * inclusion zone and an exclusion zone is dropped.
+ */
+int build_motion_exclusion_mask(const char *stream_name, int grid_size,
+                                bool *exclusion_mask) {
+    if (!stream_name || grid_size <= 0 || !exclusion_mask) {
+        return -1;
+    }
+
+    int total_cells = grid_size * grid_size;
+    for (int i = 0; i < total_cells; i++) {
+        exclusion_mask[i] = false;
+    }
+
+    exclusion_zone_t zones[MAX_EXCLUSION_ZONES_PER_STREAM];
+    int zone_count = list_exclusion_zones(stream_name, zones, MAX_EXCLUSION_ZONES_PER_STREAM);
+
+    if (zone_count < 0) {
+        log_error("Failed to get exclusion zones for stream %s", stream_name);
+        /* Leave all cells unexcluded so motion detection is unaffected */
+        return -1;
+    }
+
+    if (zone_count == 0) {
+        return 0;
+    }
+
+    for (int gy = 0; gy < grid_size; gy++) {
+        for (int gx = 0; gx < grid_size; gx++) {
+            float center_x = ((float)gx + 0.5f) / (float)grid_size;
+            float center_y = ((float)gy + 0.5f) / (float)grid_size;
+
+            bool excluded = false;
+            for (int z = 0; z < zone_count; z++) {
+                if (point_in_exclusion_polygon(center_x, center_y,
+                                               zones[z].polygon,
+                                               zones[z].polygon_count)) {
+                    excluded = true;
+                    break;
+                }
+            }
+            exclusion_mask[gy * grid_size + gx] = excluded;
+        }
+    }
+
+    return zone_count;
 }
 
 /**

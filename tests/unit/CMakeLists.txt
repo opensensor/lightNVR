@@ -357,6 +357,13 @@ add_layer2_test(test_db_zones CI_UNIT CI_SANITIZER)
 add_layer2_test(test_api_handlers_zones CI_UNIT)
 target_link_options(test_api_handlers_zones PRIVATE
     "-Wl,--wrap=httpd_authorize_stream_action")
+add_layer2_test(test_exclusion_zones CI_UNIT)
+target_compile_definitions(test_exclusion_zones PRIVATE
+    LIGHTNVR_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_options(test_exclusion_zones PRIVATE
+    "-Wl,--wrap=httpd_authorize_stream_action"
+    "-Wl,--wrap=httpd_get_authenticated_user"
+    "-Wl,--wrap=audit_log_operation")
 add_layer2_test(test_db_events CI_UNIT CI_SANITIZER)
 add_layer2_test(test_db_auth CI_UNIT CI_SANITIZER)
 target_link_options(test_db_auth PRIVATE "-Wl,--wrap=time")
@@ -438,6 +445,12 @@ add_layer2_test(test_batch_delete_progress CI_UNIT CI_SANITIZER)
 add_layer2_test(test_db_recordings_sync CI_UNIT CI_SANITIZER)
 add_layer2_test(test_httpd_utils CI_UNIT CI_SANITIZER)
 add_layer2_test(test_zone_filter CI_UNIT CI_SANITIZER)
+add_layer2_test(test_exclusion_zone_filter CI_UNIT CI_SANITIZER)
+target_compile_definitions(test_exclusion_zone_filter PRIVATE
+    LIGHTNVR_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+add_layer2_test_with_curl(test_exclusion_acceptance CI_UNIT)
+target_compile_definitions(test_exclusion_acceptance PRIVATE LIGHTNVR_SOURCE_DIR="${CMAKE_SOURCE_DIR}")
+target_link_options(test_exclusion_acceptance PRIVATE "-Wl,--wrap=httpd_authorize_stream_action" "-Wl,--wrap=httpd_get_authenticated_user")
 add_layer2_test(test_onvif_soap_fault CI_UNIT)
 add_layer2_test(test_onvif_discovery_response)
 add_layer2_test(test_go2rtc_base_path)
