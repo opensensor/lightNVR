@@ -8,6 +8,8 @@ import {
   validateSession,
 } from '../../utils/auth-utils.ts';
 import { changePassword } from '../../api/authentication.ts';
+import { getSetupStatus } from '../../api/system.ts';
+import { SetupWizard } from './SetupWizard.tsx';
 import { validateForcedPasswordChange } from './forcedPasswordChange.ts';
 
 type SessionInfo = Awaited<ReturnType<typeof validateSession>>;
@@ -145,6 +147,9 @@ export function AuthGate({ children }: { children?: ComponentChildren }) {
   const [session, setSession] = useState<SessionInfo | null>(null);
   const [unavailable, setUnavailable] = useState(false);
   const [attempt, setAttempt] = useState(0);
+  // Set when the instance is a fresh install that still needs first-run setup;
+  // renders the setup wizard instead of redirecting to the login page.
+  const [freshSetup, setFreshSetup] = useState(false);
 
   useEffect(() => {
     let active = true;
@@ -159,8 +164,21 @@ export function AuthGate({ children }: { children?: ComponentChildren }) {
     validateSession({signal: controller.signal}).then((result) => {
       if (!active || controller.signal.aborted) return;
       if (result.status === 'invalid') {
-        clearAuthState();
-        redirectToLogin('session_expired');
+        // A fresh install has no accounts and a gated API; check whether first-run
+        // setup is pending before bouncing to the login page.
+        getSetupStatus().then((status) => {
+          if (!active || controller.signal.aborted) return;
+          if (!status.complete && status.setup_token_required) {
+            setFreshSetup(true);
+            return;
+          }
+          clearAuthState();
+          redirectToLogin('session_expired');
+        }).catch(() => {
+          if (!active || controller.signal.aborted) return;
+          clearAuthState();
+          redirectToLogin('session_expired');
+        });
         return;
       }
       if (!result.valid) {
@@ -175,6 +193,10 @@ export function AuthGate({ children }: { children?: ComponentChildren }) {
       window.removeEventListener('lightnvr:auth-cleared', cleared);
     };
   }, [attempt]);
+
+  if (freshSetup) {
+    return <SetupWizard onClose={() => { setFreshSetup(false); setAttempt(value => value + 1); }} />;
+  }
 
   if (!session && unavailable) {
     return <section className="flex min-h-screen flex-col items-center justify-center gap-4" role="alert">

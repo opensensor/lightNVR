@@ -98,7 +98,8 @@ int register_all_libuv_handlers(http_server_handle_t server) {
 
     // Setup wizard API (no authentication guard – must be accessible before auth is configured)
     http_server_register_handler(server, "/api/setup/status", "GET",  handle_get_setup_status);
-    http_server_register_handler(server, "/api/setup/status", "POST", handle_post_setup_complete);
+    http_server_register_handler(server, "/api/setup/complete", "POST", handle_post_setup_complete);
+    http_server_register_handler(server, "/api/setup/status", "POST", handle_post_setup_complete);  // legacy alias
 
     // Health API
     http_server_register_handler(server, "/api/health", "GET", handle_get_health);

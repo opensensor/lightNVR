@@ -358,6 +358,8 @@ target_link_options(test_api_handlers_zones PRIVATE
 add_layer2_test(test_db_events CI_UNIT CI_SANITIZER)
 add_layer2_test(test_db_auth CI_UNIT CI_SANITIZER)
 target_link_options(test_db_auth PRIVATE "-Wl,--wrap=time")
+add_layer2_test(test_setup_gate CI_UNIT CI_SANITIZER)
+add_layer2_test(test_setup_gate_more CI_UNIT CI_SANITIZER)
 add_layer2_test(test_totp CI_UNIT CI_SANITIZER)
 add_layer2_test(test_authorization CI_UNIT)
 target_link_options(test_authorization PRIVATE "-Wl,--wrap=get_recording_detection_summaries_for_cameras")

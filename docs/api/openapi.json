@@ -149,6 +149,7 @@
       "updateWorkspaces",
       "getSetupStatus",
       "updateSetupStatus",
+      "completeSetup",
       "getStreamHealth",
       "getHlsHealth",
       "getMetrics",
@@ -314,7 +315,7 @@
       "getObservationSnapshot",
       "putObservationClassification"
     ],
-    "description": "240 checked OpenAPI operations over 176 paths; nine media-protocol routes and one internal callback have explicit inventory dispositions outside this document. Discovery is filtered by current authority and never grants access."
+    "description": "241 checked OpenAPI operations over 177 paths; nine media-protocol routes and one internal callback have explicit inventory dispositions outside this document. Discovery is filtered by current authority and never grants access."
   },
   "x-lightnvr-validators": [
     "StreamSummaryPage",
@@ -408,6 +409,7 @@
     "SetupStatus",
     "SetupUpdate",
     "SetupUpdated",
+    "SetupCompleteRequest",
     "SystemStatus",
     "SystemActionAccepted",
     "SystemBackupCreated",
@@ -15871,7 +15873,98 @@
             }
           }
         },
-        "description": "Before setup completion this bootstrap operation is public. Once complete it requires system.admin; resetting requires that authority. Malformed/absent optional fields retain the native default of completing setup."
+        "description": "Before setup completion this bootstrap operation is public. Once complete it requires system.admin; resetting requires that authority. Fresh installs complete first-run setup via POST /api/setup/complete with the one-time token printed in the server log; GET /api/setup/status reports setup_token_required. Malformed/absent optional fields retain the native default of completing setup."
+      }
+    },
+    "/api/setup/complete": {
+      "post": {
+        "operationId": "completeSetup",
+        "summary": "Complete first-run setup",
+        "tags": [
+          "System"
+        ],
+        "security": [
+          {},
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          },
+          {
+            "bearerToken": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "bootstrap_setup"
+        },
+        "responses": {
+          "400": {
+            "description": "Invalid request.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "The setup token is invalid or has already been used.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Server or persistence failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "503": {
+            "description": "Setup is unavailable: no setup token was issued. Restart the service.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "200": {
+            "description": "Setup completed; the administrator account was created and the one-time token is burned.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/SetupUpdated"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/SetupCompleteRequest"
+              }
+            }
+          }
+        },
+        "description": "Fresh installs only. Creates the administrator account with the supplied password using the one-time token printed in the server log on first start. The token is single-use, memory-only (a restart invalidates it), and is burned on success. When no token is pending (existing installs, or installs configured with [web] password), no token is accepted and the legacy completion semantics of POST /api/setup/status apply."
       }
     },
     "/api/health": {
@@ -40183,11 +40276,16 @@
           },
           "setup_completed_at": {
             "type": "number"
+          },
+          "setup_token_required": {
+            "type": "boolean",
+            "description": "True when the instance is a fresh install awaiting first-run setup with the one-time setup token printed in the server log."
           }
         },
         "required": [
           "complete",
-          "setup_completed_at"
+          "setup_completed_at",
+          "setup_token_required"
         ],
         "additionalProperties": true
       },
@@ -40199,6 +40297,26 @@
           }
         },
         "required": [],
+        "additionalProperties": true
+      },
+      "SetupCompleteRequest": {
+        "type": "object",
+        "properties": {
+          "token": {
+            "type": "string",
+            "minLength": 1,
+            "description": "One-time setup token printed in the server log on first start. Single-use; never persisted."
+          },
+          "password": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Password for the administrator account created by setup (8 to 63 UTF-8 bytes)."
+          }
+        },
+        "required": [
+          "token",
+          "password"
+        ],
         "additionalProperties": true
       },
       "SetupUpdated": {

@@ -367,7 +367,7 @@ export function LoginView() {
 
         {!totpRequired && (
           <div className="mt-6 text-center text-sm text-muted-foreground">
-            <p>{t('login.defaultCredentials', { username: 'admin', password: 'admin' })}</p>
+            <p>{t('login.defaultCredentials')}</p>
             <p className="mt-2">{t('login.changePasswordHint')}</p>
           </div>
         )}

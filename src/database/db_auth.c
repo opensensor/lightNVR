@@ -23,6 +23,7 @@
 #include <arpa/inet.h>
 
 #include "database/db_auth.h"
+#include "database/db_system_settings.h"
 #include "core/totp.h"
 #include "database/db_authorization.h"
 #include "database/db_core.h"
@@ -30,6 +31,7 @@
 #include "core/logger.h"
 #include "core/config.h"
 #include "utils/strings.h"
+#include "utils/setup_token.h"
 
 // For password hashing
 #include <mbedtls/sha256.h>
@@ -511,31 +513,75 @@ static int hex_to_bin(const char *hex, unsigned char *data, size_t data_length) 
 }
 
 /**
+ * Check whether any user exists. Shared with the setup gate and the web layer.
+ */
+int db_auth_users_exist(void) {
+    sqlite3 *db = get_db_handle();
+    if (!db) {
+        return -1;
+    }
+    sqlite3_stmt *stmt = NULL;
+    int rc = sqlite3_prepare_v2(db, "SELECT 1 FROM users LIMIT 1;", -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        log_error("Failed to prepare users existence check: %s", sqlite3_errmsg(db));
+        return -1;
+    }
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    if (rc == SQLITE_ROW) {
+        return 1;
+    }
+    if (rc == SQLITE_DONE) {
+        return 0;
+    }
+    log_error("Failed to query users table");
+    return -1;
+}
+
+/**
  * Initialize the authentication system
  */
 static int bootstrap_admin_locked(void) {
     log_info("Initializing authentication system");
 
-    // Check if the default admin user exists
-    user_t user;
-    int rc = db_auth_get_user_by_username("admin", &user);
-
-    if (rc == 0) {
-        log_info("Default admin user already exists");
+    // Fresh install: no users and no configured password. Do NOT create a
+    // usable admin credential. Issue a one-time setup token instead; the raw
+    // token is printed once to the log and only its hash is kept in memory.
+    // The operator completes setup via /api/setup/complete, which creates the
+    // admin account with an operator-chosen password.
+    bool used_config_password = (g_config.web_password[0] != '\0');
+    int users_exist = db_auth_users_exist();
+    if (users_exist < 0) {
+        log_error("Failed to check whether any users exist during bootstrap");
+        return -1;
+    }
+    if (users_exist) {
+        // An operator may have renamed or removed the original administrator.
+        setup_token_clear();
         return 0;
     }
-
-    // Create the default admin user
-    // If a password is set in the config file, use it; otherwise use "admin"
-    const char *initial_password = NULL;
-    bool used_config_password = (g_config.web_password[0] != '\0');
-
-    if (used_config_password) {
-        initial_password = g_config.web_password;
-        log_info("Creating default admin user with password from config file");
-    } else {
-        initial_password = "admin";
-        log_info("Creating default admin user with default password");
+    if (!used_config_password) {
+        // A restored or emptied users table can leave an old wizard flag.
+        if (db_is_setup_complete() && db_set_system_setting("setup_complete", "0") != 0)
+            return -1;
+        char token[SETUP_TOKEN_STRING_SIZE];
+        if (setup_token_active()) {
+            log_info("Fresh install pending setup; setup token already issued this process lifetime");
+            return 0;
+        }
+        if (setup_token_generate(token) != 0) {
+            log_error("FATAL: could not generate the one-time setup token; "
+                      "refusing to create a default administrator credential");
+            return -1;
+        }
+        log_info("********************************************************");
+        log_info("***  Fresh install detected - setup required            ***");
+        log_info("***  One-time setup token (valid until restart):       ***");
+        log_info("***    %s", token);
+        log_info("***  Complete setup at / with this token                ***");
+        log_info("********************************************************");
+        memset(token, 0, sizeof(token));
+        return 0;
     }
 
     sqlite3 *db = get_db_handle();
@@ -545,36 +591,12 @@ static int bootstrap_admin_locked(void) {
     }
 
     int64_t admin_user_id = 0;
-    rc = db_auth_create_user("admin", initial_password, NULL, USER_ROLE_ADMIN,
+    int rc = db_auth_create_user("admin", g_config.web_password, NULL, USER_ROLE_ADMIN,
                              true, &admin_user_id);
     if (rc != 0) {
         sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
         log_error("Failed to create default admin user");
         return -1;
-    }
-
-    if (!used_config_password) {
-        sqlite3_stmt *stmt = NULL;
-        rc = sqlite3_prepare_v2(
-            db,
-            "UPDATE users SET must_change_password = 1, updated_at = ? WHERE id = ?;",
-            -1, &stmt, NULL);
-        if (rc != SQLITE_OK) {
-            log_error("Failed to prepare default password-change requirement: %s",
-                      sqlite3_errmsg(db));
-            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
-            return -1;
-        }
-        sqlite3_bind_int64(stmt, 1, (sqlite3_int64)time(NULL));
-        sqlite3_bind_int64(stmt, 2, admin_user_id);
-        rc = sqlite3_step(stmt);
-        sqlite3_finalize(stmt);
-        if (rc != SQLITE_DONE) {
-            log_error("Failed to require a default administrator password change: %s",
-                      sqlite3_errmsg(db));
-            sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL);
-            return -1;
-        }
     }
 
     if (sqlite3_exec(db, "COMMIT;", NULL, NULL, NULL) != SQLITE_OK) {
@@ -584,21 +606,34 @@ static int bootstrap_admin_locked(void) {
         return -1;
     }
 
-    // Report the credential that is actually valid.  Announcing "admin" when the
-    // operator supplied their own password sends them chasing a login that does
-    // not work, and prints a password they never chose into the log.
-    log_info("********************************************************");
-    log_info("***    Default admin user created successfully       ***");
-    log_info("***    Username: admin                               ***");
-    if (used_config_password) {
-        log_info("***    Password: (from config file)                  ***");
-        log_info("***    Manage users from Settings -> Users           ***");
-    } else {
-        log_info("***    Password: admin                               ***");
-        log_info("***    Password change required on first login      ***");
-    }
-    log_info("********************************************************");
+    setup_token_clear();
+    log_info("Created administrator with the configured password");
     return 0;
+}
+
+int db_auth_complete_setup(const char *token, const char *password, int64_t *admin_id) {
+    sqlite3 *db = get_db_handle();
+    pthread_mutex_t *mutex = get_db_mutex();
+    if (!db || !mutex || !password || !admin_id) return -1;
+
+    // Serialize competing submissions and keep the token usable on rollback.
+    pthread_mutex_lock(mutex);
+    int result = -1;
+    if (!setup_token_check(token)) {
+        result = 1;
+    } else if (sqlite3_exec(db, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK) {
+        if (db_auth_users_exist() == 0 &&
+            db_auth_create_user("admin", password, NULL, USER_ROLE_ADMIN, true, admin_id) == 0 &&
+            db_mark_setup_complete() == 0 &&
+            sqlite3_exec(db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK) {
+            setup_token_clear();
+            result = 0;
+        } else {
+            sqlite3_exec(db, "ROLLBACK", NULL, NULL, NULL);
+        }
+    }
+    pthread_mutex_unlock(mutex);
+    return result;
 }
 
 int db_auth_init(void) {

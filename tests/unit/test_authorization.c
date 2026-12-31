@@ -1257,7 +1257,12 @@ void test_policy_management_handlers_and_conflict_guards(void) {
     cJSON_Delete(json);
 
     user_t admin;
-    TEST_ASSERT_EQUAL_INT(0, db_auth_get_user_by_username("admin", &admin));
+    if (db_auth_get_user_by_username("admin", &admin) != 0) {
+        TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("admin", "admin", NULL,
+                                                     USER_ROLE_ADMIN, true,
+                                                     NULL));
+        TEST_ASSERT_EQUAL_INT(0, db_auth_get_user_by_username("admin", &admin));
+    }
     char self_path[128];
     snprintf(self_path, sizeof(self_path), "/api/authorization/users/%lld",
              (long long)admin.id);

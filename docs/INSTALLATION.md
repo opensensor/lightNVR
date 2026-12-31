@@ -582,9 +582,10 @@ sudo nano /etc/lightnvr/lightnvr.ini
 ```
 
 At minimum, you should:
-- Set `[web] password` before the first start if you do not want the fallback
-  `admin` / `admin` account to be created; this value is only read when the admin
-  account is first created
+- Set `[web] password` before the first start for unattended installs; without it,
+  no account is created and LightNVR prints a one-time setup token to the log for
+  first-run setup (see SETUP.md). This value is only read when the admin account is
+  first created
 - Configure storage paths
 - Leave camera streams out of the INI file — they are stored in the SQLite
   database and added through the web UI or API after the service starts

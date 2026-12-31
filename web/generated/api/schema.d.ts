@@ -2439,6 +2439,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/setup/complete": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Complete first-run setup
+         * @description Fresh installs only. Creates the administrator account with the supplied password using the one-time token printed in the server log on first start. The token is single-use, memory-only (a restart invalidates it), and is burned on success. When no token is pending (existing installs, or installs configured with [web] password), no token is accepted and the legacy completion semantics of POST /api/setup/status apply.
+         */
+        post: operations["completeSetup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/setup/status": {
         parameters: {
             query?: never;
@@ -2451,7 +2471,7 @@ export interface paths {
         put?: never;
         /**
          * Update setup status
-         * @description Before setup completion this bootstrap operation is public. Once complete it requires system.admin; resetting requires that authority. Malformed/absent optional fields retain the native default of completing setup.
+         * @description Before setup completion this bootstrap operation is public. Once complete it requires system.admin; resetting requires that authority. Fresh installs complete first-run setup via POST /api/setup/complete with the one-time token printed in the server log; GET /api/setup/status reports setup_token_required. Malformed/absent optional fields retain the native default of completing setup.
          */
         post: operations["updateSetupStatus"];
         delete?: never;
@@ -7010,9 +7030,19 @@ export interface components {
         } & {
             [key: string]: unknown;
         };
+        SetupCompleteRequest: {
+            /** @description Password for the administrator account created by setup (8 to 63 UTF-8 bytes). */
+            password: string;
+            /** @description One-time setup token printed in the server log on first start. Single-use; never persisted. */
+            token: string;
+        } & {
+            [key: string]: unknown;
+        };
         SetupStatus: {
             complete: boolean;
             setup_completed_at: number;
+            /** @description True when the instance is a fresh install awaiting first-run setup with the one-time setup token printed in the server log. */
+            setup_token_required: boolean;
         } & {
             [key: string]: unknown;
         };
@@ -21053,6 +21083,66 @@ export interface operations {
                 };
             };
             /** @description Service temporarily unavailable. */
+            503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    completeSetup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["SetupCompleteRequest"];
+            };
+        };
+        responses: {
+            /** @description Setup completed; the administrator account was created and the one-time token is burned. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SetupUpdated"];
+                };
+            };
+            /** @description Invalid request. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description The setup token is invalid or has already been used. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Server or persistence failure. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Setup is unavailable: no setup token was issued. Restart the service. */
             503: {
                 headers: {
                     [name: string]: unknown;

@@ -243,4 +243,24 @@ void httpd_sanitize_attachment_filename(const char *input, char *output,
  */
 int httpd_is_demo_mode(void);
 
+/**
+ * @brief Setup-gate check for fresh installs.
+ *
+ * Returns true when the request must be refused before setup has completed:
+ * a fresh install (web auth enabled, no users in the database) whose setup
+ * has not been marked complete may only reach the setup API, the health API,
+ * and non-API paths (static UI assets). Everything else is blocked so an
+ * un-provisioned instance cannot be used or probed.
+ *
+ * Configured-password installs and installs with existing users (or with
+ * auth disabled) return false, preserving existing behavior. Demo mode is
+ * also exempt, matching the existing demo-mode exemption elsewhere in the
+ * auth stack (demo viewers get unauthenticated viewer access by operator
+ * choice).
+ *
+ * @param req HTTP request to test
+ * @return true if the request must be refused with 403
+ */
+bool httpd_setup_gate_blocks(const http_request_t *req);
+
 #endif /* HTTPD_UTILS_H */

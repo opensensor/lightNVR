@@ -213,7 +213,12 @@ bind_ip = 0.0.0.0
 root = /var/lib/lightnvr/www
 auth_enabled = true
 username = admin
-password = admin
+; No default password is seeded. On a fresh install LightNVR prints a one-time
+; setup token to the log on first start; open the web UI and complete setup to
+; choose the administrator password. For unattended installs, set the password
+; here BEFORE the first start; it is read only when the admin account is
+; created. See docs/SETUP.md.
+; password =
 ; web_thread_pool_size: UV_THREADPOOL_SIZE. Default is 2x online CPU cores (clamped [2,128]).
 ; Uncomment to override. Requires restart.
 ; web_thread_pool_size = 8
@@ -285,6 +290,8 @@ discovery_interval = 300
 discovery_network = auto
 EOF
         log_info "Default configuration created at /etc/lightnvr/lightnvr.ini"
+        log_info "Fresh install: no admin account exists yet. LightNVR will print a one-time setup token in the log on first start."
+        log_info "Complete setup in the web UI with that token to choose the administrator password (see docs/SETUP.md)."
     else
         log_info "Configuration file already exists at /etc/lightnvr/lightnvr.ini"
         # Existing config is operator-owned. Do not silently switch paths or
@@ -416,9 +423,9 @@ display_startup_info() {
     log_info "RTSP Port: 8554"
     log_info "WebRTC Port: 8555 (TCP/UDP)"
     log_info ""
-    log_info "Default credentials:"
-    log_info "  Username: admin"
-    log_info "  Password: admin"
+    log_info "Fresh install: watch the log for the one-time setup token"
+    log_info "and complete setup in the web UI (see docs/SETUP.md)."
+    log_info "No default credentials are created."
     log_info ""
     log_info "Volume mounts:"
     log_info "  Config: /etc/lightnvr"

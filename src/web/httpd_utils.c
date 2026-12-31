@@ -26,6 +26,7 @@
 #include "core/config.h"
 #include "utils/strings.h"
 #include "database/db_auth.h"
+#include "database/db_system_settings.h"
 #include "database/db_api_tokens.h"
 #include "database/db_fleet_query.h"
 #include "database/db_streams.h"
@@ -403,6 +404,44 @@ void httpd_clear_trusted_device_cookie(http_response_t *res) {
     http_response_add_header(res, "Set-Cookie", cookie_header);
 }
 
+// Returns true when the request path is reachable before setup has been
+// completed on a fresh install. Allowed: the setup API itself, the health
+// endpoint, and non-API paths (static UI assets so the wizard can load).
+// Everything else - APIs, the go2rtc proxy, HLS, /logout - is gated.
+static bool setup_gate_path_allowed(const char *path) {
+    if (!path) return false;
+    if (strncmp(path, "/api/setup/", 11) == 0) return true;
+    if (strcmp(path, "/api/health") == 0 || strcmp(path, "/api/healthz") == 0 ||
+        strcmp(path, "/api/health/hls") == 0) return true;
+    if (strncmp(path, "/api", 4) == 0) return false;
+    if (strncmp(path, "/go2rtc", 7) == 0 &&
+        (path[7] == '\0' || path[7] == '/')) return false;
+    if (strncmp(path, "/hls", 4) == 0 &&
+        (path[4] == '\0' || path[4] == '/')) return false;
+    if (strncmp(path, "/logout", 7) == 0 &&
+        (path[7] == '\0' || path[7] == '/')) return false;
+    /* Non-API paths (static UI assets, etc.) stay reachable so the setup
+     * wizard can load. */
+    return true;
+}
+
+// True when a fresh install has not finished setup and the request must be
+// refused. Configured-password and pre-existing installs are unaffected:
+// once any user exists, or once setup is marked complete, the gate is off.
+// Installs with web auth disabled keep the pre-existing (unauthenticated)
+// behavior. Calls to a broken database fail closed (gate stays on).
+bool httpd_setup_gate_blocks(const http_request_t *req) {
+    if (!req) return false;
+    if (!g_config.web_auth_enabled) return false;
+    /* Demo mode is an explicit operator opt-in to anonymous browsing; it
+     * keeps its existing behavior (the evaluator denies what demo viewers
+     * cannot see). Consistent with request_allowed_during_required_password_change. */
+    if (g_config.demo_mode) return false;
+    if (db_is_setup_complete()) return false;
+    if (db_auth_users_exist() == 1) return false;
+    return !setup_gate_path_allowed(req->path);
+}
+
 static bool request_allowed_during_required_password_change(
     const http_request_t *req, const user_t *user) {
     if (!req || !user || !user->must_change_password || g_config.demo_mode) {
@@ -426,6 +465,7 @@ static bool request_allowed_during_required_password_change(
 static int get_authenticated_user(const http_request_t *req, user_t *user,
                                   bool allow_scoped_token) {
     if (!req || !user) return 0;
+    if (httpd_setup_gate_blocks(req)) return 0;
 
     char effective_client_ip[64] = {0};
     if (httpd_get_effective_client_ip(req, effective_client_ip, sizeof(effective_client_ip)) != 0) {
@@ -583,6 +623,11 @@ int httpd_get_authenticated_user(const http_request_t *req, user_t *user) {
 }
 
 int httpd_check_admin_privileges(const http_request_t *req, http_response_t *res) {
+    if (httpd_setup_gate_blocks(req)) {
+        http_response_set_json_error(res, 403, "Setup required");
+        return 0;
+    }
+
     // If authentication is disabled, grant admin access to all requests
     if (!g_config.web_auth_enabled) {
         return 1;
@@ -610,6 +655,7 @@ int httpd_is_demo_mode(void) {
 static int check_viewer_access(const http_request_t *req, user_t *user,
                                bool allow_scoped_token) {
     if (!user) return 0;
+    if (httpd_setup_gate_blocks(req)) return 0;
 
     // First, try to get an authenticated user
     if (get_authenticated_user(req, user, allow_scoped_token)) {
@@ -654,6 +700,10 @@ int httpd_authorize_action(const http_request_t *req, http_response_t *res,
     if (!req || !res || !user || !evaluation) return 0;
     memset(user, 0, sizeof(*user));
     memset(evaluation, 0, sizeof(*evaluation));
+    if (httpd_setup_gate_blocks(req)) {
+        http_response_set_json_error(res, 403, "Setup required");
+        return 0;
+    }
     if (!httpd_check_action_access(req, user)) {
         audit_log_authorization(req, NULL, action, camera, NULL, "denied");
         http_response_set_json_error(res, 401, "Unauthorized");

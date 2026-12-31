@@ -43,9 +43,17 @@ still publishes `arm/v7` for plain Docker users.
 The install pulls the published multi-arch image and layers a thin launcher on it. No
 compilation — a minute or two depending on your connection.
 
-> ⚠️ **The default credentials are `admin` / `admin`, and the add-on runs with host
+> ⚠️ **There are no default credentials, and the add-on runs with host
 > networking**, so the web UI is reachable from anywhere on your LAN the moment it starts.
-> LightNVR makes you replace the password on first login; do that before anything else.
+> On a fresh install LightNVR prints a **one-time setup token** to the add-on log and
+> creates no admin account until you complete setup. Open the web UI and paste the
+> token when prompted (see [SETUP.md](SETUP.md)) — anyone who can read the add-on log
+> before setup is completed can claim the admin account, so do it promptly.
+>
+> Note: the add-on (`lightnvr-hassio-addons`) is expected to surface this token in its
+> own UI; that work happens in the add-on repository and is tracked there. Until it
+> lands, read the token from the add-on log (Settings → Add-ons → LightNVR → **Log**, or
+> `docker logs` on the host).
 
 ## What the add-on does differently
 

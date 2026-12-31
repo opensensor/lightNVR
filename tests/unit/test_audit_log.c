@@ -1540,9 +1540,15 @@ int main(void) {
     }
     user_t admin;
     if (db_auth_get_user_by_username("admin", &admin) != 0) {
-        fprintf(stderr, "FATAL: failed to load test administrator\n");
-        shutdown_database();
-        return 1;
+        /* Fresh installs no longer create a default admin; create the
+         * administrator the audit assertions expect. */
+        if (db_auth_create_user("admin", "admin", NULL, USER_ROLE_ADMIN, true,
+                                NULL) != 0 ||
+            db_auth_get_user_by_username("admin", &admin) != 0) {
+            fprintf(stderr, "FATAL: failed to create test administrator\n");
+            shutdown_database();
+            return 1;
+        }
     }
     admin_user_id = admin.id;
 

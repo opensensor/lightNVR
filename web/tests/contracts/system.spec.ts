@@ -1,4 +1,4 @@
-import {getSystemSettings,getSystemInformation,getSystemStatus,getHostHealth,getHostHealthIncidents,getSystemLogs,getGo2rtcEffectiveConfiguration,getGo2rtcOverrideDiagnostics,getWorkspaces,getSetupStatus,getStreamHealth,updateSystemSettings,updateWorkspaces,updateSetupStatus,validateGo2rtcConfiguration,clearSystemLogs,createSystemBackup,restartSystem,shutdownSystem,SystemRequestError} from '../../js/api/system.ts';
+import {getSystemSettings,getSystemInformation,getSystemStatus,getHostHealth,getHostHealthIncidents,getSystemLogs,getGo2rtcEffectiveConfiguration,getGo2rtcOverrideDiagnostics,getWorkspaces,getSetupStatus,getStreamHealth,updateSystemSettings,updateWorkspaces,updateSetupStatus,completeSetup,validateGo2rtcConfiguration,clearSystemLogs,createSystemBackup,restartSystem,shutdownSystem,SystemRequestError} from '../../js/api/system.ts';
 import {ContractValidationError} from '../../js/api/contractErrors.ts';
 const privateValue='fixture-secret-must-not-leak';
 function respond(body:unknown,status=200){return jest.spyOn(global,'fetch').mockImplementation(async()=>new Response(JSON.stringify(body),{status,headers:{'Content-Type':'application/json'}}));}
@@ -42,6 +42,21 @@ test('administrative writes never retry failures or expose secret-bearing HTTP b
   try{await call();throw new Error('expected rejection');}catch(error){expect(error).toBeInstanceOf(SystemRequestError);expect(String(error)).not.toContain(privateValue);expect(error).toMatchObject({mayHaveApplied:true});}
   expect(fetch).toHaveBeenCalledTimes(1);
  }
+});
+test('first-run setup completion posts the token and never leaks it on failure',async()=>{
+ const fetch=respond({success:true});
+ await expect(completeSetup({token:privateValue,password:'correct horse battery staple'})).resolves.toEqual({success:true});
+ expect(JSON.parse(fetch.mock.calls[0]?.[1]?.body as string)).toEqual({token:privateValue,password:'correct horse battery staple'});
+ expect(String(fetch.mock.calls[0]?.[0])).toBe('/api/setup/complete');
+ expect(fetch.mock.calls[0]?.[1]?.method).toBe('POST');
+ // 403 (wrong or already-used token) surfaces as a rejected status, body untouched
+ const wrong=respond({error:privateValue},403);wrong.mockClear();
+ try{await completeSetup({token:privateValue,password:'x'});throw new Error('expected rejection');}catch(error){expect(error).toBeInstanceOf(SystemRequestError);expect(error).toMatchObject({status:403});}
+ expect(JSON.parse(wrong.mock.calls[0]?.[1]?.body as string)).toEqual({token:privateValue,password:'x'});
+ // success field must be true
+ respond({success:false});await expect(completeSetup({token:privateValue,password:'x'})).rejects.toMatchObject({mayHaveApplied:true});
+ // malformed requests never reach the transport
+ const before=(global.fetch as jest.Mock).mock.calls.length;expect(()=>completeSetup({token:'',password:''})).toThrow(ContractValidationError);expect((global.fetch as jest.Mock).mock.calls.length).toBe(before);
 });
 test('bootstrap completion requires success and system status requires the native state',async()=>{
  respond({success:false});await expect(updateSetupStatus({complete:true})).rejects.toMatchObject({mayHaveApplied:true});

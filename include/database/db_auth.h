@@ -95,6 +95,16 @@ typedef struct {
  */
 int db_auth_init(void);
 
+/* Atomically create the first admin. Returns 1 for an invalid token, -1 on DB error. */
+int db_auth_complete_setup(const char *token, const char *password, int64_t *admin_id);
+
+/**
+ * @brief Check whether any user exists in the users table.
+ *
+ * @return 1 if at least one user exists, 0 if the table is empty, -1 on error
+ */
+int db_auth_users_exist(void);
+
 /**
  * @brief Create a new user
  * 

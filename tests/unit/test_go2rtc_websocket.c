@@ -17,6 +17,7 @@
 #include "unity.h"
 #include "core/config.h"
 #include "database/db_core.h"
+#include "database/db_auth.h"
 #include "database/db_streams.h"
 #include "video/go2rtc/go2rtc_api.h"
 #include "utils/yaml_validate.h"
@@ -351,6 +352,11 @@ void setUp(void) {
     TEST_ASSERT_GREATER_OR_EQUAL_INT(0, fd);
     close(fd);
     TEST_ASSERT_EQUAL_INT(0, init_database(db_path));
+    /* Provision one user so the fresh-install setup gate is off; the proxy
+     * tests exercise authorization behavior, not the setup gate. */
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("wsfixture", "fixture-password",
+                                                 NULL, USER_ROLE_ADMIN, true,
+                                                 NULL));
     for (int i = 0; i < 4; i++) {
         stream_config_t camera = {0};
         snprintf(camera.name, sizeof(camera.name), "Camera %d", i);

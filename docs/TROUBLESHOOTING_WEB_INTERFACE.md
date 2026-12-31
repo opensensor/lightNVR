@@ -177,9 +177,9 @@ sudo tail -f /var/log/lightnvr/lightnvr.log
 http://your-server-ip:8080
 ```
 
-Default credentials:
-- Username: `admin`
-- Password: `admin`
+First run: LightNVR creates no account by default. Complete setup in the web UI with
+the one-time setup token printed in the log (see [SETUP.md](SETUP.md)), then sign in with
+the administrator password you chose.
 
 ## Other Common Issues
 
@@ -283,20 +283,24 @@ sudo cat /etc/lightnvr/lightnvr.ini | grep "port"
 
 **Fix**:
 
-1. Check default credentials in config:
+1. Check whether this is a fresh install:
 ```bash
 sudo cat /etc/lightnvr/lightnvr.ini | grep -A 2 "\[web\]"
 ```
+2. Fresh installs have no usable login until you complete first-run setup. Find the
+   one-time setup token in the server/container log (for example
+   `docker logs lightnvr 2>&1 | grep -A3 'Fresh install'`), open the web UI, and
+   complete setup with the token (see [SETUP.md](SETUP.md)). The token is single-use and
+   is invalidated by a restart — a restart prints a new one.
+3. For existing installs, sign in with the admin password set at setup time. If you
+   configured `[web] password` before the first start, that is the password for the
+   `admin` account.
 
-2. Try default credentials:
-   - Username: `admin`
-   - Password: `admin`
-
-3. If you changed the password and forgot it, changing `[web] password` no longer updates
+4. If you changed the password and forgot it, changing `[web] password` no longer updates
    an existing database user. Follow the account recreation procedure in
    [Authentication Issues](TROUBLESHOOTING.md#authentication-issues). An account recreated
-   with fallback `admin` / `admin` must complete the blocking password-change screen;
-   supplying `[web] password` before recreation skips that gate.
+   without `[web] password` must complete first-run setup with the one-time token pulled
+   from the log; supplying `[web] password` before recreation skips that step.
 
 ## Getting More Help
 

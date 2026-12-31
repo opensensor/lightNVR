@@ -204,7 +204,7 @@ If mirrored mode causes trouble (it can interact badly with some VPN clients), s
 the default NAT mode and forward the web port from the host:
 
 Do **not** enable external forwarding yet. First complete [6. Run LightNVR](#6-run-lightnvr),
-sign in on `http://127.0.0.1:8080`, and change the default `admin/admin` credentials.
+sign in on `http://127.0.0.1:8080` and complete first-run setup with the one-time setup token printed in the container log (see [SETUP.md](SETUP.md)).
 
 After the password is changed, open **PowerShell as Administrator** and add a scoped
 port proxy + firewall rule for your trusted LAN only:
@@ -276,10 +276,10 @@ podman logs -f lightnvr
 
 Then open **http://localhost:8080**.
 
-> **Change the password immediately.** The container ships with `admin` / `admin` and the
-> web server binds to `0.0.0.0`. Keep the initial mapping on `127.0.0.1` only, complete
-> first login, and verify the password change before exposing port 8080 to your LAN.
-> Those credentials are all that stands in front of your cameras until you replace them.
+> **Complete first-run setup immediately.** The container creates no default credentials;
+> it binds to `0.0.0.0` and prints a one-time setup token to the log. Complete setup in
+> the web UI before exposing port 8080 to your LAN (keep the initial mapping on
+> `127.0.0.1` until you have). See [SETUP.md](SETUP.md).
 
 ### Ports, and which ones you actually need
 
