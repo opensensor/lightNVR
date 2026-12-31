@@ -317,9 +317,12 @@
       "listObservations",
       "getObservation",
       "getObservationSnapshot",
-      "putObservationClassification"
+      "putObservationClassification",
+      "importStreams",
+      "getStreamImportTemplate",
+      "exportStreams"
     ],
-    "description": "245 checked OpenAPI operations over 179 paths; nine media-protocol routes and one internal callback have explicit inventory dispositions outside this document. Discovery is filtered by current authority and never grants access."
+    "description": "248 checked OpenAPI operations over 182 paths; nine media-protocol routes and one internal callback have explicit inventory dispositions outside this document. Discovery is filtered by current authority and never grants access."
   },
   "x-lightnvr-validators": [
     "StreamSummaryPage",
@@ -28047,6 +28050,420 @@
           }
         },
         "description": "Probe an administrator-supplied media URL. A failed media probe returns 200 with success=false; it does not create a camera."
+      }
+    },
+    "/api/streams/import": {
+      "post": {
+        "operationId": "importStreams",
+        "summary": "Import cameras from a CSV file",
+        "tags": [
+          "Streams"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          },
+          {
+            "bearerToken": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "global",
+          "requirements": [
+            {
+              "action": "camera.configure",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Imports camera definitions from a CSV document. Without dry_run=true the import is applied: rows are matched to existing cameras by name; identical rows are skipped, differing rows are updated and missing rows are inserted. Import never deletes cameras. With dry_run=true the request only validates and reports per-row results. Both modes are audited (dry-run under camera.configure; applied imports record a camera.configure audit with operation stream.import and row counts).",
+        "parameters": [
+          {
+            "name": "dry_run",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "true"
+              ]
+            },
+            "description": "When 'true', validate the CSV and report per-row results without writing anything."
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "text/csv": {
+              "schema": {
+                "type": "string",
+                "description": "RFC 4180 CSV. Header row: name,url,sub_stream_url,detection_url,onvif_username,onvif_password,enabled. Only name and url are required. Lines starting with '#' are comments. Bodies are limited to 1 MiB."
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Dry-run validation report or apply summary, with one entry per data row.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "object",
+                  "required": [
+                    "dry_run",
+                    "summary",
+                    "rows"
+                  ],
+                  "properties": {
+                    "dry_run": {
+                      "type": "boolean"
+                    },
+                    "summary": {
+                      "type": "object",
+                      "required": [
+                        "rows"
+                      ],
+                      "properties": {
+                        "rows": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "ok": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "identical": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "changed": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "error": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "inserted": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "updated": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "skipped": {
+                          "type": "integer",
+                          "minimum": 0
+                        },
+                        "failed": {
+                          "type": "integer",
+                          "minimum": 0
+                        }
+                      },
+                      "additionalProperties": false
+                    },
+                    "rows": {
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "required": [
+                          "row",
+                          "name",
+                          "status"
+                        ],
+                        "properties": {
+                          "row": {
+                            "type": "integer",
+                            "minimum": 1
+                          },
+                          "name": {
+                            "type": "string"
+                          },
+                          "status": {
+                            "type": "string",
+                            "enum": [
+                              "ok",
+                              "identical",
+                              "changed",
+                              "error",
+                              "inserted",
+                              "updated",
+                              "skipped",
+                              "failed"
+                            ]
+                          },
+                          "messages": {
+                            "type": "array",
+                            "items": {
+                              "type": "string"
+                            },
+                            "description": "Dry-run rows carry the per-row messages array."
+                          },
+                          "message": {
+                            "type": "string",
+                            "description": "Apply rows carry a single message string."
+                          }
+                        },
+                        "additionalProperties": false
+                      }
+                    }
+                  },
+                  "additionalProperties": false
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Empty body, malformed CSV or unknown columns. No changes are applied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable authentication credential.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action denied. No changes are applied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "413": {
+            "description": "Request body exceeds the 1 MiB buffer.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or internal failure. Per-row failures are reported in the 200 response instead.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/streams/import/template": {
+      "get": {
+        "operationId": "getStreamImportTemplate",
+        "summary": "Download the camera CSV import template",
+        "tags": [
+          "Streams"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          },
+          {
+            "bearerToken": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "global",
+          "requirements": [
+            {
+              "action": "camera.configure",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Returns the CSV template used by the import endpoint. Buffered by the browser or any HTTP client; always contains only the header row and comment lines.",
+        "responses": {
+          "200": {
+            "description": "CSV template attachment.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string",
+                  "const": "attachment; filename=lightnvr-cameras-template.csv"
+                }
+              }
+            },
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable authentication credential.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action denied.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/streams/export": {
+      "get": {
+        "operationId": "exportStreams",
+        "summary": "Export cameras to a CSV file",
+        "tags": [
+          "Streams"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "apiKeyHeader": []
+          },
+          {
+            "bearerToken": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "global",
+          "requirements": [
+            {
+              "action": "camera.configure",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Exports the camera list as CSV in the same column layout as the import template, so the output round-trips through the importer. Credential columns are empty unless include_credentials=1 is passed, which additionally requires the system.admin action and is recorded in the audit log (stream.export, with include_credentials). Every export writes a stream.export audit event with the row count.",
+        "parameters": [
+          {
+            "name": "names",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string"
+            },
+            "description": "Comma-separated camera names to export. When absent, all cameras are exported. Names cannot contain commas."
+          },
+          {
+            "name": "include_credentials",
+            "in": "query",
+            "required": false,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "1",
+                "true"
+              ]
+            },
+            "description": "Include onvif_username and onvif_password in the CSV. Requires the system.admin action; otherwise the request is rejected with 403. Passwords stored as ciphertext are decrypted on the fly; values that cannot be decrypted are exported empty with a '# credentials_omitted' comment line."
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "CSV attachment. Audited as stream.export.",
+            "headers": {
+              "Content-Disposition": {
+                "schema": {
+                  "type": "string",
+                  "const": "attachment; filename=\"lightnvr-cameras.csv\""
+                }
+              }
+            },
+            "content": {
+              "text/csv": {
+                "schema": {
+                  "type": "string"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "The names query parameter could not be parsed.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "No usable authentication credential.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Action denied, or include_credentials=1 was requested without the system.admin action.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or internal failure.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
       }
     },
     "/api/streams/{name}/refresh": {

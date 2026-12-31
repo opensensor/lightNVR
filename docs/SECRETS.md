@@ -202,6 +202,12 @@ is unavailable, legacy stream, TOTP and MQTT fields can still be written
 in plaintext with a warning. Provision the key and restart to backfill
 those values. Webhook signing secrets require a key.
 
+Default CSV exports remove URL userinfo, queries and fragments and omit ONVIF
+credentials. Re-importing a matching redacted URL preserves the stored URL
+even if other fields change. An administrator can explicitly request full
+URLs and credentials. If a requested password cannot be decrypted, the
+export leaves its cell empty and reports `# credentials_omitted: key unavailable`.
+
 ## Verifying a database: `scripts/check_plaintext_secrets.sh`
 
 Run the checker against any database file (default

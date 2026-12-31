@@ -12,6 +12,8 @@ import { ContentLoader } from './LoadingIndicator.tsx';
 import { StreamDeleteModal } from './StreamDeleteModal.tsx';
 import { StreamBulkActionModal } from './StreamBulkActionModal.tsx';
 import { StreamConfigModal } from './StreamConfigModal.tsx';
+import { StreamImportWizard } from './StreamImportWizard.tsx';
+import { StreamExportModal } from './StreamExportModal.tsx';
 import { StreamCard } from './StreamCard.tsx';
 import { HealthView } from './HealthView.tsx';
 import { FleetView } from './FleetView.tsx';
@@ -376,6 +378,9 @@ export function StreamsView() {
   const [isBulkWorking, setIsBulkWorking] = useState(false);
   // null | 'disable' | 'delete' — which bulk confirmation modal is open
   const [bulkActionModal, setBulkActionModal] = useState<StreamBulkAction | null>(null);
+  // Import/export wizard + export dialog visibility
+  const [importWizardVisible, setImportWizardVisible] = useState(false);
+  const [exportModalVisible, setExportModalVisible] = useState(false);
 
   const exitSelectionMode = () => {
     setSelectionMode(false);
@@ -1446,6 +1451,20 @@ export function StreamsView() {
                 {t('streams.discoverOnvifCameras')}
               </button>
               <button
+                  id="import-streams-btn"
+                  className="btn-secondary focus:ring-2 focus:ring-primary focus:ring-offset-2"
+                  onClick={() => setImportWizardVisible(true)}
+              >
+                {t('streams.import')}
+              </button>
+              <button
+                  id="export-streams-btn"
+                  className="btn-secondary focus:ring-2 focus:ring-primary focus:ring-offset-2"
+                  onClick={() => setExportModalVisible(true)}
+              >
+                {t('streams.export')}
+              </button>
+              <button
                   id="add-stream-btn"
                   className="btn-primary focus:ring-2 focus:ring-primary focus:ring-offset-2"
                   onClick={openAddStreamModal}
@@ -1760,6 +1779,22 @@ export function StreamsView() {
             onDelete={deleteStream}
             isDeleting={deleteStreamMutation.isLoading}
             isDisabling={disableStreamMutation.isLoading}
+        />
+      )}
+
+      {importWizardVisible && (
+        <StreamImportWizard
+          onClose={() => setImportWizardVisible(false)}
+          onApplied={() => queryClient.invalidateQueries({ queryKey: ['streams'] })}
+        />
+      )}
+
+      {exportModalVisible && (
+        <StreamExportModal
+          selectedCount={selectedStreams.size}
+          selectedNames={[...selectedStreams]}
+          isAdmin={userRole === 'admin'}
+          onClose={() => setExportModalVisible(false)}
         />
       )}
 

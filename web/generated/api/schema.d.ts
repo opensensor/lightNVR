@@ -3401,6 +3401,66 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/streams/export": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Export cameras to a CSV file
+         * @description Exports the camera list as CSV in the same column layout as the import template, so the output round-trips through the importer. Credential columns are empty unless include_credentials=1 is passed, which additionally requires the system.admin action and is recorded in the audit log (stream.export, with include_credentials). Every export writes a stream.export audit event with the row count.
+         */
+        get: operations["exportStreams"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/streams/import": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import cameras from a CSV file
+         * @description Imports camera definitions from a CSV document. Without dry_run=true the import is applied: rows are matched to existing cameras by name; identical rows are skipped, differing rows are updated and missing rows are inserted. Import never deletes cameras. With dry_run=true the request only validates and reports per-row results. Both modes are audited (dry-run under camera.configure; applied imports record a camera.configure audit with operation stream.import and row counts).
+         */
+        post: operations["importStreams"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/streams/import/template": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Download the camera CSV import template
+         * @description Returns the CSV template used by the import endpoint. Buffered by the browser or any HTTP client; always contains only the header row and comment lines.
+         */
+        get: operations["getStreamImportTemplate"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/streams/test": {
         parameters: {
             query?: never;
@@ -27518,6 +27578,202 @@ export interface operations {
             };
             /** @description Service temporarily unavailable. */
             503: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    exportStreams: {
+        parameters: {
+            query?: {
+                /** @description Include onvif_username and onvif_password in the CSV. Requires the system.admin action; otherwise the request is rejected with 403. Passwords stored as ciphertext are decrypted on the fly; values that cannot be decrypted are exported empty with a '# credentials_omitted' comment line. */
+                include_credentials?: "1" | "true";
+                /** @description Comma-separated camera names to export. When absent, all cameras are exported. Names cannot contain commas. */
+                names?: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV attachment. Audited as stream.export. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: "attachment; filename=\"lightnvr-cameras.csv\"";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description The names query parameter could not be parsed. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No usable authentication credential. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Action denied, or include_credentials=1 was requested without the system.admin action. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Database or internal failure. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    importStreams: {
+        parameters: {
+            query?: {
+                /** @description When 'true', validate the CSV and report per-row results without writing anything. */
+                dry_run?: "true";
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "text/csv": string;
+            };
+        };
+        responses: {
+            /** @description Dry-run validation report or apply summary, with one entry per data row. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": {
+                        dry_run: boolean;
+                        rows: {
+                            /** @description Apply rows carry a single message string. */
+                            message?: string;
+                            /** @description Dry-run rows carry the per-row messages array. */
+                            messages?: string[];
+                            name: string;
+                            row: number;
+                            /** @enum {string} */
+                            status: "ok" | "identical" | "changed" | "error" | "inserted" | "updated" | "skipped" | "failed";
+                        }[];
+                        summary: {
+                            changed?: number;
+                            error?: number;
+                            failed?: number;
+                            identical?: number;
+                            inserted?: number;
+                            ok?: number;
+                            rows: number;
+                            skipped?: number;
+                            updated?: number;
+                        };
+                    };
+                };
+            };
+            /** @description Empty body, malformed CSV or unknown columns. No changes are applied. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description No usable authentication credential. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Action denied. No changes are applied. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Request body exceeds the 1 MiB buffer. */
+            413: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Database or internal failure. Per-row failures are reported in the 200 response instead. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    getStreamImportTemplate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description CSV template attachment. */
+            200: {
+                headers: {
+                    "Content-Disposition"?: "attachment; filename=lightnvr-cameras-template.csv";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/csv": string;
+                };
+            };
+            /** @description No usable authentication credential. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Action denied. */
+            403: {
                 headers: {
                     [name: string]: unknown;
                 };

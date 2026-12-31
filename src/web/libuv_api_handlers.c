@@ -69,6 +69,8 @@
 #include "web/api_handlers_lpr.h"
 #include "web/api_handlers_detection_engines.h"
 #include "web/api_handlers_observations.h"
+#include "web/api_handlers_streams_import.h"
+#include "web/api_handlers_streams_export.h"
 #define LOG_COMPONENT "HTTP"
 #include "core/logger.h"
 #include "core/config.h"
@@ -117,6 +119,10 @@ int register_all_libuv_handlers(http_server_handle_t server) {
     http_server_register_handler(server, "/api/streams", "GET", handle_get_streams);
     http_server_register_handler(server, "/api/streams", "POST", handle_post_stream);
     http_server_register_handler(server, "/api/streams/test", "POST", handle_test_stream);
+    // CSV import: template download and dry-run validation (must precede the /api/streams/# wildcard)
+    http_server_register_handler(server, "/api/streams/import", "POST", handle_post_streams_import);
+    http_server_register_handler(server, "/api/streams/import/template", "GET", handle_get_streams_import_template);
+    http_server_register_handler(server, "/api/streams/export", "GET", handle_get_streams_export);
 
     // Fleet location hierarchy (UUID-based, admin-only until scoped auth lands)
     http_server_register_handler(server, "/api/locations", "GET", handle_get_locations);
