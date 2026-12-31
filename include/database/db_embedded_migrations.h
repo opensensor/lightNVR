@@ -2654,6 +2654,38 @@ static const char migration_0106_down[] =
     "ALTER TABLE authz_grants DROP COLUMN not_before;\n"
     "SELECT 1;";
 
+static const char migration_0107_up[] =
+    "CREATE TABLE lpr_watchlists (\n"
+    "    uuid TEXT PRIMARY KEY,\n"
+    "    name TEXT NOT NULL CHECK (length(name) BETWEEN 1 AND 128),\n"
+    "    kind TEXT NOT NULL CHECK (kind IN ('allow', 'deny')),\n"
+    "    created_by TEXT,\n"
+    "    created_at INTEGER NOT NULL\n"
+    ");\n"
+    "\n"
+    "CREATE TABLE lpr_watchlist_entries (\n"
+    "    uuid TEXT PRIMARY KEY,\n"
+    "    list_uuid TEXT NOT NULL REFERENCES lpr_watchlists(uuid) ON DELETE CASCADE,\n"
+    "    plate_exact_hmac BLOB NOT NULL CHECK (length(plate_exact_hmac) = 32),\n"
+    "    plate_ciphertext BLOB NOT NULL,\n"
+    "    plate_nonce BLOB NOT NULL CHECK (length(plate_nonce) = 12),\n"
+    "    plate_tag BLOB NOT NULL CHECK (length(plate_tag) = 16),\n"
+    "    label TEXT,\n"
+    "    created_at INTEGER NOT NULL\n"
+    ");\n"
+    "\n"
+    "CREATE INDEX idx_lpr_watchlist_entries_hmac\n"
+    "ON lpr_watchlist_entries(plate_exact_hmac);\n"
+    "\n"
+    "CREATE INDEX idx_lpr_watchlist_entries_list\n"
+    "ON lpr_watchlist_entries(list_uuid);";
+
+static const char migration_0107_down[] =
+    "DROP INDEX IF EXISTS idx_lpr_watchlist_entries_list;\n"
+    "DROP INDEX IF EXISTS idx_lpr_watchlist_entries_hmac;\n"
+    "DROP TABLE IF EXISTS lpr_watchlist_entries;\n"
+    "DROP TABLE IF EXISTS lpr_watchlists;";
+
 static const char migration_0108_up[] =
     "ALTER TABLE streams ADD COLUMN sight_health_enabled INTEGER NOT NULL DEFAULT 0\n"
     "    CHECK (sight_health_enabled IN (0, 1));\n"
@@ -3423,6 +3455,13 @@ static const migration_t embedded_migrations_data[] = {
         .is_embedded = true
     },
     {
+        .version = "0107",
+        .description = "lpr_watchlists",
+        .sql_up = migration_0107_up,
+        .sql_down = migration_0107_down,
+        .is_embedded = true
+    },
+    {
         .version = "0108",
         .description = "sight_health",
         .sql_up = migration_0108_up,
@@ -3438,6 +3477,6 @@ static const migration_t embedded_migrations_data[] = {
     },
 };
 
-#define EMBEDDED_MIGRATIONS_COUNT 108
+#define EMBEDDED_MIGRATIONS_COUNT 109
 
 #endif /* DB_EMBEDDED_MIGRATIONS_H */

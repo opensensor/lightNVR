@@ -1,4 +1,5 @@
 import { RecordingsNavigation } from '../recordings/RecordingsNavigation.tsx';
+import { WatchlistsPanel } from './WatchlistsPanel.tsx';
 import { useEffect, useMemo, useRef, useState } from 'preact/hooks';
 
 import { useQuery } from '../../../query-client.ts';
@@ -102,6 +103,7 @@ export function PlatesView() {
   const [requestError, setRequestError] = useState('');
   const [deniedActions, setDeniedActions] = useState<LprDeniedActions>({});
   const [deleteCandidate, setDeleteCandidate] = useState<LprRead | null>(null);
+  const [activeTab, setActiveTab] = useState<'search' | 'watchlists'>('search');
   const searchController = useRef<AbortController | null>(null);
 
   const { data: streamData, isLoading: streamsLoading, error: streamsError } = useQuery({
@@ -242,6 +244,49 @@ export function PlatesView() {
         start={parseDateTimeLocalValue(filters.start) == null ? null : parseDateTimeLocalValue(filters.start)! / 1000}
         end={parseDateTimeLocalValue(filters.end) == null ? null : parseDateTimeLocalValue(filters.end)! / 1000} />
 
+      <div className="mb-4 border-b border-border" role="tablist" aria-label={t('lpr.title')}>
+        <div className="flex gap-2">
+          <button
+            type="button"
+            id="lpr-tab-search"
+            role="tab"
+            aria-selected={activeTab === 'search'}
+            aria-controls="lpr-panel-search"
+            className={`rounded-t-lg px-4 py-2 text-sm font-medium transition-colors ${
+              activeTab === 'search'
+                ? 'bg-card text-card-foreground border border-border border-b-0 -mb-px'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+            onClick={() => setActiveTab('search')}
+          >
+            {t('lpr.tab.search')}
+          </button>
+          <button
+            type="button"
+            id="lpr-tab-watchlists"
+            role="tab"
+            aria-selected={activeTab === 'watchlists'}
+            aria-controls="lpr-panel-watchlists"
+            className={`rounded-t-lg px-4 py-2 text-sm font-medium transition-colors ${
+              activeTab === 'watchlists'
+                ? 'bg-card text-card-foreground border border-border border-b-0 -mb-px'
+                : 'text-muted-foreground hover:text-foreground'
+            }`}
+            onClick={() => setActiveTab('watchlists')}
+          >
+            {t('lpr.tab.watchlists')}
+          </button>
+        </div>
+      </div>
+
+      {activeTab === 'watchlists' && (
+        <div id="lpr-panel-watchlists" role="tabpanel" aria-labelledby="lpr-tab-watchlists">
+          <WatchlistsPanel />
+        </div>
+      )}
+
+      {activeTab === 'search' && (
+      <div id="lpr-panel-search" role="tabpanel" aria-labelledby="lpr-tab-search">
       <p className="mb-4 text-sm text-muted-foreground">{t('lpr.description')}</p>
 
       <form
@@ -529,6 +574,8 @@ export function PlatesView() {
         cancelLabel={t('common.cancel')}
         variant="danger"
       />
+      </div>
+      )}
     </section>
   );
 }

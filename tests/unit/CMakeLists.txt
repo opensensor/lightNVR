@@ -792,6 +792,9 @@ add_layer2_test(test_api_handlers_authorization_groups CI_UNIT)
 # Grant expiry end-to-end API/media/boundary coverage (T-G8C)
 add_layer2_test(test_authz_expiry_e2e CI_UNIT)
 
+# Plate watchlists (T-G11A)
+add_layer2_test(test_lpr_watchlists CI_UNIT CI_SANITIZER)
+
 # Secrets backfill + backup/restore key preflight (T-G2B)
 add_layer2_test(test_secrets_backfill CI_UNIT CI_SANITIZER)
 

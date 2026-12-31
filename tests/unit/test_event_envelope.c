@@ -52,6 +52,22 @@ static cJSON *lpr_read_fixture(void) {
     return data;
 }
 
+static cJSON *plate_watchlist_match_fixture(void) {
+    cJSON *data = cJSON_CreateObject();
+    cJSON_AddStringToObject(data, "list_uuid",
+                            "55555555-5555-4555-8555-555555555555");
+    cJSON_AddStringToObject(data, "list_name", "Deny list");
+    cJSON_AddStringToObject(data, "kind", "deny");
+    cJSON_AddStringToObject(data, "fingerprint",
+                            "0123456789abcdef0123456789abcdef"
+                            "0123456789abcdef0123456789abcdef");
+    cJSON_AddStringToObject(data, "read_id",
+                            "66666666-6666-4666-8666-666666666666");
+    cJSON_AddStringToObject(data, "camera_uuid",
+                            "22222222-2222-4222-8222-222222222222");
+    return data;
+}
+
 static cJSON *analytics_line_crossed_fixture(void) {
     cJSON *data = cJSON_CreateObject();
     cJSON_AddStringToObject(data, "stream_name", "north-drive");
@@ -181,7 +197,7 @@ void test_registry_is_stable_and_versioned(void) {
     int count = 0;
     const event_type_definition_t *registry = event_registry_all(&count);
     TEST_ASSERT_NOT_NULL(registry);
-    TEST_ASSERT_EQUAL_INT(18, count);
+    TEST_ASSERT_EQUAL_INT(19, count);
     for (int index = 0; index < count; index++) {
         TEST_ASSERT_NOT_NULL(strstr(registry[index].type, "io.lightnvr."));
         size_t length = strlen(registry[index].type);
@@ -260,6 +276,8 @@ void test_required_fixtures_create_and_validate(void) {
          detection_fixture},
         {"io.lightnvr.recognition.license_plate.v1", CAMERA_SUBJECT,
          lpr_read_fixture},
+        {"io.lightnvr.recognition.plate_watchlist_match.v1", CAMERA_SUBJECT,
+         plate_watchlist_match_fixture},
         {"io.lightnvr.camera.offline.v1", CAMERA_SUBJECT,
          camera_offline_fixture},
         {"io.lightnvr.camera.recovered.v1", CAMERA_SUBJECT,
