@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { useI18n } from '../../../i18n.ts';
 import { CameraValuePicker, CollectionSelectorBuilder } from '../fleet/CollectionSelectorBuilder.tsx';
 import { showStatusMessage } from '../ToastContainer.tsx';
+import { GrantWindowBadges, GrantWindowFields } from './GrantWindowFields.tsx';
 import { ConfirmDialog } from '../common/ModalDialog.tsx';
 import {
   ALL_CAMERAS_SELECTOR,
@@ -102,6 +103,9 @@ function GrantEditor({ grant, roles, collections, locations, tags, onChange, onS
         </div>
         <button type="button" className="rounded px-2 py-1 text-sm text-[hsl(var(--danger))] hover:bg-muted" onClick={() => onRemove(grant.draftId)}>{t('common.remove')}</button>
       </div>
+      {(grant.notAfter || grant.scheduleEnabled) && (
+        <div className="mt-2 flex gap-2"><GrantWindowBadges grant={grant} t={t} /></div>
+      )}
       {selectedRole?.description && <p className="mt-2 text-xs text-muted-foreground">{selectedRole.description}</p>}
       {grant.scopeType === 'collection' && (
         <label className="mt-4 block text-sm font-medium">
@@ -113,6 +117,7 @@ function GrantEditor({ grant, roles, collections, locations, tags, onChange, onS
           <span className="mt-1 block text-xs font-normal text-muted-foreground">{t('access.policy.collectionHelp')}</span>
         </label>
       )}
+      <GrantWindowFields grant={grant} onChange={(changes: Partial<DraftGrant>) => onChange(grant.draftId, changes)} t={t} idPrefix={`window-${grant.draftId}`} />
       {grant.scopeType === 'selector' && (
         <div className="mt-4">
           <CollectionSelectorBuilder

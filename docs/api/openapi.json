@@ -320,9 +320,19 @@
       "putObservationClassification",
       "importStreams",
       "getStreamImportTemplate",
-      "exportStreams"
+      "exportStreams",
+      "listAuthorizationGroups",
+      "createAuthorizationGroup",
+      "updateAuthorizationGroup",
+      "deleteAuthorizationGroup",
+      "listAuthorizationGroupGrants",
+      "createAuthorizationGroupGrant",
+      "deleteAuthorizationGroupGrant",
+      "listAuthorizationGroupMembers",
+      "addAuthorizationGroupMember",
+      "removeAuthorizationGroupMember"
     ],
-    "description": "248 checked OpenAPI operations over 182 paths; nine media-protocol routes and one internal callback have explicit inventory dispositions outside this document. Discovery is filtered by current authority and never grants access."
+    "description": "258 checked OpenAPI operations over 188 paths; nine media-protocol routes and one internal callback have explicit inventory dispositions outside this document. Discovery is filtered by current authority and never grants access."
   },
   "x-lightnvr-validators": [
     "StreamSummaryPage",
@@ -31245,6 +31255,1135 @@
           }
         }
       }
+    },
+    "/api/authorization/groups": {
+      "get": {
+        "operationId": "listAuthorizationGroups",
+        "summary": "List authorization groups",
+        "tags": [
+          "Identity administration"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "legacyApiKeyHeader": []
+          },
+          {
+            "legacyBearer": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "non_scoped_global",
+          "requirements": [
+            {
+              "action": "users.manage",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.",
+        "responses": {
+          "200": {
+            "description": "Validated success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroups"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path, query or body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or internal failure; a mutation may already have applied. Read current state before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        }
+      },
+      "post": {
+        "operationId": "createAuthorizationGroup",
+        "summary": "Create an authorization group",
+        "tags": [
+          "Identity administration"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "legacyApiKeyHeader": []
+          },
+          {
+            "legacyBearer": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "non_scoped_global",
+          "requirements": [
+            {
+              "action": "users.manage",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.",
+        "responses": {
+          "201": {
+            "description": "Resource created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroupWritten"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path, query or body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A conflicting resource or state already exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or internal failure; a mutation may already have applied. Read current state before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminGroupCreate"
+              }
+            }
+          }
+        }
+      }
+    },
+    "/api/authorization/groups/{uuid}": {
+      "put": {
+        "operationId": "updateAuthorizationGroup",
+        "summary": "Rename or re-describe an authorization group",
+        "tags": [
+          "Identity administration"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "legacyApiKeyHeader": []
+          },
+          {
+            "legacyBearer": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "non_scoped_global",
+          "requirements": [
+            {
+              "action": "users.manage",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.",
+        "responses": {
+          "200": {
+            "description": "Validated success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroupWritten"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path, query or body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A conflicting resource or state already exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or internal failure; a mutation may already have applied. Read current state before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminGroupUpdate"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "description": "Group UUID.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ]
+      },
+      "delete": {
+        "operationId": "deleteAuthorizationGroup",
+        "summary": "Delete an authorization group and its members and grants",
+        "tags": [
+          "Identity administration"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "legacyApiKeyHeader": []
+          },
+          {
+            "legacyBearer": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "non_scoped_global",
+          "requirements": [
+            {
+              "action": "users.manage",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.",
+        "responses": {
+          "200": {
+            "description": "Validated success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroupDeleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path, query or body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or internal failure; a mutation may already have applied. Read current state before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "description": "Group UUID.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/authorization/groups/{uuid}/grants": {
+      "get": {
+        "operationId": "listAuthorizationGroupGrants",
+        "summary": "List grants of an authorization group",
+        "tags": [
+          "Identity administration"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "legacyApiKeyHeader": []
+          },
+          {
+            "legacyBearer": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "non_scoped_global",
+          "requirements": [
+            {
+              "action": "users.manage",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.",
+        "responses": {
+          "200": {
+            "description": "Validated success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroupGrants"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path, query or body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or internal failure; a mutation may already have applied. Read current state before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "description": "Group UUID.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "createAuthorizationGroupGrant",
+        "summary": "Grant a role to an authorization group",
+        "tags": [
+          "Identity administration"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "legacyApiKeyHeader": []
+          },
+          {
+            "legacyBearer": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "non_scoped_global",
+          "requirements": [
+            {
+              "action": "users.manage",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.",
+        "responses": {
+          "201": {
+            "description": "Resource created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroupGrantWritten"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path, query or body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A conflicting resource or state already exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or internal failure; a mutation may already have applied. Read current state before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminGroupGrantRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "description": "Group UUID.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/authorization/groups/{uuid}/grants/{grant_uuid}": {
+      "delete": {
+        "operationId": "deleteAuthorizationGroupGrant",
+        "summary": "Revoke a role grant from an authorization group",
+        "tags": [
+          "Identity administration"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "legacyApiKeyHeader": []
+          },
+          {
+            "legacyBearer": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "non_scoped_global",
+          "requirements": [
+            {
+              "action": "users.manage",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.",
+        "responses": {
+          "200": {
+            "description": "Validated success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroupGrantDeleted"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path, query or body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or internal failure; a mutation may already have applied. Read current state before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "description": "Group UUID.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            }
+          },
+          {
+            "name": "grant_uuid",
+            "in": "path",
+            "required": true,
+            "description": "Grant UUID.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/authorization/groups/{uuid}/members": {
+      "get": {
+        "operationId": "listAuthorizationGroupMembers",
+        "summary": "List members of an authorization group",
+        "tags": [
+          "Identity administration"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "legacyApiKeyHeader": []
+          },
+          {
+            "legacyBearer": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "non_scoped_global",
+          "requirements": [
+            {
+              "action": "users.manage",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.",
+        "responses": {
+          "200": {
+            "description": "Validated success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroupMembers"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path, query or body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or internal failure; a mutation may already have applied. Read current state before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "description": "Group UUID.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ]
+      },
+      "post": {
+        "operationId": "addAuthorizationGroupMember",
+        "summary": "Add a member to an authorization group",
+        "tags": [
+          "Identity administration"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "legacyApiKeyHeader": []
+          },
+          {
+            "legacyBearer": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "non_scoped_global",
+          "requirements": [
+            {
+              "action": "users.manage",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.",
+        "responses": {
+          "201": {
+            "description": "Resource created.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroupMemberResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path, query or body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "A conflicting resource or state already exists.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or internal failure; a mutation may already have applied. Read current state before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdminGroupMemberRequest"
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "description": "Group UUID.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            }
+          }
+        ]
+      }
+    },
+    "/api/authorization/groups/{uuid}/members/{user_id}": {
+      "delete": {
+        "operationId": "removeAuthorizationGroupMember",
+        "summary": "Remove a member from an authorization group",
+        "tags": [
+          "Identity administration"
+        ],
+        "security": [
+          {
+            "sessionCookie": []
+          },
+          {
+            "basicAuth": []
+          },
+          {
+            "legacyApiKeyHeader": []
+          },
+          {
+            "legacyBearer": []
+          }
+        ],
+        "x-lightnvr-authorization": {
+          "version": 1,
+          "kind": "non_scoped_global",
+          "requirements": [
+            {
+              "action": "users.manage",
+              "resource": "raw"
+            }
+          ]
+        },
+        "description": "Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.",
+        "responses": {
+          "200": {
+            "description": "Validated success.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/AdminGroupMemberResult"
+                }
+              }
+            }
+          },
+          "400": {
+            "description": "Invalid path, query or body.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Authentication required or credential invalid.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Target does not exist.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "500": {
+            "description": "Database or internal failure; a mutation may already have applied. Read current state before retrying.",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          }
+        },
+        "parameters": [
+          {
+            "name": "uuid",
+            "in": "path",
+            "required": true,
+            "description": "Group UUID.",
+            "schema": {
+              "type": "string",
+              "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+            }
+          },
+          {
+            "name": "user_id",
+            "in": "path",
+            "required": true,
+            "description": "User ID to remove from the group.",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 2147483647
+            }
+          }
+        ]
+      }
     }
   },
   "components": {
@@ -36903,6 +38042,30 @@
           "updated_at": {
             "type": "integer"
           },
+          "not_before": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO-8601 UTC start of grant validity; null = immediately valid"
+          },
+          "not_after": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "ISO-8601 UTC end of grant validity; null = never expires"
+          },
+          "schedule_json": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthorizationSchedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
           "scope": {
             "$ref": "#/components/schemas/ApiTokenStoredScope"
           }
@@ -36979,6 +38142,27 @@
                 },
                 "scope": {
                   "$ref": "#/components/schemas/ApiTokenScope"
+                },
+                "not_before": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "not_after": {
+                  "type": "string",
+                  "format": "date-time"
+                },
+                "schedule_json": {
+                  "anyOf": [
+                    {
+                      "$ref": "#/components/schemas/AuthorizationSchedule"
+                    },
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "null"
+                    }
+                  ]
                 }
               },
               "required": [
@@ -51972,6 +53156,560 @@
         ],
         "additionalProperties": true,
         "description": "Capability document scoped to the calling principal (contract \u00a79)."
+      },
+      "AuthorizationScheduleWindow": {
+        "type": "object",
+        "properties": {
+          "days": {
+            "type": "array",
+            "items": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 6
+            },
+            "minItems": 1,
+            "maxItems": 7,
+            "uniqueItems": true
+          },
+          "start": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          },
+          "end": {
+            "type": "string",
+            "pattern": "^([01][0-9]|2[0-3]):[0-5][0-9]$"
+          }
+        },
+        "required": [
+          "days",
+          "start",
+          "end"
+        ],
+        "additionalProperties": false
+      },
+      "AuthorizationSchedule": {
+        "type": "object",
+        "properties": {
+          "version": {
+            "const": 1
+          },
+          "timezone": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "IANA timezone name; UTC is always valid."
+          },
+          "windows": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AuthorizationScheduleWindow"
+            },
+            "maxItems": 64
+          }
+        },
+        "required": [
+          "version",
+          "timezone",
+          "windows"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroup": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 127,
+            "pattern": "\\S"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 255
+          },
+          "member_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "grant_count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "uuid",
+          "name",
+          "description",
+          "member_count",
+          "grant_count",
+          "created_at",
+          "updated_at"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroups": {
+        "type": "object",
+        "properties": {
+          "groups": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminGroup"
+            }
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "policy_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "groups",
+          "count",
+          "policy_version"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroupCreate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 127,
+            "pattern": "\\S"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "required": [
+          "name"
+        ],
+        "additionalProperties": true
+      },
+      "AdminGroupUpdate": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 127,
+            "pattern": "\\S"
+          },
+          "description": {
+            "type": "string",
+            "maxLength": 255
+          }
+        },
+        "additionalProperties": true
+      },
+      "AdminGroupWritten": {
+        "type": "object",
+        "properties": {
+          "group": {
+            "$ref": "#/components/schemas/AdminGroup"
+          },
+          "policy_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "group",
+          "policy_version"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroupDeleted": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "deleted_members": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "deleted_grants": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "policy_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "success",
+          "deleted_members",
+          "deleted_grants",
+          "policy_version"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroupMember": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "username": {
+            "type": "string"
+          },
+          "added_at": {
+            "type": "integer"
+          }
+        },
+        "required": [
+          "user_id",
+          "username",
+          "added_at"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroupMembers": {
+        "type": "object",
+        "properties": {
+          "group_uuid": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "members": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminGroupMember"
+            }
+          },
+          "policy_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "group_uuid",
+          "members",
+          "policy_version"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroupMemberRequest": {
+        "type": "object",
+        "properties": {
+          "user_id": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 2147483647
+          }
+        },
+        "required": [
+          "user_id"
+        ],
+        "additionalProperties": true
+      },
+      "AdminGroupMemberResult": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "user_id": {
+            "type": "integer",
+            "minimum": 1
+          },
+          "group_uuid": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "policy_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "success",
+          "user_id",
+          "group_uuid",
+          "policy_version"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroupGrant": {
+        "type": "object",
+        "properties": {
+          "uuid": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "role_uuid": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "role": {
+            "type": "string"
+          },
+          "enabled": {
+            "type": "boolean"
+          },
+          "created_at": {
+            "type": "integer"
+          },
+          "updated_at": {
+            "type": "integer"
+          },
+          "not_before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+                "description": "ISO-8601 UTC, e.g. 2026-02-01T00:00:00Z. An empty string clears the bound."
+              },
+              {
+                "type": "string",
+                "maxLength": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_after": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+                "description": "ISO-8601 UTC, e.g. 2026-02-01T00:00:00Z. An empty string clears the bound."
+              },
+              {
+                "type": "string",
+                "maxLength": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schedule_json": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthorizationSchedule"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "scope": {
+            "$ref": "#/components/schemas/ApiTokenStoredScope"
+          }
+        },
+        "required": [
+          "uuid",
+          "role_uuid",
+          "role",
+          "enabled",
+          "created_at",
+          "updated_at",
+          "not_before",
+          "not_after",
+          "schedule_json",
+          "scope"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroupGrants": {
+        "type": "object",
+        "properties": {
+          "group_uuid": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "grants": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/AdminGroupGrant"
+            }
+          },
+          "policy_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "group_uuid",
+          "grants",
+          "policy_version"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroupGrantRequest": {
+        "type": "object",
+        "properties": {
+          "role_uuid": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "scope_type": {
+            "type": "string",
+            "enum": [
+              "all",
+              "selector",
+              "collection"
+            ]
+          },
+          "selector": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "selector_json": {
+            "anyOf": [
+              {
+                "type": "object"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "description": "Selector document; a string form is parsed as JSON."
+          },
+          "collection_uuid": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_before": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+                "description": "ISO-8601 UTC, e.g. 2026-02-01T00:00:00Z. An empty string clears the bound."
+              },
+              {
+                "type": "string",
+                "maxLength": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "not_after": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}Z$",
+                "description": "ISO-8601 UTC, e.g. 2026-02-01T00:00:00Z. An empty string clears the bound."
+              },
+              {
+                "type": "string",
+                "maxLength": 0
+              },
+              {
+                "type": "null"
+              }
+            ]
+          },
+          "schedule_json": {
+            "anyOf": [
+              {
+                "$ref": "#/components/schemas/AuthorizationSchedule"
+              },
+              {
+                "type": "string",
+                "description": "A serialized schedule document; an empty string clears it."
+              },
+              {
+                "type": "null"
+              }
+            ]
+          }
+        },
+        "required": [
+          "role_uuid",
+          "scope_type"
+        ],
+        "additionalProperties": true
+      },
+      "AdminGroupGrantWritten": {
+        "type": "object",
+        "properties": {
+          "grant": {
+            "$ref": "#/components/schemas/AdminGroupGrant"
+          },
+          "policy_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "grant",
+          "policy_version"
+        ],
+        "additionalProperties": false
+      },
+      "AdminGroupGrantDeleted": {
+        "type": "object",
+        "properties": {
+          "success": {
+            "const": true
+          },
+          "group_uuid": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "grant_uuid": {
+            "type": "string",
+            "pattern": "^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$"
+          },
+          "policy_version": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 9007199254740991
+          }
+        },
+        "required": [
+          "success",
+          "group_uuid",
+          "grant_uuid",
+          "policy_version"
+        ],
+        "additionalProperties": false
       }
     }
   }

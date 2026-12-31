@@ -4,6 +4,7 @@ import type {
   AuthorizationActionGroup,
   CameraSelector,
   DraftGrant,
+  DraftScheduleWindow,
   PolicyDraft,
   UserPolicyResponse,
 } from '../../../types/users.ts';
@@ -15,6 +16,8 @@ export const ALL_CAMERAS_SELECTOR: CameraSelector = {
 
 let nextDraftGrantId = 1;
 
+export const EMPTY_SCHEDULE_WINDOW: DraftScheduleWindow = { days: [1, 2, 3, 4, 5], start: '09:00', end: '17:00' };
+
 export function createDraftGrant(roleUuid = '', scopeType: AccessScopeType = 'all'): DraftGrant {
   return {
     draftId: `grant-${nextDraftGrantId++}`,
@@ -23,6 +26,11 @@ export function createDraftGrant(roleUuid = '', scopeType: AccessScopeType = 'al
     selector: scopeType === 'selector' ? ALL_CAMERAS_SELECTOR : null,
     collectionUuid: '',
     selectorError: '',
+    notBefore: '',
+    notAfter: '',
+    scheduleEnabled: false,
+    scheduleTimezone: 'UTC',
+    scheduleWindows: [{ ...EMPTY_SCHEDULE_WINDOW, days: [1, 2, 3, 4, 5] }],
   };
 }
 
@@ -32,16 +40,31 @@ export function policyResponseToDraft(response: UserPolicyResponse | null | unde
     // incomplete response as policy so the editor cannot recreate legacy mode.
     mode: 'policy',
     policyVersion: Number(response?.policy_version || 0),
-    grants: (response?.grants || []).map((grant) => ({
-      ...createDraftGrant(grant.role_uuid, grant.scope?.type || 'all'),
-      persistedUuid: grant.uuid,
-      selector: grant.scope?.type === 'selector'
-        ? grant.scope.selector
-        : null,
-      collectionUuid: grant.scope?.type === 'collection'
-        ? (grant.scope.collection_uuid || '')
-        : '',
-    })),
+    grants: (response?.grants || []).map((grant) => {
+      const base = createDraftGrant(grant.role_uuid, grant.scope?.type || 'all');
+      const schedule = grant.schedule_json;
+      return {
+        ...base,
+        persistedUuid: grant.uuid,
+        selector: grant.scope?.type === 'selector'
+          ? grant.scope.selector
+          : null,
+        collectionUuid: grant.scope?.type === 'collection'
+          ? (grant.scope.collection_uuid || '')
+          : '',
+        notBefore: grant.not_before || '',
+        notAfter: grant.not_after || '',
+        scheduleEnabled: !!schedule,
+        scheduleTimezone: schedule?.timezone || 'UTC',
+        scheduleWindows: schedule?.windows?.length
+          ? schedule.windows.map((window) => ({
+            days: [...window.days],
+            start: window.start,
+            end: window.end,
+          }))
+          : [{ ...EMPTY_SCHEDULE_WINDOW, days: [1, 2, 3, 4, 5] }],
+      };
+    }),
   };
 }
 
@@ -72,9 +95,33 @@ export function validatePolicyDraft(
       : (grant.scopeType === 'collection' ? grant.collectionUuid : '');
     const key = `${grant.roleUuid}\n${grant.scopeType}\n${scopeKey}`;
     if (seen.has(key)) return 'duplicate_grant';
+    if (!windowAreConsistent(grant)) return 'invalid_window';
+    if (grant.scheduleEnabled && !scheduleIsValid(grant)) return 'invalid_schedule';
     seen.add(key);
   }
   return '';
+}
+
+const ISO_UTC = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}Z$/;
+
+function windowAreConsistent(grant: DraftGrant): boolean {
+  if (grant.notBefore && !ISO_UTC.test(grant.notBefore)) return false;
+  if (grant.notAfter && !ISO_UTC.test(grant.notAfter)) return false;
+  if (grant.notBefore && grant.notAfter && grant.notBefore >= grant.notAfter) return false;
+  return true;
+}
+
+function scheduleIsValid(grant: DraftGrant): boolean {
+  if (!grant.scheduleTimezone.trim() || grant.scheduleWindows.length === 0) {
+    return false;
+  }
+  const time = /^([01][0-9]|2[0-3]):[0-5][0-9]$/;
+  for (const window of grant.scheduleWindows) {
+    if (!Array.isArray(window.days) || window.days.length === 0) return false;
+    if (!time.test(window.start) || !time.test(window.end)) return false;
+    if (window.start === window.end) return false;
+  }
+  return true;
 }
 
 export function buildPolicyPayload(mode: string, grants: DraftGrant[] | null | undefined, policyVersion: number) {
@@ -88,6 +135,21 @@ export function buildPolicyPayload(mode: string, grants: DraftGrant[] | null | u
         : (grant.scopeType === 'collection'
           ? { type: 'collection', collection_uuid: grant.collectionUuid }
           : { type: 'all' }),
+      ...(grant.notBefore ? { not_before: grant.notBefore } : {}),
+      ...(grant.notAfter ? { not_after: grant.notAfter } : {}),
+      ...(grant.scheduleEnabled
+        ? {
+            schedule_json: {
+              version: 1 as const,
+              timezone: grant.scheduleTimezone.trim() || 'UTC',
+              windows: grant.scheduleWindows.map((window) => ({
+                days: window.days,
+                start: window.start,
+                end: window.end,
+              })),
+            },
+          }
+        : {}),
     })),
   };
 }

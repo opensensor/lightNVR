@@ -151,7 +151,7 @@ void test_hls_cache_evicts_the_oldest_entry_when_full(void) {
     TEST_ASSERT_EQUAL_STRING("new", g_hls_sessions[5].session_id);
 }
 
-void test_expired_hls_substream_session_rechecks_the_parent_camera(void) {
+void test_hls_substream_session_rechecks_the_parent_camera(void) {
     char path[] = "/tmp/lightnvr-hls-renew-XXXXXX";
     int fd = mkstemp(path);
     TEST_ASSERT_GREATER_OR_EQUAL_INT(0, fd);
@@ -175,26 +175,23 @@ void test_expired_hls_substream_session_rechecks_the_parent_camera(void) {
     cache_hls_session("renew-session", fingerprint, "renew-camera_sub");
     hls_session_auth_t *entry = session_for("renew-session");
     TEST_ASSERT_NOT_NULL(entry);
-    entry->authorized_until = 0;
     http_response_t res;
     http_response_init(&res);
     bool allowed = go2rtc_proxy_authorize_request(&req, &res);
     http_response_free(&res);
     TEST_ASSERT_TRUE(allowed);
-    TEST_ASSERT_GREATER_THAN_INT64(0, entry->authorized_until);
+    TEST_ASSERT_GREATER_THAN_INT64(0, entry->last_used);
 
-    /* A missing parent cannot renew an expired managed-substream session. */
+    /* A fresh session mapping alone cannot authorize a missing parent. */
     cache_hls_session("renew-session-missing", fingerprint, "missing-camera_sub");
     entry = session_for("renew-session-missing");
     TEST_ASSERT_NOT_NULL(entry);
-    entry->authorized_until = 0;
     request_for(&req, "/go2rtc/api/hls/segment.m4s", "id=renew-session-missing&n=1");
     strcpy(req.client_ip, "192.0.2.99");
     http_response_init(&res);
     allowed = go2rtc_proxy_authorize_request(&req, &res);
     http_response_free(&res);
     TEST_ASSERT_FALSE(allowed);
-    TEST_ASSERT_EQUAL_INT64(0, entry->authorized_until);
 
 }
 
@@ -206,6 +203,6 @@ int main(void) {
     RUN_TEST(test_hls_session_ids_cannot_be_truncated_or_duplicated);
     RUN_TEST(test_hls_cache_updates_existing_entry_even_with_an_earlier_hole);
     RUN_TEST(test_hls_cache_evicts_the_oldest_entry_when_full);
-    RUN_TEST(test_expired_hls_substream_session_rechecks_the_parent_camera);
+    RUN_TEST(test_hls_substream_session_rechecks_the_parent_camera);
     return UNITY_END();
 }

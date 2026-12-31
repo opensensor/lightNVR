@@ -103,6 +103,13 @@ export type AuthorizationGrant = components['schemas']['AdminPolicyGrant'];
 /** GET and PUT /api/authorization/users/:id */
 export type UserPolicyResponse = components['schemas']['AdminUserPolicy'];
 
+/** Weekly window for a draft grant (days 0-6, HH:MM local wall time). */
+export interface DraftScheduleWindow {
+  days: number[];
+  start: string;
+  end: string;
+}
+
 /** AccessPolicyModal's editable copy of a grant. */
 export interface DraftGrant {
   draftId: string;
@@ -112,6 +119,12 @@ export interface DraftGrant {
   collectionUuid: string;
   selectorError: string;
   persistedUuid?: string;
+  /** ISO-8601 UTC ("YYYY-MM-DDTHH:MM:SSZ"); empty when not bounded. */
+  notBefore: string;
+  notAfter: string;
+  scheduleEnabled: boolean;
+  scheduleTimezone: string;
+  scheduleWindows: DraftScheduleWindow[];
 }
 
 export interface PolicyDraft {
@@ -268,3 +281,13 @@ export interface AuditSummaryDetails {
   firstAt: number;
   lastAt: number;
 }
+
+/** GET/POST /api/authorization/groups */
+export type AuthorizationGroupListResponse = components['schemas']['AdminGroups'];
+export type AuthorizationGroup = components['schemas']['AdminGroup'];
+export type AdminGroupMember = components['schemas']['AdminGroupMember'];
+export type AdminGroupMembersResponse = components['schemas']['AdminGroupMembers'];
+export type AdminGroupGrant = components['schemas']['AdminGroupGrant'];
+export type AdminGroupGrantsResponse = components['schemas']['AdminGroupGrants'];
+export type AdminGroupWriteResponse = components['schemas']['AdminGroupWritten'];
+export type AdminGroupGrantWriteResponse = components['schemas']['AdminGroupGrantWritten'];

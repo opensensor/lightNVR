@@ -7,6 +7,7 @@
 
 #define _POSIX_C_SOURCE 200809L
 
+#include <stdio.h>
 #include <pthread.h>
 #include <sqlite3.h>
 #include <stdlib.h>
@@ -34,7 +35,8 @@ static void copy_column(char *destination, size_t destination_size,
 int db_authorization_load_user_grants(int64_t user_id, const char *action_key,
                                       authorization_grant_t **grants,
                                       int *grant_count, int64_t *policy_version) {
-    if (!grants || !grant_count || user_id <= 0 || !action_key || !action_key[0]) return -1;
+    if (!grants || !grant_count || user_id <= 0 ||
+        (action_key && action_key[0] == '\0')) return -1;
     *grants = NULL;
     *grant_count = 0;
     if (policy_version) *policy_version = 0;
@@ -48,27 +50,254 @@ int db_authorization_load_user_grants(int64_t user_id, const char *action_key,
     return result;
 }
 
+/*
+ * Shared row reader for the grant loaders. Column order:
+ *   0 uuid, 1 group_uuid, 2 role_uuid, 3 role_name, 4 scope_type,
+ *   5 selector_json, 6 collection_uuid, 7 not_before, 8 not_after,
+ *   9 schedule_json, 10 enabled, 11 created_at, 12 updated_at
+ */
+/* Returned by append_grant_rows when the database lacks migration 0106. */
+#define AUTHZ_SCHEMA_TOO_OLD 2
+
+static const char *const OWN_GRANTS_SQL =
+    "SELECT g.uuid AS uuid, '' AS group_uuid, g.role_uuid AS role_uuid, "
+    "r.name AS role_name, g.scope_type AS scope_type, "
+    "COALESCE(g.selector_json, '') AS selector_json, "
+    "COALESCE(g.collection_uuid, '') AS collection_uuid, "
+    "COALESCE(g.not_before, '') AS not_before, "
+    "COALESCE(g.not_after, '') AS not_after, "
+    "COALESCE(g.schedule_json, '') AS schedule_json, "
+    "g.enabled AS enabled, g.created_at AS created_at, "
+    "g.updated_at AS updated_at "
+    "FROM authz_grants g "
+    "JOIN authz_roles r ON r.uuid = g.role_uuid ";
+static const char *const OWN_GRANTS_SUFFIX =
+    "WHERE g.user_id = ?1 AND g.enabled = 1 "
+    "ORDER BY g.created_at, g.uuid "
+    "LIMIT 257;";
+
+static const char *const GROUP_GRANTS_SQL =
+    "SELECT '' AS uuid, gg.group_uuid AS group_uuid, "
+    "gg.role_uuid AS role_uuid, "
+    "r.name AS role_name, gg.scope_type AS scope_type, "
+    "CASE WHEN gg.scope_type = 'selector' THEN gg.selector_json ELSE '' END "
+    "    AS selector_json, "
+    "COALESCE(gg.collection_uuid, '') AS collection_uuid, "
+    "COALESCE(gg.not_before, '') AS not_before, "
+    "COALESCE(gg.not_after, '') AS not_after, "
+    "COALESCE(gg.schedule_json, '') AS schedule_json, "
+    "gg.enabled AS enabled, gg.created_at AS created_at, "
+    "gg.updated_at AS updated_at "
+    "FROM authz_group_grants gg "
+    "JOIN authz_group_members m ON m.group_uuid = gg.group_uuid "
+    "JOIN authz_roles r ON r.uuid = gg.role_uuid ";
+static const char *const GROUP_GRANTS_SUFFIX =
+    "WHERE m.user_id = ?1 AND gg.enabled = 1 "
+    "ORDER BY gg.created_at, gg.group_uuid, gg.role_uuid "
+    "LIMIT 257;";
+
+static int append_grant_rows(sqlite3 *db, const char *sql_head,
+                             const char *sql_suffix,
+                             const char *action_join, const char *action_key,
+                             int64_t user_id,
+                             authorization_grant_t **loaded, int *count,
+                             int *capacity, int limit) {
+    char sql[2048];
+    snprintf(sql, sizeof(sql), "%s%s%s", sql_head,
+             action_join ? action_join : "", sql_suffix);
+    sqlite3_stmt *stmt = NULL;
+    int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
+    if (rc != SQLITE_OK) {
+        const char *err = sqlite3_errmsg(db);
+        if (rc == SQLITE_ERROR && err && strstr(err, "no such") != NULL) {
+            /* Migration 0106 not applied yet: signal the legacy path. */
+            return AUTHZ_SCHEMA_TOO_OLD;
+        }
+        log_error("Failed to prepare authorization grant query: %s", err);
+        return rc;
+    }
+    sqlite3_bind_int64(stmt, 1, user_id);
+    if (action_key) {
+        sqlite3_bind_text(stmt, 2, action_key, -1, SQLITE_TRANSIENT);
+    }
+
+    int step_rc = SQLITE_DONE;
+    while ((step_rc = sqlite3_step(stmt)) == SQLITE_ROW) {
+        if (*count >= limit) {
+            log_error("User %lld exceeds the authorization grant limit",
+                      (long long)user_id);
+            step_rc = SQLITE_TOOBIG;
+            break;
+        }
+        if (*count == *capacity) {
+            int next_capacity = *capacity == 0 ? 8 : *capacity * 2;
+            authorization_grant_t *resized =
+                realloc(*loaded, (size_t)next_capacity * sizeof(**loaded));
+            if (!resized) {
+                step_rc = SQLITE_NOMEM;
+                break;
+            }
+            memset(&resized[*capacity], 0,
+                   (size_t)(next_capacity - *capacity) * sizeof(**loaded));
+            *loaded = resized;
+            *capacity = next_capacity;
+        }
+        authorization_grant_t *grant = &(*loaded)[(*count)++];
+        copy_column(grant->uuid, sizeof(grant->uuid), stmt, 0);
+        copy_column(grant->group_uuid, sizeof(grant->group_uuid), stmt, 1);
+        copy_column(grant->role_uuid, sizeof(grant->role_uuid), stmt, 2);
+        copy_column(grant->role_name, sizeof(grant->role_name), stmt, 3);
+        copy_column(grant->scope_type, sizeof(grant->scope_type), stmt, 4);
+        const char *selector = (const char *)sqlite3_column_text(stmt, 5);
+        if (selector && strlen(selector) >= sizeof(grant->selector_json)) {
+            log_error("Authorization selector exceeds supported size for grant %s",
+                      grant->uuid[0] ? grant->uuid : grant->group_uuid);
+            step_rc = SQLITE_TOOBIG;
+            break;
+        }
+        safe_strcpy(grant->selector_json, selector ? selector : "",
+                    sizeof(grant->selector_json), 0);
+        copy_column(grant->collection_uuid, sizeof(grant->collection_uuid),
+                    stmt, 6);
+        copy_column(grant->not_before, sizeof(grant->not_before), stmt, 7);
+        copy_column(grant->not_after, sizeof(grant->not_after), stmt, 8);
+        const char *schedule = (const char *)sqlite3_column_text(stmt, 9);
+        if (schedule && strlen(schedule) >= sizeof(grant->schedule_json)) {
+            log_error("Authorization schedule exceeds supported size");
+            step_rc = SQLITE_TOOBIG;
+            break;
+        }
+        safe_strcpy(grant->schedule_json, schedule ? schedule : "",
+                    sizeof(grant->schedule_json), 0);
+        grant->enabled = sqlite3_column_int(stmt, 10) != 0;
+        grant->created_at = sqlite3_column_int64(stmt, 11);
+        grant->updated_at = sqlite3_column_int64(stmt, 12);
+        grant->user_id = user_id;
+    }
+    sqlite3_finalize(stmt);
+    return step_rc;
+}
+
+/*
+ * Legacy (pre-0106) grant loader: no schedule/expiry columns, no group
+ * grants. Used when migration 0106 has not been applied yet (e.g. unit
+ * tests running against the embedded migration set).
+ */
+static const char *const LEGACY_OWN_GRANTS_SQL_HEAD =
+    "SELECT g.uuid AS uuid, '' AS group_uuid, g.role_uuid AS role_uuid, "
+    "r.name AS role_name, g.scope_type AS scope_type, "
+    "COALESCE(g.selector_json, '') AS selector_json, "
+    "COALESCE(g.collection_uuid, '') AS collection_uuid, "
+    "'' AS not_before, '' AS not_after, '' AS schedule_json, "
+    "g.enabled AS enabled, g.created_at AS created_at, "
+    "g.updated_at AS updated_at "
+    "FROM authz_grants g "
+    "JOIN authz_roles r ON r.uuid = g.role_uuid ";
+static const char *const LEGACY_OWN_GRANTS_SQL_SUFFIX =
+    "WHERE g.user_id = ?1 AND g.enabled = 1 "
+    "ORDER BY g.created_at, g.uuid "
+    "LIMIT 257;";
+
+static int load_grant_sets_legacy(sqlite3 *db, int64_t user_id,
+                                  const char *action_key,
+                                  authorization_grant_t **out,
+                                  int *out_count) {
+    const char *action_join = action_key
+        ? "JOIN authz_role_actions ra ON ra.role_uuid = g.role_uuid "
+          "AND ra.action_key = ?2 "
+        : "";
+    int capacity = 8;
+    int count = 0;
+    authorization_grant_t *loaded = calloc((size_t)capacity, sizeof(*loaded));
+    if (!loaded) return -1;
+    int rc = append_grant_rows(db, LEGACY_OWN_GRANTS_SQL_HEAD,
+                               LEGACY_OWN_GRANTS_SQL_SUFFIX,
+                               action_join, action_key, user_id,
+                               &loaded, &count, &capacity,
+                               AUTHORIZATION_MAX_USER_GRANTS);
+    if (rc != SQLITE_DONE) {
+        free(loaded);
+        return -1;
+    }
+    if (count == 0) {
+        free(loaded);
+        loaded = NULL;
+    }
+    *out = loaded;
+    *out_count = count;
+    return 0;
+}
+
+static int load_grant_sets(sqlite3 *db, int64_t user_id,
+                           const char *action_key,
+                           authorization_grant_t **out, int *out_count) {
+    int capacity = 8;
+    int count = 0;
+    authorization_grant_t *loaded = calloc((size_t)capacity, sizeof(*loaded));
+    if (!loaded) return -1;
+
+    const char *own_join = action_key
+        ? "JOIN authz_role_actions ra ON ra.role_uuid = g.role_uuid "
+          "AND ra.action_key = ?2 "
+        : NULL;
+    const char *group_join = action_key
+        ? "JOIN authz_role_actions ra ON ra.role_uuid = gg.role_uuid "
+          "AND ra.action_key = ?2 "
+        : NULL;
+    int rc = append_grant_rows(db, OWN_GRANTS_SQL, OWN_GRANTS_SUFFIX,
+                               own_join, action_key,
+                               user_id, &loaded, &count, &capacity,
+                               AUTHORIZATION_MAX_USER_GRANTS);
+    if (rc == AUTHZ_SCHEMA_TOO_OLD) {
+        log_warn("authz grants schema predates migration 0106; "
+                 "expiry/schedule/group grants unavailable");
+        free(loaded);
+        loaded = NULL;
+        capacity = 0;
+        count = 0;
+        if (load_grant_sets_legacy(db, user_id, action_key,
+                                   &loaded, &count) != 0) {
+            return -1;
+        }
+        if (loaded) {
+            /* Capacity book-keeping for the legacy path: re-read capacity. */
+            capacity = count > 0 ? count : 8;
+        }
+    } else if (rc != SQLITE_DONE) {
+        free(loaded);
+        return -1;
+    } else {
+        rc = append_grant_rows(db, GROUP_GRANTS_SQL, GROUP_GRANTS_SUFFIX,
+                               group_join, action_key,
+                               user_id, &loaded, &count, &capacity,
+                               AUTHORIZATION_MAX_USER_GRANTS);
+        if (rc == AUTHZ_SCHEMA_TOO_OLD) {
+            log_warn("authz_group_grants table missing; group grants ignored "
+                     "(migration 0106 not applied)");
+        } else if (rc != SQLITE_DONE) {
+            free(loaded);
+            return -1;
+        }
+    }
+    if (count == 0) {
+        free(loaded);
+        loaded = NULL;
+    }
+    *out = loaded;
+    *out_count = count;
+    return 0;
+}
+
 int db_authorization_load_user_grants_on_connection(sqlite3 *db, int64_t user_id,
     const char *action_key, authorization_grant_t **grants,
     int *grant_count, int64_t *policy_version) {
-    if (!db || !grants || !grant_count || user_id <= 0 || !action_key ||
-        action_key[0] == '\0') {
+    if (!db || !grants || !grant_count || user_id <= 0 ||
+        (action_key && action_key[0] == '\0')) {
         return -1;
     }
     *grants = NULL;
     *grant_count = 0;
     if (policy_version) *policy_version = 0;
-
-    const char *sql =
-        "SELECT g.uuid, g.role_uuid, r.name, g.scope_type, "
-        "       COALESCE(g.selector_json, ''), "
-        "       COALESCE(g.collection_uuid, '') "
-        "FROM authz_grants g "
-        "JOIN authz_roles r ON r.uuid = g.role_uuid "
-        "JOIN authz_role_actions ra ON ra.role_uuid = g.role_uuid "
-        "WHERE g.user_id = ? AND g.enabled = 1 AND ra.action_key = ? "
-        "ORDER BY g.created_at, g.uuid "
-        "LIMIT ?;";
 
     sqlite3_stmt *stmt = NULL;
     if (policy_version) {
@@ -83,75 +312,7 @@ int db_authorization_load_user_grants_on_connection(sqlite3 *db, int64_t user_id
         sqlite3_finalize(stmt);
         stmt = NULL;
     }
-    int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
-    if (rc != SQLITE_OK) {
-        log_error("Failed to prepare authorization grant query: %s",
-                  sqlite3_errmsg(db));
-        return -1;
-    }
-    sqlite3_bind_int64(stmt, 1, user_id);
-    sqlite3_bind_text(stmt, 2, action_key, -1, SQLITE_TRANSIENT);
-    sqlite3_bind_int(stmt, 3, AUTHORIZATION_MAX_USER_GRANTS + 1);
-
-    int capacity = 8;
-    authorization_grant_t *loaded =
-        calloc((size_t)capacity, sizeof(*loaded));
-    if (!loaded) {
-        sqlite3_finalize(stmt);
-        return -1;
-    }
-
-    int count = 0;
-    while ((rc = sqlite3_step(stmt)) == SQLITE_ROW) {
-        if (count >= AUTHORIZATION_MAX_USER_GRANTS) {
-            log_error("User %lld exceeds the authorization grant limit",
-                      (long long)user_id);
-            rc = SQLITE_TOOBIG;
-            break;
-        }
-        if (count == capacity) {
-            int next_capacity = capacity * 2;
-            authorization_grant_t *resized =
-                realloc(loaded, (size_t)next_capacity * sizeof(*loaded));
-            if (!resized) {
-                rc = SQLITE_NOMEM;
-                break;
-            }
-            loaded = resized;
-            memset(&loaded[capacity], 0,
-                   (size_t)(next_capacity - capacity) * sizeof(*loaded));
-            capacity = next_capacity;
-        }
-        authorization_grant_t *grant = &loaded[count++];
-        copy_column(grant->uuid, sizeof(grant->uuid), stmt, 0);
-        copy_column(grant->role_uuid, sizeof(grant->role_uuid), stmt, 1);
-        copy_column(grant->role_name, sizeof(grant->role_name), stmt, 2);
-        copy_column(grant->scope_type, sizeof(grant->scope_type), stmt, 3);
-        const char *selector = (const char *)sqlite3_column_text(stmt, 4);
-        if (selector && strlen(selector) >= sizeof(grant->selector_json)) {
-            log_error("Authorization selector exceeds supported size for grant %s",
-                      grant->uuid);
-            rc = SQLITE_TOOBIG;
-            break;
-        }
-        safe_strcpy(grant->selector_json, selector ? selector : "",
-                    sizeof(grant->selector_json), 0);
-        copy_column(grant->collection_uuid, sizeof(grant->collection_uuid),
-                    stmt, 5);
-    }
-    sqlite3_finalize(stmt);
-
-    if (rc != SQLITE_DONE) {
-        free(loaded);
-        return -1;
-    }
-    if (count == 0) {
-        free(loaded);
-        loaded = NULL;
-    }
-    *grants = loaded;
-    *grant_count = count;
-    return 0;
+    return load_grant_sets(db, user_id, action_key, grants, grant_count);
 }
 
 int db_authorization_get_policy_version_on_connection(sqlite3 *db, int64_t *version) {
@@ -857,13 +1018,35 @@ db_authorization_result_t db_authorization_get_user_policy(
     const char *sql =
         "SELECT g.uuid,g.user_id,g.role_uuid,r.name,g.scope_type,"
         "COALESCE(g.selector_json,''),COALESCE(g.collection_uuid,''),"
+        "COALESCE(g.not_before,''),COALESCE(g.not_after,''),"
+        "COALESCE(g.schedule_json,''),"
         "g.enabled,g.created_at,g.updated_at "
         "FROM authz_grants g JOIN authz_roles r ON r.uuid=g.role_uuid "
         "WHERE g.user_id=? ORDER BY g.created_at,g.uuid LIMIT ?;";
     if (sqlite3_prepare_v2(db, sql, -1, &stmt, NULL) != SQLITE_OK) {
-        if (stmt) sqlite3_finalize(stmt);
-        pthread_mutex_unlock(mutex);
-        return DB_AUTHORIZATION_ERROR;
+        const char *err = sqlite3_errmsg(db);
+        bool too_old = err && strstr(err, "no such") != NULL;
+        if (stmt) {
+            sqlite3_finalize(stmt);
+            stmt = NULL;
+        }
+        if (!too_old) {
+            pthread_mutex_unlock(mutex);
+            return DB_AUTHORIZATION_ERROR;
+        }
+        /* Pre-0106 schema: read without the expiry columns. */
+        static const char *legacy_sql =
+            "SELECT g.uuid,g.user_id,g.role_uuid,r.name,g.scope_type,"
+            "COALESCE(g.selector_json,''),COALESCE(g.collection_uuid,''),"
+            "'' AS not_before,'' AS not_after,'' AS schedule_json,"
+            "g.enabled,g.created_at,g.updated_at "
+            "FROM authz_grants g JOIN authz_roles r ON r.uuid=g.role_uuid "
+            "WHERE g.user_id=? ORDER BY g.created_at,g.uuid LIMIT ?;";
+        if (sqlite3_prepare_v2(db, legacy_sql, -1, &stmt, NULL) != SQLITE_OK) {
+            if (stmt) sqlite3_finalize(stmt);
+            pthread_mutex_unlock(mutex);
+            return DB_AUTHORIZATION_ERROR;
+        }
     }
     sqlite3_bind_int64(stmt, 1, user_id);
     sqlite3_bind_int(stmt, 2, AUTHORIZATION_MAX_USER_GRANTS + 1);
@@ -908,9 +1091,18 @@ db_authorization_result_t db_authorization_get_user_policy(
                     sizeof(grant->selector_json), 0);
         copy_column(grant->collection_uuid, sizeof(grant->collection_uuid),
                     stmt, 6);
-        grant->enabled = sqlite3_column_int(stmt, 7) != 0;
-        grant->created_at = sqlite3_column_int64(stmt, 8);
-        grant->updated_at = sqlite3_column_int64(stmt, 9);
+        copy_column(grant->not_before, sizeof(grant->not_before), stmt, 7);
+        copy_column(grant->not_after, sizeof(grant->not_after), stmt, 8);
+        const char *schedule = (const char *)sqlite3_column_text(stmt, 9);
+        if (schedule && strlen(schedule) >= sizeof(grant->schedule_json)) {
+            rc = SQLITE_TOOBIG;
+            break;
+        }
+        safe_strcpy(grant->schedule_json, schedule ? schedule : "",
+                    sizeof(grant->schedule_json), 0);
+        grant->enabled = sqlite3_column_int(stmt, 10) != 0;
+        grant->created_at = sqlite3_column_int64(stmt, 11);
+        grant->updated_at = sqlite3_column_int64(stmt, 12);
     }
     sqlite3_finalize(stmt);
     pthread_mutex_unlock(mutex);

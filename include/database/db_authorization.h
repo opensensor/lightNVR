@@ -21,6 +21,8 @@
 #define AUTHORIZATION_SELECTOR_MAX 8192
 #define AUTHORIZATION_MAX_USER_GRANTS 256
 #define AUTHORIZATION_ROLE_DESCRIPTION_MAX 256
+#define AUTHORIZATION_SCHEDULE_MAX 8192
+#define AUTHORIZATION_TIMESTAMP_MAX 32
 
 typedef enum {
     DB_AUTHORIZATION_OK = 0,
@@ -51,6 +53,13 @@ typedef struct {
     char scope_type[AUTHORIZATION_SCOPE_TYPE_MAX];
     char selector_json[AUTHORIZATION_SELECTOR_MAX];
     char collection_uuid[CAMERA_UUID_STRING_SIZE];
+    /* ISO-8601 UTC or empty (unbounded). */
+    char not_before[AUTHORIZATION_TIMESTAMP_MAX];
+    char not_after[AUTHORIZATION_TIMESTAMP_MAX];
+    /* Empty means always active; otherwise same shape as route schedules. */
+    char schedule_json[AUTHORIZATION_SCHEDULE_MAX];
+    /* Non-empty when the grant originates from a group: the group uuid. */
+    char group_uuid[CAMERA_UUID_STRING_SIZE];
     bool enabled;
     int64_t created_at;
     int64_t updated_at;
@@ -90,7 +99,9 @@ db_authorization_result_t db_authorization_replace_user_policy(
     const authorization_grant_input_t *grants, int grant_count,
     int64_t expected_version, int64_t *new_version);
 
-/* Load enabled grants whose role contains action_key. The caller owns *grants. */
+/* Load enabled grants whose role contains action_key, plus the grants of
+ * every group the user belongs to (same filter). action_key may be NULL to
+ * load every action. The caller owns *grants. */
 int db_authorization_load_user_grants(int64_t user_id, const char *action_key,
                                       authorization_grant_t **grants,
                                       int *grant_count,
@@ -105,7 +116,7 @@ int db_authorization_get_policy_version_readonly(int64_t *version);
 int db_authorization_get_policy_version_on_connection(sqlite3 *db, int64_t *version);
 int db_authorization_load_user_grants_on_connection(sqlite3 *db, int64_t user_id,
     const char *action_key, authorization_grant_t **grants, int *grant_count,
-    int64_t *policy_version);
+    int64_t *policy_version); /* action_key may be NULL for all actions */
 
 /* Create a validated user grant and bump the policy version atomically. */
 int db_authorization_create_user_grant(

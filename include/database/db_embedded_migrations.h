@@ -2592,6 +2592,68 @@ static const char migration_0105_down[] =
     "DROP INDEX IF EXISTS idx_exclusion_zones_stream;\n"
     "DROP TABLE IF EXISTS exclusion_zones;";
 
+static const char migration_0106_up[] =
+    "ALTER TABLE authz_grants ADD COLUMN not_before TEXT;\n"
+    "ALTER TABLE authz_grants ADD COLUMN not_after TEXT;\n"
+    "ALTER TABLE authz_grants ADD COLUMN schedule_json TEXT;\n"
+    "\n"
+    "CREATE TABLE authz_groups (\n"
+    "    uuid TEXT PRIMARY KEY,\n"
+    "    name TEXT NOT NULL UNIQUE,\n"
+    "    description TEXT NOT NULL DEFAULT '',\n"
+    "    created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),\n"
+    "    updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now'))\n"
+    ");\n"
+    "\n"
+    "CREATE TABLE authz_group_members (\n"
+    "    group_uuid TEXT NOT NULL REFERENCES authz_groups(uuid) ON DELETE CASCADE,\n"
+    "    user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,\n"
+    "    created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),\n"
+    "    UNIQUE (group_uuid, user_id)\n"
+    ");\n"
+    "\n"
+    "CREATE INDEX idx_authz_group_members_user\n"
+    "ON authz_group_members(user_id);\n"
+    "\n"
+    "-- Mirrors authz_grants (post-0053) minus user_id, with a group instead of a\n"
+    "-- user, plus the expiry/schedule columns. selector_json is NOT NULL so the\n"
+    "-- composite primary key is well-defined, '{}' is the sentinel for grants that\n"
+    "-- carry no selector document ('all' and 'collection' scopes). The PK forbids\n"
+    "-- two identical selector documents for the same group/role/scope triple.\n"
+    "CREATE TABLE authz_group_grants (\n"
+    "    group_uuid TEXT NOT NULL REFERENCES authz_groups(uuid) ON DELETE CASCADE,\n"
+    "    role_uuid TEXT NOT NULL REFERENCES authz_roles(uuid) ON DELETE RESTRICT,\n"
+    "    scope_type TEXT NOT NULL DEFAULT 'all'\n"
+    "        CHECK (scope_type IN ('all', 'selector', 'collection')),\n"
+    "    selector_json TEXT NOT NULL DEFAULT '{}',\n"
+    "    collection_uuid TEXT\n"
+    "        REFERENCES camera_collections(uuid) ON DELETE RESTRICT,\n"
+    "    enabled INTEGER NOT NULL DEFAULT 1,\n"
+    "    not_before TEXT,\n"
+    "    not_after TEXT,\n"
+    "    schedule_json TEXT,\n"
+    "    created_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),\n"
+    "    updated_at INTEGER NOT NULL DEFAULT (strftime('%s', 'now')),\n"
+    "    CHECK (\n"
+    "        (scope_type = 'all' AND selector_json = '{}' AND collection_uuid IS NULL) OR\n"
+    "        (scope_type = 'selector' AND selector_json <> '{}' AND collection_uuid IS NULL) OR\n"
+    "        (scope_type = 'collection' AND selector_json = '{}' AND collection_uuid IS NOT NULL)\n"
+    "    ),\n"
+    "    PRIMARY KEY (group_uuid, role_uuid, scope_type, selector_json)\n"
+    ");\n"
+    "\n"
+    "CREATE INDEX idx_authz_group_grants_role\n"
+    "ON authz_group_grants(role_uuid);";
+
+static const char migration_0106_down[] =
+    "DROP TABLE IF EXISTS authz_group_grants;\n"
+    "DROP TABLE IF EXISTS authz_group_members;\n"
+    "DROP TABLE IF EXISTS authz_groups;\n"
+    "ALTER TABLE authz_grants DROP COLUMN schedule_json;\n"
+    "ALTER TABLE authz_grants DROP COLUMN not_after;\n"
+    "ALTER TABLE authz_grants DROP COLUMN not_before;\n"
+    "SELECT 1;";
+
 static const char migration_0108_up[] =
     "ALTER TABLE streams ADD COLUMN sight_health_enabled INTEGER NOT NULL DEFAULT 0\n"
     "    CHECK (sight_health_enabled IN (0, 1));\n"
@@ -2600,6 +2662,22 @@ static const char migration_0108_up[] =
 static const char migration_0108_down[] =
     "ALTER TABLE streams DROP COLUMN sight_health_config;\n"
     "ALTER TABLE streams DROP COLUMN sight_health_enabled;";
+
+static const char migration_0109_up[] =
+    "ALTER TABLE authz_group_grants ADD COLUMN uuid TEXT;\n"
+    "UPDATE authz_group_grants\n"
+    "SET uuid = lower(hex(randomblob(4)) || '-' || hex(randomblob(2)) || '-4' ||\n"
+    "                 substr(hex(randomblob(2)), 2) || '-' ||\n"
+    "                 substr('89ab', (abs(random()) % 4) + 1, 1) ||\n"
+    "                 substr(hex(randomblob(2)), 2) || '-' ||\n"
+    "                 hex(randomblob(6)))\n"
+    "WHERE uuid IS NULL;\n"
+    "CREATE UNIQUE INDEX idx_authz_group_grants_uuid ON authz_group_grants(uuid);";
+
+static const char migration_0109_down[] =
+    "DROP INDEX IF EXISTS idx_authz_group_grants_uuid;\n"
+    "ALTER TABLE authz_group_grants DROP COLUMN uuid;\n"
+    "SELECT 1;";
 
 static const migration_t embedded_migrations_data[] = {
     {
@@ -3338,14 +3416,28 @@ static const migration_t embedded_migrations_data[] = {
         .is_embedded = true
     },
     {
+        .version = "0106",
+        .description = "authz_expiry_groups",
+        .sql_up = migration_0106_up,
+        .sql_down = migration_0106_down,
+        .is_embedded = true
+    },
+    {
         .version = "0108",
         .description = "sight_health",
         .sql_up = migration_0108_up,
         .sql_down = migration_0108_down,
         .is_embedded = true
     },
+    {
+        .version = "0109",
+        .description = "authz_group_grant_uuids",
+        .sql_up = migration_0109_up,
+        .sql_down = migration_0109_down,
+        .is_embedded = true
+    },
 };
 
-#define EMBEDDED_MIGRATIONS_COUNT 106
+#define EMBEDDED_MIGRATIONS_COUNT 108
 
 #endif /* DB_EMBEDDED_MIGRATIONS_H */
