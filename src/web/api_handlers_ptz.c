@@ -25,6 +25,7 @@
 #include "utils/strings.h"
 #include "database/db_streams.h"
 #include "video/onvif_ptz.h"
+#include "video/sight_health.h"
 #include <cjson/cJSON.h>
 
 /**
@@ -209,6 +210,7 @@ void handle_ptz_move(const http_request_t *req, http_response_t *res) {
     }
     
     const char *profile_token = get_profile_token(&config);
+    sight_health_note_ptz_activity(stream_name);
     rc = onvif_ptz_continuous_move(ptz_url, profile_token, 
                                    config.onvif_username, config.onvif_password,
                                    pan, tilt, zoom);
@@ -375,6 +377,7 @@ void handle_ptz_absolute(const http_request_t *req, http_response_t *res) {
     }
 
     const char *profile_token = get_profile_token(&config);
+    sight_health_note_ptz_activity(stream_name);
     rc = onvif_ptz_absolute_move_axes(ptz_url, profile_token,
                                       config.onvif_username, config.onvif_password,
                                       has_pan || has_tilt, pan, tilt, has_zoom, zoom);
@@ -475,6 +478,7 @@ void handle_ptz_relative(const http_request_t *req, http_response_t *res) {
     }
 
     const char *profile_token = get_profile_token(&config);
+    sight_health_note_ptz_activity(stream_name);
     rc = onvif_ptz_relative_move_axes(ptz_url, profile_token,
                                       config.onvif_username, config.onvif_password,
                                       has_pan || has_tilt, pan, tilt, has_zoom, zoom);
@@ -545,6 +549,7 @@ void handle_ptz_home(const http_request_t *req, http_response_t *res) {
     }
 
     const char *profile_token = get_profile_token(&config);
+    sight_health_note_ptz_activity(stream_name);
     rc = onvif_ptz_goto_home(ptz_url, profile_token, config.onvif_username, config.onvif_password);
 
     if (rc != 0) {
@@ -752,6 +757,7 @@ void handle_ptz_goto_preset(const http_request_t *req, http_response_t *res) {
     }
 
     const char *profile_token = get_profile_token(&config);
+    sight_health_note_ptz_activity(stream_name);
     rc = onvif_ptz_goto_preset(ptz_url, profile_token, config.onvif_username, config.onvif_password, preset_token);
 
     if (rc != 0) {

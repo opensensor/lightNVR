@@ -82,6 +82,48 @@ int event_producer_publish_stream_recovered_for_stream(
     const char *stream_name, double observed_fps, double expected_fps,
     time_t occurred_at, char *error, size_t error_size);
 
+/*
+ * Publish that the camera's view became obstructed (covered, defocused, moved
+ * or frozen). Consecutive bad samples are included for context; callers must
+ * emit at most once per obstruction episode (the sight-health core handles
+ * confirmation and cooldown).
+ */
+int event_producer_publish_camera_obstructed_for_stream(
+    const char *stream_name, const char *reason, int consecutive_bad_samples,
+    time_t occurred_at, char *error, size_t error_size);
+
+/* Publish that the camera's view recovered after an obstruction. */
+int event_producer_publish_camera_view_restored_for_stream(
+    const char *stream_name, const char *previous_reason,
+    time_t occurred_at, char *error, size_t error_size);
+
+/*
+ * Publish that an ONVIF camera reported view tampering (Profile T Tamper
+ * topics). Maps onto io.lightnvr.camera.obstructed.v1 with reason "tamper".
+ * topic is the raw vendor topic, bounded to 255 bytes in the payload.
+ */
+int event_producer_publish_camera_tamper_for_stream(
+    const char *stream_name, const char *topic, time_t occurred_at,
+    char *error, size_t error_size);
+
+/*
+ * Publish an ONVIF analytics line-crossing signal
+ * (io.lightnvr.analytics.line_crossed.v1). The payload carries the raw
+ * vendor topic (bounded to 255 bytes); no line geometry is modeled.
+ */
+int event_producer_publish_line_crossed_for_stream(
+    const char *stream_name, const char *topic, time_t occurred_at,
+    char *error, size_t error_size);
+
+/*
+ * Publish an ONVIF analytics region intrusion signal
+ * (io.lightnvr.analytics.intrusion.v1). The payload carries the raw
+ * vendor topic (bounded to 255 bytes); no region geometry is modeled.
+ */
+int event_producer_publish_intrusion_for_stream(
+    const char *stream_name, const char *topic, time_t occurred_at,
+    char *error, size_t error_size);
+
 int event_producer_publish_recording_gap_for_stream(
     const char *stream_name, time_t started_at, int64_t duration_ms,
     time_t occurred_at, char *error, size_t error_size);

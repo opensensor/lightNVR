@@ -191,4 +191,17 @@ uint64_t get_stream_storage_usage_db(const char *stream_name);
  */
 int update_stream_video_params(const char *stream_name, int width, int height, int fps, const char *codec);
 
+/**
+ * Read the per-stream sight-health opt-in flags (migration 0108).
+ * Used by the Prometheus metrics endpoint.
+ *
+ * @param names Output array of stream names (caller-allocated, max_entries entries)
+ * @param enabled Output array of 0/1 flags (same indexing as names)
+ * @param max_entries Capacity of both arrays
+ * @return number of entries written, or -1 on error
+ */
+int db_streams_list_sight_health_enabled(char names[][MAX_STREAM_NAME],
+                                         uint8_t *enabled,
+                                         size_t max_entries);
+
 #endif // LIGHTNVR_DB_STREAMS_H

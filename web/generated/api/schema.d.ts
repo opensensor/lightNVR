@@ -7624,6 +7624,22 @@ export interface components {
             segment_duration?: number | null;
             /** @description A boolean selects the separate privacy-only form; null is ignored in the ordinary-update form. */
             set_privacy_mode?: null;
+            /** @description Per-camera sight-health overrides. Null clears stored overrides (built-in defaults apply). Unknown keys are rejected with 400; omitted keys keep their stored values (partial update merges). variance_min, mad_covered_max, moved_mad_min, moved_pixel_fraction, moved_pixel_delta, laplacian_ratio and laplacian_floor are the non-negative numeric thresholds consumed by the detection core; sample_interval_sec (1–60) limits sampling frequency, cooldown_sec (0–86400) limits repeated alerts, confirm_count (1–10) sets the consecutive bad sample count and ptz_suppress_sec (5–120) sets the quiet period after PTZ moves. */
+            sight_health_config?: {
+                confirm_count?: number;
+                cooldown_sec?: number;
+                laplacian_floor?: number;
+                laplacian_ratio?: number;
+                mad_covered_max?: number;
+                moved_mad_min?: number;
+                moved_pixel_delta?: number;
+                moved_pixel_fraction?: number;
+                ptz_suppress_sec?: number;
+                sample_interval_sec?: number;
+                variance_min?: number;
+            } | null;
+            /** @description Per-camera sight-health opt-in (camera covered/defocused/moved/frozen detection). Off by default. Requires camera.configure (all stream writes do). Null or a wrong type is rejected with 400; omission preserves the current value. Takes effect on the next sampled frame; no restart required. */
+            sight_health_enabled?: boolean;
             /** @description Omission or null preserves the current value. Integer-backed fields truncate numeric input toward zero. */
             storage_priority?: number | null;
             /** @description Omission or null preserves the current value. */
@@ -7749,6 +7765,22 @@ export interface components {
             segment_duration?: number | null;
             /** @description A boolean selects the separate privacy-only form; null is ignored in the ordinary-update form. */
             set_privacy_mode?: null;
+            /** @description Per-camera sight-health overrides. Null clears stored overrides (built-in defaults apply). Unknown keys are rejected with 400; omitted keys keep their stored values (partial update merges). variance_min, mad_covered_max, moved_mad_min, moved_pixel_fraction, moved_pixel_delta, laplacian_ratio and laplacian_floor are the non-negative numeric thresholds consumed by the detection core; sample_interval_sec (1–60) limits sampling frequency, cooldown_sec (0–86400) limits repeated alerts, confirm_count (1–10) sets the consecutive bad sample count and ptz_suppress_sec (5–120) sets the quiet period after PTZ moves. */
+            sight_health_config?: {
+                confirm_count?: number;
+                cooldown_sec?: number;
+                laplacian_floor?: number;
+                laplacian_ratio?: number;
+                mad_covered_max?: number;
+                moved_mad_min?: number;
+                moved_pixel_delta?: number;
+                moved_pixel_fraction?: number;
+                ptz_suppress_sec?: number;
+                sample_interval_sec?: number;
+                variance_min?: number;
+            } | null;
+            /** @description Per-camera sight-health opt-in (camera covered/defocused/moved/frozen detection). Off by default. Requires camera.configure (all stream writes do). Null or a wrong type is rejected with 400; omission preserves the current value. Takes effect on the next sampled frame; no restart required. */
+            sight_health_enabled?: boolean;
             /** @description Omission or null preserves the current value. Integer-backed fields truncate numeric input toward zero. */
             storage_priority?: number | null;
             /** @description Omission or null preserves the current value. */
@@ -7855,6 +7887,25 @@ export interface components {
             /** @description -1 inherits the global policy; 0 means unlimited; positive values are days. PUT validates the truncated integer to -1 through 365. */
             retention_days: number;
             segment_duration: number;
+            /** @description Per-camera sight-health overrides. Null clears stored overrides (built-in defaults apply). Unknown keys are rejected with 400; omitted keys keep their stored values (partial update merges). variance_min, mad_covered_max, moved_mad_min, moved_pixel_fraction, moved_pixel_delta, laplacian_ratio and laplacian_floor are the non-negative numeric thresholds consumed by the detection core; sample_interval_sec (1–60) limits sampling frequency, cooldown_sec (0–86400) limits repeated alerts, confirm_count (1–10) sets the consecutive bad sample count and ptz_suppress_sec (5–120) sets the quiet period after PTZ moves. */
+            sight_health_config?: {
+                confirm_count?: number;
+                cooldown_sec?: number;
+                laplacian_floor?: number;
+                laplacian_ratio?: number;
+                mad_covered_max?: number;
+                moved_mad_min?: number;
+                moved_pixel_delta?: number;
+                moved_pixel_fraction?: number;
+                ptz_suppress_sec?: number;
+                sample_interval_sec?: number;
+                variance_min?: number;
+            } | null;
+            /**
+             * @description Per-camera sight-health opt-in (camera covered/defocused/moved/frozen detection). Off by default. Analysis is local to the process; no frames leave the camera or the server.
+             * @default false
+             */
+            sight_health_enabled?: boolean;
             status: components["schemas"]["StreamStatus"];
             storage_priority: number;
             streaming_enabled: boolean;

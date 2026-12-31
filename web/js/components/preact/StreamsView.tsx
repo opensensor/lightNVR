@@ -66,6 +66,12 @@ import {
   observationPayloadFields,
   validateObservationForm,
 } from '../../utils/observation-evidence.ts';
+import {
+  DEFAULT_SIGHT_HEALTH_FORM_FIELDS,
+  sightHealthFormFields,
+  sightHealthPayloadFields,
+  validateSightHealthForm,
+} from '../../utils/sight-health.ts';
 import { getStreamFull, listStreamSummaries, updateStream } from '../../api/streams.ts';
 import { createStream, probeStream, deleteStream as requestDeleteStream } from '../../api/mediaLifecycle.ts';
 import type { StreamSummaryQuery, StreamUpdateResult } from '../../api/streams.ts';
@@ -180,7 +186,9 @@ export function streamSavePayloadFromForm(currentStream: StreamFormState, isEdit
     // Client-side fisheye calibration; recording remains the raw source.
     eptz_config: serializeEptzConfig(eptzConfigFromForm(currentStream)),
     // INT_01 per-camera observation evidence for integrations (off by default)
-    ...observationPayloadFields(currentStream)
+    ...observationPayloadFields(currentStream),
+    // T-G4D camera sight health (off by default)
+    ...sightHealthPayloadFields(currentStream)
   };
 
   // When editing, set is_deleted to false to allow undeleting soft-deleted streams
@@ -234,6 +242,7 @@ export function streamFormFromFull(stream: StreamFull): StreamFormState {
     subStreamUrl: stream.sub_stream_url, detectionUrl: stream.detection_url,
     ...eptzFormFields(stream.eptz_config),
     ...observationFormFields(stream),
+    ...sightHealthFormFields(stream),
   };
 }
 
@@ -402,6 +411,7 @@ export function StreamsView() {
     ptz: false,
     advanced: false,
     observation: false,
+    sightHealth: false,
     go2rtcOverride: false,
     restream: false
   });
@@ -517,6 +527,7 @@ export function StreamsView() {
     detectionRetentionDays: -1,
     maxStorageMb: 0,
     ...DEFAULT_OBSERVATION_FORM_FIELDS,
+    ...DEFAULT_SIGHT_HEALTH_FORM_FIELDS,
     // Recording schedule
     recordOnSchedule: false,
     recordingSchedule: Array(168).fill(true),
@@ -772,6 +783,11 @@ export function StreamsView() {
       showStatusMessage(t(observationError), 'error', 5000);
       return Promise.resolve(undefined);
     }
+    const sightHealthError = validateSightHealthForm(currentStream);
+    if (sightHealthError) {
+      showStatusMessage(t(sightHealthError), 'error', 5000);
+      return Promise.resolve(undefined);
+    }
 
     const streamData = streamSavePayloadFromForm(currentStream, isEditing);
 
@@ -852,6 +868,7 @@ export function StreamsView() {
       detectionRetentionDays: -1,
       maxStorageMb: 0,
       ...DEFAULT_OBSERVATION_FORM_FIELDS,
+    ...DEFAULT_SIGHT_HEALTH_FORM_FIELDS,
       // Recording schedule
       recordOnSchedule: false,
       recordingSchedule: Array(168).fill(true),

@@ -53,6 +53,7 @@
 #include "core/event_producers.h"
 #include "utils/strings.h"
 #include "video/unified_detection_thread.h"
+#include "video/sight_health.h"
 #include "video/packet_buffer.h"
 #include "video/detection.h"
 #include "video/detection_model.h"
@@ -3466,6 +3467,15 @@ static bool detect_on_decoded_frame(unified_detection_ctx_t *ctx,
     if (!ctx || !frame || !result) return false;
 
     memset(result, 0, sizeof(*result));
+
+    /* T-G4A sight-health sampling. Placed before the multi-engine dispatch and
+     * the zero-detection early returns so that obstructed scenes (which yield
+     * no detections) are still sampled. Runs only on detection-sampled frames
+     * because this function is only called on those. Intentionally NOT after
+     * zone filtering: zone filtering drops detections for still-valid frames,
+     * whereas sight health must see every sampled frame. A disabled stream
+     * costs one indexed SELECT and no conversion work. */
+    sight_health_sample_frame(ctx->stream_name, frame, now);
 
     if (ctx->engine_count > 1) {
         return detect_with_runtime_engines(ctx, frame, now, result);

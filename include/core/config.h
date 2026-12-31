@@ -76,6 +76,8 @@ typedef enum {
 #define OBSERVATION_LABELS_MAX 512
 #define OBSERVATION_DEFAULT_MAX_AGE_DAYS 7
 #define OBSERVATION_DEFAULT_MAX_BYTES 2147483648LL
+/* JSON object bound for per-stream sight-health overrides (migration 0108). */
+#define SIGHT_HEALTH_CONFIG_MAX 512
 
 /** Return true when value is one of the persisted playback transport values. */
 bool playback_transport_is_valid(const char *value);
@@ -199,6 +201,12 @@ typedef struct {
     char observation_labels[OBSERVATION_LABELS_MAX];
     int observation_max_age_days;      // media max age (default 7)
     int64_t observation_max_bytes;     // media byte budget (default 2 GiB)
+
+    // Per-camera sight-health (camera obstruction) opt-in (migration 0108).
+    // Off by default; sight_health_config holds a validated JSON object of
+    // threshold/timing overrides ("" = built-in defaults). See docs/SIGHT_HEALTH.md.
+    bool sight_health_enabled;
+    char sight_health_config[SIGHT_HEALTH_CONFIG_MAX];
 } stream_config_t;
 
 // Size of recording schedule text buffer: 168 values + 167 commas + null terminator

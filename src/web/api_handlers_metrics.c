@@ -38,6 +38,7 @@
 #include "core/observation_diagnostics.h"
 #include "database/db_event_destinations.h"
 #include "database/db_event_outbox.h"
+#include "database/db_streams.h"
 #include "video/stream_manager.h"
 #include "storage/storage_manager.h"
 #define LOG_COMPONENT "MetricsAPI"
@@ -1363,6 +1364,32 @@ void handle_get_metrics(const http_request_t *req, http_response_t *res) {
         prom_buf_append(&buf, "lightnvr_stream_error_total{stream=\"%s\",type=\"timeout\"} %llu\n", snaps[i].stream_name, (unsigned long long)snaps[i].error_timeout);
         prom_buf_append(&buf, "lightnvr_stream_error_total{stream=\"%s\",type=\"protocol\"} %llu\n", snaps[i].stream_name, (unsigned long long)snaps[i].error_protocol);
         prom_buf_append(&buf, "lightnvr_stream_error_total{stream=\"%s\",type=\"io\"} %llu\n", snaps[i].stream_name, (unsigned long long)snaps[i].error_io);
+    }
+
+    /* Sight health (camera sight-health opt-in). Read from the streams table at
+     * scrape time. Obstructed/restored state is not persisted anywhere the
+     * metrics endpoint can read without touching the sight-health core, so only
+     * the enabled-flag gauge is emitted; see docs/SIGHT_HEALTH.md. */
+    {
+        int cap = max > 0 ? max : 256; /* bound the per-scrape query */
+        char (*sight_names)[MAX_STREAM_NAME] = malloc((size_t)cap * sizeof(*sight_names));
+        uint8_t *sight_enabled = malloc((size_t)cap * sizeof(uint8_t));
+        if (sight_names && sight_enabled) {
+            int n = db_streams_list_sight_health_enabled(sight_names, sight_enabled,
+                                                         (size_t)cap);
+            if (n > 0) {
+                prom_buf_append(&buf, "# HELP lightnvr_sight_health_enabled Whether sight-health monitoring is enabled for the stream (migration 0108)\n");
+                prom_buf_append(&buf, "# TYPE lightnvr_sight_health_enabled gauge\n");
+                for (int i = 0; i < n; i++) {
+                    char escaped[MAX_STREAM_NAME * 2];
+                    prom_label_escape(sight_names[i], escaped, sizeof(escaped));
+                    prom_buf_append(&buf, "lightnvr_sight_health_enabled{stream=\"%s\"} %d\n",
+                                    escaped, sight_enabled[i] ? 1 : 0);
+                }
+            }
+        }
+        free(sight_names);
+        free(sight_enabled);
     }
 
     /* --- Recording/Storage metrics --- */
