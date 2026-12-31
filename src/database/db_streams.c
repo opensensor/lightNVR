@@ -24,6 +24,125 @@
 #include "core/logger.h"
 #include "core/config.h"
 #include "utils/strings.h"
+#include "utils/secrets_crypto.h"
+#include "utils/memory.h"
+
+/*
+ * Secrets at rest (G2): url, sub_stream_url, publish_url, detection_url,
+ * go2rtc_source_override and onvif_password are stored encrypted (enc:v1:)
+ * once the backfill has run. All streams in this file are decrypted on read
+ * into the plaintext struct fields and re-encrypted on write, so callers
+ * never see ciphertext. A value that cannot be decrypted (missing key, wrong
+ * key, wrong AAD) is marked unavailable and logged: consumers treat it as
+ * unavailable (go2rtc refuses to register the stream, ONVIF auth fails, the
+ * API emits empty strings) rather than ever acting on it — and a later write
+ * round-trips the ciphertext instead of destroying it.
+ */
+
+/* Column AADs, matching the backfill (table.column). */
+#define STREAM_AAD_URL "streams.url"
+#define STREAM_AAD_SUB_STREAM_URL "streams.sub_stream_url"
+#define STREAM_AAD_PUBLISH_URL "streams.publish_url"
+#define STREAM_AAD_DETECTION_URL "streams.detection_url"
+#define STREAM_AAD_GO2RTC_SOURCE_OVERRIDE "streams.go2rtc_source_override"
+#define STREAM_AAD_ONVIF_PASSWORD "streams.onvif_password"
+
+/* Plaintext fields are too small for ciphertext. Return only the sentinel
+ * when locked. Both UPDATE paths preserve the original column in SQLite. */
+static void stream_secret_from_storage(char *dst, size_t dst_size, const char *stored,
+                                       const char *aad, const char *stream_name,
+                                       const char *column) {
+    if (!stored) {
+        if (dst_size) dst[0] = '\0';
+        return;
+    }
+    if (secrets_decrypt_if_encrypted(dst, dst_size, stored, aad) != 0) {
+        log_error("stream %s: cannot decrypt %s (secrets key missing or wrong); "
+                  "stream secrets unavailable", stream_name ? stream_name : "?", column);
+        safe_strcpy(dst, SECRETS_CRYPTO_SENTINEL, dst_size, 0);
+    }
+}
+
+/* Encrypt-on-write helper. Returns the value to bind: ciphertext when a key
+ * is available, the input unchanged when it is already enc:v1:, or the
+ * plaintext (with a loud warning) when no key is configured - matching the
+ * backfill's no-key behavior. Returns -1 when encryption is possible but
+ * fails, in which case the caller must abort the write. */
+static int stream_secret_for_storage(char *dst, size_t dst_size, const char *value,
+                                     const char *aad, const char *stream_name,
+                                     const char *column) {
+    if (!value) value = "";
+    if (secrets_is_encrypted(value)) { /* already encrypted (re-write of stored value) */
+        safe_strcpy(dst, value, dst_size, 0);
+        return 0;
+    }
+    if (value[0] == '\0') {
+        dst[0] = '\0';
+        return 0;
+    }
+    if (!secrets_crypto_available()) {
+        log_warn("stream %s: secrets key unavailable; storing %s unencrypted",
+                 stream_name ? stream_name : "?", column);
+        safe_strcpy(dst, value, dst_size, 0);
+        return 0;
+    }
+    if (secrets_encrypt_string(dst, dst_size, value, aad) != 0) {
+        log_error("stream %s: failed to encrypt %s; refusing to store it",
+                  stream_name ? stream_name : "?", column);
+        return -1;
+    }
+    return 0;
+}
+
+/* Per-write encrypted copies of the six secrets-bearing columns. */
+typedef struct {
+    char url[MAX_URL_LENGTH + 256];
+    char sub_stream_url[MAX_URL_LENGTH + 256];
+    char publish_url[MAX_URL_LENGTH + 256];
+    char detection_url[MAX_URL_LENGTH + 256];
+    char go2rtc_source_override[4 * ((8192 + SECRETS_CRYPTO_NONCE_SIZE +
+                                     SECRETS_CRYPTO_TAG_SIZE + 2) / 3) +
+                                SECRETS_CRYPTO_SENTINEL_LEN + 1];
+    char onvif_password[512];
+    bool ok;
+} stream_secret_storage_t;
+
+static stream_secret_storage_t stream_secrets_prepare(const stream_config_t *stream) {
+    stream_secret_storage_t enc;
+    memset(&enc, 0, sizeof(enc));
+    enc.ok = false;
+    const char *name = stream ? stream->name : "?";
+    if (!stream) {
+        return enc;
+    }
+    int rc = 0;
+    rc |= stream_secret_for_storage(enc.url, sizeof(enc.url), stream->url,
+                                    STREAM_AAD_URL, name, "url");
+    rc |= stream_secret_for_storage(enc.sub_stream_url, sizeof(enc.sub_stream_url),
+                                    stream->sub_stream_url, STREAM_AAD_SUB_STREAM_URL,
+                                    name, "sub_stream_url");
+    rc |= stream_secret_for_storage(enc.publish_url, sizeof(enc.publish_url),
+                                    stream->publish_url, STREAM_AAD_PUBLISH_URL,
+                                    name, "publish_url");
+    rc |= stream_secret_for_storage(enc.detection_url, sizeof(enc.detection_url),
+                                    stream->detection_url, STREAM_AAD_DETECTION_URL,
+                                    name, "detection_url");
+    /* Mirror normalized_go2rtc_source_override(): whitespace-only means "no override". */
+    const char *override_src =
+        string_has_non_whitespace(stream->go2rtc_source_override)
+            ? stream->go2rtc_source_override
+            : "";
+    rc |= stream_secret_for_storage(enc.go2rtc_source_override,
+                                    sizeof(enc.go2rtc_source_override),
+                                    override_src,
+                                    STREAM_AAD_GO2RTC_SOURCE_OVERRIDE, name,
+                                    "go2rtc_source_override");
+    rc |= stream_secret_for_storage(enc.onvif_password, sizeof(enc.onvif_password),
+                                    stream->onvif_password, STREAM_AAD_ONVIF_PASSWORD,
+                                    name, "onvif_password");
+    enc.ok = (rc == 0);
+    return enc;
+}
 
 /**
  * Serialize recording_schedule uint8_t[168] to comma-separated text string.
@@ -155,6 +274,12 @@ uint64_t add_stream_config(const stream_config_t *stream) {
         return 0;
     }
 
+    stream_secret_storage_t enc_storage = stream_secrets_prepare(stream);
+    const stream_secret_storage_t *enc = &enc_storage;
+    if (!enc->ok) {
+        return 0;
+    }
+
     // Reject empty or whitespace-only stream names
     const char *p = stream->name;
     while (*p == ' ' || *p == '\t') p++;
@@ -189,7 +314,7 @@ uint64_t add_stream_config(const stream_config_t *stream) {
         }
 
         const char *update_sql = "UPDATE streams SET "
-                                "url = ?, enabled = ?, streaming_enabled = ?, width = ?, height = ?, "
+                                "url = COALESCE(NULLIF(?, 'enc:v1:'), url), enabled = ?, streaming_enabled = ?, width = ?, height = ?, "
                                 "fps = ?, codec = ?, priority = ?, record = ?, segment_duration = ?, "
                                 "detection_based_recording = ?, detection_model = ?, detection_threshold = ?, "
                                 "detection_interval = ?, pre_detection_buffer = ?, post_detection_buffer = ?, "
@@ -198,11 +323,11 @@ uint64_t add_stream_config(const stream_config_t *stream) {
                                 "backchannel_enabled = ?, retention_days = ?, detection_retention_days = ?, max_storage_mb = ?, "
                                 "tier_critical_multiplier = ?, tier_important_multiplier = ?, tier_ephemeral_multiplier = ?, storage_priority = ?, "
                                 "ptz_enabled = ?, ptz_max_x = ?, ptz_max_y = ?, ptz_max_z = ?, ptz_has_home = ?, "
-                                "onvif_username = ?, onvif_password = ?, onvif_profile = ?, onvif_port = ?, "
+                                "onvif_username = ?, onvif_password = COALESCE(NULLIF(?, 'enc:v1:'), onvif_password), onvif_profile = ?, onvif_port = ?, "
                                 "record_on_schedule = ?, recording_schedule = ?, tags = ?, admin_url = ?, "
-                                "privacy_mode = ?, motion_trigger_source = ?, go2rtc_source_override = ?, "
-                                "sub_stream_url = ?, audio_voice_enhancement = ?, "
-                                "detection_url = ?, publish_url = ?, "
+                                "privacy_mode = ?, motion_trigger_source = ?, go2rtc_source_override = COALESCE(NULLIF(?, 'enc:v1:'), go2rtc_source_override), "
+                                "sub_stream_url = COALESCE(NULLIF(?, 'enc:v1:'), sub_stream_url), audio_voice_enhancement = ?, "
+                                "detection_url = COALESCE(NULLIF(?, 'enc:v1:'), detection_url), publish_url = COALESCE(NULLIF(?, 'enc:v1:'), publish_url), "
                                 "detection_record_on_schedule = ?, detection_recording_schedule = ?, "
                                 "playback_transport = ?, eptz_config = ?, "
                                 "observation_evidence_enabled = ?, observation_labels = ?, "
@@ -217,7 +342,7 @@ uint64_t add_stream_config(const stream_config_t *stream) {
         }
 
         // Bind parameters for basic stream settings
-        sqlite3_bind_text(stmt, 1, stream->url, -1, SQLITE_STATIC);
+        sqlite3_bind_text(stmt, 1, enc->url, -1, SQLITE_STATIC);
         sqlite3_bind_int(stmt, 2, stream->enabled ? 1 : 0);
         sqlite3_bind_int(stmt, 3, stream->streaming_enabled ? 1 : 0);
         sqlite3_bind_int(stmt, 4, stream->width);
@@ -273,7 +398,7 @@ uint64_t add_stream_config(const stream_config_t *stream) {
 
         // Bind ONVIF credentials
         sqlite3_bind_text(stmt, 36, stream->onvif_username, -1, SQLITE_STATIC);
-        sqlite3_bind_text(stmt, 37, stream->onvif_password, -1, SQLITE_STATIC);
+        sqlite3_bind_text(stmt, 37, enc->onvif_password, -1, SQLITE_STATIC);
         sqlite3_bind_text(stmt, 38, stream->onvif_profile, -1, SQLITE_STATIC);
         sqlite3_bind_int(stmt, 39, stream->onvif_port);
 
@@ -288,13 +413,11 @@ uint64_t add_stream_config(const stream_config_t *stream) {
         sqlite3_bind_text(stmt, 43, stream->admin_url, -1, SQLITE_STATIC);
         sqlite3_bind_int(stmt, 44, stream->privacy_mode ? 1 : 0);
         sqlite3_bind_text(stmt, 45, stream->motion_trigger_source, -1, SQLITE_STATIC);
-        sqlite3_bind_text(stmt, 46,
-                          normalized_go2rtc_source_override(stream->go2rtc_source_override),
-                          -1, SQLITE_STATIC);
-        sqlite3_bind_text(stmt, 47, stream->sub_stream_url, -1, SQLITE_STATIC);
+        sqlite3_bind_text(stmt, 46, enc->go2rtc_source_override, -1, SQLITE_STATIC);
+        sqlite3_bind_text(stmt, 47, enc->sub_stream_url, -1, SQLITE_STATIC);
         sqlite3_bind_int(stmt, 48, stream->audio_voice_enhancement ? 1 : 0);
-        sqlite3_bind_text(stmt, 49, stream->detection_url, -1, SQLITE_STATIC);
-        sqlite3_bind_text(stmt, 50, stream->publish_url, -1, SQLITE_STATIC);
+        sqlite3_bind_text(stmt, 49, enc->detection_url, -1, SQLITE_STATIC);
+        sqlite3_bind_text(stmt, 50, enc->publish_url, -1, SQLITE_STATIC);
         sqlite3_bind_int(stmt, 51, stream->detection_record_on_schedule ? 1 : 0);
         char detection_schedule_buf[RECORDING_SCHEDULE_TEXT_SIZE];
         serialize_recording_schedule(stream->detection_recording_schedule,
@@ -402,7 +525,7 @@ uint64_t add_stream_config(const stream_config_t *stream) {
 
     // Bind parameters for basic stream settings
     sqlite3_bind_text(stmt, 1, stream->name, -1, SQLITE_STATIC);
-    sqlite3_bind_text(stmt, 2, stream->url, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 2, enc->url, -1, SQLITE_STATIC);
     sqlite3_bind_int(stmt, 3, stream->enabled ? 1 : 0);
     sqlite3_bind_int(stmt, 4, stream->streaming_enabled ? 1 : 0);
     sqlite3_bind_int(stmt, 5, stream->width);
@@ -458,7 +581,7 @@ uint64_t add_stream_config(const stream_config_t *stream) {
 
     // Bind ONVIF credentials
     sqlite3_bind_text(stmt, 37, stream->onvif_username, -1, SQLITE_STATIC);
-    sqlite3_bind_text(stmt, 38, stream->onvif_password, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 38, enc->onvif_password, -1, SQLITE_STATIC);
     sqlite3_bind_text(stmt, 39, stream->onvif_profile, -1, SQLITE_STATIC);
     sqlite3_bind_int(stmt, 40, stream->onvif_port);
 
@@ -473,13 +596,11 @@ uint64_t add_stream_config(const stream_config_t *stream) {
     sqlite3_bind_text(stmt, 44, stream->admin_url, -1, SQLITE_STATIC);
     sqlite3_bind_int(stmt, 45, stream->privacy_mode ? 1 : 0);
     sqlite3_bind_text(stmt, 46, stream->motion_trigger_source, -1, SQLITE_STATIC);
-    sqlite3_bind_text(stmt, 47,
-                      normalized_go2rtc_source_override(stream->go2rtc_source_override),
-                      -1, SQLITE_STATIC);
-    sqlite3_bind_text(stmt, 48, stream->sub_stream_url, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 47, enc->go2rtc_source_override, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 48, enc->sub_stream_url, -1, SQLITE_STATIC);
     sqlite3_bind_int(stmt, 49, stream->audio_voice_enhancement ? 1 : 0);
-    sqlite3_bind_text(stmt, 50, stream->detection_url, -1, SQLITE_STATIC);
-    sqlite3_bind_text(stmt, 51, stream->publish_url, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 50, enc->detection_url, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 51, enc->publish_url, -1, SQLITE_STATIC);
     sqlite3_bind_int(stmt, 52, stream->detection_record_on_schedule ? 1 : 0);
     char insert_detection_schedule_buf[RECORDING_SCHEDULE_TEXT_SIZE];
     serialize_recording_schedule(stream->detection_recording_schedule,
@@ -597,6 +718,12 @@ int update_stream_config(const char *name, const stream_config_t *stream) {
         return -1;
     }
 
+    stream_secret_storage_t enc_storage = stream_secrets_prepare(stream);
+    const stream_secret_storage_t *enc = &enc_storage;
+    if (!enc->ok) {
+        return -1;
+    }
+
     pthread_mutex_lock(db_mutex);
 
     // Schema migrations should have already been run during database initialization
@@ -609,7 +736,7 @@ int update_stream_config(const char *name, const stream_config_t *stream) {
     // silently turn privacy mode off. Parameter 45 is bound to NULL so the
     // COALESCE keeps the stored value (and the parameter numbering is unchanged).
     const char *sql = "UPDATE streams SET "
-                      "name = ?, url = ?, enabled = ?, streaming_enabled = ?, width = ?, height = ?, "
+                      "name = ?, url = COALESCE(NULLIF(?, 'enc:v1:'), url), enabled = ?, streaming_enabled = ?, width = ?, height = ?, "
                       "fps = ?, codec = ?, priority = ?, record = ?, segment_duration = ?, "
                       "detection_based_recording = ?, detection_model = ?, detection_threshold = ?, "
                       "detection_interval = ?, pre_detection_buffer = ?, post_detection_buffer = ?, "
@@ -618,11 +745,11 @@ int update_stream_config(const char *name, const stream_config_t *stream) {
                       "backchannel_enabled = ?, retention_days = ?, detection_retention_days = ?, max_storage_mb = ?, "
                       "tier_critical_multiplier = ?, tier_important_multiplier = ?, tier_ephemeral_multiplier = ?, storage_priority = ?, "
                       "ptz_enabled = ?, ptz_max_x = ?, ptz_max_y = ?, ptz_max_z = ?, ptz_has_home = ?, "
-                      "onvif_username = ?, onvif_password = ?, onvif_profile = ?, onvif_port = ?, "
+                      "onvif_username = ?, onvif_password = COALESCE(NULLIF(?, 'enc:v1:'), onvif_password), onvif_profile = ?, onvif_port = ?, "
                       "record_on_schedule = ?, recording_schedule = ?, tags = ?, admin_url = ?, privacy_mode = COALESCE(?, privacy_mode), "
-                      "motion_trigger_source = ?, go2rtc_source_override = ?, "
-                      "sub_stream_url = ?, audio_voice_enhancement = ?, "
-                      "detection_url = ?, publish_url = ?, "
+                      "motion_trigger_source = ?, go2rtc_source_override = COALESCE(NULLIF(?, 'enc:v1:'), go2rtc_source_override), "
+                      "sub_stream_url = COALESCE(NULLIF(?, 'enc:v1:'), sub_stream_url), audio_voice_enhancement = ?, "
+                      "detection_url = COALESCE(NULLIF(?, 'enc:v1:'), detection_url), publish_url = COALESCE(NULLIF(?, 'enc:v1:'), publish_url), "
                       "detection_record_on_schedule = ?, detection_recording_schedule = ?, "
                       "playback_transport = ?, eptz_config = ?, "
                       "observation_evidence_enabled = ?, observation_labels = ?, "
@@ -638,7 +765,7 @@ int update_stream_config(const char *name, const stream_config_t *stream) {
 
     // Bind parameters for basic stream settings
     sqlite3_bind_text(stmt, 1, stream->name, -1, SQLITE_STATIC);
-    sqlite3_bind_text(stmt, 2, stream->url, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 2, enc->url, -1, SQLITE_STATIC);
     sqlite3_bind_int(stmt, 3, stream->enabled ? 1 : 0);
     sqlite3_bind_int(stmt, 4, stream->streaming_enabled ? 1 : 0);
     sqlite3_bind_int(stmt, 5, stream->width);
@@ -694,7 +821,7 @@ int update_stream_config(const char *name, const stream_config_t *stream) {
 
     // Bind ONVIF credentials
     sqlite3_bind_text(stmt, 37, stream->onvif_username, -1, SQLITE_STATIC);
-    sqlite3_bind_text(stmt, 38, stream->onvif_password, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 38, enc->onvif_password, -1, SQLITE_STATIC);
     sqlite3_bind_text(stmt, 39, stream->onvif_profile, -1, SQLITE_STATIC);
     sqlite3_bind_int(stmt, 40, stream->onvif_port);
 
@@ -709,13 +836,11 @@ int update_stream_config(const char *name, const stream_config_t *stream) {
     sqlite3_bind_text(stmt, 44, stream->admin_url, -1, SQLITE_STATIC);
     sqlite3_bind_null(stmt, 45);  // privacy_mode: keep stored value (see SQL comment)
     sqlite3_bind_text(stmt, 46, stream->motion_trigger_source, -1, SQLITE_STATIC);
-    sqlite3_bind_text(stmt, 47,
-                      normalized_go2rtc_source_override(stream->go2rtc_source_override),
-                      -1, SQLITE_STATIC);
-    sqlite3_bind_text(stmt, 48, stream->sub_stream_url, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 47, enc->go2rtc_source_override, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 48, enc->sub_stream_url, -1, SQLITE_STATIC);
     sqlite3_bind_int(stmt, 49, stream->audio_voice_enhancement ? 1 : 0);
-    sqlite3_bind_text(stmt, 50, stream->detection_url, -1, SQLITE_STATIC);
-    sqlite3_bind_text(stmt, 51, stream->publish_url, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 50, enc->detection_url, -1, SQLITE_STATIC);
+    sqlite3_bind_text(stmt, 51, enc->publish_url, -1, SQLITE_STATIC);
     sqlite3_bind_int(stmt, 52, stream->detection_record_on_schedule ? 1 : 0);
     char update_detection_schedule_buf[RECORDING_SCHEDULE_TEXT_SIZE];
     serialize_recording_schedule(stream->detection_recording_schedule,
@@ -1081,10 +1206,9 @@ int get_stream_config_by_name(const char *name, stream_config_t *stream) {
             safe_strcpy(stream->name, stream_name, MAX_STREAM_NAME, 0);
         }
 
-        const char *url = (const char *)sqlite3_column_text(stmt, COL_URL);
-        if (url) {
-            safe_strcpy(stream->url, url, MAX_URL_LENGTH, 0);
-        }
+        stream_secret_from_storage(stream->url, sizeof(stream->url),
+                                   (const char *)sqlite3_column_text(stmt, COL_URL),
+                                   STREAM_AAD_URL, stream->name, "url");
 
         stream->enabled = sqlite3_column_int(stmt, COL_ENABLED) != 0;
         stream->streaming_enabled = sqlite3_column_int(stmt, COL_STREAMING_ENABLED) != 0;
@@ -1177,10 +1301,9 @@ int get_stream_config_by_name(const char *name, stream_config_t *stream) {
             safe_strcpy(stream->onvif_username, onvif_username, sizeof(stream->onvif_username), 0);
         }
 
-        const char *onvif_password = (const char *)sqlite3_column_text(stmt, COL_ONVIF_PASSWORD);
-        if (onvif_password) {
-            safe_strcpy(stream->onvif_password, onvif_password, sizeof(stream->onvif_password), 0);
-        }
+        stream_secret_from_storage(stream->onvif_password, sizeof(stream->onvif_password),
+                                   (const char *)sqlite3_column_text(stmt, COL_ONVIF_PASSWORD),
+                                   STREAM_AAD_ONVIF_PASSWORD, stream->name, "onvif_password");
 
         const char *onvif_profile = (const char *)sqlite3_column_text(stmt, COL_ONVIF_PROFILE);
         if (onvif_profile) {
@@ -1222,39 +1345,38 @@ int get_stream_config_by_name(const char *name, stream_config_t *stream) {
         }
 
         // go2rtc source override
-        const char *go2rtc_source_override = (const char *)sqlite3_column_text(stmt, COL_GO2RTC_SOURCE_OVERRIDE);
-        if (string_has_non_whitespace(go2rtc_source_override)) {
-            safe_strcpy(stream->go2rtc_source_override, go2rtc_source_override, sizeof(stream->go2rtc_source_override), 0);
-        } else {
-            stream->go2rtc_source_override[0] = '\0';
+        {
+            char override_tmp[8192];
+            stream_secret_from_storage(override_tmp, sizeof(override_tmp),
+                                       (const char *)sqlite3_column_text(stmt, COL_GO2RTC_SOURCE_OVERRIDE),
+                                       STREAM_AAD_GO2RTC_SOURCE_OVERRIDE, stream->name,
+                                       "go2rtc_source_override");
+            if (string_has_non_whitespace(override_tmp)) {
+                safe_strcpy(stream->go2rtc_source_override, override_tmp,
+                            sizeof(stream->go2rtc_source_override), 0);
+            } else {
+                stream->go2rtc_source_override[0] = '\0';
+            }
+            secure_zero_memory(override_tmp, sizeof(override_tmp));
         }
 
         // Sub-stream URL
-        const char *sub_stream_url_val = (const char *)sqlite3_column_text(stmt, COL_SUB_STREAM_URL);
-        if (sub_stream_url_val) {
-            safe_strcpy(stream->sub_stream_url, sub_stream_url_val, sizeof(stream->sub_stream_url), 0);
-        } else {
-            stream->sub_stream_url[0] = '\0';
-        }
+        stream_secret_from_storage(stream->sub_stream_url, sizeof(stream->sub_stream_url),
+                                   (const char *)sqlite3_column_text(stmt, COL_SUB_STREAM_URL),
+                                   STREAM_AAD_SUB_STREAM_URL, stream->name, "sub_stream_url");
 
         // Audio voice-enhancement opt-in (discussion #395)
         stream->audio_voice_enhancement = sqlite3_column_int(stmt, COL_AUDIO_VOICE_ENHANCEMENT) != 0;
 
         // Secondary detection stream URL
-        const char *detection_url_val = (const char *)sqlite3_column_text(stmt, COL_DETECTION_URL);
-        if (detection_url_val) {
-            safe_strcpy(stream->detection_url, detection_url_val, sizeof(stream->detection_url), 0);
-        } else {
-            stream->detection_url[0] = '\0';
-        }
+        stream_secret_from_storage(stream->detection_url, sizeof(stream->detection_url),
+                                   (const char *)sqlite3_column_text(stmt, COL_DETECTION_URL),
+                                   STREAM_AAD_DETECTION_URL, stream->name, "detection_url");
 
         // RTMP/RTMPS publish (restream) destination URL
-        const char *publish_url_val = (const char *)sqlite3_column_text(stmt, COL_PUBLISH_URL);
-        if (publish_url_val) {
-            safe_strcpy(stream->publish_url, publish_url_val, sizeof(stream->publish_url), 0);
-        } else {
-            stream->publish_url[0] = '\0';
-        }
+        stream_secret_from_storage(stream->publish_url, sizeof(stream->publish_url),
+                                   (const char *)sqlite3_column_text(stmt, COL_PUBLISH_URL),
+                                   STREAM_AAD_PUBLISH_URL, stream->name, "publish_url");
 
         stream->detection_record_on_schedule =
             sqlite3_column_int(stmt, COL_DETECTION_RECORD_ON_SCHEDULE) != 0;
@@ -1424,10 +1546,9 @@ static int get_all_stream_configs_on_connection(sqlite3 *db,
             safe_strcpy(s->name, name, MAX_STREAM_NAME, 0);
         }
 
-        const char *url = (const char *)sqlite3_column_text(stmt, COL_URL);
-        if (url) {
-            safe_strcpy(s->url, url, MAX_URL_LENGTH, 0);
-        }
+        stream_secret_from_storage(s->url, sizeof(s->url),
+                                   (const char *)sqlite3_column_text(stmt, COL_URL),
+                                   STREAM_AAD_URL, s->name, "url");
 
         s->enabled = sqlite3_column_int(stmt, COL_ENABLED) != 0;
         s->streaming_enabled = sqlite3_column_int(stmt, COL_STREAMING_ENABLED) != 0;
@@ -1520,10 +1641,9 @@ static int get_all_stream_configs_on_connection(sqlite3 *db,
             safe_strcpy(s->onvif_username, onvif_username, sizeof(s->onvif_username), 0);
         }
 
-        const char *onvif_password = (const char *)sqlite3_column_text(stmt, COL_ONVIF_PASSWORD);
-        if (onvif_password) {
-            safe_strcpy(s->onvif_password, onvif_password, sizeof(s->onvif_password), 0);
-        }
+        stream_secret_from_storage(s->onvif_password, sizeof(s->onvif_password),
+                                   (const char *)sqlite3_column_text(stmt, COL_ONVIF_PASSWORD),
+                                   STREAM_AAD_ONVIF_PASSWORD, s->name, "onvif_password");
 
         const char *onvif_profile = (const char *)sqlite3_column_text(stmt, COL_ONVIF_PROFILE);
         if (onvif_profile) {
@@ -1565,39 +1685,38 @@ static int get_all_stream_configs_on_connection(sqlite3 *db,
         }
 
         // go2rtc source override
-        const char *go2rtc_src_override = (const char *)sqlite3_column_text(stmt, COL_GO2RTC_SOURCE_OVERRIDE);
-        if (string_has_non_whitespace(go2rtc_src_override)) {
-            safe_strcpy(s->go2rtc_source_override, go2rtc_src_override, sizeof(s->go2rtc_source_override), 0);
-        } else {
-            s->go2rtc_source_override[0] = '\0';
+        {
+            char override_tmp[8192];
+            stream_secret_from_storage(override_tmp, sizeof(override_tmp),
+                                       (const char *)sqlite3_column_text(stmt, COL_GO2RTC_SOURCE_OVERRIDE),
+                                       STREAM_AAD_GO2RTC_SOURCE_OVERRIDE, s->name,
+                                       "go2rtc_source_override");
+            if (string_has_non_whitespace(override_tmp)) {
+                safe_strcpy(s->go2rtc_source_override, override_tmp,
+                            sizeof(s->go2rtc_source_override), 0);
+            } else {
+                s->go2rtc_source_override[0] = '\0';
+            }
+            secure_zero_memory(override_tmp, sizeof(override_tmp));
         }
 
         // Sub-stream URL
-        const char *sub_url = (const char *)sqlite3_column_text(stmt, COL_SUB_STREAM_URL);
-        if (sub_url) {
-            safe_strcpy(s->sub_stream_url, sub_url, sizeof(s->sub_stream_url), 0);
-        } else {
-            s->sub_stream_url[0] = '\0';
-        }
+        stream_secret_from_storage(s->sub_stream_url, sizeof(s->sub_stream_url),
+                                   (const char *)sqlite3_column_text(stmt, COL_SUB_STREAM_URL),
+                                   STREAM_AAD_SUB_STREAM_URL, s->name, "sub_stream_url");
 
         // Audio voice-enhancement opt-in (discussion #395)
         s->audio_voice_enhancement = sqlite3_column_int(stmt, COL_AUDIO_VOICE_ENHANCEMENT) != 0;
 
         // Secondary detection stream URL
-        const char *det_url = (const char *)sqlite3_column_text(stmt, COL_DETECTION_URL);
-        if (det_url) {
-            safe_strcpy(s->detection_url, det_url, sizeof(s->detection_url), 0);
-        } else {
-            s->detection_url[0] = '\0';
-        }
+        stream_secret_from_storage(s->detection_url, sizeof(s->detection_url),
+                                   (const char *)sqlite3_column_text(stmt, COL_DETECTION_URL),
+                                   STREAM_AAD_DETECTION_URL, s->name, "detection_url");
 
         // RTMP/RTMPS publish (restream) destination URL
-        const char *pub_url = (const char *)sqlite3_column_text(stmt, COL_PUBLISH_URL);
-        if (pub_url) {
-            safe_strcpy(s->publish_url, pub_url, sizeof(s->publish_url), 0);
-        } else {
-            s->publish_url[0] = '\0';
-        }
+        stream_secret_from_storage(s->publish_url, sizeof(s->publish_url),
+                                   (const char *)sqlite3_column_text(stmt, COL_PUBLISH_URL),
+                                   STREAM_AAD_PUBLISH_URL, s->name, "publish_url");
 
         s->detection_record_on_schedule =
             sqlite3_column_int(stmt, COL_DETECTION_RECORD_ON_SCHEDULE) != 0;

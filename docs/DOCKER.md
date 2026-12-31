@@ -531,6 +531,11 @@ On first container start, the entrypoint script automatically:
 
 ### First run: setup token
 
+On a new installation with no config, database or supplied key, the entrypoint
+generates a mode 0600 key at `/etc/lightnvr/secrets.key`. Persist the config
+volume and back up the key separately. Existing installations must supply a key
+to enable encryption. See [Secrets](SECRETS.md).
+
 
 LightNVR does **not** create a default admin account or default password. On a fresh
 install (no users, no `[web] password`), the container log prints a one-time setup

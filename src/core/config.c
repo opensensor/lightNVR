@@ -30,6 +30,7 @@
 #include "core/path_utils.h"
 #include "database/database_manager.h"
 #include "utils/strings.h"
+#include "utils/secrets_crypto.h"
 
 // Global configuration variable
 config_t g_config;
@@ -631,6 +632,9 @@ void load_default_config(config_t *config) {
     config->login_rate_limit_enabled = true;       // Rate limiting enabled by default
     config->login_rate_limit_max_attempts = 5;     // 5 attempts before lockout
     config->login_rate_limit_window_seconds = 300; // 5 minute window
+    safe_strcpy(config->secrets_key_file, "/etc/lightnvr/secrets.key",
+                sizeof(config->secrets_key_file), 0);
+    config->secrets_decrypt_on_start = false;
 
     // Web optimization settings
     config->web_compression_enabled = true;
@@ -784,6 +788,11 @@ static int ensure_directories(const config_t *config) {
 // Validate and normalize configuration values
 int validate_config(config_t *config) {
     if (!config) return -1;
+
+    if (!secrets_crypto_env_key_ok()) {
+        log_error("LIGHTNVR_SECRETS_KEY_HEX must be exactly 64 hexadecimal characters (32 bytes)");
+        return -1;
+    }
 
     char health_error[SYSTEM_HEALTH_POLICY_ERROR_LENGTH];
     if (system_health_policy_validate_settings(&config->health,
@@ -1611,6 +1620,15 @@ static int config_ini_handler(void* user, const char* section, const char* name,
             if (config->mqtt_ha_snapshot_interval > 300) {
                 config->mqtt_ha_snapshot_interval = 300; // Maximum 5 minutes
             }
+        }
+    }
+
+    // Security settings (secrets encryption at rest)
+    else if (strcmp(section, "security") == 0) {
+        if (strcmp(name, "secrets_key_file") == 0) {
+            safe_strcpy(config->secrets_key_file, value, sizeof(config->secrets_key_file), 0);
+        } else if (strcmp(name, "secrets_decrypt_on_start") == 0) {
+            config->secrets_decrypt_on_start = (strcmp(value, "true") == 0 || strcmp(value, "1") == 0);
         }
     }
 
@@ -3054,6 +3072,13 @@ static int save_config_snapshot(const config_t *config, const char *path) {
     fprintf(file, "login_rate_limit_window_seconds = %d  ; Rate limit window in seconds (default: 300)\n", config->login_rate_limit_window_seconds);
     fprintf(file, "\n");
 
+    fprintf(file, "[security]\n");
+    fprintf(file, "secrets_key_file = %s  ; Path to hex-encoded 32-byte secrets key (must be mode 0600)\n", config->secrets_key_file);
+    if (config->secrets_decrypt_on_start) {
+        fprintf(file, "secrets_decrypt_on_start = true  ; ONE-SHOT: decrypt all enc:v1: secrets back to plaintext at startup, then remove this line\n");
+    }
+    fprintf(file, "\n");
+
     // Write stream settings
     fprintf(file, "[streams]\n");
     fprintf(file, "max_streams = %d  ; Runtime stream slot limit (default: %d, ceiling: %d; requires restart)\n\n",
@@ -3290,6 +3315,8 @@ void print_config(const config_t *config) {
     printf("    Login Rate Limit: %s\n", snapshot.login_rate_limit_enabled ? "true" : "false");
     printf("    Login Rate Limit Max Attempts: %d\n", snapshot.login_rate_limit_max_attempts);
     printf("    Login Rate Limit Window: %d seconds\n", snapshot.login_rate_limit_window_seconds);
+    printf("    Secrets Key File: %s\n", snapshot.secrets_key_file);
+    printf("    Secrets Decrypt On Start: %s\n", snapshot.secrets_decrypt_on_start ? "true" : "false");
 
     printf("  Stream Settings:\n");
     printf("    Max Streams: %d (runtime) / %d (compile-time ceiling)\n",

@@ -27,6 +27,7 @@
 #include <curl/curl.h>
 
 #include "video/go2rtc/go2rtc_process.h"
+#include "utils/secrets_crypto.h"
 #include "video/go2rtc/go2rtc_api.h"
 #include "video/go2rtc/go2rtc_lifecycle.h"
 #include "video/go2rtc/go2rtc_transcode.h"
@@ -1229,6 +1230,12 @@ static int write_stream_overrides(FILE *fp) {
         if (!streams[i].enabled) continue;
         if (streams[i].privacy_mode) continue;
         if (!string_has_non_whitespace(streams[i].go2rtc_source_override)) continue;
+        if (secrets_is_encrypted(streams[i].go2rtc_source_override)) {
+            log_warn("Stream %s: go2rtc source override is stored encrypted and "
+                     "cannot be decrypted (secrets key missing or wrong); skipping",
+                     streams[i].name);
+            continue;
+        }
 
         // Escape stream name for YAML double-quoted key safety
         char escaped_name[MAX_STREAM_NAME * 2];
@@ -1298,6 +1305,12 @@ static int write_publish_config(FILE *fp) {
         if (!streams[i].enabled) continue;
         if (streams[i].privacy_mode) continue;
         if (streams[i].publish_url[0] == '\0') continue;
+        if (secrets_is_encrypted(streams[i].publish_url)) {
+            log_warn("Stream %s: publish URL is stored encrypted and cannot be "
+                     "decrypted (secrets key missing or wrong); skipping restream",
+                     streams[i].name);
+            continue;
+        }
 
         // Re-validate: rows written before list validation existed (or edited
         // directly in the DB) must not be able to inject go2rtc config.

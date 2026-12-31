@@ -311,6 +311,8 @@ typedef struct {
     bool login_rate_limit_enabled;    // Whether login rate limiting is enabled
     int login_rate_limit_max_attempts; // Maximum login attempts before lockout (default: 5)
     int login_rate_limit_window_seconds; // Time window in seconds for rate limiting (default: 300)
+    char secrets_key_file[MAX_PATH_LENGTH]; // Path to hex-encoded 32-byte key for AES-256-GCM secrets at rest (must be mode 0600; [security] secrets_key_file)
+    bool secrets_decrypt_on_start; // One-shot downgrade: decrypt all enc:v1: values back to plaintext at startup ([security] secrets_decrypt_on_start)
 
     // Web optimization settings
     bool web_compression_enabled;    // Whether to enable gzip compression for text-based responses

@@ -877,6 +877,78 @@ static void test_disabling_rate_limit_does_not_disable_replay_protection(void) {
         db_auth_complete_totp_login(id,"050471",NULL,"password123","127.0.0.1","fixture",0,session,trusted));
 }
 
+
+static void test_totp_secret_encrypted_at_rest_and_decrypted_on_use(void) {
+    const char *hex = "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef";
+    setenv("LIGHTNVR_SECRETS_KEY_HEX", hex, 1);
+    security_time = 1111111111;
+
+    /* user A: enrollment round-trip through the encrypted store */
+    int64_t ida = 0;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("totp_enc_a", "password123", NULL, USER_ROLE_USER, true, &ida));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_set_totp_secret(ida, "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"));
+
+    /* at rest the secret is ciphertext */
+    sqlite3_stmt *stmt = NULL;
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK,
+        sqlite3_prepare_v2(get_db_handle(), "SELECT totp_secret FROM users WHERE id=?", -1, &stmt, NULL));
+    sqlite3_bind_int64(stmt, 1, ida);
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
+    const char *raw = (const char *)sqlite3_column_text(stmt, 0);
+    TEST_ASSERT_TRUE(raw != NULL);
+    TEST_ASSERT_TRUE(strncmp(raw, "enc:v1:", 7) == 0);
+    TEST_ASSERT_TRUE(strstr(raw, "GEZDGNBVGY") == NULL);
+    sqlite3_finalize(stmt);
+
+    /* readback returns the plaintext secret */
+    char secret[128] = {0};
+    bool enabled = true;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_get_totp_info(ida, secret, sizeof(secret), &enabled));
+    TEST_ASSERT_EQUAL_STRING("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", secret);
+    TEST_ASSERT_FALSE(enabled);
+
+    /* the verify path decrypts transparently and accepts the code */
+    char session_a[33] = {0};
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_session(ida, "127.0.0.1", "fixture", 300, session_a, sizeof(session_a)));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_verify_totp_enrollment(ida, "050471", session_a));
+    memset(secret, 0, sizeof(secret));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_get_totp_info(ida, secret, sizeof(secret), &enabled));
+    TEST_ASSERT_EQUAL_STRING("GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ", secret);
+    TEST_ASSERT_TRUE(enabled);
+
+    /* user B: no key available -> encrypted rows fail closed */
+    int64_t idb = 0;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("totp_enc_b", "password123", NULL, USER_ROLE_USER, true, &idb));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_set_totp_secret(idb, "GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ"));
+    unsetenv("LIGHTNVR_SECRETS_KEY_HEX");
+    /* user A (already enabled): MFA stays enforced, no ciphertext leaked */
+    memset(secret, 0, sizeof(secret));
+    enabled = false;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_get_totp_info(ida, secret, sizeof(secret), &enabled));
+    TEST_ASSERT_EQUAL_STRING("", secret);
+    TEST_ASSERT_TRUE(enabled);
+    /* user B: enrollment cannot complete without the key */
+    char session_b[33] = {0};
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_session(idb, "127.0.0.1", "fixture", 300, session_b, sizeof(session_b)));
+    TEST_ASSERT_NOT_EQUAL(0, db_auth_verify_totp_enrollment(idb, "050471", session_b));
+    setenv("LIGHTNVR_SECRETS_KEY_HEX", hex, 1);
+    /* with the key back, enrollment succeeds */
+    TEST_ASSERT_EQUAL_INT(0, db_auth_verify_totp_enrollment(idb, "050471", session_b));
+
+    /* user C: legacy plaintext row (pre-backfill) still verifies with key present */
+    int64_t idc = 0;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("totp_enc_c", "password123", NULL, USER_ROLE_USER, true, &idc));
+    char upd[128];
+    snprintf(upd, sizeof(upd), "UPDATE users SET totp_secret='GEZDGNBVGY3TQOJQGEZDGNBVGY3TQOJQ', totp_setup_expires_at=%lld WHERE id=%lld", (long long)(security_time + 600), (long long)idc);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(), upd, NULL, NULL, NULL));
+    char session_c[33] = {0};
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_session(idc, "127.0.0.1", "fixture", 300, session_c, sizeof(session_c)));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_verify_totp_enrollment(idc, "050471", session_c));
+
+    unsetenv("LIGHTNVR_SECRETS_KEY_HEX");
+    security_time = 0;
+}
+
 int main(void) {
     unlink(TEST_DB_PATH);
     if (init_database(TEST_DB_PATH) != 0) {
@@ -917,6 +989,7 @@ int main(void) {
     RUN_TEST(test_role_name_conversions);
     RUN_TEST(test_generate_and_use_api_key);
     RUN_TEST(test_totp_set_get_enable);
+    RUN_TEST(test_totp_secret_encrypted_at_rest_and_decrypted_on_use);
     RUN_TEST(test_allowed_login_cidrs_validation_and_storage);
     RUN_TEST(test_ip_allowed_for_user_matches_cidrs);
     RUN_TEST(test_ip_allowed_for_user_accepts_comma_separated_cidrs);

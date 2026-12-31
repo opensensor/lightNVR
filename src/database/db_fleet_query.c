@@ -20,6 +20,8 @@
 #include "database/db_fleet_query.h"
 #include "telemetry/stream_metrics.h"
 #include "utils/strings.h"
+#include "utils/memory.h"
+#include "utils/secrets_crypto.h"
 
 static void copy_column(char *destination, size_t destination_size,
                         sqlite3_stmt *stmt, int column) {
@@ -167,7 +169,18 @@ static int load_fleet_cameras_on_connection(sqlite3 *db,
             copy_column(camera->camera_uuid, sizeof(camera->camera_uuid), stmt, 0);
             copy_column(camera->name, sizeof(camera->name), stmt, 1);
             char raw_url[MAX_URL_LENGTH];
+            char url_copy[MAX_URL_LENGTH];
             copy_column(raw_url, sizeof(raw_url), stmt, 2);
+            /* Stored URLs may be enc:v1: ciphertext; decrypt in memory.
+             * On failure the address is left empty (fail closed). */
+            if (secrets_decrypt_if_encrypted(url_copy, sizeof(url_copy), raw_url,
+                                             "streams.url") != 0) {
+                log_error("fleet query: cannot decrypt streams.url for stream '%s'; address hidden",
+                          camera->name);
+                url_copy[0] = '\0';
+            }
+            safe_strcpy(raw_url, url_copy, sizeof(raw_url), 0);
+            secure_zero_memory(url_copy, sizeof(url_copy));
             if (copy_safe_address(raw_url, camera->address,
                                   sizeof(camera->address)) != 0) {
                 camera->address[0] = '\0';
