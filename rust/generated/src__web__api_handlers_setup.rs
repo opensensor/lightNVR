@@ -22,6 +22,7 @@ unsafe extern "C" {
     ) -> *mut cJSON;
     unsafe fn cJSON_IsTrue(item: *const cJSON) -> cJSON_bool;
     unsafe fn cJSON_IsBool(item: *const cJSON) -> cJSON_bool;
+    unsafe fn cJSON_IsString(item: *const cJSON) -> cJSON_bool;
     unsafe fn cJSON_CreateObject() -> *mut cJSON;
     unsafe fn cJSON_AddBoolToObject(
         object: *mut cJSON,
@@ -33,6 +34,13 @@ unsafe extern "C" {
         name: *const ::core::ffi::c_char,
         number: ::core::ffi::c_double,
     ) -> *mut cJSON;
+    unsafe fn db_auth_complete_setup(
+        token: *const ::core::ffi::c_char,
+        password: *const ::core::ffi::c_char,
+        admin_id: *mut int64_t,
+    ) -> ::core::ffi::c_int;
+    unsafe fn db_auth_users_exist() -> ::core::ffi::c_int;
+    unsafe fn db_auth_get_user_by_id(user_id: int64_t, user: *mut user_t) -> ::core::ffi::c_int;
     unsafe fn httpd_authorize_action(
         req: *const http_request_t,
         res: *mut http_response_t,
@@ -61,6 +69,8 @@ unsafe extern "C" {
         completed_at: *mut ::core::ffi::c_longlong,
     ) -> ::core::ffi::c_int;
     unsafe fn db_mark_setup_complete() -> ::core::ffi::c_int;
+    unsafe fn setup_token_active() -> bool;
+    unsafe fn setup_token_check(token: *const ::core::ffi::c_char) -> bool;
     unsafe fn _log_message_ctx(
         level: log_level_t,
         component: *const ::core::ffi::c_char,
@@ -68,11 +78,22 @@ unsafe extern "C" {
         format: *const ::core::ffi::c_char,
         ...
     );
+    unsafe fn memcpy(
+        __dest: *mut ::core::ffi::c_void,
+        __src: *const ::core::ffi::c_void,
+        __n: size_t,
+    ) -> *mut ::core::ffi::c_void;
     unsafe fn memset(
         __s: *mut ::core::ffi::c_void,
         __c: ::core::ffi::c_int,
         __n: size_t,
     ) -> *mut ::core::ffi::c_void;
+    unsafe fn strncpy(
+        __dest: *mut ::core::ffi::c_char,
+        __src: *const ::core::ffi::c_char,
+        __n: size_t,
+    ) -> *mut ::core::ffi::c_char;
+    unsafe fn strlen(__s: *const ::core::ffi::c_char) -> size_t;
     unsafe fn free(__ptr: *mut ::core::ffi::c_void);
 }
 pub type size_t = usize;
@@ -313,6 +334,8 @@ impl authorization_action_t {
     pub const AUTHZ_ACTION_COUNT: Self = Self(20);
 }
 pub const CLOCK_MONOTONIC: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
+pub const SETUP_TOKEN_BYTES: ::core::ffi::c_int = 32 as ::core::ffi::c_int;
+pub const SETUP_TOKEN_HEX_LEN: ::core::ffi::c_int = SETUP_TOKEN_BYTES * 2 as ::core::ffi::c_int;
 pub const LOG_COMPONENT: [::core::ffi::c_char; 9] =
     unsafe { ::core::mem::transmute::<[u8; 9], [::core::ffi::c_char; 9]>(*b"SetupAPI\0") };
 pub const _log_stream_name: *const ::core::ffi::c_char = NULL as *const ::core::ffi::c_char;
@@ -418,6 +441,11 @@ pub unsafe extern "C" fn handle_get_setup_status(
         b"setup_completed_at\0".as_ptr() as *const ::core::ffi::c_char,
         completed_at as ::core::ffi::c_double,
     );
+    cJSON_AddBoolToObject(
+        obj,
+        b"setup_token_required\0".as_ptr() as *const ::core::ffi::c_char,
+        (!complete && setup_token_active() as ::core::ffi::c_int != 0) as ::core::ffi::c_int,
+    );
     let mut json_str: *mut ::core::ffi::c_char = cJSON_PrintUnformatted(obj);
     cJSON_Delete(obj);
     if json_str.is_null() {
@@ -436,8 +464,358 @@ pub unsafe extern "C" fn handle_post_setup_complete(
     mut req: *const http_request_t,
     mut res: *mut http_response_t,
 ) {
-    let mut mark_complete: bool = r#true != 0;
     let mut was_complete: bool = db_is_setup_complete();
+    let mut token: [::core::ffi::c_char; 65] = [
+        0 as ::core::ffi::c_char,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let mut password: [::core::ffi::c_char; 64] = [
+        0 as ::core::ffi::c_char,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+        0,
+    ];
+    let mut have_token: bool = r#false != 0;
+    let mut have_password: bool = r#false != 0;
+    let mut mark_complete: bool = r#true != 0;
+    if !(*req).body.is_null() && (*req).body_len > 0 as size_t {
+        let mut body: *mut cJSON =
+            cJSON_ParseWithLength((*req).body as *const ::core::ffi::c_char, (*req).body_len);
+        if !body.is_null() {
+            let mut token_j: *mut cJSON =
+                cJSON_GetObjectItem(body, b"token\0".as_ptr() as *const ::core::ffi::c_char);
+            if cJSON_IsString(token_j) != 0 {
+                have_token = r#true != 0;
+                if strlen((*token_j).valuestring) == SETUP_TOKEN_HEX_LEN as size_t {
+                    memcpy(
+                        &raw mut token as *mut ::core::ffi::c_char as *mut ::core::ffi::c_void,
+                        (*token_j).valuestring as *const ::core::ffi::c_void,
+                        ::core::mem::size_of::<[::core::ffi::c_char; 65]>(),
+                    );
+                }
+            }
+            let mut password_j: *mut cJSON =
+                cJSON_GetObjectItem(body, b"password\0".as_ptr() as *const ::core::ffi::c_char);
+            if cJSON_IsString(password_j) != 0
+                && strlen((*password_j).valuestring)
+                    < ::core::mem::size_of::<[::core::ffi::c_char; 64]>()
+            {
+                strncpy(
+                    &raw mut password as *mut ::core::ffi::c_char,
+                    (*password_j).valuestring,
+                    ::core::mem::size_of::<[::core::ffi::c_char; 64]>().wrapping_sub(1 as size_t),
+                );
+                have_password =
+                    password[0usize] as ::core::ffi::c_int != '\0' as ::core::ffi::c_int;
+            }
+            let mut complete_j: *mut cJSON =
+                cJSON_GetObjectItem(body, b"complete\0".as_ptr() as *const ::core::ffi::c_char);
+            if cJSON_IsBool(complete_j) != 0 {
+                mark_complete = cJSON_IsTrue(complete_j) != 0;
+            }
+            cJSON_Delete(body);
+        }
+    }
+    if setup_token_active() {
+        if !mark_complete {
+            http_response_set_json_error(
+                res,
+                400 as ::core::ffi::c_int,
+                b"Setup cannot be reset while a setup token is pending\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+            );
+            return;
+        }
+        if !have_token || !setup_token_check(&raw mut token as *mut ::core::ffi::c_char) {
+            _log_message_ctx(
+                log_level_t::LOG_LEVEL_WARN,
+                LOG_COMPONENT.as_ptr(),
+                _log_stream_name,
+                b"Setup rejected: invalid setup token presented\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+            );
+            audit_log_operation(
+                req,
+                ::core::ptr::null::<user_t>(),
+                b"system.admin\0".as_ptr() as *const ::core::ffi::c_char,
+                b"system\0".as_ptr() as *const ::core::ffi::c_char,
+                ::core::ptr::null::<::core::ffi::c_char>(),
+                b"setup.complete\0".as_ptr() as *const ::core::ffi::c_char,
+                b"denied\0".as_ptr() as *const ::core::ffi::c_char,
+                ::core::ptr::null::<cJSON>(),
+            );
+            http_response_set_json_error(
+                res,
+                403 as ::core::ffi::c_int,
+                b"Invalid setup token\0".as_ptr() as *const ::core::ffi::c_char,
+            );
+            return;
+        }
+        if !have_password || strlen(&raw mut password as *mut ::core::ffi::c_char) < 8 as size_t {
+            http_response_set_json_error(
+                res,
+                400 as ::core::ffi::c_int,
+                b"Administrator password must be 8 to 63 bytes\0".as_ptr()
+                    as *const ::core::ffi::c_char,
+            );
+            return;
+        }
+        let mut admin_id: int64_t = 0 as int64_t;
+        let mut result: ::core::ffi::c_int = db_auth_complete_setup(
+            &raw mut token as *mut ::core::ffi::c_char,
+            &raw mut password as *mut ::core::ffi::c_char,
+            &raw mut admin_id,
+        );
+        if result != 0 as ::core::ffi::c_int {
+            http_response_set_json_error(
+                res,
+                if result == 1 as ::core::ffi::c_int {
+                    403 as ::core::ffi::c_int
+                } else {
+                    500 as ::core::ffi::c_int
+                },
+                if result == 1 as ::core::ffi::c_int {
+                    b"Invalid setup token\0".as_ptr() as *const ::core::ffi::c_char
+                } else {
+                    b"Failed to complete setup\0".as_ptr() as *const ::core::ffi::c_char
+                },
+            );
+            return;
+        }
+        let mut admin: user_t = user_t {
+            id: 0,
+            username: [0; 64],
+            email: [0; 128],
+            role: user_role_t::USER_ROLE_ADMIN,
+            api_key: [0; 64],
+            created_at: 0,
+            updated_at: 0,
+            last_login: 0,
+            is_active: false,
+            password_change_locked: false,
+            must_change_password: false,
+            totp_enabled: false,
+            allowed_login_cidrs: [0; 1024],
+            has_login_cidr_restriction: false,
+            authorization_mode: [0; 16],
+            authenticated_via_scoped_token: false,
+            api_token_uuid: [0; 37],
+            authentication_method: [0; 24],
+        };
+        memset(
+            &raw mut admin as *mut ::core::ffi::c_void,
+            0 as ::core::ffi::c_int,
+            ::core::mem::size_of::<user_t>(),
+        );
+        let mut audit_user: *mut user_t =
+            if db_auth_get_user_by_id(admin_id, &raw mut admin) == 0 as ::core::ffi::c_int {
+                &raw mut admin
+            } else {
+                ::core::ptr::null_mut::<user_t>()
+            };
+        audit_log_operation(
+            req,
+            audit_user,
+            b"system.admin\0".as_ptr() as *const ::core::ffi::c_char,
+            b"system\0".as_ptr() as *const ::core::ffi::c_char,
+            ::core::ptr::null::<::core::ffi::c_char>(),
+            b"setup.complete\0".as_ptr() as *const ::core::ffi::c_char,
+            b"success\0".as_ptr() as *const ::core::ffi::c_char,
+            ::core::ptr::null::<cJSON>(),
+        );
+        let mut obj: *mut cJSON = cJSON_CreateObject();
+        if obj.is_null() {
+            http_response_set_json_error(
+                res,
+                500 as ::core::ffi::c_int,
+                b"Failed to allocate JSON\0".as_ptr() as *const ::core::ffi::c_char,
+            );
+            return;
+        }
+        cJSON_AddBoolToObject(
+            obj,
+            b"success\0".as_ptr() as *const ::core::ffi::c_char,
+            r#true,
+        );
+        let mut json_str: *mut ::core::ffi::c_char = cJSON_PrintUnformatted(obj);
+        cJSON_Delete(obj);
+        if json_str.is_null() {
+            http_response_set_json_error(
+                res,
+                500 as ::core::ffi::c_int,
+                b"Failed to serialise JSON\0".as_ptr() as *const ::core::ffi::c_char,
+            );
+            return;
+        }
+        http_response_set_json(res, 200 as ::core::ffi::c_int, json_str);
+        free(json_str as *mut ::core::ffi::c_void);
+        return;
+    }
+    if have_token {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_WARN,
+            LOG_COMPONENT.as_ptr(),
+            _log_stream_name,
+            b"Setup rejected: presented token is not valid (consumed or invalid)\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        audit_log_operation(
+            req,
+            ::core::ptr::null::<user_t>(),
+            b"system.admin\0".as_ptr() as *const ::core::ffi::c_char,
+            b"system\0".as_ptr() as *const ::core::ffi::c_char,
+            ::core::ptr::null::<::core::ffi::c_char>(),
+            b"setup.complete\0".as_ptr() as *const ::core::ffi::c_char,
+            b"denied\0".as_ptr() as *const ::core::ffi::c_char,
+            ::core::ptr::null::<cJSON>(),
+        );
+        http_response_set_json_error(
+            res,
+            403 as ::core::ffi::c_int,
+            b"Setup token is invalid or has already been used\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        return;
+    }
+    if !was_complete && db_auth_users_exist() == 0 as ::core::ffi::c_int {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_ERROR,
+            LOG_COMPONENT.as_ptr(),
+            _log_stream_name,
+            b"handle_post_setup_complete: setup pending but no token was issued\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        http_response_set_json_error(
+            res,
+            503 as ::core::ffi::c_int,
+            b"Setup is unavailable: no setup token was issued. Restart the service.\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        return;
+    }
     let mut user: user_t = user_t {
         id: 0,
         username: [0; 64],
@@ -484,18 +862,6 @@ pub unsafe extern "C" fn handle_post_setup_complete(
         ) == 0
         {
             return;
-        }
-    }
-    if !(*req).body.is_null() && (*req).body_len > 0 as size_t {
-        let mut body: *mut cJSON =
-            cJSON_ParseWithLength((*req).body as *const ::core::ffi::c_char, (*req).body_len);
-        if !body.is_null() {
-            let mut complete_j: *mut cJSON =
-                cJSON_GetObjectItem(body, b"complete\0".as_ptr() as *const ::core::ffi::c_char);
-            if cJSON_IsBool(complete_j) != 0 {
-                mark_complete = cJSON_IsTrue(complete_j) != 0;
-            }
-            cJSON_Delete(body);
         }
     }
     let mut rc: ::core::ffi::c_int = 0;
@@ -563,8 +929,8 @@ pub unsafe extern "C" fn handle_post_setup_complete(
             ::core::ptr::null::<cJSON>(),
         );
     }
-    let mut obj: *mut cJSON = cJSON_CreateObject();
-    if obj.is_null() {
+    let mut obj_0: *mut cJSON = cJSON_CreateObject();
+    if obj_0.is_null() {
         http_response_set_json_error(
             res,
             500 as ::core::ffi::c_int,
@@ -573,13 +939,13 @@ pub unsafe extern "C" fn handle_post_setup_complete(
         return;
     }
     cJSON_AddBoolToObject(
-        obj,
+        obj_0,
         b"success\0".as_ptr() as *const ::core::ffi::c_char,
         r#true,
     );
-    let mut json_str: *mut ::core::ffi::c_char = cJSON_PrintUnformatted(obj);
-    cJSON_Delete(obj);
-    if json_str.is_null() {
+    let mut json_str_0: *mut ::core::ffi::c_char = cJSON_PrintUnformatted(obj_0);
+    cJSON_Delete(obj_0);
+    if json_str_0.is_null() {
         http_response_set_json_error(
             res,
             500 as ::core::ffi::c_int,
@@ -587,8 +953,8 @@ pub unsafe extern "C" fn handle_post_setup_complete(
         );
         return;
     }
-    http_response_set_json(res, 200 as ::core::ffi::c_int, json_str);
-    free(json_str as *mut ::core::ffi::c_void);
+    http_response_set_json(res, 200 as ::core::ffi::c_int, json_str_0);
+    free(json_str_0 as *mut ::core::ffi::c_void);
 }
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;

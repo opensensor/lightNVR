@@ -586,6 +586,15 @@ pub unsafe extern "C" fn register_all_libuv_handlers(
     );
     http_server_register_handler(
         server,
+        b"/api/setup/complete\0".as_ptr() as *const ::core::ffi::c_char,
+        b"POST\0".as_ptr() as *const ::core::ffi::c_char,
+        Some(
+            handle_post_setup_complete
+                as unsafe extern "C" fn(*const http_request_t, *mut http_response_t) -> (),
+        ),
+    );
+    http_server_register_handler(
+        server,
         b"/api/setup/status\0".as_ptr() as *const ::core::ffi::c_char,
         b"POST\0".as_ptr() as *const ::core::ffi::c_char,
         Some(

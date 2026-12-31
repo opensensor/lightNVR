@@ -79,6 +79,12 @@ unsafe extern "C" {
         __buf: *mut ::core::ffi::c_char,
         __len: socklen_t,
     ) -> *const ::core::ffi::c_char;
+    unsafe fn db_set_system_setting(
+        key: *const ::core::ffi::c_char,
+        value: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
+    unsafe fn db_is_setup_complete() -> bool;
+    unsafe fn db_mark_setup_complete() -> ::core::ffi::c_int;
     unsafe fn totp_match_step(
         secret: *const ::core::ffi::c_char,
         code: *const ::core::ffi::c_char,
@@ -118,6 +124,10 @@ unsafe extern "C" {
         size: size_t,
     ) -> ::core::ffi::c_int;
     unsafe fn trim_ascii_whitespace(value: *mut ::core::ffi::c_char) -> *mut ::core::ffi::c_char;
+    unsafe fn setup_token_generate(out: *mut ::core::ffi::c_char) -> ::core::ffi::c_int;
+    unsafe fn setup_token_active() -> bool;
+    unsafe fn setup_token_check(token: *const ::core::ffi::c_char) -> bool;
+    unsafe fn setup_token_clear();
     unsafe fn mbedtls_sha256(
         input: *const ::core::ffi::c_uchar,
         ilen: size_t,
@@ -1527,6 +1537,46 @@ unsafe extern "C" fn hex_to_bin(
     }
     return 0 as ::core::ffi::c_int;
 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn db_auth_users_exist() -> ::core::ffi::c_int {
+    let mut db: *mut sqlite3 = get_db_handle();
+    if db.is_null() {
+        return -1 as ::core::ffi::c_int;
+    }
+    let mut stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+    let mut rc: ::core::ffi::c_int = sqlite3_prepare_v2(
+        db,
+        b"SELECT 1 FROM users LIMIT 1;\0".as_ptr() as *const ::core::ffi::c_char,
+        -1 as ::core::ffi::c_int,
+        &raw mut stmt,
+        ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+    );
+    if rc != SQLITE_OK {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_ERROR,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Failed to prepare users existence check: %s\0".as_ptr() as *const ::core::ffi::c_char,
+            sqlite3_errmsg(db),
+        );
+        return -1 as ::core::ffi::c_int;
+    }
+    rc = sqlite3_step(stmt);
+    sqlite3_finalize(stmt);
+    if rc == SQLITE_ROW {
+        return 1 as ::core::ffi::c_int;
+    }
+    if rc == SQLITE_DONE {
+        return 0 as ::core::ffi::c_int;
+    }
+    _log_message_ctx(
+        log_level_t::LOG_LEVEL_ERROR,
+        LOG_COMPONENT,
+        _log_stream_name,
+        b"Failed to query users table\0".as_ptr() as *const ::core::ffi::c_char,
+    );
+    return -1 as ::core::ffi::c_int;
+}
 unsafe extern "C" fn bootstrap_admin_locked() -> ::core::ffi::c_int {
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,
@@ -1534,61 +1584,103 @@ unsafe extern "C" fn bootstrap_admin_locked() -> ::core::ffi::c_int {
         _log_stream_name,
         b"Initializing authentication system\0".as_ptr() as *const ::core::ffi::c_char,
     );
-    let mut user: user_t = user_t {
-        id: 0,
-        username: [0; 64],
-        email: [0; 128],
-        role: user_role_t::USER_ROLE_ADMIN,
-        api_key: [0; 64],
-        created_at: 0,
-        updated_at: 0,
-        last_login: 0,
-        is_active: false,
-        password_change_locked: false,
-        must_change_password: false,
-        totp_enabled: false,
-        allowed_login_cidrs: [0; 1024],
-        has_login_cidr_restriction: false,
-        authorization_mode: [0; 16],
-        authenticated_via_scoped_token: false,
-        api_token_uuid: [0; 37],
-        authentication_method: [0; 24],
-    };
-    let mut rc: ::core::ffi::c_int = db_auth_get_user_by_username(
-        b"admin\0".as_ptr() as *const ::core::ffi::c_char,
-        &raw mut user,
-    );
-    if rc == 0 as ::core::ffi::c_int {
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"Default admin user already exists\0".as_ptr() as *const ::core::ffi::c_char,
-        );
-        return 0 as ::core::ffi::c_int;
-    }
-    let mut initial_password: *const ::core::ffi::c_char =
-        ::core::ptr::null::<::core::ffi::c_char>();
     let mut used_config_password: bool =
         g_config.web_password[0usize] as ::core::ffi::c_int != '\0' as ::core::ffi::c_int;
-    if used_config_password {
-        initial_password = &raw mut g_config.web_password as *mut ::core::ffi::c_char;
+    let mut users_exist: ::core::ffi::c_int = db_auth_users_exist();
+    if users_exist < 0 as ::core::ffi::c_int {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_ERROR,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Failed to check whether any users exist during bootstrap\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        return -1 as ::core::ffi::c_int;
+    }
+    if users_exist != 0 {
+        setup_token_clear();
+        return 0 as ::core::ffi::c_int;
+    }
+    if !used_config_password {
+        if db_is_setup_complete() as ::core::ffi::c_int != 0
+            && db_set_system_setting(
+                b"setup_complete\0".as_ptr() as *const ::core::ffi::c_char,
+                b"0\0".as_ptr() as *const ::core::ffi::c_char,
+            ) != 0 as ::core::ffi::c_int
+        {
+            return -1 as ::core::ffi::c_int;
+        }
+        let mut token: [::core::ffi::c_char; 65] = [0; 65];
+        if setup_token_active() {
+            _log_message_ctx(
+                log_level_t::LOG_LEVEL_INFO,
+                LOG_COMPONENT,
+                _log_stream_name,
+                b"Fresh install pending setup; setup token already issued this process lifetime\0"
+                    .as_ptr() as *const ::core::ffi::c_char,
+            );
+            return 0 as ::core::ffi::c_int;
+        }
+        if setup_token_generate(&raw mut token as *mut ::core::ffi::c_char)
+            != 0 as ::core::ffi::c_int
+        {
+            _log_message_ctx(
+                log_level_t::LOG_LEVEL_ERROR,
+                LOG_COMPONENT,
+                _log_stream_name,
+                b"FATAL: could not generate the one-time setup token; refusing to create a default administrator credential\0"
+                    .as_ptr() as *const ::core::ffi::c_char,
+            );
+            return -1 as ::core::ffi::c_int;
+        }
         _log_message_ctx(
             log_level_t::LOG_LEVEL_INFO,
             LOG_COMPONENT,
             _log_stream_name,
-            b"Creating default admin user with password from config file\0".as_ptr()
+            b"********************************************************\0".as_ptr()
                 as *const ::core::ffi::c_char,
         );
-    } else {
-        initial_password = b"admin\0".as_ptr() as *const ::core::ffi::c_char;
         _log_message_ctx(
             log_level_t::LOG_LEVEL_INFO,
             LOG_COMPONENT,
             _log_stream_name,
-            b"Creating default admin user with default password\0".as_ptr()
+            b"***  Fresh install detected - setup required            ***\0".as_ptr()
                 as *const ::core::ffi::c_char,
         );
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_INFO,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"***  One-time setup token (valid until restart):       ***\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_INFO,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"***    %s\0".as_ptr() as *const ::core::ffi::c_char,
+            &raw mut token as *mut ::core::ffi::c_char,
+        );
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_INFO,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"***  Complete setup at / with this token                ***\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_INFO,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"********************************************************\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        memset(
+            &raw mut token as *mut ::core::ffi::c_char as *mut ::core::ffi::c_void,
+            0 as ::core::ffi::c_int,
+            ::core::mem::size_of::<[::core::ffi::c_char; 65]>(),
+        );
+        return 0 as ::core::ffi::c_int;
     }
     let mut db: *mut sqlite3 = get_db_handle();
     if db.is_null()
@@ -1610,9 +1702,9 @@ unsafe extern "C" fn bootstrap_admin_locked() -> ::core::ffi::c_int {
         return -1 as ::core::ffi::c_int;
     }
     let mut admin_user_id: int64_t = 0 as int64_t;
-    rc = db_auth_create_user(
+    let mut rc: ::core::ffi::c_int = db_auth_create_user(
         b"admin\0".as_ptr() as *const ::core::ffi::c_char,
-        initial_password,
+        &raw mut g_config.web_password as *mut ::core::ffi::c_char,
         ::core::ptr::null::<::core::ffi::c_char>(),
         user_role_t::USER_ROLE_ADMIN,
         r#true != 0,
@@ -1633,65 +1725,6 @@ unsafe extern "C" fn bootstrap_admin_locked() -> ::core::ffi::c_int {
             b"Failed to create default admin user\0".as_ptr() as *const ::core::ffi::c_char,
         );
         return -1 as ::core::ffi::c_int;
-    }
-    if !used_config_password {
-        let mut stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-        rc = sqlite3_prepare_v2(
-            db,
-            b"UPDATE users SET must_change_password = 1, updated_at = ? WHERE id = ?;\0".as_ptr()
-                as *const ::core::ffi::c_char,
-            -1 as ::core::ffi::c_int,
-            &raw mut stmt,
-            ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
-        );
-        if rc != SQLITE_OK {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_ERROR,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"Failed to prepare default password-change requirement: %s\0".as_ptr()
-                    as *const ::core::ffi::c_char,
-                sqlite3_errmsg(db),
-            );
-            sqlite3_exec(
-                db,
-                b"ROLLBACK;\0".as_ptr() as *const ::core::ffi::c_char,
-                None,
-                NULL,
-                ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
-            );
-            return -1 as ::core::ffi::c_int;
-        }
-        sqlite3_bind_int64(
-            stmt,
-            1 as ::core::ffi::c_int,
-            time(::core::ptr::null_mut::<time_t>()) as sqlite3_int64,
-        );
-        sqlite3_bind_int64(
-            stmt,
-            2 as ::core::ffi::c_int,
-            admin_user_id as sqlite3_int64,
-        );
-        rc = sqlite3_step(stmt);
-        sqlite3_finalize(stmt);
-        if rc != SQLITE_DONE {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_ERROR,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"Failed to require a default administrator password change: %s\0".as_ptr()
-                    as *const ::core::ffi::c_char,
-                sqlite3_errmsg(db),
-            );
-            sqlite3_exec(
-                db,
-                b"ROLLBACK;\0".as_ptr() as *const ::core::ffi::c_char,
-                None,
-                NULL,
-                ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
-            );
-            return -1 as ::core::ffi::c_int;
-        }
     }
     if sqlite3_exec(
         db,
@@ -1718,66 +1751,71 @@ unsafe extern "C" fn bootstrap_admin_locked() -> ::core::ffi::c_int {
         );
         return -1 as ::core::ffi::c_int;
     }
+    setup_token_clear();
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,
         LOG_COMPONENT,
         _log_stream_name,
-        b"********************************************************\0".as_ptr()
-            as *const ::core::ffi::c_char,
-    );
-    _log_message_ctx(
-        log_level_t::LOG_LEVEL_INFO,
-        LOG_COMPONENT,
-        _log_stream_name,
-        b"***    Default admin user created successfully       ***\0".as_ptr()
-            as *const ::core::ffi::c_char,
-    );
-    _log_message_ctx(
-        log_level_t::LOG_LEVEL_INFO,
-        LOG_COMPONENT,
-        _log_stream_name,
-        b"***    Username: admin                               ***\0".as_ptr()
-            as *const ::core::ffi::c_char,
-    );
-    if used_config_password {
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"***    Password: (from config file)                  ***\0".as_ptr()
-                as *const ::core::ffi::c_char,
-        );
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"***    Manage users from Settings -> Users           ***\0".as_ptr()
-                as *const ::core::ffi::c_char,
-        );
-    } else {
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"***    Password: admin                               ***\0".as_ptr()
-                as *const ::core::ffi::c_char,
-        );
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"***    Password change required on first login      ***\0".as_ptr()
-                as *const ::core::ffi::c_char,
-        );
-    }
-    _log_message_ctx(
-        log_level_t::LOG_LEVEL_INFO,
-        LOG_COMPONENT,
-        _log_stream_name,
-        b"********************************************************\0".as_ptr()
+        b"Created administrator with the configured password\0".as_ptr()
             as *const ::core::ffi::c_char,
     );
     return 0 as ::core::ffi::c_int;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn db_auth_complete_setup(
+    mut token: *const ::core::ffi::c_char,
+    mut password: *const ::core::ffi::c_char,
+    mut admin_id: *mut int64_t,
+) -> ::core::ffi::c_int {
+    let mut db: *mut sqlite3 = get_db_handle();
+    let mut mutex: *mut pthread_mutex_t = get_db_mutex();
+    if db.is_null() || mutex.is_null() || password.is_null() || admin_id.is_null() {
+        return -1 as ::core::ffi::c_int;
+    }
+    pthread_mutex_lock(mutex);
+    let mut result: ::core::ffi::c_int = -1 as ::core::ffi::c_int;
+    if !setup_token_check(token) {
+        result = 1 as ::core::ffi::c_int;
+    } else if sqlite3_exec(
+        db,
+        b"BEGIN IMMEDIATE\0".as_ptr() as *const ::core::ffi::c_char,
+        None,
+        NULL,
+        ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+    ) == SQLITE_OK
+    {
+        if db_auth_users_exist() == 0 as ::core::ffi::c_int
+            && db_auth_create_user(
+                b"admin\0".as_ptr() as *const ::core::ffi::c_char,
+                password,
+                ::core::ptr::null::<::core::ffi::c_char>(),
+                user_role_t::USER_ROLE_ADMIN,
+                r#true != 0,
+                admin_id,
+            ) == 0 as ::core::ffi::c_int
+            && db_mark_setup_complete() == 0 as ::core::ffi::c_int
+            && sqlite3_exec(
+                db,
+                b"COMMIT\0".as_ptr() as *const ::core::ffi::c_char,
+                None,
+                NULL,
+                ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+            ) == SQLITE_OK
+        {
+            setup_token_clear();
+            result = 0 as ::core::ffi::c_int;
+        } else {
+            sqlite3_exec(
+                db,
+                b"ROLLBACK\0".as_ptr() as *const ::core::ffi::c_char,
+                None,
+                NULL,
+                ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+            );
+        }
+    }
+    pthread_mutex_unlock(mutex);
+    return result;
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn db_auth_init() -> ::core::ffi::c_int {

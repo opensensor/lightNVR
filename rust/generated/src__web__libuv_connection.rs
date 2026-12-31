@@ -116,6 +116,7 @@ unsafe extern "C" {
         res: *mut http_response_t,
         action: authorization_action_t,
     ) -> ::core::ffi::c_int;
+    unsafe fn httpd_setup_gate_blocks(req: *const http_request_t) -> bool;
     unsafe fn audit_log_sensitive_operation_begin(
         req: *const http_request_t,
         context: *mut audit_sensitive_operation_context_t,
@@ -2760,11 +2761,29 @@ unsafe extern "C" fn static_file_resolve_handler(
 unsafe extern "C" fn on_message_complete(mut parser: *mut llhttp_t) -> ::core::ffi::c_int {
     let mut conn: *mut libuv_connection_t = (*parser).data as *mut libuv_connection_t;
     (*conn).message_complete = r#true != 0;
+    if httpd_setup_gate_blocks(&raw mut (*conn).request) {
+        let mut gate_action: write_complete_action_t = write_complete_action_t(
+            (if (*conn).keep_alive as ::core::ffi::c_int != 0
+                && llhttp_should_keep_alive(parser) != 0
+            {
+                write_complete_action_t::WRITE_ACTION_KEEP_ALIVE.0 as ::core::ffi::c_int
+            } else {
+                write_complete_action_t::WRITE_ACTION_CLOSE.0 as ::core::ffi::c_int
+            }) as ::core::ffi::c_uint,
+        );
+        http_response_set_json_error(
+            &raw mut (*conn).response,
+            403 as ::core::ffi::c_int,
+            b"Setup required\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+        libuv_send_response_ex(conn, &raw mut (*conn).response, gate_action);
+        return llhttp_errno::HPE_PAUSED.0 as ::core::ffi::c_int;
+    }
     let mut server: *mut libuv_server_t = (*conn).server;
     let mut handler: request_handler_t = None;
     let mut i: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
-    's_44: while i < (*server).handler_count {
-        's_13: {
+    's_62: while i < (*server).handler_count {
+        's_31: {
             if (*(*server).handlers.offset(i as isize)).method[0usize] as ::core::ffi::c_int
                 != '\0' as ::core::ffi::c_int
             {
@@ -2780,7 +2799,7 @@ unsafe extern "C" fn on_message_complete(mut parser: *mut llhttp_t) -> ::core::f
                             b"GET\0".as_ptr() as *const ::core::ffi::c_char,
                         ) == 0 as ::core::ffi::c_int)
                 {
-                    break 's_13;
+                    break 's_31;
                 }
             }
             if path_matches_pattern(
@@ -2788,7 +2807,7 @@ unsafe extern "C" fn on_message_complete(mut parser: *mut llhttp_t) -> ::core::f
                 &raw mut (*(*server).handlers.offset(i as isize)).path as *mut ::core::ffi::c_char,
             ) {
                 handler = (*(*server).handlers.offset(i as isize)).handler;
-                break 's_44;
+                break 's_62;
             }
         }
         i += 1;
