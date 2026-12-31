@@ -250,6 +250,12 @@ endif()
 add_layer2_test_with_curl(test_url_utils CI_UNIT CI_SANITIZER)
 add_layer2_test_with_curl(test_rtsp_probe CI_UNIT CI_SANITIZER)
 add_layer2_test(test_db_streams CI_UNIT CI_SANITIZER)
+add_layer2_test(test_streams_import CI_UNIT CI_SANITIZER)
+add_layer2_test(test_streams_import_apply CI_UNIT CI_SANITIZER)
+target_link_options(test_streams_import_apply PRIVATE
+    "-Wl,--wrap=httpd_authorize_global_action"
+    "-Wl,--wrap=httpd_get_authenticated_user")
+add_layer2_test(test_streams_export CI_UNIT CI_SANITIZER)
 add_layer2_test(test_db_detection_engines)
 add_layer2_test(test_db_lpr_reads)
 add_layer2_test(test_api_handlers_lpr)

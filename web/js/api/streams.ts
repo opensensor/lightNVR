@@ -120,3 +120,71 @@ export async function updateStream(name: string, body: StreamUpdateRequest,
   if (privacy) return { status: 200, data: validate(value, validateStreamPrivacyUpdated, 'updateStream', schema, 'response', response.status) };
   return { status: 202, data: validate(value, validateStreamUpdateAccepted, 'updateStream', schema, 'response', response.status) };
 }
+
+
+/* Camera CSV import/export (G7). The server is authoritative; these helpers
+ * do minimal shape validation only (see web/js/utils/streamImport.ts). */
+import {
+  exportCamerasUrl,
+  importErrorMessage,
+  parseApplyResponse,
+  parseDryRunResponse,
+} from '../utils/streamImport.ts';
+import type { ImportApplyResult, ImportDryRunResult } from '../utils/streamImport.ts';
+
+export type {
+  ImportApplyResult,
+  ImportApplySummary,
+  ImportDryRunResult,
+  ImportDryRunSummary,
+  ImportRow,
+  ImportRowStatus,
+} from '../utils/streamImport.ts';
+
+/** Direct-download URL for the CSV import template (auth via session cookie). */
+export function getImportTemplate(): string {
+  return '/api/streams/import/template';
+}
+
+/** Direct-download URL for the camera CSV export; selection narrows ?names=. */
+export function exportCameras(includeCredentials: boolean, names?: readonly string[]): string {
+  return exportCamerasUrl(includeCredentials, names);
+}
+
+async function postImport(fileText: string, dryRun: boolean, options: StreamRequestOptions): Promise<unknown> {
+  const url = `/api/streams/import${dryRun ? '?dry_run=true' : ''}`;
+  const headers = new Headers(options.headers);
+  headers.set('Content-Type', 'text/csv; charset=utf-8');
+  const response = await enhancedFetch(url, {
+    ...options,
+    method: 'POST',
+    headers,
+    body: fileText,
+    retries: 0,
+    redirect: 'error',
+    credentials: 'same-origin',
+    sensitive: true,
+  });
+  let payload: unknown = null;
+  try {
+    payload = await response.json();
+  } catch {
+    // Non-JSON error body — handled by the status check below.
+  }
+  if (!response.ok) {
+    throw new Error(importErrorMessage(payload, `Import request failed with HTTP ${response.status}`));
+  }
+  return payload;
+}
+
+/** Dry-run an import: validates the CSV without writing anything. */
+export async function dryRunImport(fileText: string, options: StreamRequestOptions = {}): Promise<ImportDryRunResult> {
+  const payload = await postImport(fileText, true, options);
+  return parseDryRunResponse(payload);
+}
+
+/** Apply an import. Never deletes cameras; rows are reconciled by name. */
+export async function applyImport(fileText: string, options: StreamRequestOptions = {}): Promise<ImportApplyResult> {
+  const payload = await postImport(fileText, false, options);
+  return parseApplyResponse(payload);
+}
