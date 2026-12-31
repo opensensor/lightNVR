@@ -32,5 +32,25 @@ void handle_post_user_api_token(const http_request_t *req,
                                 http_response_t *res);
 void handle_delete_user_api_token(const http_request_t *req,
                                   http_response_t *res);
+void handle_get_authorization_groups(const http_request_t *req,
+                                     http_response_t *res);
+void handle_post_authorization_group(const http_request_t *req,
+                                     http_response_t *res);
+void handle_put_authorization_group(const http_request_t *req,
+                                    http_response_t *res);
+void handle_delete_authorization_group(const http_request_t *req,
+                                       http_response_t *res);
+void handle_get_authorization_group_members(const http_request_t *req,
+                                            http_response_t *res);
+void handle_post_authorization_group_member(const http_request_t *req,
+                                            http_response_t *res);
+void handle_delete_authorization_group_member(const http_request_t *req,
+                                              http_response_t *res);
+void handle_get_authorization_group_grants(const http_request_t *req,
+                                           http_response_t *res);
+void handle_post_authorization_group_grant(const http_request_t *req,
+                                           http_response_t *res);
+void handle_delete_authorization_group_grant(const http_request_t *req,
+                                             http_response_t *res);
 
 #endif /* LIGHTNVR_API_HANDLERS_AUTHORIZATION_H */

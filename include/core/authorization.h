@@ -130,6 +130,18 @@ int authorization_evaluate_in_context(authorization_context_t *context,
                                       authorization_evaluation_t *evaluation);
 
 /*
+ * Return the earliest not_after or schedule recheck (Unix seconds) among the user's grants that
+ * are in effect right now for the given action (own grants and group grants,
+ * including enabled, in-window, and in-schedule grants), or 0 when no
+ * effective grant carries an expiry or schedule. Returns -1 on failure. Legacy-mode
+ * principals always yield 0. Used by the media authorization cache to cap
+ * how long a cached decision may be served.
+ */
+int authorization_earliest_grant_expiry(const user_t *user,
+                                        authorization_action_t action,
+                                        int64_t *earliest_out);
+
+/*
  * Reduce a loaded fleet inventory in place to the cameras a user may see.
  *
  * Applies the same centralized live.view decision the per-camera endpoints

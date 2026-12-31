@@ -783,6 +783,15 @@ set_tests_properties(test_motion_pulse_sleep PROPERTIES TIMEOUT 10)
 # Secrets crypto helper (T-G2A)
 add_layer2_test(test_secrets_crypto CI_UNIT CI_SANITIZER)
 
+# Grant expiry/groups (T-G8A)
+add_layer2_test(test_authz_expiry_groups CI_UNIT)
+
+# Groups API + grant expiry windows (T-G8B)
+add_layer2_test(test_api_handlers_authorization_groups CI_UNIT)
+
+# Grant expiry end-to-end API/media/boundary coverage (T-G8C)
+add_layer2_test(test_authz_expiry_e2e CI_UNIT)
+
 # Secrets backfill + backup/restore key preflight (T-G2B)
 add_layer2_test(test_secrets_backfill CI_UNIT CI_SANITIZER)
 

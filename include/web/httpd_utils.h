@@ -19,6 +19,8 @@
 
 #include <cjson/cJSON.h>
 #include <stdbool.h>
+#include <stdint.h>
+#include <time.h>
 #include "web/request_response.h"
 #include "database/db_auth.h"
 #include "core/authorization.h"
@@ -189,6 +191,15 @@ int httpd_authorize_media_stream_action(const http_request_t *req,
                                         http_response_t *res,
                                         authorization_action_t action,
                                         const char *stream_name);
+
+/**
+ * Cache TTL (seconds) for a media authorization whose earliest effective
+ * grant expires at earliest_expiry (Unix seconds; 0 = no expiring grant).
+ * Returns the number of seconds the cached decision may be reused, capped at
+ * 30s and at one second less than the grant's remaining lifetime; 0 means do
+ * not cache at all. Exposed for unit testing.
+ */
+time_t httpd_media_auth_cache_ttl(time_t now, int64_t earliest_expiry);
 
 /** Hash the request's presented authentication material for in-process cache
  * binding. The raw credential is never retained or logged. */

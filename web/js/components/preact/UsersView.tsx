@@ -19,6 +19,7 @@ import { ApiKeyModal } from './users/ApiKeyModal.tsx';
 import { TotpSetupModal } from './users/TotpSetupModal.tsx';
 import { AccessPolicyModal } from './users/AccessPolicyModal.tsx';
 import { RoleManagerModal } from './users/RoleManagerModal.tsx';
+import { GroupManagerModal } from './users/GroupManagerModal.tsx';
 import { AuditHistoryModal } from './users/AuditHistoryModal.tsx';
 import type { ComponentChildren } from 'preact';
 import type { User } from '../../types/core.ts';
@@ -30,7 +31,7 @@ import type {
   UserWritePayload,
 } from '../../types/users.ts';
 
-type UsersModal = 'add' | 'edit' | 'delete' | 'apiKey' | 'totp' | 'access' | 'roles' | 'audit';
+type UsersModal = 'add' | 'edit' | 'delete' | 'apiKey' | 'totp' | 'access' | 'roles' | 'groups' | 'audit';
 
 /*
  * selectedUser below is non-null wherever it carries `!`: each openXModal sets it
@@ -46,7 +47,7 @@ export function UsersView() {
   const { t } = useI18n();
 
   // State for modal visibility
-  const [activeModal, setActiveModal] = useState<UsersModal | null>(null); // add, edit, delete, apiKey, totp, access, roles, audit, or null
+  const [activeModal, setActiveModal] = useState<UsersModal | null>(null); // add, edit, delete, apiKey, totp, access, roles, groups, audit, or null
 
   // State for the user targeted by the active management modal.
   const [selectedUser, setSelectedUser] = useState<User | null>(null);
@@ -334,6 +335,11 @@ export function UsersView() {
     setActiveModal('roles');
   }, []);
 
+  const openGroupManager = useCallback(() => {
+    setSelectedUser(null);
+    setActiveModal('groups');
+  }, []);
+
   const openAuditHistory = useCallback(() => {
     setSelectedUser(null);
     setActiveModal('audit');
@@ -343,6 +349,7 @@ export function UsersView() {
     <div className="flex flex-wrap gap-2">
       <button className="btn-secondary" onClick={openAuditHistory}>{t('audit.manage')}</button>
       <button className="btn-secondary" onClick={openRoleManager}>{t('access.roles.manage')}</button>
+      <button className="btn-secondary" onClick={openGroupManager}>{t('access.groups.manage')}</button>
       <button className="btn-primary" onClick={handleAddUserClick}>{t('users.addUser')}</button>
     </div>
   );
@@ -439,6 +446,9 @@ export function UsersView() {
         {activeModal === 'roles' && (
           <RoleManagerModal onClose={closeModal} getAuthHeaders={getAuthHeaders} />
         )}
+        {activeModal === 'groups' && (
+          <GroupManagerModal onClose={closeModal} getAuthHeaders={getAuthHeaders} />
+        )}
         {activeModal === 'audit' && (
           <AuditHistoryModal users={users} onClose={closeModal} getAuthHeaders={getAuthHeaders} />
         )}
@@ -517,6 +527,13 @@ export function UsersView() {
 
       {activeModal === 'roles' && (
         <RoleManagerModal
+          onClose={closeModal}
+          getAuthHeaders={getAuthHeaders}
+        />
+      )}
+
+      {activeModal === 'groups' && (
+        <GroupManagerModal
           onClose={closeModal}
           getAuthHeaders={getAuthHeaders}
         />

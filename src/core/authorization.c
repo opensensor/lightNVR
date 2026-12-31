@@ -11,9 +11,11 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <time.h>
 
 #include "core/authorization.h"
 #include "core/camera_collection_filter.h"
+#include "core/schedule_match.h"
 #include "database/db_api_tokens.h"
 #include "database/db_authorization.h"
 #include "utils/strings.h"
@@ -209,6 +211,45 @@ void authorization_context_free(authorization_context_t *context) {
     free(context);
 }
 
+/*
+ * True when a grant is within its validity window (not_before/not_after) and
+ * its schedule matches the given epoch. Malformed bounds or schedules fail
+ * closed.
+ */
+static bool grant_effective_at(const authorization_grant_t *grant,
+                               int64_t now) {
+    if (grant->not_before[0]) {
+        int64_t not_before = 0;
+        if (schedule_parse_iso8601_utc(grant->not_before, &not_before) != 0) {
+            return false;
+        }
+        if (now < not_before) return false;
+    }
+    if (grant->not_after[0]) {
+        int64_t not_after = 0;
+        if (schedule_parse_iso8601_utc(grant->not_after, &not_after) != 0) {
+            return false;
+        }
+        if (now >= not_after) return false;
+    }
+    if (grant->schedule_json[0]) {
+        schedule_match_t schedule;
+        if (schedule_match_compile(grant->schedule_json, &schedule,
+                                   "authorization grant") != 0) {
+            return false;
+        }
+        bool matches = schedule_match_epoch(&schedule, now);
+        schedule_match_clear(&schedule);
+        if (!matches) return false;
+    }
+    return true;
+}
+
+static int64_t context_now(const authorization_context_t *context) {
+    if (context && context->observed_at > 0) return context->observed_at;
+    return (int64_t)time(NULL);
+}
+
 static void *grow_array(void *items, int *capacity, size_t item_size) {
     int next_capacity = *capacity == 0 ? 4 : *capacity * 2;
     void *resized = realloc(items, (size_t)next_capacity * item_size);
@@ -394,7 +435,13 @@ static int evaluate_principal(authorization_context_t *context,
     if (!entry) return -1;
     evaluation->policy_version = entry->policy_version;
 
+    int64_t now = context_now(context);
+    bool skipped_by_time = false;
     for (int i = 0; i < entry->grant_count; i++) {
+        if (!grant_effective_at(&entry->grants[i], now)) {
+            skipped_by_time = true;
+            continue;
+        }
         bool matches = false;
         if (grant_matches(context, &entry->grants[i],
                           entry->selectors ? entry->selectors[i] : NULL,
@@ -410,14 +457,23 @@ static int evaluate_principal(authorization_context_t *context,
                     sizeof(evaluation->role_uuid), 0);
         safe_strcpy(evaluation->role_name, entry->grants[i].role_name,
                     sizeof(evaluation->role_name), 0);
-        snprintf(evaluation->explanation, sizeof(evaluation->explanation),
-                 "Allowed by %s role grant", entry->grants[i].role_name);
+        if (entry->grants[i].group_uuid[0] != '\0') {
+            snprintf(evaluation->explanation,
+                     sizeof(evaluation->explanation),
+                     "Allowed by %s role grant via group",
+                     entry->grants[i].role_name);
+        } else {
+            snprintf(evaluation->explanation, sizeof(evaluation->explanation),
+                     "Allowed by %s role grant", entry->grants[i].role_name);
+        }
         return 0;
     }
     safe_strcpy(evaluation->explanation,
-                metadata->camera_scoped && !camera
-                    ? "No all-fleet grant allows this action"
-                    : "No matching grant allows this action",
+                skipped_by_time
+                    ? "Grants exist but are expired, not yet valid, or outside their schedule"
+                    : (metadata->camera_scoped && !camera
+                           ? "No all-fleet grant allows this action"
+                           : "No matching grant allows this action"),
                 sizeof(evaluation->explanation), 0);
     return 0;
 }
@@ -588,17 +644,16 @@ int authorization_effective_action_mask(const user_t *user, uint64_t *mask) {
             }
         }
     } else {
-        char mode[USER_AUTHORIZATION_MODE_MAX];
         authorization_grant_t *grants = NULL;
         int grant_count = 0;
-        int64_t policy_version = 0;
-        if (db_authorization_get_user_policy(user->id, mode, &grants,
-                                             &grant_count, &policy_version) !=
-            DB_AUTHORIZATION_OK) {
+        if (db_authorization_load_user_grants(user->id, NULL, &grants,
+                                              &grant_count, NULL) != 0) {
             return -1;
         }
+        int64_t mask_now = (int64_t)time(NULL);
         for (int i = 0; i < grant_count; i++) {
             if (!grants[i].enabled) continue;
+            if (!grant_effective_at(&grants[i], mask_now)) continue;
             authorization_role_t role;
             if (db_authorization_role_get(grants[i].role_uuid, &role) !=
                 DB_AUTHORIZATION_OK) {
@@ -619,5 +674,50 @@ int authorization_effective_action_mask(const user_t *user, uint64_t *mask) {
         *mask = (result == DB_API_TOKEN_OK && token.user_id == user->id)
             ? (*mask & token.action_mask) : 0;
     }
+    return 0;
+}
+
+int authorization_earliest_grant_expiry(const user_t *user,
+                                        authorization_action_t action,
+                                        int64_t *earliest_out) {
+    if (!user || !earliest_out) return -1;
+    *earliest_out = 0;
+    const authorization_action_metadata_t *metadata =
+        authorization_action_metadata(action);
+    if (!metadata) return -1;
+    if (strcmp(user->authorization_mode, "policy") != 0) {
+        /* Legacy principals carry no expiring grants. */
+        return 0;
+    }
+    if (user->id <= 0) return 0;
+    authorization_grant_t *grants = NULL;
+    int grant_count = 0;
+    if (db_authorization_load_user_grants(user->id, metadata->key,
+                                          &grants, &grant_count,
+                                          NULL) != 0) {
+        return -1;
+    }
+    int64_t now = (int64_t)time(NULL);
+    int64_t earliest = 0;
+    for (int i = 0; i < grant_count; i++) {
+        const authorization_grant_t *grant = &grants[i];
+        if (grant->schedule_json[0] && grant_effective_at(grant, now)) {
+            // Schedule windows have minute resolution. Re-evaluate at the next
+            // boundary even when this grant has no explicit end timestamp.
+            int64_t boundary = now - now % 60 + 60;
+            if (earliest == 0 || boundary < earliest) earliest = boundary;
+        }
+        if (!grant->not_after[0]) continue;
+        /* Only grants in force right now can authorize a cached decision,
+         * so only their expiry bounds the cache. */
+        if (!grant_effective_at(grant, now)) continue;
+        int64_t not_after = 0;
+        if (schedule_parse_iso8601_utc(grant->not_after, &not_after) != 0)
+            continue;
+        if (not_after <= now) continue;
+        if (earliest == 0 || not_after < earliest) earliest = not_after;
+    }
+    free(grants);
+    *earliest_out = earliest;
     return 0;
 }

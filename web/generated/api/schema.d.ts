@@ -475,6 +475,142 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/authorization/groups": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List authorization groups
+         * @description Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.
+         */
+        get: operations["listAuthorizationGroups"];
+        put?: never;
+        /**
+         * Create an authorization group
+         * @description Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.
+         */
+        post: operations["createAuthorizationGroup"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/authorization/groups/{uuid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /**
+         * Rename or re-describe an authorization group
+         * @description Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.
+         */
+        put: operations["updateAuthorizationGroup"];
+        post?: never;
+        /**
+         * Delete an authorization group and its members and grants
+         * @description Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.
+         */
+        delete: operations["deleteAuthorizationGroup"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/authorization/groups/{uuid}/grants": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List grants of an authorization group
+         * @description Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.
+         */
+        get: operations["listAuthorizationGroupGrants"];
+        put?: never;
+        /**
+         * Grant a role to an authorization group
+         * @description Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.
+         */
+        post: operations["createAuthorizationGroupGrant"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/authorization/groups/{uuid}/grants/{grant_uuid}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Revoke a role grant from an authorization group
+         * @description Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.
+         */
+        delete: operations["deleteAuthorizationGroupGrant"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/authorization/groups/{uuid}/members": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * List members of an authorization group
+         * @description Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.
+         */
+        get: operations["listAuthorizationGroupMembers"];
+        put?: never;
+        /**
+         * Add a member to an authorization group
+         * @description Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.
+         */
+        post: operations["addAuthorizationGroupMember"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/authorization/groups/{uuid}/members/{user_id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /**
+         * Remove a member from an authorization group
+         * @description Discovery is an operation-level capability. The server independently checks the concrete target and current effective authority. Basic credentials, session cookies and legacy keys retain their existing behavior. Mutations must not be automatically retried.
+         */
+        delete: operations["removeAuthorizationGroupMember"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/authorization/roles": {
         parameters: {
             query?: never;
@@ -3849,11 +3985,117 @@ export interface components {
             updated_at: number;
             uuid: string;
         };
+        AdminGroup: {
+            created_at: number;
+            description: string;
+            grant_count: number;
+            member_count: number;
+            name: string;
+            updated_at: number;
+            uuid: string;
+        };
+        AdminGroupCreate: {
+            description?: string;
+            name: string;
+        } & {
+            [key: string]: unknown;
+        };
+        AdminGroupDeleted: {
+            deleted_grants: number;
+            deleted_members: number;
+            policy_version: number;
+            /** @constant */
+            success: true;
+        };
+        AdminGroupGrant: {
+            created_at: number;
+            enabled: boolean;
+            not_after: string | null;
+            not_before: string | null;
+            role: string;
+            role_uuid: string;
+            schedule_json: components["schemas"]["AuthorizationSchedule"] | null;
+            scope: components["schemas"]["ApiTokenStoredScope"];
+            updated_at: number;
+            uuid: string;
+        };
+        AdminGroupGrantDeleted: {
+            grant_uuid: string;
+            group_uuid: string;
+            policy_version: number;
+            /** @constant */
+            success: true;
+        };
+        AdminGroupGrantRequest: {
+            collection_uuid?: string | null;
+            not_after?: string | null;
+            not_before?: string | null;
+            role_uuid: string;
+            schedule_json?: components["schemas"]["AuthorizationSchedule"] | string | null;
+            /** @enum {string} */
+            scope_type: "all" | "selector" | "collection";
+            selector?: Record<string, never> | null;
+            /** @description Selector document; a string form is parsed as JSON. */
+            selector_json?: Record<string, never> | string | null;
+        } & {
+            [key: string]: unknown;
+        };
+        AdminGroupGrants: {
+            grants: components["schemas"]["AdminGroupGrant"][];
+            group_uuid: string;
+            policy_version: number;
+        };
+        AdminGroupGrantWritten: {
+            grant: components["schemas"]["AdminGroupGrant"];
+            policy_version: number;
+        };
+        AdminGroupMember: {
+            added_at: number;
+            user_id: number;
+            username: string;
+        };
+        AdminGroupMemberRequest: {
+            user_id: number;
+        } & {
+            [key: string]: unknown;
+        };
+        AdminGroupMemberResult: {
+            group_uuid: string;
+            policy_version: number;
+            /** @constant */
+            success: true;
+            user_id: number;
+        };
+        AdminGroupMembers: {
+            group_uuid: string;
+            members: components["schemas"]["AdminGroupMember"][];
+            policy_version: number;
+        };
+        AdminGroups: {
+            count: number;
+            groups: components["schemas"]["AdminGroup"][];
+            policy_version: number;
+        };
+        AdminGroupUpdate: {
+            description?: string;
+            name?: string;
+        } & {
+            [key: string]: unknown;
+        };
+        AdminGroupWritten: {
+            group: components["schemas"]["AdminGroup"];
+            policy_version: number;
+        };
         AdminPolicyGrant: {
             created_at: number;
             enabled: boolean;
+            /** @description ISO-8601 UTC end of grant validity; null = never expires */
+            not_after?: string | null;
+            /** @description ISO-8601 UTC start of grant validity; null = immediately valid */
+            not_before?: string | null;
             role: string;
             role_uuid: string;
+            schedule_json?: components["schemas"]["AuthorizationSchedule"] | null;
             scope: components["schemas"]["ApiTokenStoredScope"];
             updated_at: number;
             uuid: string;
@@ -3861,7 +4103,12 @@ export interface components {
         AdminPolicyWrite: {
             expected_policy_version: number;
             grants: ({
+                /** Format: date-time */
+                not_after?: string;
+                /** Format: date-time */
+                not_before?: string;
                 role_uuid: string;
+                schedule_json?: components["schemas"]["AuthorizationSchedule"] | string | null;
                 scope: components["schemas"]["ApiTokenScope"];
             } & {
                 [key: string]: unknown;
@@ -4198,6 +4445,18 @@ export interface components {
         };
         /** @enum {string} */
         AuthorizationAction: "live.view" | "audio.listen" | "audio.talk" | "recordings.replay" | "recordings.export" | "snapshot.create" | "ptz.control" | "evidence.protect" | "recording.delete" | "camera.configure" | "fleet.execute_job" | "storage.configure" | "events.configure" | "users.manage" | "system.admin" | "lpr.read" | "lpr.search" | "lpr.export" | "lpr.delete" | "observations.annotate";
+        AuthorizationSchedule: {
+            /** @description IANA timezone name; UTC is always valid. */
+            timezone: string;
+            /** @constant */
+            version: 1;
+            windows: components["schemas"]["AuthorizationScheduleWindow"][];
+        };
+        AuthorizationScheduleWindow: {
+            days: number[];
+            end: string;
+            start: string;
+        };
         AuthSession: {
             created_at: number;
             current: boolean;
@@ -11010,6 +11269,718 @@ export interface operations {
             };
             /** @description Policy revision, self-lockout, immutable role, duplicate or in-use conflict. */
             409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Database or internal failure; a mutation may already have applied. Read current state before retrying. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuthorizationGroups: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Validated success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGroups"];
+                };
+            };
+            /** @description Invalid path, query or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required or credential invalid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Database or internal failure; a mutation may already have applied. Read current state before retrying. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createAuthorizationGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminGroupCreate"];
+            };
+        };
+        responses: {
+            /** @description Resource created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGroupWritten"];
+                };
+            };
+            /** @description Invalid path, query or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required or credential invalid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A conflicting resource or state already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Database or internal failure; a mutation may already have applied. Read current state before retrying. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    updateAuthorizationGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Group UUID. */
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminGroupUpdate"];
+            };
+        };
+        responses: {
+            /** @description Validated success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGroupWritten"];
+                };
+            };
+            /** @description Invalid path, query or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required or credential invalid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Target does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A conflicting resource or state already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Database or internal failure; a mutation may already have applied. Read current state before retrying. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteAuthorizationGroup: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Group UUID. */
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Validated success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGroupDeleted"];
+                };
+            };
+            /** @description Invalid path, query or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required or credential invalid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Target does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Database or internal failure; a mutation may already have applied. Read current state before retrying. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuthorizationGroupGrants: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Group UUID. */
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Validated success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGroupGrants"];
+                };
+            };
+            /** @description Invalid path, query or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required or credential invalid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Target does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Database or internal failure; a mutation may already have applied. Read current state before retrying. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    createAuthorizationGroupGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Group UUID. */
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminGroupGrantRequest"];
+            };
+        };
+        responses: {
+            /** @description Resource created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGroupGrantWritten"];
+                };
+            };
+            /** @description Invalid path, query or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required or credential invalid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Target does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A conflicting resource or state already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Database or internal failure; a mutation may already have applied. Read current state before retrying. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    deleteAuthorizationGroupGrant: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Grant UUID. */
+                grant_uuid: string;
+                /** @description Group UUID. */
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Validated success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGroupGrantDeleted"];
+                };
+            };
+            /** @description Invalid path, query or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required or credential invalid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Target does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Database or internal failure; a mutation may already have applied. Read current state before retrying. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    listAuthorizationGroupMembers: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Group UUID. */
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Validated success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGroupMembers"];
+                };
+            };
+            /** @description Invalid path, query or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required or credential invalid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Target does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Database or internal failure; a mutation may already have applied. Read current state before retrying. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    addAuthorizationGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description Group UUID. */
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AdminGroupMemberRequest"];
+            };
+        };
+        responses: {
+            /** @description Resource created. */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGroupMemberResult"];
+                };
+            };
+            /** @description Invalid path, query or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required or credential invalid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Target does not exist. */
+            404: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description A conflicting resource or state already exists. */
+            409: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Database or internal failure; a mutation may already have applied. Read current state before retrying. */
+            500: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+        };
+    };
+    removeAuthorizationGroupMember: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                /** @description User ID to remove from the group. */
+                user_id: number;
+                /** @description Group UUID. */
+                uuid: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Validated success. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AdminGroupMemberResult"];
+                };
+            };
+            /** @description Invalid path, query or body. */
+            400: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Authentication required or credential invalid. */
+            401: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Effective authority is insufficient; scoped credentials cannot perform non-scoped management operations. */
+            403: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["ApiError"];
+                };
+            };
+            /** @description Target does not exist. */
+            404: {
                 headers: {
                     [name: string]: unknown;
                 };

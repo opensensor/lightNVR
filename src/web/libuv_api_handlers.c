@@ -381,6 +381,34 @@ int register_all_libuv_handlers(http_server_handle_t server) {
                                  handle_get_user_authorization);
     http_server_register_handler(server, "/api/authorization/users/#", "PUT",
                                  handle_put_user_authorization);
+    http_server_register_handler(server, "/api/authorization/groups", "GET",
+                                 handle_get_authorization_groups);
+    http_server_register_handler(server, "/api/authorization/groups", "POST",
+                                 handle_post_authorization_group);
+    http_server_register_handler(server, "/api/authorization/groups/#", "PUT",
+                                 handle_put_authorization_group);
+    http_server_register_handler(server, "/api/authorization/groups/#", "DELETE",
+                                 handle_delete_authorization_group);
+    http_server_register_handler(server, "/api/authorization/groups/#/members",
+                                 "GET",
+                                 handle_get_authorization_group_members);
+    http_server_register_handler(server, "/api/authorization/groups/#/members",
+                                 "POST",
+                                 handle_post_authorization_group_member);
+    http_server_register_handler(server,
+                                 "/api/authorization/groups/#/members/#",
+                                 "DELETE",
+                                 handle_delete_authorization_group_member);
+    http_server_register_handler(server, "/api/authorization/groups/#/grants",
+                                 "GET",
+                                 handle_get_authorization_group_grants);
+    http_server_register_handler(server, "/api/authorization/groups/#/grants",
+                                 "POST",
+                                 handle_post_authorization_group_grant);
+    http_server_register_handler(server,
+                                 "/api/authorization/groups/#/grants/#",
+                                 "DELETE",
+                                 handle_delete_authorization_group_grant);
 
     // Append-only audit history and retention controls
     http_server_register_handler(server, "/api/audit/events/export", "GET",

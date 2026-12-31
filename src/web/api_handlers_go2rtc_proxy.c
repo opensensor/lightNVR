@@ -51,7 +51,6 @@ static pthread_once_t g_proxy_init_once = PTHREAD_ONCE_INIT;
 
 #define HLS_SESSION_CACHE_CAPACITY \
     ((MAX_STREAMS * 2 < 64) ? 64 : ((MAX_STREAMS * 2 > 1024) ? 1024 : MAX_STREAMS * 2))
-#define HLS_SESSION_AUTH_TTL_SECONDS 30
 #define HLS_SESSION_ID_MAX 128
 #define GO2RTC_PROXY_MAX_BUFFERED_RESPONSE (16 * 1024 * 1024)
 
@@ -60,7 +59,6 @@ typedef struct {
     char session_id[HLS_SESSION_ID_MAX];
     char auth_fingerprint[65];
     char stream_name[MAX_STREAM_NAME];
-    time_t authorized_until;
     time_t last_used;
 } hls_session_auth_t;
 
@@ -708,14 +706,12 @@ static bool authorize_hls_session_request(const http_request_t *req,
     time_t now = time(NULL);
     char stream_name[MAX_STREAM_NAME] = {0};
     bool found = false;
-    bool current = false;
     pthread_mutex_lock(&g_hls_sessions_mutex);
     for (int i = 0; i < HLS_SESSION_CACHE_CAPACITY; i++) {
         hls_session_auth_t *entry = &g_hls_sessions[i];
         if (!entry->occupied || strcmp(entry->session_id, session_id) != 0 ||
             strcmp(entry->auth_fingerprint, fingerprint) != 0) continue;
         found = true;
-        current = entry->authorized_until >= now;
         entry->last_used = now;
         safe_strcpy(stream_name, entry->stream_name,
                     sizeof(stream_name), 0);
@@ -728,24 +724,9 @@ static bool authorize_hls_session_request(const http_request_t *req,
         http_response_set_json_error(res, 403, "Forbidden HLS session");
         return false;
     }
-    if (current) return true;
-
-    // Re-check policy at a bounded interval. This retains long-running HLS
-    // sessions while limiting role, selector, token, and session revocation
-    // staleness to the media authorization window.
-    if (!authorize_source(req, res, AUTHZ_LIVE_VIEW, stream_name)) return false;
-    pthread_mutex_lock(&g_hls_sessions_mutex);
-    for (int i = 0; i < HLS_SESSION_CACHE_CAPACITY; i++) {
-        hls_session_auth_t *entry = &g_hls_sessions[i];
-        if (entry->occupied && strcmp(entry->session_id, session_id) == 0 &&
-            strcmp(entry->auth_fingerprint, fingerprint) == 0) {
-            entry->authorized_until = now + HLS_SESSION_AUTH_TTL_SECONDS;
-            entry->last_used = now;
-            break;
-        }
-    }
-    pthread_mutex_unlock(&g_hls_sessions_mutex);
-    return true;
+    // Only cache the session-to-stream mapping here. The shared media cache
+    // handles grant and schedule expiry for manifests and segments alike.
+    return authorize_source(req, res, AUTHZ_LIVE_VIEW, stream_name);
 }
 
 
@@ -827,7 +808,6 @@ static void cache_hls_session(const char *session_id,
                 sizeof(entry->auth_fingerprint), 0);
     safe_strcpy(entry->stream_name, stream_name,
                 sizeof(entry->stream_name), 0);
-    entry->authorized_until = now + HLS_SESSION_AUTH_TTL_SECONDS;
     entry->last_used = now;
     pthread_mutex_unlock(&g_hls_sessions_mutex);
 }

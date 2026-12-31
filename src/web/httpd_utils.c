@@ -43,6 +43,7 @@ typedef struct {
     authorization_action_t action;
     time_t authorized_until;
     time_t last_used;
+    int64_t grant_expires_at; /* 0 when no effective grant expires */
 } media_auth_cache_entry_t;
 
 static media_auth_cache_entry_t g_media_auth_cache[MEDIA_AUTH_CACHE_CAPACITY];
@@ -801,40 +802,114 @@ int httpd_request_auth_fingerprint(const http_request_t *req,
     return 0;
 }
 
+/*
+ * Cache TTL bound for a media authorization with the given earliest
+ * effective grant expiry (Unix seconds; 0 when no effective grant expires).
+ * Returns MEDIA_AUTH_CACHE_TTL_SECONDS normally, a shorter value (but at
+ * least 1 second) when an effective grant expires within that window, or 0
+ * when the earliest expiry is already in the past (do not cache).
+ */
+time_t httpd_media_auth_cache_ttl(time_t now, int64_t earliest_expiry) {
+    if (earliest_expiry > 0) {
+        int64_t remaining = earliest_expiry - (int64_t)now;
+        if (remaining <= 0) return 0;
+        if (remaining < MEDIA_AUTH_CACHE_TTL_SECONDS) {
+            return (time_t)remaining;
+        }
+    }
+    return MEDIA_AUTH_CACHE_TTL_SECONDS;
+}
+
+/* Fold the earliest effective grant expiry into the cache fingerprint so a
+ * cached decision can never outlive the grant that authorizes it. */
+static int media_auth_fingerprint_with_expiry(const char *base_fingerprint,
+                                              int64_t earliest_expiry,
+                                              char out[65]) {
+    char material[96];
+    if (earliest_expiry > 0) {
+        snprintf(material, sizeof(material), "%s|exp:%lld",
+                 base_fingerprint, (long long)earliest_expiry);
+    } else {
+        snprintf(material, sizeof(material), "%s|exp:inf", base_fingerprint);
+    }
+    unsigned char digest[32];
+    if (mbedtls_sha256((const unsigned char *)material, strlen(material),
+                       digest, 0) != 0) {
+        return -1;
+    }
+    static const char hex[] = "0123456789abcdef";
+    for (size_t i = 0; i < sizeof(digest); i++) {
+        out[i * 2] = hex[digest[i] >> 4];
+        out[i * 2 + 1] = hex[digest[i] & 0x0f];
+    }
+    out[64] = '\0';
+    memset(digest, 0, sizeof(digest));
+    memset(material, 0, sizeof(material));
+    return 0;
+}
+
+/* Earliest effective grant expiry for this request, or 0 when none applies.
+ * Returns false when the requester cannot be resolved or evaluation fails, in
+ * which case the caller must fall back to the uncached path. */
+static bool media_auth_earliest_expiry(const http_request_t *req,
+                                       authorization_action_t action,
+                                       int64_t *earliest) {
+    user_t user;
+    if (!check_viewer_access(req, &user, true)) return false;
+    return authorization_earliest_grant_expiry(&user, action, earliest) == 0;
+}
+
 int httpd_authorize_media_stream_action(const http_request_t *req,
                                         http_response_t *res,
                                         authorization_action_t action,
                                         const char *stream_name) {
     if (!req || !res || !stream_name || stream_name[0] == '\0') return 0;
-    char fingerprint[65];
+    char base_fingerprint[65];
     time_t now = time(NULL);
-    if (httpd_request_auth_fingerprint(req, fingerprint) == 0) {
-        pthread_mutex_lock(&g_media_auth_cache_mutex);
-        for (int i = 0; i < MEDIA_AUTH_CACHE_CAPACITY; i++) {
-            media_auth_cache_entry_t *entry = &g_media_auth_cache[i];
-            if (entry->occupied && entry->authorized_until >= now &&
-                entry->action == action &&
-                strcmp(entry->fingerprint, fingerprint) == 0 &&
-                strcmp(entry->stream_name, stream_name) == 0) {
-                entry->last_used = now;
-                pthread_mutex_unlock(&g_media_auth_cache_mutex);
-                return 1;
+    if (httpd_request_auth_fingerprint(req, base_fingerprint) == 0) {
+        int64_t earliest = 0;
+        char fingerprint[65];
+        if (media_auth_earliest_expiry(req, action, &earliest) &&
+            media_auth_fingerprint_with_expiry(base_fingerprint, earliest,
+                                               fingerprint) == 0) {
+            pthread_mutex_lock(&g_media_auth_cache_mutex);
+            for (int i = 0; i < MEDIA_AUTH_CACHE_CAPACITY; i++) {
+                media_auth_cache_entry_t *entry = &g_media_auth_cache[i];
+                if (entry->occupied && entry->authorized_until > now &&
+                    entry->action == action &&
+                    strcmp(entry->fingerprint, fingerprint) == 0 &&
+                    strcmp(entry->stream_name, stream_name) == 0 &&
+                    (entry->grant_expires_at == 0 ||
+                     entry->grant_expires_at > (int64_t)now)) {
+                    entry->last_used = now;
+                    pthread_mutex_unlock(&g_media_auth_cache_mutex);
+                    return 1;
+                }
             }
+            pthread_mutex_unlock(&g_media_auth_cache_mutex);
         }
-        pthread_mutex_unlock(&g_media_auth_cache_mutex);
     }
 
     // Misses use the normal fail-closed path. This produces the durable allow,
     // deny, or error decision that covers the next short media cache window.
     if (!httpd_authorize_stream_action(req, res, action, stream_name)) return 0;
-    if (httpd_request_auth_fingerprint(req, fingerprint) != 0) return 1;
+    char base[65];
+    if (httpd_request_auth_fingerprint(req, base) != 0) return 1;
+    int64_t earliest = 0;
+    if (!media_auth_earliest_expiry(req, action, &earliest)) return 1;
+    char fingerprint[65];
+    if (media_auth_fingerprint_with_expiry(base, earliest, fingerprint) != 0) {
+        return 1;
+    }
+    time_t ttl = httpd_media_auth_cache_ttl(now, earliest);
+    if (ttl <= 0) return 1; /* a grant expires right now; do not cache */
 
     pthread_mutex_lock(&g_media_auth_cache_mutex);
     int selected = 0;
     time_t oldest = g_media_auth_cache[0].last_used;
     for (int i = 0; i < MEDIA_AUTH_CACHE_CAPACITY; i++) {
         media_auth_cache_entry_t *entry = &g_media_auth_cache[i];
-        if (!entry->occupied || entry->authorized_until < now) {
+        if (!entry->occupied || entry->authorized_until <= now) {
             selected = i;
             break;
         }
@@ -851,8 +926,9 @@ int httpd_authorize_media_stream_action(const http_request_t *req,
     safe_strcpy(entry->stream_name, stream_name,
                 sizeof(entry->stream_name), 0);
     entry->action = action;
-    entry->authorized_until = now + MEDIA_AUTH_CACHE_TTL_SECONDS;
+    entry->authorized_until = now + ttl;
     entry->last_used = now;
+    entry->grant_expires_at = earliest;
     pthread_mutex_unlock(&g_media_auth_cache_mutex);
     return 1;
 }
