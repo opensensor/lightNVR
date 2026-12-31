@@ -2945,6 +2945,8 @@
   "lpr.watchlists.validation.plateRequired": "Enter a plate.",
   "lpr.watchlists.validation.nameRequired": "Enter a name.",
   "lpr.watchlists.validation.nameTooLong": "Name can be at most {max} characters.",
+  "settings.enableHaCommands": "Activer les commandes Home Assistant",
+  "settings.enableHaCommandsHelp": "Autorise Home Assistant à basculer l'enregistrement et la détection et à appeler les préréglages PTZ via MQTT. Crée un jeton API restreint (camera.configure + ptz.control uniquement) stocké sur le serveur ; le jeton n'est jamais affiché. La désactivation révoque le jeton.",
   "streams.import": "Import",
   "streams.export": "Export",
   "streams.importWizardTitle": "Import cameras from CSV",

@@ -9002,6 +9002,7 @@ export interface components {
             go2rtc_stun_server: string;
             go2rtc_webrtc_enabled: boolean;
             go2rtc_webrtc_listen_port: number;
+            ha_commands_enabled: boolean;
             health_condition_overrides: null | ({
                 conditions?: ({
                     code: string;
@@ -9162,6 +9163,7 @@ export interface components {
             go2rtc_stun_server?: string;
             go2rtc_webrtc_enabled?: boolean;
             go2rtc_webrtc_listen_port?: number;
+            ha_commands_enabled?: boolean;
             health_condition_overrides?: null | ({
                 conditions?: ({
                     code: string;

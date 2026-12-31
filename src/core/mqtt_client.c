@@ -27,6 +27,10 @@
 #include "core/logger.h"
 #include "core/path_utils.h"
 #include "core/version.h"
+#include "core/ha_discovery.h"
+#include "core/ha_command.h"
+#include "core/url_utils.h"
+#include "video/onvif_ptz.h"
 #include "telemetry/collectors/linux_restart.h"
 #include "telemetry/system_health.h"
 #include "telemetry/system_health_evaluator.h"
@@ -412,6 +416,11 @@ static void on_connect(struct mosquitto *m, void *userdata, int rc) {
                          mosquitto_strerror(sub_rc));
             }
 
+            // Subscribe to HA command topics (recording/detection/preset)
+            if (ha_command_init(m) != 0) {
+                log_warn("MQTT HA: Failed to subscribe to HA command topics");
+            }
+
             // Publish discovery now, in case HA is already running.
             mqtt_publish_ha_discovery();
             mqtt_start_ha_services();
@@ -488,6 +497,11 @@ static void on_message(struct mosquitto *m, void *userdata, const struct mosquit
     (void)userdata;
 
     if (!msg || !msg->topic || !msg->payload || shutting_down) {
+        return;
+    }
+
+    // HA command topics (recording/detection switches, PTZ preset buttons)
+    if (ha_command_handle_message(msg->topic, msg->payload, (size_t)msg->payloadlen)) {
         return;
     }
 
@@ -943,39 +957,10 @@ int mqtt_publish_binary(const char *topic, const void *data, size_t len, bool re
     return 0;
 }
 
-/**
- * Build the common HA device JSON block for lightNVR.
- * Caller must free the returned cJSON object.
- */
-static cJSON *build_ha_device_block(void) {
-    cJSON *device = cJSON_CreateObject();
-    if (!device) return NULL;
+/* build_ha_device_block/build_ha_origin_block moved to core/ha_discovery.c
+ * (ha_discovery_device_block/ha_discovery_origin_block) so unit tests can
+ * build the same payloads without the MQTT client. */
 
-    cJSON *ids = cJSON_CreateArray();
-    cJSON_AddItemToArray(ids, cJSON_CreateString("lightnvr"));
-    cJSON_AddItemToObject(device, "identifiers", ids);
-    cJSON_AddStringToObject(device, "name", "LightNVR");
-    cJSON_AddStringToObject(device, "manufacturer", "OpenSensor");
-    cJSON_AddStringToObject(device, "model", "LightNVR");
-    cJSON_AddStringToObject(device, "sw_version", LIGHTNVR_VERSION_STRING);
-
-    return device;
-}
-
-/**
- * Build the HA origin block for discovery payloads.
- * Caller must free the returned cJSON object.
- */
-static cJSON *build_ha_origin_block(void) {
-    cJSON *origin = cJSON_CreateObject();
-    if (!origin) return NULL;
-
-    cJSON_AddStringToObject(origin, "name", "LightNVR");
-    cJSON_AddStringToObject(origin, "sw", LIGHTNVR_VERSION_STRING);
-    cJSON_AddStringToObject(origin, "url", "https://github.com/opensensor/lightNVR");
-
-    return origin;
-}
 
 static int publish_ha_health_discovery(void) {
     char status_topic[MQTT_PRESENCE_TOPIC_MAX];
@@ -1023,8 +1008,8 @@ static int publish_ha_health_discovery(void) {
 
         cJSON *availability = cJSON_CreateObject();
         cJSON *availability_list = cJSON_CreateArray();
-        cJSON *device = build_ha_device_block();
-        cJSON *origin = build_ha_origin_block();
+        cJSON *device = ha_discovery_device_block();
+        cJSON *origin = ha_discovery_origin_block();
         if (!availability || !availability_list || !device || !origin) {
             cJSON_Delete(availability);
             cJSON_Delete(availability_list);
@@ -1051,6 +1036,66 @@ static int publish_ha_health_discovery(void) {
         }
     }
     return published;
+}
+
+/**
+ * Best-effort ONVIF enumeration of PTZ presets for discovery button entities.
+ * Returns the number of preset display names copied into names[] (capped at
+ * HA_DISCOVERY_MAX_PRESETS). On any failure (camera unreachable, auth error,
+ * no presets configured) returns 0 and the caller silently skips the buttons.
+ * NOTE: this performs network I/O on the calling thread; it is only attempted
+ * for streams with ptz_enabled.
+ */
+static int ha_enumerate_ptz_presets(const stream_config_t *stream,
+                                    char names[][HA_DISCOVERY_NAME_MAX],
+                                    int max_names) {
+    if (!stream || !stream->ptz_enabled) {
+        return 0;
+    }
+    char device_url[MAX_URL_LENGTH];
+    if (url_build_onvif_service_url(stream->url, stream->onvif_port,
+                                    "/onvif/device_service",
+                                    device_url, sizeof(device_url)) != 0) {
+        log_debug("HA: cannot derive ONVIF device URL for stream %s", stream->name);
+        return 0;
+    }
+    char ptz_url[512];
+    if (onvif_ptz_get_service_url(device_url, stream->onvif_username,
+                                  stream->onvif_password,
+                                  ptz_url, sizeof(ptz_url)) != 0) {
+        log_debug("HA: PTZ service discovery failed for stream %s", stream->name);
+        return 0;
+    }
+    const char *profile = stream->onvif_profile[0] != '\0' ? stream->onvif_profile : "Profile_1";
+    onvif_ptz_preset_t presets[HA_DISCOVERY_MAX_PRESETS];
+    int n = onvif_ptz_get_presets(ptz_url, profile, stream->onvif_username,
+                                  stream->onvif_password, presets,
+                                  HA_DISCOVERY_MAX_PRESETS);
+    if (n <= 0) {
+        return 0;
+    }
+    int count = 0;
+    for (int i = 0; i < n && count < max_names; i++) {
+        const char *src = presets[i].name[0] != '\0' ? presets[i].name : presets[i].token;
+        if (!src || src[0] == '\0') {
+            continue;
+        }
+        snprintf(names[count], HA_DISCOVERY_NAME_MAX, "%s", src);
+        count++;
+    }
+    return count;
+}
+
+void mqtt_publish_ha_last_plate(const char *stream_name, const char *plate) {
+    if (!mqtt_config || !mqtt_config->mqtt_enabled || !mqtt_config->mqtt_ha_discovery ||
+        !mqtt_config->mqtt_ha_last_plate || !stream_name || !*stream_name || !plate || !*plate)
+        return;
+    char slug[HA_DISCOVERY_NAME_MAX], topic[MAX_TOPIC_LENGTH];
+    ha_discovery_slug(stream_name, slug, sizeof(slug));
+    int n = snprintf(topic, sizeof(topic), "%s/lightnvr/%s/last_plate",
+                     mqtt_config->mqtt_topic_prefix, slug);
+    // Never retain plate text on the broker.
+    if (n > 0 && (size_t)n < sizeof(topic)) mqtt_publish_raw(topic, plate, false);
 }
 
 /**
@@ -1131,8 +1176,8 @@ int mqtt_publish_ha_discovery(void) {
             cJSON_AddItemToObject(payload, "availability", avail_list);
 
             // Device & Origin
-            cJSON *device = build_ha_device_block();
-            cJSON *origin = build_ha_origin_block();
+            cJSON *device = ha_discovery_device_block();
+            cJSON *origin = ha_discovery_origin_block();
             if (!device || !origin) {
                 cJSON_Delete(device);
                 cJSON_Delete(origin);
@@ -1188,8 +1233,8 @@ int mqtt_publish_ha_discovery(void) {
             cJSON_AddItemToObject(payload, "availability", avail_list);
 
             // Device & Origin
-            cJSON *device = build_ha_device_block();
-            cJSON *origin = build_ha_origin_block();
+            cJSON *device = ha_discovery_device_block();
+            cJSON *origin = ha_discovery_origin_block();
             if (!device || !origin) {
                 cJSON_Delete(device);
                 cJSON_Delete(origin);
@@ -1243,8 +1288,8 @@ int mqtt_publish_ha_discovery(void) {
             cJSON_AddItemToObject(payload, "availability", avail_list);
 
             // Device & Origin
-            cJSON *device = build_ha_device_block();
-            cJSON *origin = build_ha_origin_block();
+            cJSON *device = ha_discovery_device_block();
+            cJSON *origin = ha_discovery_origin_block();
             if (!device || !origin) {
                 cJSON_Delete(device);
                 cJSON_Delete(origin);
@@ -1263,9 +1308,58 @@ int mqtt_publish_ha_discovery(void) {
             }
         }
 
+        // --- Recording/detection switches, PTZ preset buttons, last-plate sensor ---
+        // Contract (see core/ha_discovery.h):
+        //   switches: <prefix>/lightnvr/<stream>/recording|detection/set (payload ON/OFF)
+        //   switch state: <prefix>/lightnvr/<stream>/state — JSON {"recording":"ON"|"OFF",
+        //                 "detection":"ON"|"OFF"}, published by G12B alongside the commands.
+        //                 Until G12B lands, HA shows the switches as unknown.
+        //   preset buttons: <prefix>/lightnvr/<stream>/preset/<preset-slug>/press (payload PRESS)
+        //   last plate: <prefix>/lightnvr/<stream>/last_plate (plain text, only if
+        //                mqtt_ha_last_plate is enabled; otherwise the entity is not created)
+        {
+            ha_discovery_stream_t hd = { 0 };
+            hd.name = streams[i].name;
+            hd.ptz_enabled = streams[i].ptz_enabled;
+
+            char preset_names[HA_DISCOVERY_MAX_PRESETS][HA_DISCOVERY_NAME_MAX];
+            if (streams[i].ptz_enabled) {
+                int n = ha_enumerate_ptz_presets(&streams[i], preset_names,
+                                                 HA_DISCOVERY_MAX_PRESETS);
+                for (int j = 0; j < n; j++) {
+                    hd.preset_names[j] = preset_names[j];
+                }
+                hd.preset_count = n;
+            }
+
+            int capacity = 2 + HA_DISCOVERY_MAX_PRESETS + 1;
+            ha_discovery_message_t *messages = calloc((size_t)capacity, sizeof(*messages));
+            if (!messages) {
+                log_error("MQTT HA: failed to allocate discovery buffer for %s",
+                          streams[i].name);
+            } else {
+                int count = ha_build_discovery_payloads(prefix, topic_prefix,
+                                                        mqtt_config->mqtt_ha_last_plate,
+                                                        &hd, 1, messages, capacity);
+                if (count < 0) {
+                    log_error("MQTT HA: failed to build discovery payloads for %s",
+                              streams[i].name);
+                } else {
+                    for (int j = 0; j < count; j++) {
+                        if (mqtt_publish_raw(messages[j].topic, messages[j].payload, true) == 0) {
+                            published++;
+                        }
+                    }
+                }
+                free(messages);
+            }
+        }
+
         // --- Publish initial states so entities don't show "Unknown" ---
         {
             char topic[MAX_TOPIC_LENGTH];
+
+            ha_command_publish_state(streams[i].name);
 
             // Motion: initially OFF
             snprintf(topic, sizeof(topic), "%s/cameras/%s/motion",

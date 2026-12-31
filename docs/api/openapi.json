@@ -40751,6 +40751,9 @@
           "mqtt_ha_snapshot_interval": {
             "type": "number"
           },
+          "ha_commands_enabled": {
+            "type": "boolean"
+          },
           "turn_enabled": {
             "type": "boolean"
           },
@@ -41016,6 +41019,7 @@
           "mqtt_ha_discovery",
           "mqtt_ha_discovery_prefix",
           "mqtt_ha_snapshot_interval",
+          "ha_commands_enabled",
           "turn_enabled",
           "turn_server_url",
           "turn_username",
@@ -41305,6 +41309,9 @@
           },
           "mqtt_ha_snapshot_interval": {
             "type": "number"
+          },
+          "ha_commands_enabled": {
+            "type": "boolean"
           },
           "turn_enabled": {
             "type": "boolean"

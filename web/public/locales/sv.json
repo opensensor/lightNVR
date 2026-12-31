@@ -3125,6 +3125,8 @@
   "lpr.watchlists.validation.plateRequired": "Ange en skylt.",
   "lpr.watchlists.validation.nameRequired": "Ange ett namn.",
   "lpr.watchlists.validation.nameTooLong": "Namnet kan vara högst {max} tecken.",
+  "settings.enableHaCommands": "Aktivera Home Assistant-kommandon",
+  "settings.enableHaCommandsHelp": "Tillåt Home Assistant att växla inspelning och detektion och anropa PTZ-förval via MQTT. Skapar en avgränsad API-token (endast camera.configure + ptz.control) som sparas på servern; token visas aldrig. Inaktivering återkallar token.",
   "streams.import": "Import",
   "streams.export": "Export",
   "streams.importWizardTitle": "Import cameras from CSV",

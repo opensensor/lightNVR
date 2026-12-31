@@ -421,6 +421,18 @@ availability, so it goes unavailable when LightNVR disconnects.
 Stream names are sanitized for topics. Discovery configs are retained, so deleting a stream
 in LightNVR leaves its entities in Home Assistant until you remove them there.
 
+LightNVR also publishes recording/detection switches, PTZ preset buttons and an optional
+last-plate sensor, and can accept commands back from Home Assistant. The full entity
+list, the command topics and payloads, and the `{"recording":"ON|OFF","detection":"ON|OFF"}`
+state contract are in [HOME_ASSISTANT.md](HOME_ASSISTANT.md).
+
+### Home Assistant commands and the discovery entity list
+
+Recording/detection switches, PTZ preset buttons, the opt-in last-plate sensor, the
+command and state-topic contract, and the scoped token behind the **Enable Home
+Assistant commands** setting are documented in
+[HOME_ASSISTANT.md](HOME_ASSISTANT.md). This page covers the MQTT transport itself.
+
 ## Integration Examples
 
 ### Home Assistant

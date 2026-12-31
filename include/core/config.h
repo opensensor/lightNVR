@@ -401,6 +401,7 @@ typedef struct {
     bool mqtt_ha_discovery;               // Enable HA MQTT auto-discovery (default: false)
     char mqtt_ha_discovery_prefix[128];   // HA discovery topic prefix (default: "homeassistant")
     int mqtt_ha_snapshot_interval;        // Snapshot publish interval in seconds (default: 30, 0=disabled)
+    bool mqtt_ha_last_plate;              // Opt-in: publish sensor.lightnvr_<stream>_last_plate (default: false)
 
     // Host and hardware health. Structured condition overrides live in the
     // system_settings table; only these non-sensitive scalars are in the INI.

@@ -2844,6 +2844,8 @@
   "lpr.watchlists.validation.plateRequired": "Maglagay ng plaka.",
   "lpr.watchlists.validation.nameRequired": "Maglagay ng pangalan.",
   "lpr.watchlists.validation.nameTooLong": "Hanggang {max} character lang ang pangalan.",
+  "settings.enableHaCommands": "I-enable ang mga utos ng Home Assistant",
+  "settings.enableHaCommandsHelp": "Payagan ang Home Assistant na i-toggle ang pag-record at detection at tumawag ng PTZ presets sa pamamagitan ng MQTT. Lumilikha ng scoped API token (camera.configure + ptz.control lamang) na nakaimbak sa server; kailanman ay hindi ipinapakita ang token. Ang pag-disable ay nag-rererevoke ng token.",
   "streams.import": "Mag-import",
   "streams.export": "Mag-export",
   "streams.importWizardTitle": "Mag-import ng mga camera mula sa CSV",

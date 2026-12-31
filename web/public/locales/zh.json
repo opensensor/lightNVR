@@ -2844,6 +2844,8 @@
   "lpr.watchlists.validation.plateRequired": "Enter a plate.",
   "lpr.watchlists.validation.nameRequired": "Enter a name.",
   "lpr.watchlists.validation.nameTooLong": "Name can be at most {max} characters.",
+  "settings.enableHaCommands": "启用 Home Assistant 命令",
+  "settings.enableHaCommandsHelp": "允许 Home Assistant 通过 MQTT 切换录制和检测，并调用 PTZ 预设。在服务器上创建一个受限范围的 API 令牌（仅 camera.configure + ptz.control）；令牌永远不会显示。禁用将撤销该令牌。",
   "streams.import": "Import",
   "streams.export": "Export",
   "streams.importWizardTitle": "Import cameras from CSV",

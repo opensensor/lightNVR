@@ -71,6 +71,7 @@ int mqtt_publish_event(const event_envelope_t *event);
  * @param retain Whether to set the retain flag
  * @return 0 on success, -1 on failure
  */
+void mqtt_publish_ha_last_plate(const char *stream_name, const char *plate);
 int mqtt_publish_raw(const char *topic, const char *payload, bool retain);
 
 /**
@@ -161,6 +162,9 @@ static inline int mqtt_publish_detection(const char *stream_name, const detectio
 }
 static inline int mqtt_publish_event(const event_envelope_t *event) {
     (void)event; return 0;
+}
+static inline void mqtt_publish_ha_last_plate(const char *stream_name, const char *plate) {
+    (void)stream_name; (void)plate;
 }
 static inline int mqtt_publish_raw(const char *topic, const char *payload, bool retain) {
     (void)topic; (void)payload; (void)retain; return 0;

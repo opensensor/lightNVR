@@ -2844,6 +2844,8 @@
   "lpr.watchlists.validation.plateRequired": "Enter a plate.",
   "lpr.watchlists.validation.nameRequired": "Enter a name.",
   "lpr.watchlists.validation.nameTooLong": "Name can be at most {max} characters.",
+  "settings.enableHaCommands": "Home Assistant コマンドを有効化",
+  "settings.enableHaCommandsHelp": "Home Assistant が MQTT 経由で録画と検出の切り替えと PTZ プリセットの呼び出しを行えるようにします。スコープ付き API トークン（camera.configure + ptz.control のみ）をサーバーに保存します。トークンは決して表示されません。無効化するとトークンは失効します。",
   "streams.import": "Import",
   "streams.export": "Export",
   "streams.importWizardTitle": "Import cameras from CSV",

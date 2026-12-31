@@ -42,6 +42,7 @@
 #include "video/go2rtc/go2rtc_integration.h"
 #include "video/go2rtc/go2rtc_lifecycle.h"
 #include "video/hls/hls_api.h"
+#include "core/ha_command.h"
 #include "core/mqtt_client.h"
 #include "core/mqtt_delivery_worker.h"
 #include "storage/storage_manager.h"
@@ -926,6 +927,8 @@ void handle_get_settings(const http_request_t *req, http_response_t *res) {
     cJSON_AddBoolToObject(settings, "mqtt_ha_discovery", g_config.mqtt_ha_discovery);
     cJSON_AddStringToObject(settings, "mqtt_ha_discovery_prefix", g_config.mqtt_ha_discovery_prefix);
     cJSON_AddNumberToObject(settings, "mqtt_ha_snapshot_interval", g_config.mqtt_ha_snapshot_interval);
+    // HA command execution is a system_settings concern (scoped token), not an INI value.
+    cJSON_AddBoolToObject(settings, "ha_commands_enabled", ha_command_enabled());
 
     // TURN server settings for WebRTC relay
     cJSON_AddBoolToObject(settings, "turn_enabled", g_config.turn_enabled);
@@ -1006,6 +1009,45 @@ void handle_post_settings(const http_request_t *req, http_response_t *res) {
             cJSON_Delete(settings);
             http_response_set_json_error(res, 400, "Invalid api_detection_format: expected light-object-detect or doods2");
             return;
+        }
+    }
+
+    /* Home Assistant command execution: provisioning a scoped token for the
+     * 'home-assistant' identity, or revoking it. Runs before any other setting
+     * is applied so a provisioning failure aborts the whole update. Toggling
+     * is idempotent; the token itself is never exposed to the client. */
+    {
+        const cJSON *ha_commands = cJSON_GetObjectItem(settings, "ha_commands_enabled");
+        if (ha_commands && cJSON_IsBool(ha_commands)) {
+            bool requested = cJSON_IsTrue(ha_commands);
+            user_t ha_actor;
+            memset(&ha_actor, 0, sizeof(ha_actor));
+            if (!httpd_get_authenticated_user(req, &ha_actor)) {
+                cJSON_Delete(settings);
+                http_response_set_json_error(res, 500,
+                    "Unable to resolve the requesting user for HA command provisioning");
+                return;
+            }
+            int rc = requested ? ha_command_enable(&ha_actor)
+                               : ha_command_disable(&ha_actor);
+            cJSON *ha_details = cJSON_CreateObject();
+            if (ha_details) {
+                cJSON_AddBoolToObject(ha_details, "ha_commands_enabled", requested);
+            }
+            audit_log_operation(req, &ha_actor, "ha.command",
+                                "system_settings", NULL,
+                                requested ? "commands.enable" : "commands.disable",
+                                rc == 0 ? "success" : "failure", ha_details);
+            cJSON_Delete(ha_details);
+            if (rc != 0) {
+                log_error("Failed to %s HA command token",
+                          requested ? "create" : "revoke");
+                cJSON_Delete(settings);
+                http_response_set_json_error(res, 500,
+                    requested ? "Failed to create the Home Assistant command token"
+                             : "Failed to revoke the Home Assistant command token");
+                return;
+            }
         }
     }
 

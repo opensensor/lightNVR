@@ -2844,6 +2844,8 @@
   "lpr.watchlists.validation.plateRequired": "Enter a plate.",
   "lpr.watchlists.validation.nameRequired": "Enter a name.",
   "lpr.watchlists.validation.nameTooLong": "Name can be at most {max} characters.",
+  "settings.enableHaCommands": "Home Assistant komutlarını etkinleştir",
+  "settings.enableHaCommandsHelp": "Home Assistant'ın MQTT üzerinden kayıt ve algılamayı açıp kapatmasına ve PTZ ön ayarlarını çağırmasına izin verin. Sunucuda saklanan kapsamlı bir API belirteci (yalnızca camera.configure + ptz.control) oluşturur; belirteç asla gösterilmez. Devre dışı bırakmak belirteci iptal eder.",
   "streams.import": "Import",
   "streams.export": "Export",
   "streams.importWizardTitle": "Import cameras from CSV",
