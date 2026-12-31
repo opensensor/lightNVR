@@ -28,6 +28,7 @@
 
 #define DETECTION_EVENT_TYPE "io.lightnvr.detection.object.v1"
 #define LPR_READ_EVENT_TYPE "io.lightnvr.recognition.license_plate.v1"
+#define PLATE_WATCHLIST_MATCH_EVENT_TYPE "io.lightnvr.recognition.plate_watchlist_match.v1"
 #define CAMERA_OFFLINE_EVENT_TYPE "io.lightnvr.camera.offline.v1"
 #define CAMERA_RECOVERED_EVENT_TYPE "io.lightnvr.camera.recovered.v1"
 #define CAMERA_OBSTRUCTED_EVENT_TYPE "io.lightnvr.camera.obstructed.v1"
@@ -55,6 +56,15 @@ static void set_error(char *error, size_t error_size, const char *message) {
 
 static bool valid_text(const char *value, size_t maximum) {
     return value && value[0] != '\0' && strnlen(value, maximum) < maximum;
+}
+
+static bool valid_hex_fingerprint(const char *value) {
+    if (!value) return false;
+    for (size_t i = 0; i < 64; ++i) {
+        char c = value[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    }
+    return value[64] == '\0';
 }
 
 static int publish_event_with_severity_and_id(
@@ -455,6 +465,49 @@ int event_producer_publish_lpr_read(
 
     int result = publish_event(LPR_READ_EVENT_TYPE, subject, occurred_at, data,
                                error, error_size);
+    cJSON_Delete(data);
+    return result;
+}
+
+int event_producer_publish_plate_watchlist_match(
+    const char *camera_uuid, const char *read_uuid,
+    const char *list_uuid, const char *list_name, const char *kind,
+    const char *fingerprint_hex, time_t occurred_at,
+    char *error, size_t error_size) {
+    if (error && error_size > 0) error[0] = '\0';
+    if (!lightnvr_uuid_is_valid(camera_uuid) ||
+        !lightnvr_uuid_is_valid(read_uuid) ||
+        !lightnvr_uuid_is_valid(list_uuid) ||
+        !valid_text(list_name, 128) ||
+        (strcmp(kind, "allow") != 0 && strcmp(kind, "deny") != 0) ||
+        !valid_hex_fingerprint(fingerprint_hex)) {
+        set_error(error, error_size, "plate watchlist match event input is invalid");
+        return -1;
+    }
+
+    char subject[EVENT_SUBJECT_MAX];
+    int subject_length = snprintf(subject, sizeof(subject), "camera/%s",
+                                  camera_uuid);
+    if (subject_length < 0 || (size_t)subject_length >= sizeof(subject)) {
+        set_error(error, error_size, "watchlist match subject is too long");
+        return -1;
+    }
+
+    cJSON *data = cJSON_CreateObject();
+    if (!data || !cJSON_AddStringToObject(data, "list_uuid", list_uuid) ||
+        !cJSON_AddStringToObject(data, "list_name", list_name) ||
+        !cJSON_AddStringToObject(data, "kind", kind) ||
+        !cJSON_AddStringToObject(data, "fingerprint", fingerprint_hex) ||
+        !cJSON_AddStringToObject(data, "read_id", read_uuid) ||
+        !cJSON_AddStringToObject(data, "camera_uuid", camera_uuid)) {
+        cJSON_Delete(data);
+        set_error(error, error_size,
+                  "plate watchlist match event allocation failed");
+        return -1;
+    }
+
+    int result = publish_event(PLATE_WATCHLIST_MATCH_EVENT_TYPE, subject,
+                               occurred_at, data, error, error_size);
     cJSON_Delete(data);
     return result;
 }

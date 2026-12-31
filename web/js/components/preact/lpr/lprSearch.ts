@@ -16,6 +16,11 @@ import type {
   LprSearchBody,
   LprSearchOutcome,
   LprValidationError,
+  LprWatchlist,
+  LprWatchlistCreatedOutcome,
+  LprWatchlistEntryOutcome,
+  LprWatchlistKind,
+  LprWatchlistsOutcome,
 } from '../../../types/investigation.ts';
 import * as evidenceGuards from '../../../../generated/api/validators.js';
 import { ContractValidationError } from '../../../api/contractErrors.ts';
@@ -189,6 +194,7 @@ export async function classifyLprResponse(response: Response): Promise<LprRespon
     case 401: return { outcome: 'unauthorized', message };
     case 403: return { outcome: 'forbidden', message };
     case 404: return { outcome: 'not_found', message };
+    case 409: return { outcome: 'conflict', message };
     case 503: return { outcome: 'unavailable', message };
     default: return { outcome: 'error', status: response.status, message };
   }
@@ -321,4 +327,185 @@ export function formatLprConfidence(confidence: number | null | undefined) {
   // The server stores confidence normalized to 0..1.
   if (!Number.isFinite(confidence)) return '';
   return `${Math.round(confidence! * 100)}%`;
+}
+
+// --- Watchlists -------------------------------------------------------------
+
+export const LPR_WATCHLIST_NAME_MAX_LENGTH = 128;
+export const LPR_WATCHLIST_LABEL_MAX_LENGTH = 128;
+
+/** Mirror of lpr_canonicalize_plate: ASCII only, >= 2 alphanumerics. */
+export function validateWatchlistPlate(plate: string): LprValidationError[] {
+  const errors: LprValidationError[] = [];
+  const trimmed = String(plate ?? '').trim();
+  if (!trimmed) {
+    errors.push({ field: 'plate', key: 'lpr.watchlists.validation.plateRequired' });
+    return errors;
+  }
+  // eslint-disable-next-line no-control-regex
+  if (/[^\x00-\x7f]/.test(trimmed)) {
+    errors.push({ field: 'plate', key: 'lpr.validation.plateAscii' });
+    return errors;
+  }
+  if (trimmed.length > LPR_PLATE_QUERY_MAX_LENGTH) {
+    errors.push({
+      field: 'plate',
+      key: 'lpr.validation.plateTooLong',
+      params: { max: LPR_PLATE_QUERY_MAX_LENGTH },
+    });
+    return errors;
+  }
+  if (canonicalPlateLength(trimmed) < LPR_PLATE_QUERY_MIN_CHARACTERS) {
+    errors.push({
+      field: 'plate',
+      key: 'lpr.validation.plateTooShort',
+      params: { min: LPR_PLATE_QUERY_MIN_CHARACTERS },
+    });
+  }
+  return errors;
+}
+
+export function validateWatchlistName(name: string): LprValidationError[] {
+  const trimmed = String(name ?? '').trim();
+  if (!trimmed) return [{ field: 'name', key: 'lpr.watchlists.validation.nameRequired' }];
+  if (trimmed.length > LPR_WATCHLIST_NAME_MAX_LENGTH) {
+    return [{
+      field: 'name',
+      key: 'lpr.watchlists.validation.nameTooLong',
+      params: { max: LPR_WATCHLIST_NAME_MAX_LENGTH },
+    }];
+  }
+  return [];
+}
+
+function watchlistUuid(value: string, label: string) {
+  const trimmed = String(value ?? '').trim();
+  if (!/^[0-9a-fA-F]{8}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{4}-[0-9a-fA-F]{12}$/.test(trimmed)) {
+    throw new Error(`${label} must be a UUID`);
+  }
+  return encodeURIComponent(trimmed);
+}
+
+function readWatchlist(value: unknown): LprWatchlist | null {
+  if (!value || typeof value !== 'object') return null;
+  const item = value as Record<string, unknown>;
+  if (typeof item.uuid !== 'string' || typeof item.name !== 'string') return null;
+  if (item.kind !== 'allow' && item.kind !== 'deny') return null;
+  const createdAt = Number(item.created_at);
+  const entryCount = Number(item.entry_count);
+  return {
+    uuid: item.uuid,
+    name: item.name,
+    kind: item.kind,
+    created_by: typeof item.created_by === 'string' ? item.created_by : null,
+    created_at: Number.isFinite(createdAt) ? createdAt : 0,
+    entry_count: Number.isFinite(entryCount) ? entryCount : 0,
+  };
+}
+
+export async function listWatchlists(
+  { fetchImpl = globalThis.fetch, signal }: LprRequestOptions = {},
+): Promise<LprWatchlistsOutcome> {
+  const response = await fetchImpl('/api/lpr/watchlists', {
+    method: 'GET',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    redirect: 'error',
+    signal,
+  });
+  const result = await classifyLprResponse(response);
+  if (result.outcome !== 'ok') return result;
+  const data: unknown = await response.json();
+  const raw = (data as { watchlists?: unknown } | null)?.watchlists;
+  if (!Array.isArray(raw)) return { outcome: 'error', status: response.status, message: 'Malformed watchlist response' };
+  const watchlists = raw.map(readWatchlist).filter((entry): entry is LprWatchlist => entry !== null);
+  return { outcome: 'ok', watchlists };
+}
+
+export async function createWatchlist(
+  body: { name: string; kind: LprWatchlistKind },
+  { fetchImpl = globalThis.fetch, signal }: LprRequestOptions = {},
+): Promise<LprWatchlistCreatedOutcome> {
+  const response = await fetchImpl('/api/lpr/watchlists', {
+    method: 'POST',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    redirect: 'error',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name: body.name.trim(), kind: body.kind }),
+    signal,
+  });
+  const result = await classifyLprResponse(response);
+  if (result.outcome !== 'ok') return result;
+  const data: unknown = await response.json();
+  const watchlist = readWatchlist(data);
+  if (!watchlist) return { outcome: 'error', status: response.status, message: 'Malformed watchlist response' };
+  return { outcome: 'ok', watchlist };
+}
+
+export async function deleteWatchlist(
+  uuid: string,
+  { fetchImpl = globalThis.fetch, signal }: LprRequestOptions = {},
+): Promise<LprResponseOutcome> {
+  const response = await fetchImpl(`/api/lpr/watchlists/${watchlistUuid(uuid, 'watchlist uuid')}`, {
+    method: 'DELETE',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    redirect: 'error',
+    signal,
+  });
+  return classifyLprResponse(response);
+}
+
+export async function addWatchlistEntry(
+  listUuid: string,
+  body: { plate: string; label?: string },
+  { fetchImpl = globalThis.fetch, signal }: LprRequestOptions = {},
+): Promise<LprWatchlistEntryOutcome> {
+  const payload: { plate: string; label?: string } = { plate: body.plate.trim() };
+  const label = body.label?.trim();
+  if (label) payload.label = label;
+  const response = await fetchImpl(`/api/lpr/watchlists/${watchlistUuid(listUuid, 'list uuid')}/entries`, {
+    method: 'POST',
+    credentials: 'same-origin',
+    cache: 'no-store',
+    redirect: 'error',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  const result = await classifyLprResponse(response);
+  if (result.outcome !== 'ok') return result;
+  const data: unknown = await response.json();
+  const item = data as Record<string, unknown> | null;
+  if (!item || typeof item.uuid !== 'string' || typeof item.fingerprint !== 'string') {
+    return { outcome: 'error', status: response.status, message: 'Malformed watchlist entry response' };
+  }
+  return {
+    outcome: 'ok',
+    entry: {
+      uuid: item.uuid,
+      list_uuid: typeof item.list_uuid === 'string' ? item.list_uuid : listUuid,
+      fingerprint: item.fingerprint,
+      label: typeof item.label === 'string' ? item.label : null,
+    },
+  };
+}
+
+export async function deleteWatchlistEntry(
+  listUuid: string,
+  entryUuid: string,
+  { fetchImpl = globalThis.fetch, signal }: LprRequestOptions = {},
+): Promise<LprResponseOutcome> {
+  const response = await fetchImpl(
+    `/api/lpr/watchlists/${watchlistUuid(listUuid, 'list uuid')}/entries/${watchlistUuid(entryUuid, 'entry uuid')}`,
+    {
+      method: 'DELETE',
+      credentials: 'same-origin',
+      cache: 'no-store',
+      redirect: 'error',
+      signal,
+    },
+  );
+  return classifyLprResponse(response);
 }

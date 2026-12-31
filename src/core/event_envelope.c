@@ -57,6 +57,17 @@ static const event_type_definition_t EVENT_TYPES[] = {
         .default_expiry_seconds = 3600,
     },
     {
+        .type = "io.lightnvr.recognition.plate_watchlist_match.v1",
+        .family = "recognition",
+        .description = "A protected license-plate read matched a configured watchlist (alert-only)",
+        .severity = EVENT_SEVERITY_WARNING,
+        .sensitivity = EVENT_SENSITIVITY_RESTRICTED,
+        .media_policy = EVENT_MEDIA_FORBIDDEN,
+        .expected_rate = EVENT_RATE_LOW,
+        .subject_kind = EVENT_SUBJECT_CAMERA,
+        .default_expiry_seconds = 86400,
+    },
+    {
         .type = "io.lightnvr.camera.offline.v1",
         .family = "camera",
         .description = "Camera connectivity declared offline",
@@ -412,6 +423,15 @@ static bool valid_health_token(const char *value) {
     return true;
 }
 
+static bool valid_hex_fingerprint(const char *value) {
+    if (!value) return false;
+    for (size_t i = 0; i < 64; ++i) {
+        char c = value[i];
+        if (!((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'))) return false;
+    }
+    return value[64] == '\0';
+}
+
 static bool system_subject_matches_scope(const char *subject,
                                          const char *scope) {
     if (!subject || !scope) return false;
@@ -657,6 +677,44 @@ static int validate_type_data(const event_envelope_t *event,
             !valid_text(source->valuestring, 64, false)) {
             set_error(error, error_size,
                       "protected license-plate event data is invalid");
+            return -1;
+        }
+    } else if (strcmp(
+                   type,
+                   "io.lightnvr.recognition.plate_watchlist_match.v1") == 0) {
+        const cJSON *list_uuid = required_field(data, "list_uuid",
+                                                cJSON_String, error,
+                                                error_size);
+        const cJSON *list_name = required_field(data, "list_name", cJSON_String,
+                                                error, error_size);
+        const cJSON *kind = required_field(data, "kind", cJSON_String,
+                                           error, error_size);
+        const cJSON *fingerprint = required_field(data, "fingerprint",
+                                                  cJSON_String, error,
+                                                  error_size);
+        const cJSON *wl_read_id = required_field(data, "read_id", cJSON_String,
+                                                 error, error_size);
+        const cJSON *camera_uuid = required_field(data, "camera_uuid",
+                                                  cJSON_String, error,
+                                                  error_size);
+        if (!list_uuid || !list_name || !kind || !fingerprint ||
+            !wl_read_id || !camera_uuid) return -1;
+        if (!lightnvr_uuid_is_valid(list_uuid->valuestring) ||
+            !lightnvr_uuid_is_valid(wl_read_id->valuestring) ||
+            !lightnvr_uuid_is_valid(camera_uuid->valuestring) ||
+            !valid_text(list_name->valuestring, 128, false) ||
+            (strcmp(kind->valuestring, "allow") != 0 &&
+             strcmp(kind->valuestring, "deny") != 0) ||
+            !valid_hex_fingerprint(fingerprint->valuestring)) {
+            set_error(error, error_size,
+                      "plate watchlist match event data is invalid");
+            return -1;
+        }
+        if (event && event->subject[0] &&
+            strncmp(event->subject, "camera/", 7) == 0 &&
+            strcmp(event->subject + 7, camera_uuid->valuestring) != 0) {
+            set_error(error, error_size,
+                      "plate watchlist match camera_uuid must match the event subject");
             return -1;
         }
     } else if (strcmp(type, "io.lightnvr.camera.offline.v1") == 0) {

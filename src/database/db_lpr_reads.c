@@ -16,8 +16,10 @@
 #include <strings.h>
 #include <time.h>
 
+#include "core/event_producers.h"
 #include "core/logger.h"
 #include "database/db_core.h"
+#include "database/db_lpr_watchlists.h"
 #include "utils/lpr_crypto.h"
 #include "utils/memory.h"
 #include "utils/uuid.h"
@@ -74,6 +76,37 @@ static int make_dedupe(const lpr_read_input_t *input, const char *canonical,
                                       LPR_DEDUPE_WINDOW_MS));
     if (written < 0 || (size_t)written >= sizeof(material)) return -1;
     return lpr_crypto_fingerprint(material, (size_t)written, output);
+}
+
+/*
+ * Alert-only watchlist check, run after a read is actually inserted.
+ * Plate text never leaves this function; matches are keyed off the same
+ * blind index used for storage. Emits one event per matching list.
+ * Failures are logged and never fail the insert.
+ */
+static void publish_watchlist_matches(const char *canonical_plate,
+                                      const char *camera_uuid,
+                                      const char *read_uuid,
+                                      int64_t observed_at_ms) {
+    lpr_watchlist_match_t matches[LPR_WATCHLIST_MATCH_MAX];
+    size_t match_count = 0;
+    char fingerprint_hex[LPR_FINGERPRINT_HEX_SIZE];
+    if (db_lpr_watchlist_match(canonical_plate, matches,
+                               sizeof(matches) / sizeof(matches[0]),
+                               &match_count, fingerprint_hex) != 0) {
+        log_warn("LPR watchlist match failed for read %s", read_uuid);
+        return;
+    }
+    for (size_t i = 0; i < match_count; i++) {
+        char error[256] = {0};
+        if (event_producer_publish_plate_watchlist_match(
+                camera_uuid, read_uuid, matches[i].list_uuid,
+                matches[i].list_name, matches[i].kind, fingerprint_hex,
+                (time_t)(observed_at_ms / 1000), error, sizeof(error)) != 0) {
+            log_warn("LPR watchlist match event failed for list %s: %s",
+                     matches[i].list_uuid, error);
+        }
+    }
 }
 
 static void bind_nullable_text(sqlite3_stmt *stmt, int index, const char *value) {
@@ -145,10 +178,10 @@ int db_lpr_read_insert(const lpr_read_input_t *input,
         secure_zero_memory(dedupe_hmac, sizeof(dedupe_hmac));
         return -1;
     }
-    secure_zero_memory(canonical, sizeof(canonical));
 
     char uuid[LPR_READ_UUID_SIZE];
     if (lightnvr_uuid_generate_v4(uuid) != 0) {
+        secure_zero_memory(canonical, sizeof(canonical));
         secure_zero_memory(nonce, sizeof(nonce));
         secure_zero_memory(ciphertext, sizeof(ciphertext));
         secure_zero_memory(tag, sizeof(tag));
@@ -169,6 +202,7 @@ int db_lpr_read_insert(const lpr_read_input_t *input,
     sqlite3 *db = get_db_handle();
     pthread_mutex_t *mutex = get_db_mutex();
     if (!db || !mutex) {
+        secure_zero_memory(canonical, sizeof(canonical));
         secure_zero_memory(nonce, sizeof(nonce));
         secure_zero_memory(ciphertext, sizeof(ciphertext));
         secure_zero_memory(tag, sizeof(tag));
@@ -225,10 +259,19 @@ int db_lpr_read_insert(const lpr_read_input_t *input,
     secure_zero_memory(exact_hmac, sizeof(exact_hmac));
     secure_zero_memory(dedupe_hmac, sizeof(dedupe_hmac));
     if (rc != SQLITE_DONE) {
+        secure_zero_memory(canonical, sizeof(canonical));
         log_error("Failed to store protected LPR read: %s", sqlite3_errmsg(db));
         return -1;
     }
-    if (changed == 0) return 1;
+    if (changed == 0) {
+        secure_zero_memory(canonical, sizeof(canonical));
+        return 1;
+    }
+    /* Alert-only watchlist matching; runs after the read is committed and
+     * never holds the database mutex. Plate plaintext is zeroed right after. */
+    publish_watchlist_matches(canonical, input->camera_uuid, uuid,
+                              input->observed_at_ms);
+    secure_zero_memory(canonical, sizeof(canonical));
     if (uuid_out) snprintf(uuid_out, LPR_READ_UUID_SIZE, "%s", uuid);
     return 0;
 }

@@ -398,7 +398,7 @@ export interface LprFilters {
   limit: string;
 }
 
-export type LprField = 'camera' | 'start' | 'end' | 'limit' | 'match' | 'plate';
+export type LprField = 'camera' | 'start' | 'end' | 'limit' | 'match' | 'plate' | 'name' | 'label';
 
 export interface LprValidationError {
   field: LprField;
@@ -448,7 +448,7 @@ export interface LprRead {
 
 export type LprFailure =
   | {
-    outcome: 'invalid' | 'unauthorized' | 'forbidden' | 'not_found' | 'unavailable';
+    outcome: 'invalid' | 'unauthorized' | 'forbidden' | 'not_found' | 'unavailable' | 'conflict';
     message: string;
   }
   | { outcome: 'error'; status: number; message: string };
@@ -466,3 +466,42 @@ export type LprAction = 'search' | 'export' | 'delete';
 
 /** Actions the server refused, by camera UUID. */
 export type LprDeniedActions = Partial<Record<string, Partial<Record<LprAction, boolean>>>>;
+
+// --- Watchlists -------------------------------------------------------------
+
+/** Watchlist kind. Both kinds are alert-only; the kind is a routing label. */
+export type LprWatchlistKind = 'allow' | 'deny';
+
+/** Watchlist summary as returned by GET /api/lpr/watchlists. */
+export interface LprWatchlist {
+  uuid: string;
+  name: string;
+  kind: LprWatchlistKind;
+  created_by?: string | null;
+  /** Epoch milliseconds. */
+  created_at: number;
+  entry_count: number;
+}
+
+/** Response of POST /api/lpr/watchlists (201). */
+export interface LprWatchlistCreated {
+  uuid: string;
+  name: string;
+  kind: LprWatchlistKind;
+  /** Epoch milliseconds. */
+  created_at?: number;
+  entry_count?: number;
+}
+
+/** Response of POST /api/lpr/watchlists/{uuid}/entries (201). */
+export interface LprWatchlistEntry {
+  uuid: string;
+  list_uuid: string;
+  /** HMAC fingerprint of the plate; the plate itself is never returned. */
+  fingerprint: string;
+  label: string | null;
+}
+
+export type LprWatchlistsOutcome = { outcome: 'ok'; watchlists: LprWatchlist[] } | LprFailure;
+export type LprWatchlistCreatedOutcome = { outcome: 'ok'; watchlist: LprWatchlistCreated } | LprFailure;
+export type LprWatchlistEntryOutcome = { outcome: 'ok'; entry: LprWatchlistEntry } | LprFailure;

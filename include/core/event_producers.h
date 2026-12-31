@@ -63,6 +63,18 @@ int event_producer_publish_lpr_read(
     const char *source, time_t occurred_at, char *error, size_t error_size);
 
 /*
+ * Publish that a protected LPR read matched a watchlist entry. One event per
+ * matching list per read. The payload carries only the list identity and the
+ * HMAC fingerprint of the plate — never the plate itself. kind is a routing
+ * label ("allow"/"deny"); both kinds are alert-only, nothing is blocked.
+ */
+int event_producer_publish_plate_watchlist_match(
+    const char *camera_uuid, const char *read_uuid,
+    const char *list_uuid, const char *list_name, const char *kind,
+    const char *fingerprint_hex, time_t occurred_at,
+    char *error, size_t error_size);
+
+/*
  * Operational producers resolve mutable stream names to immutable camera UUIDs
  * before enqueueing. They perform no MQTT or other network I/O.
  */

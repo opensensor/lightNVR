@@ -2219,6 +2219,10 @@ camera-scoped `lpr.read`, `lpr.search`, `lpr.export`, and `lpr.delete` actions a
 applicable and write value-free audit records. Details, key provisioning, and
 retention behavior are in [ONVIF Detection](ONVIF_DETECTION.md).
 
+Watchlist CRUD is exposed at `/api/lpr/watchlists` (same `lpr.read` action,
+fleet-global): see
+[LPR Watchlists](LPR_WATCHLISTS.md#api).
+
 ### Motion Recording
 
 To raise a test motion event, use [`POST /api/motion/trigger`](#trigger-motion-event)

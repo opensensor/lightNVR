@@ -67,6 +67,7 @@
 #include "web/api_handlers_camera_favorites.h"
 #include "web/api_handlers_operator_floor_plans.h"
 #include "web/api_handlers_lpr.h"
+#include "web/api_handlers_lpr_watchlists.h"
 #include "web/api_handlers_detection_engines.h"
 #include "web/api_handlers_observations.h"
 #include "web/api_handlers_streams_import.h"
@@ -315,6 +316,11 @@ int register_all_libuv_handlers(http_server_handle_t server) {
     http_server_register_handler(server, "/api/lpr/search", "POST", handle_post_lpr_search);
     http_server_register_handler(server, "/api/lpr/export", "POST", handle_post_lpr_export);
     http_server_register_handler(server, "/api/lpr/reads/#", "DELETE", handle_delete_lpr_read);
+    http_server_register_handler(server, "/api/lpr/watchlists", "GET", handle_get_lpr_watchlists);
+    http_server_register_handler(server, "/api/lpr/watchlists", "POST", handle_post_lpr_watchlists);
+    http_server_register_handler(server, "/api/lpr/watchlists/#", "DELETE", handle_delete_lpr_watchlist);
+    http_server_register_handler(server, "/api/lpr/watchlists/#/entries", "POST", handle_post_lpr_watchlist_entry);
+    http_server_register_handler(server, "/api/lpr/watchlists/#/entries/#", "DELETE", handle_delete_lpr_watchlist_entry);
     // Detection event snapshots (saved on MQTT publish, see issue #449)
     http_server_register_handler(server, "/api/snapshots/#/#", "GET", handle_get_detection_snapshot);
 

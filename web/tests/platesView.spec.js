@@ -769,3 +769,25 @@ describe('PlatesView mobile layout', () => {
     expect(new URL(links[1].props.href, 'https://fixture.invalid/').searchParams.get('view')).toBe('grid');
   });
 });
+
+describe('PlatesView watchlists tab', () => {
+  const watchlistTab = () => find((n) => n.type === 'button' && n.props.id === 'lpr-tab-watchlists');
+
+  test('switches to the watchlists tab and shows the manage panel', async () => {
+    global.fetch.mockResolvedValue(json(200, { watchlists: [], count: 0 }));
+    mount();
+    expect(find((n) => n.type === 'button' && n.props.id === 'lpr-tab-search')).toBeDefined();
+    await click(watchlistTab());
+    settle();
+    // Search panel is no longer rendered; the watchlists panel shell is.
+    expect(text(tree)).toContain('lpr.watchlists.create');
+    expect(text(tree)).not.toContain('lpr.prompt');
+    expect(find((n) => n.type === 'button' && n.props.id === 'lpr-tab-watchlists').props['aria-selected']).toBe(true);
+  });
+
+  test('search tab remains the default', () => {
+    mount();
+    expect(find((n) => n.type === 'button' && n.props.id === 'lpr-tab-search').props['aria-selected']).toBe(true);
+    expect(byId('lpr-plate')).toBeDefined();
+  });
+});

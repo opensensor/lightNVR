@@ -5,7 +5,12 @@ import {
   createLprFilters,
   deleteLprRead,
   denyLprAction,
+  addWatchlistEntry,
+  createWatchlist,
+  deleteWatchlist,
+  deleteWatchlistEntry,
   exportLprReads,
+  listWatchlists,
   formatLprConfidence,
   lprActionsFor,
   lprTimelineHref,
@@ -13,6 +18,8 @@ import {
   searchLprReads,
   toDateTimeLocalValue,
   validateLprFilters,
+  validateWatchlistName,
+  validateWatchlistPlate,
 } from '../js/components/preact/lpr/lprSearch.ts';
 import { buildTimelineSegmentsUrl } from '../js/components/preact/timeline/timelineUtils.ts';
 
@@ -20,6 +27,7 @@ const CAMERA = 'ad1d3d70-36ee-4f0c-9225-3b88373f42cb';
 
 const bodyFixture = {camera_uuid:CAMERA,start_at:1,end_at:2};
 const readFixture={id:CAMERA,type:'license_plate',camera_uuid:CAMERA,stream_name:'A',observed_at:1,received_at:1,source:'vendor_api',plate:'ABC123',confidence:null,recording_id:null,attributes:{country:null,region:null,plate_type:null,direction:null,lane:null,vehicle_type:null,vehicle_color:null,object_id:null,correlation_id:null,vendor_topic:'',bounding_box:null}};
+const requestBody = (call) => JSON.parse(call[1].body);
 const jsonResponse = (status, body) => new Response(JSON.stringify(body), {
   status,
   headers: { 'Content-Type': 'application/json' },
@@ -365,5 +373,126 @@ describe('defensive input handling', () => {
     const body = buildLprSearchBody({ ...filters(), plate: undefined });
     expect(body).not.toHaveProperty('plate');
     expect(validateLprFilters({ ...filters(), plate: undefined })).toEqual([]);
+  });
+});
+
+describe('watchlists API', () => {
+  const LIST = 'b1a7c0de-0000-4000-8000-000000000101';
+  const LIST_2 = 'b1a7c0de-0000-4000-8000-000000000102';
+  const ENTRY = 'b1a7c0de-0000-4000-8000-000000000103';
+  const list = (overrides = {}) => ({
+    uuid: LIST,
+    name: 'Staff',
+    kind: 'deny',
+    created_by: 'admin',
+    created_at: 1750000000000,
+    entry_count: 3,
+    ...overrides,
+  });
+
+  test('lists watchlists', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(
+      jsonResponse(200, { watchlists: [list(), list({ uuid: LIST_2, name: 'Visitors', kind: 'allow', created_by: null, entry_count: 0 })], count: 2 }),
+    );
+    const result = await listWatchlists({ fetchImpl });
+    expect(result.outcome).toBe('ok');
+    expect(result.watchlists).toHaveLength(2);
+    expect(result.watchlists[0]).toMatchObject({ uuid: LIST, kind: 'deny', entry_count: 3 });
+    expect(fetchImpl).toHaveBeenCalledWith('/api/lpr/watchlists', expect.objectContaining({ method: 'GET' }));
+  });
+
+  test('listing drops malformed entries and tolerates a missing count', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(
+      jsonResponse(200, { watchlists: [list(), { uuid: 42 }] }),
+    );
+    const result = await listWatchlists({ fetchImpl });
+    expect(result).toEqual({ outcome: 'ok', watchlists: [expect.objectContaining({ uuid: LIST })] });
+  });
+
+  test('listing maps server errors to outcomes', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(jsonResponse(503, {}));
+    await expect(listWatchlists({ fetchImpl })).resolves.toMatchObject({ outcome: 'unavailable' });
+  });
+
+  test('creates a watchlist with a trimmed name', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(
+      jsonResponse(201, { uuid: LIST, name: 'Staff', kind: 'allow', created_at: 1750000000000, entry_count: 0 }),
+    );
+    const result = await createWatchlist({ name: '  Staff  ', kind: 'allow' }, { fetchImpl });
+    expect(result).toEqual({ outcome: 'ok', watchlist: expect.objectContaining({ uuid: LIST, kind: 'allow' }) });
+    expect(requestBody(fetchImpl.mock.calls[0])).toEqual({ name: 'Staff', kind: 'allow' });
+    expect(fetchImpl.mock.calls[0][1].method).toBe('POST');
+  });
+
+  test('create surfaces validation errors as invalid', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(jsonResponse(400, { error: 'bad kind' }));
+    await expect(createWatchlist({ name: 'x', kind: 'deny' }, { fetchImpl })).resolves.toEqual({ outcome: 'invalid', message: 'bad kind' });
+  });
+
+  test('deletes a watchlist by uuid and rejects a malformed uuid before hitting the network', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(jsonResponse(200, { deleted: true }));
+    await expect(deleteWatchlist(LIST, { fetchImpl })).resolves.toEqual({ outcome: 'ok' });
+    expect(fetchImpl).toHaveBeenCalledWith(`/api/lpr/watchlists/${LIST}`, expect.objectContaining({ method: 'DELETE' }));
+    await expect(deleteWatchlist('not-a-uuid', { fetchImpl: jest.fn() })).rejects.toThrow('watchlist uuid');
+  });
+
+  test('delete maps 404 to not_found', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(jsonResponse(404, { error: 'missing' }));
+    await expect(deleteWatchlist(LIST, { fetchImpl })).resolves.toEqual({ outcome: 'not_found', message: 'missing' });
+  });
+
+  test('adds an entry with an optional label and reports the fingerprint', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(
+      jsonResponse(201, { uuid: ENTRY, list_uuid: LIST, fingerprint: 'ab'.repeat(32), label: 'car' }),
+    );
+    const result = await addWatchlistEntry(LIST, { plate: ' abc-123 ', label: ' car ' }, { fetchImpl });
+    expect(result).toEqual({ outcome: 'ok', entry: { uuid: ENTRY, list_uuid: LIST, fingerprint: 'ab'.repeat(32), label: 'car' } });
+    expect(requestBody(fetchImpl.mock.calls[0])).toEqual({ plate: 'abc-123', label: 'car' });
+    expect(fetchImpl.mock.calls[0][0]).toBe(`/api/lpr/watchlists/${LIST}/entries`);
+  });
+
+  test('add omits an empty label and maps 409 to conflict', async () => {
+    const okFetch = jest.fn().mockResolvedValue(
+      jsonResponse(201, { uuid: ENTRY, list_uuid: LIST, fingerprint: 'ab'.repeat(32), label: null }),
+    );
+    await addWatchlistEntry(LIST, { plate: 'ABC123', label: '   ' }, { fetchImpl: okFetch });
+    expect(requestBody(okFetch.mock.calls[0])).toEqual({ plate: 'ABC123' });
+
+    const dupFetch = jest.fn().mockResolvedValue(jsonResponse(409, { error: 'duplicate' }));
+    await expect(addWatchlistEntry(LIST, { plate: 'ABC123' }, { fetchImpl: dupFetch }))
+      .resolves.toEqual({ outcome: 'conflict', message: 'duplicate' });
+  });
+
+  test('deletes an entry by uuid', async () => {
+    const fetchImpl = jest.fn().mockResolvedValue(jsonResponse(200, { deleted: true }));
+    await expect(deleteWatchlistEntry(LIST, ENTRY, { fetchImpl })).resolves.toEqual({ outcome: 'ok' });
+    expect(fetchImpl).toHaveBeenCalledWith(`/api/lpr/watchlists/${LIST}/entries/${ENTRY}`, expect.objectContaining({ method: 'DELETE' }));
+    await expect(deleteWatchlistEntry(LIST, 'bad', { fetchImpl: jest.fn() })).rejects.toThrow('entry uuid');
+  });
+});
+
+describe('watchlist validation', () => {
+  test('accepts plates with letters, digits, spaces and dashes', () => {
+    expect(validateWatchlistPlate('AB-12 3')).toEqual([]);
+  });
+
+  test('rejects empty, non-ASCII, too long and too short plates', () => {
+    expect(validateWatchlistPlate('  ')).toEqual([{ field: 'plate', key: 'lpr.watchlists.validation.plateRequired' }]);
+    expect(validateWatchlistPlate('ABČ123')).toEqual([{ field: 'plate', key: 'lpr.validation.plateAscii' }]);
+    expect(validateWatchlistPlate('A'.repeat(64))).toEqual([
+      { field: 'plate', key: 'lpr.validation.plateTooLong', params: { max: 63 } },
+    ]);
+    expect(validateWatchlistPlate('- A')).toEqual([
+      { field: 'plate', key: 'lpr.validation.plateTooShort', params: { min: 2 } },
+    ]);
+  });
+
+  test('rejects empty and overlong watchlist names', () => {
+    expect(validateWatchlistName('')).toEqual([{ field: 'name', key: 'lpr.watchlists.validation.nameRequired' }]);
+    expect(validateWatchlistName('   ')).toEqual([{ field: 'name', key: 'lpr.watchlists.validation.nameRequired' }]);
+    expect(validateWatchlistName('x'.repeat(129))).toEqual([
+      { field: 'name', key: 'lpr.watchlists.validation.nameTooLong', params: { max: 128 } },
+    ]);
+    expect(validateWatchlistName('x'.repeat(128))).toEqual([]);
   });
 });
