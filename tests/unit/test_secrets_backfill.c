@@ -14,6 +14,7 @@
 
 #include "core/config.h"
 #include "database/db_core.h"
+#include "database/db_fleet_query.h"
 #include "database/db_system_settings.h"
 #include "database/db_backup.h"
 #include "database/db_secrets_backfill.h"
@@ -153,7 +154,7 @@ static void assert_decrypts(sqlite3 *db) {
 }
 
 static void open_fresh_db(void) {
-    TEST_ASSERT_EQUAL_INT(0, init_database(src_db));
+    TEST_ASSERT_EQUAL_INT(0, init_database_ex(src_db, DB_INIT_NO_BACKUP));
 }
 
 static void test_backfill_encrypts_and_is_idempotent(void) {
@@ -276,6 +277,54 @@ static void test_backfill_resumes_after_partial_batch(void) {
     shutdown_database();
 }
 
+static void test_fleet_address_survives_long_encrypted_url(void) {
+    open_fresh_db();
+    seed_plaintext();
+    /* The URL fits stream_config_t, but its encrypted representation does not. */
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(get_db_handle(),
+        "UPDATE streams SET url='rtsp://example/' || hex(zeroblob(230));",
+        NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(0, db_secrets_backfill_run_startup());
+    fleet_camera_t camera;
+    TEST_ASSERT_EQUAL_INT(0, db_fleet_camera_find_by_name("cam-test", &camera));
+    TEST_ASSERT_EQUAL_STRING("rtsp://example", camera.address);
+}
+
+static void test_scan_distinguishes_legacy_schema_from_invalid_database(void) {
+    sqlite3 *legacy = NULL;
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_open(src_db, &legacy));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(legacy,
+        "CREATE TABLE streams(url TEXT); INSERT INTO streams VALUES('rtsp://example');",
+        NULL, NULL, NULL));
+    sqlite3_close(legacy);
+    db_secrets_scan_result_t scan;
+    TEST_ASSERT_EQUAL_INT(0, db_secrets_scan_file(src_db, &scan));
+    TEST_ASSERT_EQUAL_INT(1, scan.plaintext_count);
+    FILE *invalid = fopen(dst_db, "w");
+    TEST_ASSERT_NOT_NULL(invalid);
+    fputs("This is not a SQLite database.", invalid);
+    fclose(invalid);
+    TEST_ASSERT_EQUAL_INT(-1, db_secrets_scan_file(dst_db, &scan));
+}
+
+static void test_backfill_retries_ignored_update(void) {
+    open_fresh_db();
+    seed_plaintext();
+    TEST_ASSERT_EQUAL_INT(0, db_secrets_backfill_run_startup());
+    sqlite3 *db = get_db_handle();
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db,
+        "UPDATE streams SET url='rtsp://example/main';"
+        "CREATE TEMP TRIGGER skip_url BEFORE UPDATE OF url ON streams "
+        "BEGIN SELECT RAISE(IGNORE); END;", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(-1, db_secrets_backfill_run_startup());
+    char marker[512];
+    TEST_ASSERT_EQUAL_INT(0, db_get_system_setting("secrets_backfill_version", marker, sizeof(marker)));
+    TEST_ASSERT_NOT_NULL(strstr(marker, "\"complete\":false"));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db, "DROP TRIGGER skip_url", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(0, db_secrets_backfill_run_startup());
+    assert_all_encrypted(db);
+}
+
 static void test_backfill_large_batch(void) {
     open_fresh_db();
     sqlite3 *db = get_db_handle();
@@ -318,7 +367,7 @@ static void test_backfill_blocked_without_key(void) {
 
     /* Provide the key: re-run should encrypt and clear the block. */
     set_key(KEY_A);
-    TEST_ASSERT_EQUAL_INT(0, init_database(src_db));
+    TEST_ASSERT_EQUAL_INT(0, init_database_ex(src_db, DB_INIT_NO_BACKUP));
     TEST_ASSERT_EQUAL_INT(0, db_secrets_backfill_run_startup());
     db = get_db_handle();
     TEST_ASSERT_EQUAL_INT(1, column_text_is_sentinel(db,
@@ -444,9 +493,7 @@ static void test_restore_plaintext_backup_without_key(void) {
     snprintf(sidecar, sizeof(sidecar), "%s.secrets", dst_db);
     /* Plaintext backup with no key: no sidecar is written, so restore
      * proceeds without a key. */
-    char sidecar_check[512];
-    snprintf(sidecar_check, sizeof(sidecar_check), "%s.secrets", dst_db);
-    TEST_ASSERT_EQUAL_INT(-1, access(sidecar_check, F_OK));
+    TEST_ASSERT_EQUAL_INT(-1, access(sidecar, F_OK));
     TEST_ASSERT_EQUAL_INT(0, restore_database_from_backup(dst_db, dst_db2));
 }
 
@@ -492,7 +539,7 @@ static void test_downgrade_without_key_fails_closed(void) {
 
     clear_key();
     g_config.secrets_decrypt_on_start = true;
-    TEST_ASSERT_EQUAL_INT(0, init_database(src_db)); /* reopen; same file, already encrypted */
+    TEST_ASSERT_EQUAL_INT(0, init_database_ex(src_db, DB_INIT_NO_BACKUP)); /* reopen; same file, already encrypted */
     TEST_ASSERT_EQUAL_INT(-1, db_secrets_backfill_run_startup());
     sqlite3 *db = get_db_handle();
     assert_all_encrypted(db);
@@ -505,6 +552,9 @@ int main(void) {
     RUN_TEST(test_backfill_encrypts_and_is_idempotent);
     RUN_TEST(test_backfill_resumes_after_partial_batch);
     RUN_TEST(test_backfill_revisits_rewritten_rows);
+    RUN_TEST(test_fleet_address_survives_long_encrypted_url);
+    RUN_TEST(test_scan_distinguishes_legacy_schema_from_invalid_database);
+    RUN_TEST(test_backfill_retries_ignored_update);
     RUN_TEST(test_backfill_large_batch);
     RUN_TEST(test_backfill_blocked_without_key);
     RUN_TEST(test_backup_refuses_without_key_and_writes_sidecar);

@@ -507,19 +507,19 @@ static int copy_file_contents(const char *source_path, const char *dest_path) {
     return 0;
 }
 
-static int refresh_latest_backup(const char *timestamped_backup_path) {
+static int publish_latest_file(const char *source, const char *destination) {
     char temp_latest_path[PATH_MAX];
 
-    if (snprintf(temp_latest_path, sizeof(temp_latest_path), "%s.tmp", db_backup_path) >= (int)sizeof(temp_latest_path)) {
-        log_error("Latest backup temp path is too long: %s", db_backup_path);
+    if (snprintf(temp_latest_path, sizeof(temp_latest_path), "%s.tmp", destination) >= (int)sizeof(temp_latest_path)) {
+        log_error("Latest backup temp path is too long: %s", destination);
         return -1;
     }
 
     unlink(temp_latest_path);
 
-    if (link(timestamped_backup_path, temp_latest_path) != 0) {
+    if (link(source, temp_latest_path) != 0) {
         log_warn("Failed to hard-link latest backup, falling back to copy: %s", strerror(errno));
-        if (copy_file_contents(timestamped_backup_path, temp_latest_path) != 0) {
+        if (copy_file_contents(source, temp_latest_path) != 0) {
             unlink(temp_latest_path);
             return -1;
         }
@@ -530,18 +530,36 @@ static int refresh_latest_backup(const char *timestamped_backup_path) {
         }
     }
 
-    if (rename(temp_latest_path, db_backup_path) != 0) {
+    if (rename(temp_latest_path, destination) != 0) {
         log_error("Failed to publish latest backup %s -> %s: %s",
-                  temp_latest_path, db_backup_path, strerror(errno));
+                  temp_latest_path, destination, strerror(errno));
         unlink(temp_latest_path);
         return -1;
     }
 
-    if (sync_path_if_exists(db_backup_path) != 0 || sync_parent_directory(db_backup_path) != 0) {
+    if (sync_path_if_exists(destination) != 0 || sync_parent_directory(destination) != 0) {
         return -1;
     }
 
     return 0;
+}
+
+static int refresh_latest_backup(const char *timestamped_backup_path) {
+    char source[PATH_MAX], latest[PATH_MAX];
+    if (snprintf(source, sizeof(source), "%s.secrets", timestamped_backup_path) >= (int)sizeof(source) ||
+        snprintf(latest, sizeof(latest), "%s.secrets", db_backup_path) >= (int)sizeof(latest)) {
+        return -1;
+    }
+
+    /* The .bak file is also used for automatic recovery. Keep its fingerprint
+     * in sync and discard any previous sidecar for a plaintext snapshot. */
+    struct stat st;
+    bool has_sidecar = lstat(source, &st) == 0;
+    if (has_sidecar ? !S_ISREG(st.st_mode) : errno != ENOENT) return -1;
+    if (publish_latest_file(timestamped_backup_path, db_backup_path) != 0) return -1;
+    if (has_sidecar) return publish_latest_file(source, latest);
+    if (unlink(latest) == 0) return sync_parent_directory(latest);
+    return errno == ENOENT ? 0 : -1;
 }
 
 typedef struct {
@@ -717,6 +735,12 @@ static int prune_timestamped_backups(const char *backup_dir, int retention_count
                 break;  /* Do not continue after uncertainty or restoration. */
             }
             close(candidate);
+            char sidecar[PATH_MAX];
+            if (snprintf(sidecar, sizeof(sidecar), "%s.secrets", backups[i].name) >= (int)sizeof(sidecar) ||
+                cleanup_stale_backup_entry(parent, backup_dir, sidecar) != 0) {
+                result = -1;
+                break;
+            }
         }
     }
     for (size_t i = 0; i < backup_count; ++i) {

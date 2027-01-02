@@ -96,7 +96,10 @@ values, a sidecar file `<backup>.secrets` is written next to it:
 {"created":"2026-12-30T12:00:00Z","key_fingerprint":"<64 hex chars>","tables_encrypted":["streams.url","users.totp_secret"]}
 ```
 
-The sidecar is mode 0600. It is metadata only; it contains no key material.
+The sidecar has mode 0600 and contains only metadata. Keep it alongside
+the backup when copying or archiving it. The latest recovery copy uses
+`<database>.bak.secrets`. Retention removes each expired snapshot's sidecar,
+and a plaintext snapshot clears the previous recovery sidecar.
 
 ## Restore behavior
 
@@ -242,5 +245,5 @@ go2rtc and none where plaintext persists anywhere else.
 | Key | Meaning |
 | --- | --- |
 | `secrets_backfill_version` | JSON progress meter for the backfill (`{"complete":bool,"targets":{...}}`) |
-| `secrets_backfill_blocked` | `1` = last run could not encrypt (no key); `0` = clear |
+| `secrets_backfill_blocked` | `1` = last run could not finish encryption; `0` = clear |
 | `secrets_decrypt_done` | `1` = the one-shot downgrade ran to completion |

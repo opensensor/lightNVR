@@ -169,22 +169,18 @@ static int load_fleet_cameras_on_connection(sqlite3 *db,
             copy_column(camera->camera_uuid, sizeof(camera->camera_uuid), stmt, 0);
             copy_column(camera->name, sizeof(camera->name), stmt, 1);
             char raw_url[MAX_URL_LENGTH];
-            char url_copy[MAX_URL_LENGTH];
-            copy_column(raw_url, sizeof(raw_url), stmt, 2);
-            /* Stored URLs may be enc:v1: ciphertext; decrypt in memory.
-             * On failure the address is left empty (fail closed). */
-            if (secrets_decrypt_if_encrypted(url_copy, sizeof(url_copy), raw_url,
+            /* Only the decoded URL is bounded by MAX_URL_LENGTH. */
+            const char *stored = (const char *)sqlite3_column_text(stmt, 2);
+            if (secrets_decrypt_if_encrypted(raw_url, sizeof(raw_url), stored ? stored : "",
                                              "streams.url") != 0) {
                 log_error("fleet query: cannot decrypt streams.url for stream '%s'; address hidden",
                           camera->name);
-                url_copy[0] = '\0';
-            }
-            safe_strcpy(raw_url, url_copy, sizeof(raw_url), 0);
-            secure_zero_memory(url_copy, sizeof(url_copy));
-            if (copy_safe_address(raw_url, camera->address,
-                                  sizeof(camera->address)) != 0) {
+                camera->address[0] = '\0';
+            } else if (copy_safe_address(raw_url, camera->address,
+                                         sizeof(camera->address)) != 0) {
                 camera->address[0] = '\0';
             }
+            secure_zero_memory(raw_url, sizeof(raw_url));
             copy_column(camera->legacy_tags, sizeof(camera->legacy_tags), stmt, 3);
             camera->enabled = sqlite3_column_int(stmt, 4) != 0;
             camera->streaming_enabled = sqlite3_column_int(stmt, 5) != 0;

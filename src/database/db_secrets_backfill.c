@@ -105,8 +105,9 @@ static int marker_save(sqlite3 *db, cJSON *root) {
     sqlite3_stmt *stmt = NULL;
     int rc = sqlite3_prepare_v2(db, sql, -1, &stmt, NULL);
     if (rc == SQLITE_OK) {
-        sqlite3_bind_text(stmt, 1, printed, -1, SQLITE_TRANSIENT);
-        rc = sqlite3_step(stmt) == SQLITE_DONE ? SQLITE_OK : SQLITE_ERROR;
+        rc = sqlite3_bind_text(stmt, 1, printed, -1, SQLITE_TRANSIENT);
+        if (rc == SQLITE_OK && (sqlite3_step(stmt) != SQLITE_DONE || sqlite3_changes(db) != 1))
+            rc = SQLITE_ERROR;
     }
     sqlite3_finalize(stmt);
     free(printed);
@@ -126,7 +127,7 @@ static void marker_set_target(cJSON *root, const char *name, long long rowid) {
 /* Scanning                                                                 */
 /* ----------------------------------------------------------------------- */
 
-static int scan_handle(sqlite3 *db, db_secrets_scan_result_t *out) {
+static int scan_handle(sqlite3 *db, db_secrets_scan_result_t *out, int *plaintext_by_target) {
     memset(out, 0, sizeof(*out));
     out->tables_csv[0] = '\0';
     size_t csv_used = 0;
@@ -134,36 +135,39 @@ static int scan_handle(sqlite3 *db, db_secrets_scan_result_t *out) {
     for (size_t i = 0; i < SECRETS_TARGET_COUNT; i++) {
         char tname[64];
         target_name(&SECRETS_TARGETS[i], tname, sizeof(tname));
-        char enc_query[256], plain_query[256];
-        snprintf(enc_query, sizeof(enc_query),
-                 "SELECT count(*) FROM %s WHERE %s IS NOT NULL AND substr(%s,1,7) = 'enc:v1:';",
-                 SECRETS_TARGETS[i].table, SECRETS_TARGETS[i].column, SECRETS_TARGETS[i].column);
-        snprintf(plain_query, sizeof(plain_query),
-                 "SELECT count(*) FROM %s WHERE %s IS NOT NULL AND %s != '' AND substr(%s,1,7) != 'enc:v1:';",
-                 SECRETS_TARGETS[i].table, SECRETS_TARGETS[i].column,
-                 SECRETS_TARGETS[i].column, SECRETS_TARGETS[i].column);
-
+        const secrets_target_t *target = &SECRETS_TARGETS[i];
+        char query[256];
+        snprintf(query, sizeof(query),
+                 "SELECT count(*), count(CASE WHEN substr(%s,1,7) = 'enc:v1:' THEN 1 END) "
+                 "FROM %s WHERE %s != '';",
+                 target->column, target->table, target->column);
         sqlite3_stmt *stmt = NULL;
-        int enc = 0, plain = 0;
-        if (sqlite3_prepare_v2(db, enc_query, -1, &stmt, NULL) == SQLITE_OK) {
-            if (sqlite3_step(stmt) == SQLITE_ROW) enc = sqlite3_column_int(stmt, 0);
-            sqlite3_finalize(stmt);
-        } else {
-            /* Table/column missing (e.g. older DB): skip silently. */
-            sqlite3_finalize(stmt);
-            continue;
+        int rc = sqlite3_prepare_v2(db, query, -1, &stmt, NULL);
+        if (rc == SQLITE_ERROR) {
+            /* Older backups may predate this column. Confirm its absence
+             * before treating an unsuccessful query as an empty result. */
+            sqlite3_stmt *schema = NULL;
+            int check = sqlite3_prepare_v2(db,
+                "SELECT 1 FROM pragma_table_info(?1) WHERE name = ?2 COLLATE NOCASE",
+                -1, &schema, NULL);
+            if (check == SQLITE_OK) check = sqlite3_bind_text(schema, 1, target->table, -1, SQLITE_STATIC);
+            if (check == SQLITE_OK) check = sqlite3_bind_text(schema, 2, target->column, -1, SQLITE_STATIC);
+            if (check == SQLITE_OK) check = sqlite3_step(schema);
+            sqlite3_finalize(schema);
+            if (check == SQLITE_DONE) continue;
         }
-        stmt = NULL;
-        if (sqlite3_prepare_v2(db, plain_query, -1, &stmt, NULL) == SQLITE_OK) {
-            if (sqlite3_step(stmt) == SQLITE_ROW) plain = sqlite3_column_int(stmt, 0);
+        if (rc != SQLITE_OK || sqlite3_step(stmt) != SQLITE_ROW) {
+            log_error("secrets scan: could not read %s: %s", tname, sqlite3_errmsg(db));
             sqlite3_finalize(stmt);
-        } else {
-            sqlite3_finalize(stmt);
-            continue;
+            return -1;
         }
+        int enc = sqlite3_column_int(stmt, 1);
+        int plain = sqlite3_column_int(stmt, 0) - enc;
+        sqlite3_finalize(stmt);
 
         out->encrypted_count += enc;
         out->plaintext_count += plain;
+        if (plaintext_by_target) plaintext_by_target[i] = plain;
         if (enc > 0) {
             size_t need = strlen(tname) + (csv_used ? 1 : 0) + 1;
             if (csv_used + need <= sizeof(out->tables_csv)) {
@@ -189,7 +193,7 @@ int db_secrets_scan_file(const char *db_path, db_secrets_scan_result_t *out) {
         return -1;
     }
     sqlite3_busy_timeout(db, 2000);
-    int result = scan_handle(db, out);
+    int result = scan_handle(db, out, NULL);
     sqlite3_close(db);
     return result;
 }
@@ -203,7 +207,7 @@ int db_secrets_scan_file(const char *db_path, db_secrets_scan_result_t *out) {
  * same transaction as each batch. Returns number of values encrypted, or
  * -1 on error (batch rolled back, marker untouched). */
 static int backfill_target_encrypt(sqlite3 *db, const secrets_target_t *target,
-                                   cJSON *marker, int *counts) {
+                                   cJSON *marker) {
     char name[64];
     target_name(target, name, sizeof(name));
     // A previous run may have processed rows since rewritten without a key.
@@ -213,7 +217,7 @@ static int backfill_target_encrypt(sqlite3 *db, const secrets_target_t *target,
 
     char select_sql[512];
     snprintf(select_sql, sizeof(select_sql),
-             "SELECT rowid, %s FROM %s WHERE rowid > ?1 AND %s IS NOT NULL AND %s != '' "
+             "SELECT rowid, %s FROM %s WHERE (?1 IS NULL OR rowid > ?1) AND %s IS NOT NULL AND %s != '' "
              "AND substr(%s,1,7) != 'enc:v1:' ORDER BY rowid LIMIT %d;",
              target->column, target->table, target->column,
              target->column, target->column, SECRETS_BACKFILL_BATCH_ROWS);
@@ -230,7 +234,10 @@ static int backfill_target_encrypt(sqlite3 *db, const secrets_target_t *target,
                       name, sqlite3_errmsg(db));
             return -1;
         }
-        sqlite3_bind_int64(sel, 1, (sqlite3_int64)last);
+        if (total > 0 && sqlite3_bind_int64(sel, 1, last) != SQLITE_OK) {
+            sqlite3_finalize(sel);
+            return -1;
+        }
 
         long long rowids[SECRETS_BACKFILL_BATCH_ROWS];
         char *values[SECRETS_BACKFILL_BATCH_ROWS];
@@ -248,7 +255,10 @@ static int backfill_target_encrypt(sqlite3 *db, const secrets_target_t *target,
             }
             n++;
         }
-        sqlite3_finalize(sel);
+        if (sqlite3_finalize(sel) != SQLITE_OK) {
+            for (int i = 0; i < n; i++) free(values[i]);
+            return -1;
+        }
         if (n == 0) break;
 
         if (sqlite3_exec(db, "BEGIN", NULL, NULL, NULL) != SQLITE_OK) {
@@ -275,15 +285,15 @@ static int backfill_target_encrypt(sqlite3 *db, const secrets_target_t *target,
                 batch_ok = 0;
                 break;
             }
-            sqlite3_bind_text(upd, 1, encrypted, -1, SQLITE_TRANSIENT);
-            sqlite3_bind_int64(upd, 2, (sqlite3_int64)rowids[i]);
-            int step = sqlite3_step(upd);
+            int step = sqlite3_bind_text(upd, 1, encrypted, -1, SQLITE_TRANSIENT);
+            if (step == SQLITE_OK) step = sqlite3_bind_int64(upd, 2, rowids[i]);
+            if (step == SQLITE_OK) step = sqlite3_step(upd);
             sqlite3_finalize(upd);
             free(encrypted);
             secure_zero_memory(values[i], strlen(values[i]));
             free(values[i]);
             values[i] = NULL;
-            if (step != SQLITE_DONE) { batch_ok = 0; }
+            if (step != SQLITE_DONE || sqlite3_changes(db) != 1) batch_ok = 0;
             if (!batch_ok) break;
         }
         /* Advance the marker to the largest rowid in this batch, inside the
@@ -310,66 +320,48 @@ static int backfill_target_encrypt(sqlite3 *db, const secrets_target_t *target,
         if (n < SECRETS_BACKFILL_BATCH_ROWS) break;
     }
 
-    if (counts) counts[0] = total;
     return total;
 }
 
 static int backfill_encrypt_all(sqlite3 *db) {
     db_secrets_scan_result_t scan;
     /* Count what is still plaintext to drive the blocked-marker decision. */
-    if (scan_handle(db, &scan) != 0) return -1;
-    if (scan.plaintext_count == 0) {
-        /* Ensure complete marker + clear blocked flag. */
-        cJSON *marker = marker_load(db);
-        marker = marker_targets(marker);
-        if (marker) {
-            cJSON_DeleteItemFromObjectCaseSensitive(marker, "complete");
-            cJSON_AddBoolToObject(marker, "complete", 1);
-            marker_save(db, marker); /* outside tx is fine; idempotent */
+    int remaining[SECRETS_TARGET_COUNT] = {0};
+    if (scan_handle(db, &scan, remaining) != 0) return -1;
+    cJSON *marker = marker_targets(marker_load(db));
+    if (!marker) return -1;
+    if (scan.plaintext_count > 0) {
+        /* A previous successful pass may have been followed by legacy writes. */
+        cJSON_DeleteItemFromObjectCaseSensitive(marker, "complete");
+        if (!cJSON_AddBoolToObject(marker, "complete", 0) || marker_save(db, marker) != 0) {
             cJSON_Delete(marker);
+            return -1;
         }
-        db_set_system_setting(BLOCKED_KEY, "0");
-        log_info("secrets backfill: nothing to backfill (no plaintext secrets)");
-        return 0;
     }
 
-    if (!secrets_crypto_available()) {
+    if (scan.plaintext_count > 0 && !secrets_crypto_available()) {
+        cJSON_Delete(marker);
         db_set_system_setting(BLOCKED_KEY, "1");
         log_error("secrets backfill BLOCKED: secret key unavailable (LIGHTNVR_SECRETS_KEY_HEX or secrets_key_file). "
-                  "Plaintext values remain in: %s (%d value(s)). "
-                  "Set the key and restart to encrypt them.",
-                  scan.tables_csv[0] ? scan.tables_csv : "(unknown)", scan.plaintext_count);
+                  "%d plaintext value(s) remain. Set the key and restart to encrypt them.",
+                  scan.plaintext_count);
         /* List the exact columns holding plaintext. */
         for (size_t i = 0; i < SECRETS_TARGET_COUNT; i++) {
-            char tname[64];
-            target_name(&SECRETS_TARGETS[i], tname, sizeof(tname));
-            char q[256];
-            snprintf(q, sizeof(q),
-                     "SELECT count(*) FROM %s WHERE %s IS NOT NULL AND %s != '' AND substr(%s,1,7) != 'enc:v1:';",
-                     SECRETS_TARGETS[i].table, SECRETS_TARGETS[i].column,
-                     SECRETS_TARGETS[i].column, SECRETS_TARGETS[i].column);
-            sqlite3_stmt *stmt = NULL;
-            if (sqlite3_prepare_v2(db, q, -1, &stmt, NULL) == SQLITE_OK) {
-                if (sqlite3_step(stmt) == SQLITE_ROW) {
-                    int c = sqlite3_column_int(stmt, 0);
-                    if (c > 0) log_error("secrets backfill: %s holds %d plaintext value(s)", tname, c);
-                }
-                sqlite3_finalize(stmt);
+            if (remaining[i] > 0) {
+                log_error("secrets backfill: %s.%s holds %d plaintext value(s)",
+                          SECRETS_TARGETS[i].table, SECRETS_TARGETS[i].column, remaining[i]);
             }
         }
         return 0;
     }
 
-    log_info("secrets backfill: %d plaintext value(s) found; encrypting", scan.plaintext_count);
-
-    cJSON *marker = marker_load(db);
-    marker = marker_targets(marker);
     int failed = 0;
     int total = 0;
     char summary[1024] = {0};
     for (size_t i = 0; i < SECRETS_TARGET_COUNT; i++) {
-        int count = 0;
-        if (backfill_target_encrypt(db, &SECRETS_TARGETS[i], marker, &count) < 0) {
+        if (!remaining[i]) continue;
+        int count = backfill_target_encrypt(db, &SECRETS_TARGETS[i], marker);
+        if (count != remaining[i]) {
             failed = 1;
             break;
         }
@@ -382,13 +374,9 @@ static int backfill_encrypt_all(sqlite3 *db) {
         }
     }
 
-    if (!failed) {
-        if (marker) {
-            cJSON_DeleteItemFromObjectCaseSensitive(marker, "complete");
-            cJSON_AddBoolToObject(marker, "complete", 1);
-            marker_save(db, marker);
-            cJSON_Delete(marker);
-        }
+    cJSON_DeleteItemFromObjectCaseSensitive(marker, "complete");
+    if (!failed && cJSON_AddBoolToObject(marker, "complete", 1) && marker_save(db, marker) == 0) {
+        cJSON_Delete(marker);
         db_set_system_setting(BLOCKED_KEY, "0");
         if (total > 0) {
             log_info("secrets backfill: encrypted %d value(s) at startup (%s)", total, summary);
@@ -398,7 +386,7 @@ static int backfill_encrypt_all(sqlite3 *db) {
         return 0;
     }
 
-    if (marker) cJSON_Delete(marker);
+    cJSON_Delete(marker);
     db_set_system_setting(BLOCKED_KEY, "1");
     log_error("secrets backfill: failed partway; remaining plaintext values stay until next successful run");
     return -1;
@@ -434,7 +422,11 @@ static int decrypt_all_for_downgrade(sqlite3 *db) {
                 rowids[n] = sqlite3_column_int64(sel, 0);
                 const char *text = (const char *)sqlite3_column_text(sel, 1);
                 values[n] = text ? strdup(text) : NULL;
-                if (!values[n]) { sqlite3_finalize(sel); return -1; }
+                if (!values[n]) {
+                    for (int i = 0; i < n; i++) free(values[i]);
+                    sqlite3_finalize(sel);
+                    return -1;
+                }
                 n++;
             }
             if (n == 0) break;
@@ -458,11 +450,11 @@ static int decrypt_all_for_downgrade(sqlite3 *db) {
                          target->table, target->column);
                 sqlite3_stmt *upd = NULL;
                 if (sqlite3_prepare_v2(db, update_sql, -1, &upd, NULL) != SQLITE_OK) { ok = 0; break; }
-                sqlite3_bind_text(upd, 1, plain, -1, SQLITE_TRANSIENT);
-                sqlite3_bind_int64(upd, 2, (sqlite3_int64)rowids[i]);
-                int step = sqlite3_step(upd);
+                int step = sqlite3_bind_text(upd, 1, plain, -1, SQLITE_TRANSIENT);
+                if (step == SQLITE_OK) step = sqlite3_bind_int64(upd, 2, rowids[i]);
+                if (step == SQLITE_OK) step = sqlite3_step(upd);
                 sqlite3_finalize(upd);
-                if (step != SQLITE_DONE) ok = 0;
+                if (step != SQLITE_DONE || sqlite3_changes(db) != 1) ok = 0;
                 secure_zero_memory(plain, sizeof(plain));
             }
             if (!ok) {
@@ -482,7 +474,7 @@ static int decrypt_all_for_downgrade(sqlite3 *db) {
             for (int i = 0; i < n; i++) free(values[i]);
             if (n < SECRETS_BACKFILL_BATCH_ROWS) break;
         }
-        sqlite3_finalize(sel);
+        if (sqlite3_finalize(sel) != SQLITE_OK) return -1;
     }
     db_set_system_setting(DECRYPT_DONE_KEY, "1");
     log_warn("secrets downgrade: DECRYPTED %d value(s) back to plaintext (secrets_decrypt_on_start). "

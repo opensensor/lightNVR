@@ -501,10 +501,8 @@ int backup_database(const char *source_path, const char *dest_path, bool abortab
     /* Secrets preflight: never produce a keyless copy of an encrypted
      * database. A backup of enc:v1: values without the key would restore
      * as unreadable ciphertext on another host, so refuse to create one. */
-    char preflight_fingerprint[65] = {0};
     char preflight_tables[1024] = {0};
-    if (db_secrets_backup_preflight(source_path, preflight_fingerprint,
-                                    sizeof(preflight_fingerprint),
+    if (db_secrets_backup_preflight(source_path, NULL, 0,
                                     preflight_tables, sizeof(preflight_tables)) != 0) {
         pthread_mutex_lock(&backup_mutex);
         backup_in_progress = false;
