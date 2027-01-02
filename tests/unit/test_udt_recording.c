@@ -686,12 +686,13 @@ static void test_detection_stream_hand_off(void) {
 
     feed(20);
     TEST_ASSERT_EQUAL_INT(UDT_STATE_BUFFERING, state());
+    int64_t before_count = scalar("SELECT count(*) FROM detections WHERE stream_name='" STREAM "'", 0);
     hand_off_detection();
     feed(1);
     TEST_ASSERT_EQUAL_INT(UDT_STATE_RECORDING, state());
     TEST_ASSERT_EQUAL_INT(1, (int)ctx->total_detections);
     TEST_ASSERT_EQUAL_INT(0, atomic_load(&ctx->detection_stream_result));
-    TEST_ASSERT_EQUAL_INT64(1, scalar("SELECT count(*) FROM detections WHERE stream_name='" STREAM "'", 0));
+    TEST_ASSERT_EQUAL_INT64(before_count + 1, scalar("SELECT count(*) FROM detections WHERE stream_name='" STREAM "'", 0));
 
     atomic_store(&ctx->last_detection_time, (long long)time(NULL) - 60);
     feed(1);                                    /* no result: grace exceeded */
