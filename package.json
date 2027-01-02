@@ -35,5 +35,10 @@
     "terser": "5.51.4",
     "@typescript/native": "npm:typescript@7.1.2",
     "typescript": "5.9.3"
+  },
+  "overrides": {
+    "@redocly/openapi-core": {
+      "js-yaml": "4.4.1"
+    }
   }
 }
