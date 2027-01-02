@@ -526,6 +526,7 @@ static void test_writer_close_uses_catalog_start_and_media_duration(void) {
 }
 
 static bool fail_next_write;
+static bool inject_error_after_write;
 static uint64_t failed_recording_id;
 static int writes_after_error;
 int __real_mp4_writer_write_packet(mp4_writer_t *, const AVPacket *, const AVStream *);
@@ -538,7 +539,13 @@ int __wrap_mp4_writer_write_packet(mp4_writer_t *writer, const AVPacket *pkt,
     }
     if (failed_recording_id && failed_recording_id == atomic_load(&ctx->current_recording_id))
         writes_after_error++;
-    return __real_mp4_writer_write_packet(writer, pkt, stream);
+    int rc = __real_mp4_writer_write_packet(writer, pkt, stream);
+    if (inject_error_after_write && rc >= 0) {
+        // Let the live write succeed so only finalization sees the AVIO error.
+        writer->output_ctx->pb->error = AVERROR(ENOSPC);
+        inject_error_after_write = false;
+    }
+    return rc;
 }
 
 static void test_live_write_failure_returns_to_buffering(void) {
@@ -592,8 +599,11 @@ static void test_post_buffer_output_error_is_returned(void) {
     uint64_t id = start_test_clip();
     atomic_store(&ctx->state, UDT_STATE_POST_BUFFER);
     atomic_store(&ctx->post_buffer_end_time, 0);
-    ctx->mp4_writer->output_ctx->pb->error = AVERROR(ENOSPC);
+    inject_error_after_write = true;
     int result = process_packet(ctx, video_packets[cursor]);
+    bool injected = !inject_error_after_write;
+    inject_error_after_write = false;
+    TEST_ASSERT_TRUE(injected);
     TEST_ASSERT_LESS_THAN_INT(0, result);
     TEST_ASSERT_EQUAL_INT(UDT_STATE_BUFFERING, state());
     assert_no_completion(id);
