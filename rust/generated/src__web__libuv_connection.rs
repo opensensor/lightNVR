@@ -117,6 +117,7 @@ unsafe extern "C" {
         action: authorization_action_t,
     ) -> ::core::ffi::c_int;
     unsafe fn httpd_setup_gate_blocks(req: *const http_request_t) -> bool;
+    unsafe fn httpd_setup_gate_reject(res: *mut http_response_t);
     unsafe fn audit_log_sensitive_operation_begin(
         req: *const http_request_t,
         context: *mut audit_sensitive_operation_context_t,
@@ -2771,11 +2772,7 @@ unsafe extern "C" fn on_message_complete(mut parser: *mut llhttp_t) -> ::core::f
                 write_complete_action_t::WRITE_ACTION_CLOSE.0 as ::core::ffi::c_int
             }) as ::core::ffi::c_uint,
         );
-        http_response_set_json_error(
-            &raw mut (*conn).response,
-            403 as ::core::ffi::c_int,
-            b"Setup required\0".as_ptr() as *const ::core::ffi::c_char,
-        );
+        httpd_setup_gate_reject(&raw mut (*conn).response);
         libuv_send_response_ex(conn, &raw mut (*conn).response, gate_action);
         return llhttp_errno::HPE_PAUSED.0 as ::core::ffi::c_int;
     }

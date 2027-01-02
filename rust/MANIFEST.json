@@ -38,7 +38,7 @@
     },
     {
       "c": "src/core/config.c",
-      "c_sha256": "06d466cb16cef74b268c6eca6bb1f275def3a5a6871f25883316feef8075a7e0",
+      "c_sha256": "d912a941c0e6fbae0961c2382fd0a7e5e886261e54ef2aab02534ab4df951356",
       "rust": "generated/src__core__config.rs",
       "rust_sha256": "337db00c0c5a9baebf901a70fef5141768821a3a0a317c62fa11daa628fd4bfd",
       "adapted": false
@@ -94,9 +94,9 @@
     },
     {
       "c": "src/core/logger.c",
-      "c_sha256": "2b48a702961410719de9349a5ab18ba9184cae4df8ccac9279752de2cbb1dffc",
+      "c_sha256": "997d18b08c4b5ef2b0b5402c52902eec121976aa7d7dc7eaf14a7d2ff4af30bd",
       "rust": "generated/src__core__logger.rs",
-      "rust_sha256": "4fe82d10456441da8ff47250311f0c2ffd64711de7b716000fe264cc57cf98d0",
+      "rust_sha256": "b0739a38fe0fb57ccfd7e577b2aa1e901c50b9bcead7f04304f3df80a39a2ca1",
       "adapted": false
     },
     {
@@ -227,9 +227,9 @@
     },
     {
       "c": "src/database/db_auth.c",
-      "c_sha256": "3b6e26e01c97674d0d63b3f19599276b9d77c4ead939354256ff240e356cd6db",
+      "c_sha256": "d460dc066ec0d012c8b18b13b7fb784d2c731b2b2daf5c96d13a37e1c176188e",
       "rust": "generated/src__database__db_auth.rs",
-      "rust_sha256": "3e35eb9c09a6c34cbe84e32bf514b9f7e44ec5ab7f49f17bf10a2c1c3c5f2f59",
+      "rust_sha256": "b18f35b9e579c73f6160669eca05d6a64d0de472ab8f59e5c2230e6f1f175aac",
       "adapted": false
     },
     {
@@ -1559,7 +1559,7 @@
       "c": "src/web/api_handlers_openapi.c",
       "c_sha256": "24a7f45bda510214f89f5d12cf395fe8df2b97b28dfc920fa73705fe18d3fbe5",
       "rust": "generated/src__web__api_handlers_openapi.rs",
-      "rust_sha256": "d7efb9e0dff7c142549e1499cd85f8d7a6821b60dd0bf5d62ee4f4caa68370a5",
+      "rust_sha256": "542dc27cb875ca36a04606956c365a6a3c793286cfb54187031efadbbc9c8dec",
       "adapted": false
     },
     {
@@ -1662,9 +1662,9 @@
     },
     {
       "c": "src/web/api_handlers_setup.c",
-      "c_sha256": "49b7feaeba10090ab8c8063c8a53bcb8bd41b9d5da14f27c003992453a681399",
+      "c_sha256": "2b66c620445ab6b30388c48ac133169fe1ca7a5f8497e3c440ef6e307361ce1b",
       "rust": "generated/src__web__api_handlers_setup.rs",
-      "rust_sha256": "6aa99b2ab2caa74049df8d79df064202c006b935057a7841edf2461a6cfdaac1",
+      "rust_sha256": "6666acc06e7a00d74926b3b20f215d35a017ba38aacad192841ac8b9e94160fc",
       "adapted": false
     },
     {
@@ -1851,9 +1851,9 @@
     },
     {
       "c": "src/web/httpd_utils.c",
-      "c_sha256": "de9ff31cd3d945b936d0711c907c051387a92c7cd06970cadee4f38789815de6",
+      "c_sha256": "9d2738c5d9d01cc6a7d6cc532c73f13c446e6002beed9da76c466a47fe56fa1a",
       "rust": "generated/src__web__httpd_utils.rs",
-      "rust_sha256": "bf21ffba26fd6e776636ee0a810be8ea6f80042775311cfbc293c1d64d8ae89e",
+      "rust_sha256": "2c888f849f1eb6cea87b582014b60cdc78e98a896b07efb4044ba2d52dd467be",
       "adapted": false
     },
     {
@@ -1865,9 +1865,9 @@
     },
     {
       "c": "src/web/libuv_connection.c",
-      "c_sha256": "639a157be112485ddc4b3f9905ef52e1a5df48577e4907443444fd19e56b61c7",
+      "c_sha256": "ae32ef7560014f6e5ed1323290c1d55e1a8ee31ff9409693195a6c7d4e22a7d6",
       "rust": "generated/src__web__libuv_connection.rs",
-      "rust_sha256": "4cb3a54b3052861401260294c772654a11a519832fca6a24e8ea252c3eb7fb94",
+      "rust_sha256": "a17bdcc06c11b3d07d70f44e31359971161cfc13ea9fc09e7145576c13f6627b",
       "adapted": false
     },
     {

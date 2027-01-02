@@ -49,7 +49,7 @@ unsafe extern "C" {
         status_code: ::core::ffi::c_int,
         error_message: *const ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
-    unsafe fn db_auth_users_exist() -> ::core::ffi::c_int;
+    unsafe fn db_auth_users_exist_cached() -> ::core::ffi::c_int;
     unsafe fn db_auth_get_user_by_id(user_id: int64_t, user: *mut user_t) -> ::core::ffi::c_int;
     unsafe fn db_auth_get_user_by_api_key(
         api_key: *const ::core::ffi::c_char,
@@ -104,7 +104,6 @@ unsafe extern "C" {
         input: *const ::core::ffi::c_char,
         input_size: size_t,
     ) -> size_t;
-    unsafe fn db_is_setup_complete() -> bool;
     unsafe fn db_api_token_authenticate(
         secret: *const ::core::ffi::c_char,
         user_id: *mut int64_t,
@@ -2249,23 +2248,32 @@ unsafe extern "C" fn setup_gate_path_allowed(mut path: *const ::core::ffi::c_cha
     return r#true != 0;
 }
 #[unsafe(no_mangle)]
+pub unsafe extern "C" fn httpd_setup_required() -> bool {
+    return g_config.web_auth_enabled as ::core::ffi::c_int != 0
+        && !g_config.demo_mode
+        && db_auth_users_exist_cached() != 1 as ::core::ffi::c_int;
+}
+#[unsafe(no_mangle)]
 pub unsafe extern "C" fn httpd_setup_gate_blocks(mut req: *const http_request_t) -> bool {
-    if req.is_null() {
-        return r#false != 0;
-    }
-    if !g_config.web_auth_enabled {
-        return r#false != 0;
-    }
-    if g_config.demo_mode {
-        return r#false != 0;
-    }
-    if db_is_setup_complete() {
-        return r#false != 0;
-    }
-    if db_auth_users_exist() == 1 as ::core::ffi::c_int {
-        return r#false != 0;
-    }
-    return !setup_gate_path_allowed(&raw const (*req).path as *const ::core::ffi::c_char);
+    return !req.is_null()
+        && httpd_setup_required() as ::core::ffi::c_int != 0
+        && !setup_gate_path_allowed(&raw const (*req).path as *const ::core::ffi::c_char);
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn httpd_setup_gate_reject(mut res: *mut http_response_t) {
+    if db_auth_users_exist_cached() == 0 as ::core::ffi::c_int {
+        http_response_set_json_error(
+            res,
+            403 as ::core::ffi::c_int,
+            b"Setup required\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+    } else {
+        http_response_set_json_error(
+            res,
+            503 as ::core::ffi::c_int,
+            b"Account status temporarily unavailable\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+    };
 }
 unsafe extern "C" fn request_allowed_during_required_password_change(
     mut req: *const http_request_t,
@@ -3108,11 +3116,7 @@ pub unsafe extern "C" fn httpd_check_admin_privileges(
     mut res: *mut http_response_t,
 ) -> ::core::ffi::c_int {
     if httpd_setup_gate_blocks(req) {
-        http_response_set_json_error(
-            res,
-            403 as ::core::ffi::c_int,
-            b"Setup required\0".as_ptr() as *const ::core::ffi::c_char,
-        );
+        httpd_setup_gate_reject(res);
         return 0 as ::core::ffi::c_int;
     }
     if !g_config.web_auth_enabled {
@@ -3262,11 +3266,7 @@ pub unsafe extern "C" fn httpd_authorize_action(
         ::core::mem::size_of::<authorization_evaluation_t>(),
     );
     if httpd_setup_gate_blocks(req) {
-        http_response_set_json_error(
-            res,
-            403 as ::core::ffi::c_int,
-            b"Setup required\0".as_ptr() as *const ::core::ffi::c_char,
-        );
+        httpd_setup_gate_reject(res);
         return 0 as ::core::ffi::c_int;
     }
     if httpd_check_action_access(req, user) == 0 {

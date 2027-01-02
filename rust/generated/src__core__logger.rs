@@ -804,12 +804,13 @@ unsafe extern "C" fn build_ctx_prefix(
 }
 unsafe extern "C" fn do_log_internal(
     mut level: log_level_t,
+    mut ignore_level: bool,
     mut component: *const ::core::ffi::c_char,
     mut stream: *const ::core::ffi::c_char,
     mut format: *const ::core::ffi::c_char,
     mut args: ::core::ffi::VaList,
 ) {
-    if level.0 > logger.log_level.0 {
+    if !ignore_level && level.0 > logger.log_level.0 {
         return;
     }
     let mut now: timespec = timespec {
@@ -1187,6 +1188,20 @@ pub unsafe extern "C" fn log_message_v(
 ) {
     do_log_internal(
         level,
+        r#false != 0,
+        &raw mut tls_log_component as *mut ::core::ffi::c_char,
+        &raw mut tls_log_stream as *mut ::core::ffi::c_char,
+        format,
+        args.clone(),
+    );
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn log_always(mut format: *const ::core::ffi::c_char, mut c2rust_args: ...) {
+    let mut args: ::core::ffi::VaList;
+    args = c2rust_args.clone();
+    do_log_internal(
+        log_level_t::LOG_LEVEL_INFO,
+        r#true != 0,
         &raw mut tls_log_component as *mut ::core::ffi::c_char,
         &raw mut tls_log_stream as *mut ::core::ffi::c_char,
         format,
@@ -1219,7 +1234,14 @@ pub unsafe extern "C" fn _log_message_ctx(
         };
     let mut args: ::core::ffi::VaList;
     args = c2rust_args.clone();
-    do_log_internal(level, eff_comp, eff_stream, format, args.clone());
+    do_log_internal(
+        level,
+        r#false != 0,
+        eff_comp,
+        eff_stream,
+        format,
+        args.clone(),
+    );
 }
 #[unsafe(no_mangle)]
 pub unsafe extern "C" fn get_log_level_string(
@@ -1445,3 +1467,5 @@ pub unsafe extern "C" fn is_syslog_enabled() -> ::core::ffi::c_int {
     return enabled;
 }
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
+pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
+pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;

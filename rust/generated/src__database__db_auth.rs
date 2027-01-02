@@ -11,6 +11,8 @@ unsafe extern "C" {
         ...
     ) -> ::core::ffi::c_int;
     unsafe fn time(__timer: *mut time_t) -> time_t;
+    unsafe fn pthread_mutex_lock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
+    unsafe fn pthread_mutex_unlock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn sqlite3_exec(
         _: *mut sqlite3,
         sql: *const ::core::ffi::c_char,
@@ -27,6 +29,7 @@ unsafe extern "C" {
     ) -> ::core::ffi::c_int;
     unsafe fn sqlite3_last_insert_rowid(_: *mut sqlite3) -> sqlite3_int64;
     unsafe fn sqlite3_changes(_: *mut sqlite3) -> ::core::ffi::c_int;
+    unsafe fn sqlite3_busy_timeout(_: *mut sqlite3, ms: ::core::ffi::c_int) -> ::core::ffi::c_int;
     unsafe fn sqlite3_errmsg(_: *mut sqlite3) -> *const ::core::ffi::c_char;
     unsafe fn sqlite3_prepare_v2(
         db: *mut sqlite3,
@@ -65,6 +68,7 @@ unsafe extern "C" {
         iCol: ::core::ffi::c_int,
     ) -> *const ::core::ffi::c_uchar;
     unsafe fn sqlite3_finalize(pStmt: *mut sqlite3_stmt) -> ::core::ffi::c_int;
+    unsafe fn sqlite3_get_autocommit(_: *mut sqlite3) -> ::core::ffi::c_int;
     unsafe fn sqlite3_mutex_enter(_: *mut sqlite3_mutex);
     unsafe fn sqlite3_mutex_leave(_: *mut sqlite3_mutex);
     unsafe fn sqlite3_db_mutex(_: *mut sqlite3) -> *mut sqlite3_mutex;
@@ -95,8 +99,6 @@ unsafe extern "C" {
     unsafe fn db_authorization_migrate_legacy_users(
         migrated_count: *mut ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
-    unsafe fn pthread_mutex_lock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
-    unsafe fn pthread_mutex_unlock(__mutex: *mut pthread_mutex_t) -> ::core::ffi::c_int;
     unsafe fn get_db_handle() -> *mut sqlite3;
     unsafe fn get_db_mutex() -> *mut pthread_mutex_t;
     unsafe fn db_open_readonly_connection(connection: *mut *mut sqlite3) -> ::core::ffi::c_int;
@@ -105,6 +107,7 @@ unsafe extern "C" {
         table_name: *const ::core::ffi::c_char,
         column_name: *const ::core::ffi::c_char,
     ) -> bool;
+    unsafe fn log_always(format: *const ::core::ffi::c_char, ...);
     unsafe fn _log_message_ctx(
         level: log_level_t,
         component: *const ::core::ffi::c_char,
@@ -134,6 +137,7 @@ unsafe extern "C" {
         output: *mut ::core::ffi::c_uchar,
         is224: ::core::ffi::c_int,
     ) -> ::core::ffi::c_int;
+    unsafe fn mbedtls_platform_zeroize(buf: *mut ::core::ffi::c_void, len: size_t);
     unsafe fn mbedtls_md_info_from_type(md_type: mbedtls_md_type_t) -> *const mbedtls_md_info_t;
     unsafe fn mbedtls_md_init(ctx: *mut mbedtls_md_context_t);
     unsafe fn mbedtls_md_free(ctx: *mut mbedtls_md_context_t);
@@ -202,6 +206,10 @@ unsafe extern "C" {
         __s: *const ::core::ffi::c_char,
         __c: ::core::ffi::c_int,
     ) -> *mut ::core::ffi::c_char;
+    unsafe fn strspn(
+        __s: *const ::core::ffi::c_char,
+        __accept: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_ulong;
     unsafe fn strtok_r(
         __s: *mut ::core::ffi::c_char,
         __delim: *const ::core::ffi::c_char,
@@ -209,6 +217,10 @@ unsafe extern "C" {
     ) -> *mut ::core::ffi::c_char;
     unsafe fn strlen(__s: *const ::core::ffi::c_char) -> size_t;
     unsafe fn strnlen(__string: *const ::core::ffi::c_char, __maxlen: size_t) -> size_t;
+    unsafe fn strcasecmp(
+        __s1: *const ::core::ffi::c_char,
+        __s2: *const ::core::ffi::c_char,
+    ) -> ::core::ffi::c_int;
     unsafe fn strtol(
         __nptr: *const ::core::ffi::c_char,
         __endptr: *mut *mut ::core::ffi::c_char,
@@ -246,12 +258,27 @@ pub union pthread_mutex_t {
     pub __size: [::core::ffi::c_char; 40],
     pub __align: ::core::ffi::c_long,
 }
-pub type sqlite_int64 = ::core::ffi::c_longlong;
-pub type sqlite3_int64 = sqlite_int64;
-pub type sqlite3_destructor_type = Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>;
 pub type uint8_t = u8;
 pub type uint32_t = u32;
 pub type uint64_t = u64;
+pub type atomic_int = ::core::ffi::c_int;
+#[derive(Clone, Copy, PartialEq, Eq)]
+#[repr(transparent)]
+pub struct C2Rust_Unnamed(pub ::core::ffi::c_uint);
+impl C2Rust_Unnamed {
+    pub const PTHREAD_MUTEX_TIMED_NP: Self = Self(0);
+    pub const PTHREAD_MUTEX_RECURSIVE_NP: Self = Self(1);
+    pub const PTHREAD_MUTEX_ERRORCHECK_NP: Self = Self(2);
+    pub const PTHREAD_MUTEX_ADAPTIVE_NP: Self = Self(3);
+    pub const PTHREAD_MUTEX_NORMAL: Self = Self(0);
+    pub const PTHREAD_MUTEX_RECURSIVE: Self = Self(1);
+    pub const PTHREAD_MUTEX_ERRORCHECK: Self = Self(2);
+    pub const PTHREAD_MUTEX_DEFAULT: Self = Self(0);
+    pub const PTHREAD_MUTEX_FAST_NP: Self = Self(0);
+}
+pub type sqlite_int64 = ::core::ffi::c_longlong;
+pub type sqlite3_int64 = sqlite_int64;
+pub type sqlite3_destructor_type = Option<unsafe extern "C" fn(*mut ::core::ffi::c_void) -> ()>;
 pub type socklen_t = __socklen_t;
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
@@ -623,21 +650,21 @@ pub struct mbedtls_aes_context {
 }
 #[derive(Clone, Copy, PartialEq, Eq)]
 #[repr(transparent)]
-pub struct C2Rust_Unnamed(pub ::core::ffi::c_int);
-impl C2Rust_Unnamed {
+pub struct C2Rust_Unnamed_0(pub ::core::ffi::c_int);
+impl C2Rust_Unnamed_0 {
     pub const DB_AUTH_IDENTITY_ERROR: Self = Self(-1);
     pub const DB_AUTH_IDENTITY_INVALID: Self = Self(-2);
     pub const DB_AUTH_IDENTITY_LIMITED: Self = Self(-3);
     pub const DB_AUTH_IDENTITY_CONFLICT: Self = Self(-4);
 }
+pub const INT32_MAX: ::core::ffi::c_int = 2147483647 as ::core::ffi::c_int;
+pub const INT64_MAX: ::core::ffi::c_long = 9223372036854775807 as ::core::ffi::c_long;
 pub const SQLITE_OK: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
 pub const SQLITE_TOOBIG: ::core::ffi::c_int = 18 as ::core::ffi::c_int;
 pub const SQLITE_MISUSE: ::core::ffi::c_int = 21 as ::core::ffi::c_int;
 pub const SQLITE_ROW: ::core::ffi::c_int = 100 as ::core::ffi::c_int;
 pub const SQLITE_DONE: ::core::ffi::c_int = 101 as ::core::ffi::c_int;
 pub const SQLITE_STATIC: sqlite3_destructor_type = None;
-pub const INT32_MAX: ::core::ffi::c_int = 2147483647 as ::core::ffi::c_int;
-pub const INT64_MAX: ::core::ffi::c_long = 9223372036854775807 as ::core::ffi::c_long;
 pub const PF_INET: ::core::ffi::c_int = 2 as ::core::ffi::c_int;
 pub const PF_INET6: ::core::ffi::c_int = 10 as ::core::ffi::c_int;
 pub const AF_INET: ::core::ffi::c_int = PF_INET;
@@ -1537,9 +1564,7 @@ unsafe extern "C" fn hex_to_bin(
     }
     return 0 as ::core::ffi::c_int;
 }
-#[unsafe(no_mangle)]
-pub unsafe extern "C" fn db_auth_users_exist() -> ::core::ffi::c_int {
-    let mut db: *mut sqlite3 = get_db_handle();
+unsafe extern "C" fn users_exist_on(mut db: *mut sqlite3) -> ::core::ffi::c_int {
     if db.is_null() {
         return -1 as ::core::ffi::c_int;
     }
@@ -1577,6 +1602,250 @@ pub unsafe extern "C" fn db_auth_users_exist() -> ::core::ffi::c_int {
     );
     return -1 as ::core::ffi::c_int;
 }
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn db_auth_users_exist() -> ::core::ffi::c_int {
+    return users_exist_on(get_db_handle());
+}
+static mut g_users_exist: atomic_int = -1 as ::core::ffi::c_int;
+static mut g_users_exist_mutex: pthread_mutex_t = pthread_mutex_t {
+    __data: __pthread_mutex_s {
+        __lock: 0 as ::core::ffi::c_int,
+        __count: 0 as ::core::ffi::c_uint,
+        __owner: 0 as ::core::ffi::c_int,
+        __nusers: 0 as ::core::ffi::c_uint,
+        __kind: C2Rust_Unnamed::PTHREAD_MUTEX_TIMED_NP.0 as ::core::ffi::c_int,
+        __spins: 0 as ::core::ffi::c_short,
+        __glibc_reserved: 0 as ::core::ffi::c_short,
+        __list: __pthread_internal_list {
+            __prev: ::core::ptr::null_mut::<__pthread_internal_list>(),
+            __next: ::core::ptr::null_mut::<__pthread_internal_list>(),
+        },
+    },
+};
+unsafe extern "C" fn refresh_users_exist() {
+    pthread_mutex_lock(&raw mut g_users_exist_mutex);
+    ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+        &raw mut g_users_exist,
+        db_auth_users_exist(),
+    );
+    pthread_mutex_unlock(&raw mut g_users_exist_mutex);
+}
+unsafe extern "C" fn users_changed(mut db: *mut sqlite3) {
+    if sqlite3_get_autocommit(db) != 0 {
+        refresh_users_exist();
+    } else {
+        pthread_mutex_lock(&raw mut g_users_exist_mutex);
+        ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+            &raw mut g_users_exist,
+            -1 as ::core::ffi::c_int,
+        );
+        pthread_mutex_unlock(&raw mut g_users_exist_mutex);
+    };
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn db_auth_users_exist_cached() -> ::core::ffi::c_int {
+    let mut state: ::core::ffi::c_int = ::core::intrinsics::atomic_load::<
+        _,
+        { ::core::intrinsics::AtomicOrdering::SeqCst },
+    >(&raw mut g_users_exist);
+    if state >= 0 as ::core::ffi::c_int {
+        return state;
+    }
+    let mut reader: *mut sqlite3 = ::core::ptr::null_mut::<sqlite3>();
+    if db_open_readonly_connection(&raw mut reader) != 0 as ::core::ffi::c_int {
+        return -1 as ::core::ffi::c_int;
+    }
+    sqlite3_busy_timeout(reader, 1000 as ::core::ffi::c_int);
+    pthread_mutex_lock(&raw mut g_users_exist_mutex);
+    let mut db: *mut sqlite3 = get_db_handle();
+    let mut settled: bool = !db.is_null() && sqlite3_get_autocommit(db) != 0;
+    state = users_exist_on(reader);
+    if settled as ::core::ffi::c_int != 0 && state >= 0 as ::core::ffi::c_int {
+        ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+            &raw mut g_users_exist,
+            state,
+        );
+    }
+    pthread_mutex_unlock(&raw mut g_users_exist_mutex);
+    db_close_readonly_connection(reader);
+    return state;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn db_auth_password_is_common(
+    mut password: *const ::core::ffi::c_char,
+) -> bool {
+    static mut common: [*const ::core::ffi::c_char; 40] = [
+        b"password\0".as_ptr() as *const ::core::ffi::c_char,
+        b"password1\0".as_ptr() as *const ::core::ffi::c_char,
+        b"password12\0".as_ptr() as *const ::core::ffi::c_char,
+        b"password123\0".as_ptr() as *const ::core::ffi::c_char,
+        b"password1234\0".as_ptr() as *const ::core::ffi::c_char,
+        b"passw0rd\0".as_ptr() as *const ::core::ffi::c_char,
+        b"p@ssw0rd\0".as_ptr() as *const ::core::ffi::c_char,
+        b"p@ssword\0".as_ptr() as *const ::core::ffi::c_char,
+        b"12345678\0".as_ptr() as *const ::core::ffi::c_char,
+        b"123456789\0".as_ptr() as *const ::core::ffi::c_char,
+        b"1234567890\0".as_ptr() as *const ::core::ffi::c_char,
+        b"87654321\0".as_ptr() as *const ::core::ffi::c_char,
+        b"123123123\0".as_ptr() as *const ::core::ffi::c_char,
+        b"abc12345\0".as_ptr() as *const ::core::ffi::c_char,
+        b"abcd1234\0".as_ptr() as *const ::core::ffi::c_char,
+        b"qwerty12\0".as_ptr() as *const ::core::ffi::c_char,
+        b"qwerty123\0".as_ptr() as *const ::core::ffi::c_char,
+        b"qwertyuiop\0".as_ptr() as *const ::core::ffi::c_char,
+        b"1q2w3e4r\0".as_ptr() as *const ::core::ffi::c_char,
+        b"1qaz2wsx\0".as_ptr() as *const ::core::ffi::c_char,
+        b"iloveyou\0".as_ptr() as *const ::core::ffi::c_char,
+        b"letmein1\0".as_ptr() as *const ::core::ffi::c_char,
+        b"letmein123\0".as_ptr() as *const ::core::ffi::c_char,
+        b"welcome1\0".as_ptr() as *const ::core::ffi::c_char,
+        b"welcome123\0".as_ptr() as *const ::core::ffi::c_char,
+        b"changeme\0".as_ptr() as *const ::core::ffi::c_char,
+        b"changeme1\0".as_ptr() as *const ::core::ffi::c_char,
+        b"changeme123\0".as_ptr() as *const ::core::ffi::c_char,
+        b"default1\0".as_ptr() as *const ::core::ffi::c_char,
+        b"security\0".as_ptr() as *const ::core::ffi::c_char,
+        b"admin123\0".as_ptr() as *const ::core::ffi::c_char,
+        b"admin1234\0".as_ptr() as *const ::core::ffi::c_char,
+        b"admin12345\0".as_ptr() as *const ::core::ffi::c_char,
+        b"adminadmin\0".as_ptr() as *const ::core::ffi::c_char,
+        b"administrator\0".as_ptr() as *const ::core::ffi::c_char,
+        b"lightnvr\0".as_ptr() as *const ::core::ffi::c_char,
+        b"lightnvr1\0".as_ptr() as *const ::core::ffi::c_char,
+        b"lightnvr123\0".as_ptr() as *const ::core::ffi::c_char,
+        b"camera123\0".as_ptr() as *const ::core::ffi::c_char,
+        b"surveillance\0".as_ptr() as *const ::core::ffi::c_char,
+    ];
+    if password.is_null()
+        || *password.offset(0isize) as ::core::ffi::c_int == '\0' as ::core::ffi::c_int
+    {
+        return r#true != 0;
+    }
+    let c2rust_lvalue: [::core::ffi::c_char; 2] =
+        [*password.offset(0isize), '\0' as ::core::ffi::c_char];
+    if strspn(
+        password,
+        &raw const c2rust_lvalue as *const ::core::ffi::c_char,
+    ) as size_t
+        == strlen(password)
+    {
+        return r#true != 0;
+    }
+    let mut i: size_t = 0 as size_t;
+    while i < ::core::mem::size_of::<[*const ::core::ffi::c_char; 40]>()
+        .wrapping_div(::core::mem::size_of::<*const ::core::ffi::c_char>())
+    {
+        if strcasecmp(password, common[i]) == 0 as ::core::ffi::c_int {
+            return r#true != 0;
+        }
+        i = i.wrapping_add(1);
+    }
+    return r#false != 0;
+}
+unsafe extern "C" fn administrator_exists(mut db: *mut sqlite3) -> ::core::ffi::c_int {
+    let mut stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
+    if db.is_null()
+        || sqlite3_prepare_v2(
+            db,
+            b"SELECT EXISTS(SELECT 1 FROM users WHERE (role = ? AND is_active = 1) OR username = 'admin');\0"
+                .as_ptr() as *const ::core::ffi::c_char,
+            -1 as ::core::ffi::c_int,
+            &raw mut stmt,
+            ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
+        ) != SQLITE_OK
+    {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_ERROR,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Failed to prepare administrator check\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        return -1 as ::core::ffi::c_int;
+    }
+    sqlite3_bind_int(
+        stmt,
+        1 as ::core::ffi::c_int,
+        user_role_t::USER_ROLE_ADMIN.0 as ::core::ffi::c_int,
+    );
+    let mut result: ::core::ffi::c_int = if sqlite3_step(stmt) == SQLITE_ROW {
+        sqlite3_column_int(stmt, 0 as ::core::ffi::c_int)
+    } else {
+        -1 as ::core::ffi::c_int
+    };
+    sqlite3_finalize(stmt);
+    return result;
+}
+unsafe extern "C" fn issue_setup_token(mut recovery: bool) -> ::core::ffi::c_int {
+    if db_is_setup_complete() as ::core::ffi::c_int != recovery as ::core::ffi::c_int
+        && db_set_system_setting(
+            b"setup_complete\0".as_ptr() as *const ::core::ffi::c_char,
+            if recovery as ::core::ffi::c_int != 0 {
+                b"1\0".as_ptr() as *const ::core::ffi::c_char
+            } else {
+                b"0\0".as_ptr() as *const ::core::ffi::c_char
+            },
+        ) != 0 as ::core::ffi::c_int
+    {
+        return -1 as ::core::ffi::c_int;
+    }
+    if setup_token_active() {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_INFO,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Setup is pending; a setup token was already issued this process lifetime\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+        return 0 as ::core::ffi::c_int;
+    }
+    let mut token: [::core::ffi::c_char; 65] = [0; 65];
+    if setup_token_generate(&raw mut token as *mut ::core::ffi::c_char) != 0 as ::core::ffi::c_int {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_ERROR,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"FATAL: could not generate the one-time setup token; refusing to create a default administrator credential\0"
+                .as_ptr() as *const ::core::ffi::c_char,
+        );
+        return -1 as ::core::ffi::c_int;
+    }
+    log_always(
+        b"********************************************************\0".as_ptr()
+            as *const ::core::ffi::c_char,
+    );
+    log_always(if recovery as ::core::ffi::c_int != 0 {
+        b"***  No administrator account - recovery available      ***\0".as_ptr()
+            as *const ::core::ffi::c_char
+    } else {
+        b"***  Fresh install detected - setup required            ***\0".as_ptr()
+            as *const ::core::ffi::c_char
+    });
+    log_always(
+        b"***  One-time setup token (valid until restart):       ***\0".as_ptr()
+            as *const ::core::ffi::c_char,
+    );
+    log_always(
+        b"***    %s\0".as_ptr() as *const ::core::ffi::c_char,
+        &raw mut token as *mut ::core::ffi::c_char,
+    );
+    log_always(if recovery as ::core::ffi::c_int != 0 {
+        b"***  Use it at /login.html to create an administrator   ***\0".as_ptr()
+            as *const ::core::ffi::c_char
+    } else {
+        b"***  Complete setup at / with this token                ***\0".as_ptr()
+            as *const ::core::ffi::c_char
+    });
+    log_always(
+        b"********************************************************\0".as_ptr()
+            as *const ::core::ffi::c_char,
+    );
+    mbedtls_platform_zeroize(
+        &raw mut token as *mut ::core::ffi::c_char as *mut ::core::ffi::c_void,
+        ::core::mem::size_of::<[::core::ffi::c_char; 65]>(),
+    );
+    return 0 as ::core::ffi::c_int;
+}
 unsafe extern "C" fn bootstrap_admin_locked() -> ::core::ffi::c_int {
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,
@@ -1584,103 +1853,49 @@ unsafe extern "C" fn bootstrap_admin_locked() -> ::core::ffi::c_int {
         _log_stream_name,
         b"Initializing authentication system\0".as_ptr() as *const ::core::ffi::c_char,
     );
-    let mut used_config_password: bool =
-        g_config.web_password[0usize] as ::core::ffi::c_int != '\0' as ::core::ffi::c_int;
     let mut users_exist: ::core::ffi::c_int = db_auth_users_exist();
-    if users_exist < 0 as ::core::ffi::c_int {
+    let mut admin_exists: ::core::ffi::c_int = administrator_exists(get_db_handle());
+    if users_exist < 0 as ::core::ffi::c_int || admin_exists < 0 as ::core::ffi::c_int {
         _log_message_ctx(
             log_level_t::LOG_LEVEL_ERROR,
             LOG_COMPONENT,
             _log_stream_name,
-            b"Failed to check whether any users exist during bootstrap\0".as_ptr()
+            b"Failed to check existing accounts during bootstrap\0".as_ptr()
                 as *const ::core::ffi::c_char,
         );
         return -1 as ::core::ffi::c_int;
     }
-    if users_exist != 0 {
+    if admin_exists != 0 {
         setup_token_clear();
         return 0 as ::core::ffi::c_int;
     }
-    if !used_config_password {
-        if db_is_setup_complete() as ::core::ffi::c_int != 0
-            && db_set_system_setting(
-                b"setup_complete\0".as_ptr() as *const ::core::ffi::c_char,
-                b"0\0".as_ptr() as *const ::core::ffi::c_char,
-            ) != 0 as ::core::ffi::c_int
-        {
-            return -1 as ::core::ffi::c_int;
-        }
-        let mut token: [::core::ffi::c_char; 65] = [0; 65];
-        if setup_token_active() {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_INFO,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"Fresh install pending setup; setup token already issued this process lifetime\0"
-                    .as_ptr() as *const ::core::ffi::c_char,
-            );
-            return 0 as ::core::ffi::c_int;
-        }
-        if setup_token_generate(&raw mut token as *mut ::core::ffi::c_char)
-            != 0 as ::core::ffi::c_int
-        {
-            _log_message_ctx(
-                log_level_t::LOG_LEVEL_ERROR,
-                LOG_COMPONENT,
-                _log_stream_name,
-                b"FATAL: could not generate the one-time setup token; refusing to create a default administrator credential\0"
-                    .as_ptr() as *const ::core::ffi::c_char,
-            );
-            return -1 as ::core::ffi::c_int;
-        }
+    let mut use_config_password: bool =
+        g_config.web_password[0usize] as ::core::ffi::c_int != '\0' as ::core::ffi::c_int;
+    if strcmp(
+        &raw mut g_config.web_password as *mut ::core::ffi::c_char,
+        b"admin\0".as_ptr() as *const ::core::ffi::c_char,
+    ) == 0 as ::core::ffi::c_int
+    {
         _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
+            log_level_t::LOG_LEVEL_WARN,
             LOG_COMPONENT,
             _log_stream_name,
-            b"********************************************************\0".as_ptr()
-                as *const ::core::ffi::c_char,
+            b"Ignoring the legacy default [web] password; remove it from the configuration\0"
+                .as_ptr() as *const ::core::ffi::c_char,
         );
+        use_config_password = r#false != 0;
+    }
+    if !use_config_password {
+        return issue_setup_token(users_exist == 1 as ::core::ffi::c_int);
+    }
+    if db_auth_password_is_common(&raw mut g_config.web_password as *mut ::core::ffi::c_char) {
         _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
+            log_level_t::LOG_LEVEL_WARN,
             LOG_COMPONENT,
             _log_stream_name,
-            b"***  Fresh install detected - setup required            ***\0".as_ptr()
-                as *const ::core::ffi::c_char,
+            b"The configured [web] password is easily guessed; change it after signing in\0"
+                .as_ptr() as *const ::core::ffi::c_char,
         );
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"***  One-time setup token (valid until restart):       ***\0".as_ptr()
-                as *const ::core::ffi::c_char,
-        );
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"***    %s\0".as_ptr() as *const ::core::ffi::c_char,
-            &raw mut token as *mut ::core::ffi::c_char,
-        );
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"***  Complete setup at / with this token                ***\0".as_ptr()
-                as *const ::core::ffi::c_char,
-        );
-        _log_message_ctx(
-            log_level_t::LOG_LEVEL_INFO,
-            LOG_COMPONENT,
-            _log_stream_name,
-            b"********************************************************\0".as_ptr()
-                as *const ::core::ffi::c_char,
-        );
-        memset(
-            &raw mut token as *mut ::core::ffi::c_char as *mut ::core::ffi::c_void,
-            0 as ::core::ffi::c_int,
-            ::core::mem::size_of::<[::core::ffi::c_char; 65]>(),
-        );
-        return 0 as ::core::ffi::c_int;
     }
     let mut db: *mut sqlite3 = get_db_handle();
     if db.is_null()
@@ -1784,7 +1999,18 @@ pub unsafe extern "C" fn db_auth_complete_setup(
         ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
     ) == SQLITE_OK
     {
-        if db_auth_users_exist() == 0 as ::core::ffi::c_int
+        let mut admin_exists: ::core::ffi::c_int = administrator_exists(db);
+        if admin_exists == 1 as ::core::ffi::c_int {
+            sqlite3_exec(
+                db,
+                b"ROLLBACK\0".as_ptr() as *const ::core::ffi::c_char,
+                None,
+                NULL,
+                ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
+            );
+            setup_token_clear();
+            result = 1 as ::core::ffi::c_int;
+        } else if admin_exists == 0 as ::core::ffi::c_int
             && db_auth_create_user(
                 b"admin\0".as_ptr() as *const ::core::ffi::c_char,
                 password,
@@ -1814,6 +2040,19 @@ pub unsafe extern "C" fn db_auth_complete_setup(
             );
         }
     }
+    refresh_users_exist();
+    if result == 0 as ::core::ffi::c_int
+        && db_authorization_migrate_legacy_users(::core::ptr::null_mut::<::core::ffi::c_int>())
+            != 0 as ::core::ffi::c_int
+    {
+        _log_message_ctx(
+            log_level_t::LOG_LEVEL_ERROR,
+            LOG_COMPONENT,
+            _log_stream_name,
+            b"Could not provision the administrator's policy grant; restart to retry\0".as_ptr()
+                as *const ::core::ffi::c_char,
+        );
+    }
     pthread_mutex_unlock(mutex);
     return result;
 }
@@ -1825,6 +2064,9 @@ pub unsafe extern "C" fn db_auth_init() -> ::core::ffi::c_int {
     }
     pthread_mutex_lock(mutex);
     let mut result: ::core::ffi::c_int = bootstrap_admin_locked();
+    if result == 0 as ::core::ffi::c_int {
+        refresh_users_exist();
+    }
     pthread_mutex_unlock(mutex);
     return if result == 0 as ::core::ffi::c_int {
         db_authorization_migrate_legacy_users(::core::ptr::null_mut::<::core::ffi::c_int>())
@@ -2138,6 +2380,12 @@ pub unsafe extern "C" fn db_auth_create_user(
         *user_id = id;
     }
     sqlite3_finalize(stmt);
+    if ::core::intrinsics::atomic_load::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
+        &raw mut g_users_exist,
+    ) != 1 as ::core::ffi::c_int
+    {
+        users_changed(db);
+    }
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,
         LOG_COMPONENT,
@@ -4006,6 +4254,7 @@ pub unsafe extern "C" fn db_auth_delete_user(mut user_id: int64_t) -> ::core::ff
         return -1 as ::core::ffi::c_int;
     }
     sqlite3_finalize(stmt);
+    users_changed(db);
     _log_message_ctx(
         log_level_t::LOG_LEVEL_INFO,
         LOG_COMPONENT,
@@ -5020,7 +5269,7 @@ pub unsafe extern "C" fn db_auth_create_mfa_challenge_verified(
         return -1 as ::core::ffi::c_int;
     }
     let mut stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-    let mut result: ::core::ffi::c_int = C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+    let mut result: ::core::ffi::c_int = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     '_done: {
         if sqlite3_exec(
             db,
@@ -5035,10 +5284,10 @@ pub unsafe extern "C" fn db_auth_create_mfa_challenge_verified(
                 && !password.is_null()
                 && db_auth_verify_password(user_id, password) != 0 as ::core::ffi::c_int
             {
-                result = C2Rust_Unnamed::DB_AUTH_IDENTITY_INVALID.0;
+                result = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_INVALID.0;
             }
             if result == 0 as ::core::ffi::c_int {
-                result = C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+                result = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
                 sql = b"INSERT INTO sessions (user_id, token, created_at, last_activity_at, idle_expires_at, expires_at, ip_address, user_agent, mfa_pending, mfa_attempts) SELECT id, ?1, ?2, ?2, ?2 + 300, ?2 + 300, ?3, ?4, 1, 0 FROM users WHERE id = ?5 AND is_active = 1 AND totp_enabled = 1;\0"
                     .as_ptr() as *const ::core::ffi::c_char;
                 if sqlite3_prepare_v2(
@@ -5103,7 +5352,7 @@ pub unsafe extern "C" fn db_auth_create_mfa_challenge_verified(
                 {
                     break '_done;
                 } else if result == 0 as ::core::ffi::c_int {
-                    result = C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+                    result = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
                 }
             }
             sqlite3_exec(
@@ -6714,10 +6963,10 @@ pub unsafe extern "C" fn db_auth_set_totp_secret(
     }
     let mut db: *mut sqlite3 = lock_auth_database();
     if db.is_null() {
-        return C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+        return C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     }
     let mut stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-    let mut result: ::core::ffi::c_int = C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+    let mut result: ::core::ffi::c_int = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     if sqlite3_prepare_v2(
         db,
         b"UPDATE users SET totp_secret=?1,updated_at=?2,totp_setup_expires_at=?2+600,totp_last_used_step=-1 WHERE id=?3 AND totp_enabled=0;\0"
@@ -6744,7 +6993,7 @@ pub unsafe extern "C" fn db_auth_set_totp_secret(
             result = if sqlite3_changes(db) == 1 as ::core::ffi::c_int {
                 0 as ::core::ffi::c_int
             } else {
-                C2Rust_Unnamed::DB_AUTH_IDENTITY_CONFLICT.0
+                C2Rust_Unnamed_0::DB_AUTH_IDENTITY_CONFLICT.0
             };
         }
     }
@@ -9064,7 +9313,7 @@ unsafe extern "C" fn finish_identity_transaction(
     mut db: *mut sqlite3,
     mut result: ::core::ffi::c_int,
 ) -> ::core::ffi::c_int {
-    if result != C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0
+    if result != C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0
         && sqlite3_exec(
             db,
             b"COMMIT\0".as_ptr() as *const ::core::ffi::c_char,
@@ -9073,9 +9322,9 @@ unsafe extern "C" fn finish_identity_transaction(
             ::core::ptr::null_mut::<*mut ::core::ffi::c_char>(),
         ) != SQLITE_OK
     {
-        result = C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+        result = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     }
-    if result == C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0 {
+    if result == C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0 {
         sqlite3_exec(
             db,
             b"ROLLBACK\0".as_ptr() as *const ::core::ffi::c_char,
@@ -9092,7 +9341,7 @@ unsafe extern "C" fn identity_source_allowed_locked(
     mut ip: *const ::core::ffi::c_char,
 ) -> ::core::ffi::c_int {
     let mut stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-    let mut result: ::core::ffi::c_int = C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+    let mut result: ::core::ffi::c_int = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     if sqlite3_prepare_v2(
         db,
         b"SELECT is_active,allowed_login_cidrs FROM users WHERE id=?\0".as_ptr()
@@ -9132,7 +9381,7 @@ unsafe extern "C" fn identity_source_allowed_locked(
         if !cidrs.is_null()
             && strlen(cidrs) >= ::core::mem::size_of::<[::core::ffi::c_char; 1024]>()
         {
-            result = C2Rust_Unnamed::DB_AUTH_IDENTITY_INVALID.0;
+            result = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_INVALID.0;
         } else {
             if !cidrs.is_null() {
                 safe_strcpy(
@@ -9148,11 +9397,11 @@ unsafe extern "C" fn identity_source_allowed_locked(
             {
                 0 as ::core::ffi::c_int
             } else {
-                C2Rust_Unnamed::DB_AUTH_IDENTITY_INVALID.0
+                C2Rust_Unnamed_0::DB_AUTH_IDENTITY_INVALID.0
             };
         }
     } else if step == SQLITE_DONE {
-        result = C2Rust_Unnamed::DB_AUTH_IDENTITY_INVALID.0;
+        result = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_INVALID.0;
     }
     sqlite3_finalize(stmt);
     return result;
@@ -9165,7 +9414,7 @@ unsafe extern "C" fn insert_identity_session_locked(
     mut token: *mut ::core::ffi::c_char,
 ) -> ::core::ffi::c_int {
     if generate_random_string(token, 32 as size_t) != 0 as ::core::ffi::c_int {
-        return C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+        return C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     }
     let mut stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     if sqlite3_prepare_v2(
@@ -9177,7 +9426,7 @@ unsafe extern "C" fn insert_identity_session_locked(
         ::core::ptr::null_mut::<*const ::core::ffi::c_char>(),
     ) != SQLITE_OK
     {
-        return C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+        return C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     }
     let mut now: int64_t = time(::core::ptr::null_mut::<time_t>()) as int64_t;
     let mut expires: int64_t = now + default_session_absolute_expiry_seconds() as int64_t;
@@ -9224,7 +9473,7 @@ unsafe extern "C" fn insert_identity_session_locked(
     return if rc == SQLITE_DONE {
         0 as ::core::ffi::c_int
     } else {
-        C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0
+        C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0
     };
 }
 unsafe extern "C" fn check_account_totp_locked(
@@ -9234,7 +9483,7 @@ unsafe extern "C" fn check_account_totp_locked(
     mut enrollment: bool,
 ) -> ::core::ffi::c_int {
     let mut stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-    let mut result: ::core::ffi::c_int = C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+    let mut result: ::core::ffi::c_int = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     let mut sql: *const ::core::ffi::c_char = b"SELECT totp_secret,totp_enabled,totp_last_used_step,totp_failed_attempts,totp_window_started_at,totp_setup_expires_at,is_active FROM users WHERE id=?\0"
         .as_ptr() as *const ::core::ffi::c_char;
     if sqlite3_prepare_v2(
@@ -9252,7 +9501,7 @@ unsafe extern "C" fn check_account_totp_locked(
     if step != SQLITE_ROW {
         sqlite3_finalize(stmt);
         return if step == SQLITE_DONE {
-            C2Rust_Unnamed::DB_AUTH_IDENTITY_INVALID.0
+            C2Rust_Unnamed_0::DB_AUTH_IDENTITY_INVALID.0
         } else {
             result
         };
@@ -9358,7 +9607,7 @@ unsafe extern "C" fn check_account_totp_locked(
             !enabled as ::core::ffi::c_int
         } != 0
     {
-        return C2Rust_Unnamed::DB_AUTH_IDENTITY_CONFLICT.0;
+        return C2Rust_Unnamed_0::DB_AUTH_IDENTITY_CONFLICT.0;
     }
     let mut window: ::core::ffi::c_int =
         if g_config.login_rate_limit_window_seconds >= 10 as ::core::ffi::c_int {
@@ -9378,7 +9627,7 @@ unsafe extern "C" fn check_account_totp_locked(
     }
     if g_config.login_rate_limit_enabled as ::core::ffi::c_int != 0 && attempts >= limit as int64_t
     {
-        return C2Rust_Unnamed::DB_AUTH_IDENTITY_LIMITED.0;
+        return C2Rust_Unnamed_0::DB_AUTH_IDENTITY_LIMITED.0;
     }
     let mut matched: int64_t = -1 as int64_t;
     let mut accepted: bool = totp_match_step(
@@ -9430,7 +9679,7 @@ unsafe extern "C" fn check_account_totp_locked(
         result = if accepted as ::core::ffi::c_int != 0 {
             0 as ::core::ffi::c_int
         } else {
-            C2Rust_Unnamed::DB_AUTH_IDENTITY_INVALID.0
+            C2Rust_Unnamed_0::DB_AUTH_IDENTITY_INVALID.0
         };
     }
     sqlite3_finalize(stmt);
@@ -9444,9 +9693,9 @@ pub unsafe extern "C" fn db_auth_verify_totp_enrollment(
 ) -> ::core::ffi::c_int {
     let mut db: *mut sqlite3 = lock_auth_database();
     if db.is_null() {
-        return C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+        return C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     }
-    let mut result: ::core::ffi::c_int = C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+    let mut result: ::core::ffi::c_int = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     if sqlite3_exec(
         db,
         b"BEGIN IMMEDIATE\0".as_ptr() as *const ::core::ffi::c_char,
@@ -9459,7 +9708,7 @@ pub unsafe extern "C" fn db_auth_verify_totp_enrollment(
         if result == 0 as ::core::ffi::c_int
             && revoke_credentials_locked(db, user_id, keep_session) != 0 as ::core::ffi::c_int
         {
-            result = C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+            result = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
         }
         result = finish_identity_transaction(db, result);
     }
@@ -9473,10 +9722,10 @@ pub unsafe extern "C" fn db_auth_disable_totp(
 ) -> ::core::ffi::c_int {
     let mut db: *mut sqlite3 = lock_auth_database();
     if db.is_null() {
-        return C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+        return C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     }
     let mut stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-    let mut result: ::core::ffi::c_int = C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+    let mut result: ::core::ffi::c_int = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     if sqlite3_exec(
         db,
         b"BEGIN IMMEDIATE\0".as_ptr() as *const ::core::ffi::c_char,
@@ -9534,14 +9783,14 @@ pub unsafe extern "C" fn db_auth_complete_totp_login(
         || trusted.is_null()
         || challenge.is_null() as ::core::ffi::c_int == password.is_null() as ::core::ffi::c_int
     {
-        return C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+        return C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     }
     let mut db: *mut sqlite3 = lock_auth_database();
     if db.is_null() {
-        return C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+        return C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     }
     let mut stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
-    let mut result: ::core::ffi::c_int = C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+    let mut result: ::core::ffi::c_int = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     if sqlite3_exec(
         db,
         b"BEGIN IMMEDIATE\0".as_ptr() as *const ::core::ffi::c_char,
@@ -9606,9 +9855,9 @@ pub unsafe extern "C" fn db_auth_complete_totp_login(
                         result = if step == SQLITE_ROW {
                             0 as ::core::ffi::c_int
                         } else if step == SQLITE_DONE {
-                            C2Rust_Unnamed::DB_AUTH_IDENTITY_INVALID.0
+                            C2Rust_Unnamed_0::DB_AUTH_IDENTITY_INVALID.0
                         } else {
-                            C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0
+                            C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0
                         };
                         sqlite3_finalize(stmt);
                         stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
@@ -9617,7 +9866,7 @@ pub unsafe extern "C" fn db_auth_complete_totp_login(
                         }
                     }
                 } else if db_auth_verify_password(user_id, password) != 0 as ::core::ffi::c_int {
-                    result = C2Rust_Unnamed::DB_AUTH_IDENTITY_INVALID.0;
+                    result = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_INVALID.0;
                     break '_finish;
                 }
                 result = check_account_totp_locked(db, user_id, code, r#false != 0);
@@ -9701,13 +9950,13 @@ pub unsafe extern "C" fn db_auth_create_password_session(
         *session.offset(0isize) = '\0' as ::core::ffi::c_char;
     }
     if session.is_null() || password.is_null() {
-        return C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+        return C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     }
     let mut db: *mut sqlite3 = lock_auth_database();
     if db.is_null() {
-        return C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+        return C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     }
-    let mut result: ::core::ffi::c_int = C2Rust_Unnamed::DB_AUTH_IDENTITY_ERROR.0;
+    let mut result: ::core::ffi::c_int = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_ERROR.0;
     let mut stmt: *mut sqlite3_stmt = ::core::ptr::null_mut::<sqlite3_stmt>();
     if sqlite3_exec(
         db,
@@ -9720,7 +9969,7 @@ pub unsafe extern "C" fn db_auth_create_password_session(
         result = identity_source_allowed_locked(db, user_id, ip);
         if result == 0 as ::core::ffi::c_int {
             if db_auth_verify_password(user_id, password) != 0 as ::core::ffi::c_int {
-                result = C2Rust_Unnamed::DB_AUTH_IDENTITY_INVALID.0;
+                result = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_INVALID.0;
             } else if sqlite3_prepare_v2(
                 db,
                 b"SELECT totp_enabled FROM users WHERE id=?\0".as_ptr()
@@ -9746,7 +9995,7 @@ pub unsafe extern "C" fn db_auth_create_password_session(
                             || db_auth_validate_trusted_device(user_id, trusted_token)
                                 != 0 as ::core::ffi::c_int)
                     {
-                        result = C2Rust_Unnamed::DB_AUTH_IDENTITY_INVALID.0;
+                        result = C2Rust_Unnamed_0::DB_AUTH_IDENTITY_INVALID.0;
                     } else {
                         result = insert_identity_session_locked(db, user_id, ip, agent, session);
                     }
@@ -9767,3 +10016,4 @@ pub unsafe extern "C" fn db_auth_create_password_session(
 pub const NULL: *mut ::core::ffi::c_void = ::core::ptr::null_mut::<::core::ffi::c_void>();
 pub const r#true: ::core::ffi::c_int = 1 as ::core::ffi::c_int;
 pub const r#false: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
+pub const __ATOMIC_SEQ_CST: ::core::ffi::c_int = 5 as ::core::ffi::c_int;
