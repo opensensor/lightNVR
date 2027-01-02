@@ -26,6 +26,34 @@ test('occupied port fails without disturbing its owner', async () => {
   finally { await owner.release(); }
 });
 
+test('a lost automatic port reservation retries with a fresh fixture', {timeout: 60000}, async () => {
+  const directory = await mkdtemp(path.join(tmpdir(), 'lightnvr-port-race-'));
+  const binary = path.join(directory, 'launch');
+  const server = path.resolve(process.env.LIGHTNVR_CONTRACT_BIN || 'build/eng-api-T2/bin/lightnvr');
+  let fixture;
+  try {
+    // Hold the released port during the first real server startup only.
+    await writeFile(binary, `#!/bin/sh
+if mkdir "$0.once" 2>/dev/null; then
+  exec node -e '
+    const config = require("node:fs").readFileSync(process.argv[3], "utf8");
+    const port = Number(config.match(/^port = ([0-9]+)$/m)[1]);
+    require("node:net").createServer().listen(port, "127.0.0.1", () => {
+      const result = require("node:child_process").spawnSync(process.argv[1], process.argv.slice(2), {stdio: "inherit"});
+      process.exit(result.status ?? 2);
+    });
+  ' "${server}" "$@"
+fi
+exec "${server}" "$@"
+`, {mode: 0o700});
+    fixture = await startFixture({binary, seed: false});
+    assert.equal((await fixture.json('/api/streams')).length, 0);
+  } finally {
+    await rm(directory, {recursive: true, force: true});
+    await fixture?.stop();
+  }
+});
+
 test('two real servers own independent ports, files and lifetimes', {timeout: 90000}, async () => {
   const fixtures = [];
   let failed = true;

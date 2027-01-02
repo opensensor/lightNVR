@@ -19,6 +19,10 @@ export async function reservePort(port = 0) {
 }
 
 export async function startFixture(options = {}) {
+  return startAttempt(options, options.port ? 0 : 2);
+}
+
+async function startAttempt(options, retriesLeft) {
   const maxStreams = options.maxStreams ?? 8;
   if (!Number.isInteger(maxStreams) || maxStreams < 1 || maxStreams > 1024) {
     throw new Error('Fixture maxStreams must be an integer from 1 to 1024');
@@ -102,7 +106,18 @@ export async function startFixture(options = {}) {
     output = await open(fixture.logPath, 'w', 0o600);
     env = Object.fromEntries(Object.entries(process.env).filter(([key]) => !key.startsWith('LIGHTNVR_')));
     if(options.lprMasterKeyHex) env.LIGHTNVR_LPR_MASTER_KEY_HEX=options.lprMasterKeyHex;
-    await launch();
+    try {
+      await launch();
+    } catch (error) {
+      // Another worker can claim the port between release and libuv's listen.
+      // Restart only initial, auto-port launches, with a clean database and logs.
+      if (!retriesLeft || child?.exitCode !== 1) throw error;
+      const log = await readFile(fixture.logPath, 'utf8').catch(() => '');
+      if (!/libuv_server_start: (Bind|Listen) failed: address already in use/.test(log) ||
+          !log.includes(`Failed to start libuv web server on 127.0.0.1:${fixture.port}`)) throw error;
+      await fixture.stop({expectedExitCode: 1});
+      return startAttempt(options, retriesLeft - 1);
+    }
     await fixture.json('/api/auth/users/1/password', {method: 'PUT', principal: 'anonymous', headers: {Authorization: basic({username: 'admin', password: 'lightnvr-test-only'})}, body: {old_password: 'lightnvr-test-only', new_password: credentials.admin.password}});
     if (options.seed !== false) await seedFixture(fixture);
     return fixture;
