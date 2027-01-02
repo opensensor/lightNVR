@@ -1,4 +1,4 @@
-import {getSystemSettings,getSystemInformation,updateSystemSettings,updateSetupStatus} from '../../api/system.ts';
+import {getSystemSettings,getSystemInformation,getSetupStatus,updateSystemSettings,updateSetupStatus} from '../../api/system.ts';
 /**
  * SetupWizard.tsx
  * First-run setup wizard shown as a full-screen modal overlay.
@@ -15,6 +15,7 @@ import type { ComponentChildren, VNode } from 'preact';
 import { useState, useEffect, useCallback, useId, useRef } from 'preact/hooks';
 import { showStatusMessage } from './ToastContainer.tsx';
 import { useI18n } from '../../i18n.ts';
+import { SetupTokenForm } from './SetupTokenForm.tsx';
 
 interface WizardForm {
   storagePath: string;
@@ -244,6 +245,11 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
   const [restartRequired, setRestartRequired] = useState(false);
   const [cpuCores, setCpuCores] = useState(0);
   const [maxStreamsCeiling, setMaxStreamsCeiling] = useState(1024);
+  // 'loading' until the first-run status is known; 'token' on fresh installs that
+  // require the one-time setup token; 'ready' for the regular wizard.
+  const [statusAttempt, setStatusAttempt] = useState(0);
+  const [setupGate, setSetupGate] = useState<'loading' | 'token' | 'ready' | 'error'>('loading');
+  const setupCompletedViaTokenRef = useRef(false);
   const dirtyFieldsRef = useRef<Record<keyof WizardForm, boolean>>({
     storagePath: false,
     maxStorageSize: false,
@@ -270,6 +276,20 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
   formRef.current = form;
 
   useEffect(() => {
+    let cancelled = false;
+    getSetupStatus()
+      .then((status) => {
+        if (cancelled) return;
+        setSetupGate(!status.complete && status.setup_token_required ? 'token' : 'ready');
+      })
+      .catch(() => {
+        if (!cancelled) setSetupGate('error');
+      });
+    return () => { cancelled = true; };
+  }, [statusAttempt]);
+
+  useEffect(() => {
+    if (setupGate !== 'ready') return;
     getSystemSettings()
       .then((data) => {
         if (!data) {
@@ -307,7 +327,7 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
         if (cores > 0) setCpuCores(cores);
       })
       .catch(() => {});
-  }, []);
+  }, [setupGate]);
 
   const handleChange = useCallback((key: keyof WizardForm, value: string) => {
     dirtyFieldsRef.current[key] = true;
@@ -417,7 +437,9 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
     if (savingRef.current || completingRef.current) return;
     completingRef.current = true;
     try {
-      await updateSetupStatus({complete:true});
+      if (!setupCompletedViaTokenRef.current) {
+        await updateSetupStatus({complete:true});
+      }
       onClose();
     } catch (err) {
       showStatusMessage(t('setupWizard.saveFailed', {error:(err as Error).message}), 'error');
@@ -436,14 +458,17 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
   savingRef.current = saving;
   handleCompleteRef.current = handleComplete;
   const dialogTitleId = useId();
+  const setupGateRef = useRef(setupGate);
+  setupGateRef.current = setupGate;
 
   useEffect(() => {
     previousFocusRef.current = document.activeElement as HTMLElement | null;
-    dialogRef.current?.focus();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
         e.preventDefault();
+        // In the first-run token step, Escape must not silently attempt completion.
+        if (setupGateRef.current !== 'ready') return;
         if (savingRef.current || completingRef.current) return;
         void handleCompleteRef.current();
         return;
@@ -464,7 +489,7 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
       const active = document.activeElement as HTMLElement | null;
 
       if (e.shiftKey) {
-        if (active === first || active === dialogRef.current || active === stepHeadingRef.current) {
+        if (active === first || !active || !Array.from(focusable).includes(active)) {
           e.preventDefault();
           last.focus();
         }
@@ -483,9 +508,38 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
 
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
 
+  // The loading and token dialogs have no step heading; focus the dialog itself
+  // so keyboard users never stay on the page behind the overlay.
   useEffect(() => {
-    stepHeadingRef.current?.focus();
-  }, [step]);
+    (stepHeadingRef.current ?? dialogRef.current)?.focus();
+  }, [step, setupGate]);
+
+  if (setupGate !== 'ready') {
+    return (
+      <div data-testid="setup-wizard" class="app-modal-overlay app-modal-overlay--dialog fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
+        <div
+          ref={dialogRef}
+          tabIndex={-1}
+          role="dialog"
+          aria-modal="true"
+          aria-label={setupGate === 'loading' ? t('common.loading') : t('setupWizard.setupTokenTitle')}
+          class="bg-card text-card-foreground rounded-2xl shadow-2xl w-full max-w-lg p-4 sm:p-8 max-h-[calc(100dvh-2rem)] overflow-y-auto"
+        >
+          {setupGate === 'token'
+            ? <SetupTokenForm onSetupComplete={() => { setupCompletedViaTokenRef.current = true; setSetupGate('ready'); }} />
+            : setupGate === 'error' ? (
+              <div class="text-center">
+                <p role="alert" class="mb-4">{t('setupWizard.statusFailed')}</p>
+                <button type="button" class="btn btn-primary" onClick={() => {
+                  setSetupGate('loading');
+                  setStatusAttempt(value => value + 1);
+                }}>{t('common.retry')}</button>
+              </div>
+            ) : <p class="text-center text-muted-foreground">{t('common.loading')}</p>}
+        </div>
+      </div>
+    );
+  }
 
   const stepTitle =
     step === 0 ? t('setupWizard.welcomeTitle')

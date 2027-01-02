@@ -14,9 +14,10 @@ will need them.
    - [Home Assistant add-on](HOME_ASSISTANT.md) — for Home Assistant OS / Supervised
    - [Windows via Podman + WSL2](WINDOWS_PODMAN.md)
    - [Build from source](BUILD.md) — for embedded targets or development
-2. **Log in and complete the required password change.** The default is `admin` / `admin`;
-   a new installation blocks the rest of the UI until you replace it. The web server
-   listens on all interfaces — see the warning in [CONFIGURATION.md](CONFIGURATION.md#web-server-settings).
+2. **Complete first-run setup.** A fresh install prints a one-time setup token to the
+   log; open the web UI and complete setup with that token to create the administrator
+   account. Existing installs: sign in as usual. See [SETUP.md](SETUP.md). The web
+   server listens on all interfaces — see the warning in [CONFIGURATION.md](CONFIGURATION.md#web-server-settings).
 3. **Add a camera.** Use ONVIF discovery if your cameras support it
    ([ONVIF_DETECTION.md](ONVIF_DETECTION.md)); otherwise add the RTSP URL by hand.
    [CAMERAS.md](CAMERAS.md) covers what LightNVR needs from a camera and how to find its

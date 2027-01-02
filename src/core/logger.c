@@ -12,6 +12,7 @@
 #include <stdlib.h>
 #include <string.h>
 #include <stdarg.h>
+#include <stdbool.h>
 #include <time.h>
 #include <pthread.h>
 #include <unistd.h>
@@ -336,11 +337,12 @@ static void build_ctx_prefix(char *buf, size_t bufsz,
 // Core logging implementation shared by log_message_v and _log_message_ctx.
 // component and stream are already resolved by the caller; NULL or "" means
 // no prefix for that field.
-static void do_log_internal(log_level_t level,
+static void do_log_internal(log_level_t level, bool ignore_level,
                              const char *component, const char *stream,
                              const char *format, va_list args) {
-    // Only log messages at or below the configured log level.
-    if (level > logger.log_level) {
+    // Only log messages at or below the configured log level, unless the caller
+    // is reporting something the operator cannot proceed without.
+    if (!ignore_level && level > logger.log_level) {
         return;
     }
 
@@ -411,7 +413,15 @@ static void do_log_internal(log_level_t level,
 // Log a message at the specified level with va_list.
 // Reads component/stream from the calling thread's TLS context.
 void log_message_v(log_level_t level, const char *format, va_list args) {
-    do_log_internal(level, tls_log_component, tls_log_stream, format, args);
+    do_log_internal(level, false, tls_log_component, tls_log_stream, format, args);
+}
+
+// Log at INFO severity even when the configured level would drop it.
+void log_always(const char *format, ...) {
+    va_list args;
+    va_start(args, format);
+    do_log_internal(LOG_LEVEL_INFO, true, tls_log_component, tls_log_stream, format, args);
+    va_end(args);
 }
 
 // Internal variant called by the log_* macros.
@@ -428,7 +438,7 @@ void _log_message_ctx(log_level_t level, const char *component, const char *stre
                            : (stream    && stream[0])    ? stream    : "";
     va_list args;
     va_start(args, format);
-    do_log_internal(level, eff_comp, eff_stream, format, args);
+    do_log_internal(level, false, eff_comp, eff_stream, format, args);
     va_end(args);
 }
 

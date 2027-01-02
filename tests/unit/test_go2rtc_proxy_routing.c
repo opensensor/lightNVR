@@ -14,6 +14,8 @@
 
 #include "unity.h"
 #include "core/config.h"
+#include "database/db_core.h"
+#include "database/db_auth.h"
 #include "web/api_handlers_go2rtc_proxy.h"
 #include "web/libuv_server.h"
 
@@ -285,11 +287,31 @@ void test_raw_go2rtc_allowed_methods_reach_authorization(void) {
 
 
 int main(void) {
+    /* Provision the fixture as an already-set-up install (one user exists),
+     * so the fresh-install setup gate does not intercept proxy requests.
+     * This suite exercises proxy routing and authorization, not the gate. */
+    const char *fixture_db = "/tmp/lightnvr_unit_proxy_routing.db";
+    unlink(fixture_db);
+    if (init_database(fixture_db) != 0) {
+        fprintf(stderr, "FATAL: init_database failed\n");
+        return 1;
+    }
+    if (db_auth_create_user("proxyfixture", "fixture-password", NULL,
+                            USER_ROLE_ADMIN, true, NULL) != 0) {
+        fprintf(stderr, "FATAL: failed to create fixture user\n");
+        shutdown_database();
+        unlink(fixture_db);
+        return 1;
+    }
+
     UNITY_BEGIN();
     RUN_TEST(test_normal_static_files_still_work_outside_the_go2rtc_namespace);
     RUN_TEST(test_raw_go2rtc_traversal_never_falls_through_to_static_files);
     RUN_TEST(test_raw_static_file_traversal_is_rejected_outside_go2rtc);
     RUN_TEST(test_raw_go2rtc_requests_enforce_methods_before_static_fallback);
     RUN_TEST(test_raw_go2rtc_allowed_methods_reach_authorization);
-    return UNITY_END();
+    int result = UNITY_END();
+    shutdown_database();
+    unlink(fixture_db);
+    return result;
 }

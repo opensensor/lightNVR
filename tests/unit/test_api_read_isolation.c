@@ -17,6 +17,7 @@
 #include "database/db_fleet_query.h"
 #include "database/db_streams.h"
 #include "database/db_system_settings.h"
+#include "database/db_auth.h"
 #include "web/api_handlers_setup.h"
 #include "web/request_response.h"
 #include "core/authorization.h"
@@ -313,6 +314,8 @@ int main(void) {
     load_default_config(&g_config);
     snprintf(database_path, sizeof(database_path), "/tmp/lightnvr_read_isolation_%d.db", (int)getpid());
     if (init_database_ex(database_path, DB_INIT_NO_CHECK | DB_INIT_NO_BACKUP) != 0) return 1;
+    /* These tests model a configured server, so it needs an account. */
+    if (db_auth_create_user("reader", "reader-password", NULL, USER_ROLE_ADMIN, true, NULL) != 0) return 1;
     UNITY_BEGIN();
     RUN_TEST(test_inventory_reads_do_not_wait_for_busy_writer_connection);
     RUN_TEST(test_setup_get_does_not_wait_for_busy_writer_connection);

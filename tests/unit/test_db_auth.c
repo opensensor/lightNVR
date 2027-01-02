@@ -21,6 +21,7 @@
 
 #include "unity.h"
 #include "utils/strings.h"
+#include "utils/setup_token.h"
 #include "database/db_core.h"
 #include "database/db_auth.h"
 #include "core/config.h"
@@ -55,35 +56,27 @@ void setUp(void) {
 }
 void tearDown(void) {}
 
-/* db_auth_init creates default admin */
-void test_auth_init_creates_admin(void) {
-    int rc = db_auth_init();
-    TEST_ASSERT_EQUAL_INT(0, rc);
-
-    user_t user;
-    rc = db_auth_get_user_by_username("admin", &user);
-    TEST_ASSERT_EQUAL_INT(0, rc);
-    TEST_ASSERT_EQUAL_INT(USER_ROLE_ADMIN, user.role);
-}
-
-void test_auth_init_flags_only_fresh_fallback_admin(void) {
+/* Fresh install (no users, no configured password): bootstrap must NOT
+ * create an admin with a usable password. It issues a one-time setup token
+ * instead; setup completion happens via /api/setup/complete. */
+void test_auth_init_fresh_install_creates_no_admin(void) {
     sqlite3 *db = get_db_handle();
     TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(
-        db, "DELETE FROM users WHERE username = 'admin';", NULL, NULL, NULL));
+        db, "DELETE FROM users;", NULL, NULL, NULL));
 
     TEST_ASSERT_EQUAL_INT(0, db_auth_init());
 
     user_t user;
-    TEST_ASSERT_EQUAL_INT(0, db_auth_get_user_by_username("admin", &user));
-    TEST_ASSERT_TRUE(user.must_change_password);
-    TEST_ASSERT_EQUAL_INT(0, db_auth_authenticate("admin", "admin", NULL));
+    TEST_ASSERT_NOT_EQUAL(0, db_auth_get_user_by_username("admin", &user));
+    TEST_ASSERT_NOT_EQUAL(0, db_auth_authenticate("admin", "admin", NULL));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_users_exist());
+    TEST_ASSERT_TRUE(setup_token_active());
 
-    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(
-        db, "UPDATE users SET must_change_password = 0 WHERE username = 'admin';",
-        NULL, NULL, NULL));
+    /* Re-initializing while no users exist keeps the existing token and
+     * still refuses to create an admin. */
     TEST_ASSERT_EQUAL_INT(0, db_auth_init());
-    TEST_ASSERT_EQUAL_INT(0, db_auth_get_user_by_username("admin", &user));
-    TEST_ASSERT_FALSE(user.must_change_password);
+    TEST_ASSERT_NOT_EQUAL(0, db_auth_get_user_by_username("admin", &user));
+    TEST_ASSERT_TRUE(setup_token_active());
 }
 
 void test_auth_init_configured_password_skips_requirement(void) {
@@ -550,6 +543,9 @@ static void *bootstrap_storage_worker(void *unused) {
 }
 
 static void test_admin_bootstrap_serializes_with_storage_transactions(void) {
+    /* Use a configured password so the re-created bootstrap admin can
+     * authenticate (fresh installs no longer create a default credential). */
+    safe_strcpy(g_config.web_password, "bootstrap-secret", sizeof(g_config.web_password), 0);
     atomic_store(&bootstrap_worker_stop, false);
     atomic_store(&bootstrap_worker_runs, 0);
     bootstrap_worker_errors = 0;
@@ -564,7 +560,7 @@ static void test_admin_bootstrap_serializes_with_storage_transactions(void) {
         pthread_mutex_lock(get_db_mutex());
         int deleted = sqlite3_exec(get_db_handle(), "DELETE FROM users WHERE username='admin';", NULL, NULL, NULL);
         pthread_mutex_unlock(get_db_mutex());
-        if (deleted != SQLITE_OK || db_auth_init() != 0 || db_auth_authenticate("admin", "admin", NULL) != 0) {
+        if (deleted != SQLITE_OK || db_auth_init() != 0 || db_auth_authenticate("admin", "bootstrap-secret", NULL) != 0) {
             succeeded = false;
             break;
         }
@@ -573,6 +569,7 @@ static void test_admin_bootstrap_serializes_with_storage_transactions(void) {
     pthread_join(worker, NULL);
     TEST_ASSERT_TRUE(succeeded);
     TEST_ASSERT_EQUAL_INT(0, bootstrap_worker_errors);
+    g_config.web_password[0] = '\0';
     TEST_ASSERT_TRUE(sqlite3_get_autocommit(get_db_handle()));
 }
 
@@ -904,8 +901,7 @@ int main(void) {
     RUN_TEST(test_concurrent_mfa_completion_has_exactly_one_winner);
     RUN_TEST(test_missing_mfa_discriminator_fails_closed);
     RUN_TEST(test_mfa_database_failures_leave_no_partial_credentials_or_transaction);
-    RUN_TEST(test_auth_init_creates_admin);
-    RUN_TEST(test_auth_init_flags_only_fresh_fallback_admin);
+    RUN_TEST(test_auth_init_fresh_install_creates_no_admin);
     RUN_TEST(test_auth_init_configured_password_skips_requirement);
     RUN_TEST(test_create_and_get_user);
     RUN_TEST(test_authenticate_success);

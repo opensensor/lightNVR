@@ -104,7 +104,7 @@ jobs:
           root = /tmp/lightnvr-smoke/www
           auth_enabled = true
           username = admin
-          password = admin
+          password = lightnvr-test-only
 
           [streams]
           max_streams = 4
@@ -135,7 +135,7 @@ jobs:
             echo "lightNVR started successfully under ASan/UBSan"
 
             # Make a few API calls
-            curl -s -u admin:admin http://localhost:18888/api/system || echo "API call failed (may be expected without full web root)"
+            curl -s -u admin:lightnvr-test-only http://localhost:18888/api/system || echo "API call failed (may be expected without full web root)"
 
             # Graceful shutdown
             kill $SERVER_PID

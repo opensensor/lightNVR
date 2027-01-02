@@ -49,6 +49,7 @@ unsafe extern "C" {
         status_code: ::core::ffi::c_int,
         error_message: *const ::core::ffi::c_char,
     ) -> ::core::ffi::c_int;
+    unsafe fn db_auth_users_exist_cached() -> ::core::ffi::c_int;
     unsafe fn db_auth_get_user_by_id(user_id: int64_t, user: *mut user_t) -> ::core::ffi::c_int;
     unsafe fn db_auth_get_user_by_api_key(
         api_key: *const ::core::ffi::c_char,
@@ -2179,6 +2180,101 @@ pub unsafe extern "C" fn httpd_clear_trusted_device_cookie(mut res: *mut http_re
         &raw mut cookie_header as *mut ::core::ffi::c_char,
     );
 }
+unsafe extern "C" fn setup_gate_path_allowed(mut path: *const ::core::ffi::c_char) -> bool {
+    if path.is_null() {
+        return r#false != 0;
+    }
+    if strncmp(
+        path,
+        b"/api/setup/\0".as_ptr() as *const ::core::ffi::c_char,
+        11 as size_t,
+    ) == 0 as ::core::ffi::c_int
+    {
+        return r#true != 0;
+    }
+    if strcmp(
+        path,
+        b"/api/health\0".as_ptr() as *const ::core::ffi::c_char,
+    ) == 0 as ::core::ffi::c_int
+        || strcmp(
+            path,
+            b"/api/healthz\0".as_ptr() as *const ::core::ffi::c_char,
+        ) == 0 as ::core::ffi::c_int
+        || strcmp(
+            path,
+            b"/api/health/hls\0".as_ptr() as *const ::core::ffi::c_char,
+        ) == 0 as ::core::ffi::c_int
+    {
+        return r#true != 0;
+    }
+    if strncmp(
+        path,
+        b"/api\0".as_ptr() as *const ::core::ffi::c_char,
+        4 as size_t,
+    ) == 0 as ::core::ffi::c_int
+    {
+        return r#false != 0;
+    }
+    if strncmp(
+        path,
+        b"/go2rtc\0".as_ptr() as *const ::core::ffi::c_char,
+        7 as size_t,
+    ) == 0 as ::core::ffi::c_int
+        && (*path.offset(7isize) as ::core::ffi::c_int == '\0' as ::core::ffi::c_int
+            || *path.offset(7isize) as ::core::ffi::c_int == '/' as ::core::ffi::c_int)
+    {
+        return r#false != 0;
+    }
+    if strncmp(
+        path,
+        b"/hls\0".as_ptr() as *const ::core::ffi::c_char,
+        4 as size_t,
+    ) == 0 as ::core::ffi::c_int
+        && (*path.offset(4isize) as ::core::ffi::c_int == '\0' as ::core::ffi::c_int
+            || *path.offset(4isize) as ::core::ffi::c_int == '/' as ::core::ffi::c_int)
+    {
+        return r#false != 0;
+    }
+    if strncmp(
+        path,
+        b"/logout\0".as_ptr() as *const ::core::ffi::c_char,
+        7 as size_t,
+    ) == 0 as ::core::ffi::c_int
+        && (*path.offset(7isize) as ::core::ffi::c_int == '\0' as ::core::ffi::c_int
+            || *path.offset(7isize) as ::core::ffi::c_int == '/' as ::core::ffi::c_int)
+    {
+        return r#false != 0;
+    }
+    return r#true != 0;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn httpd_setup_required() -> bool {
+    return g_config.web_auth_enabled as ::core::ffi::c_int != 0
+        && !g_config.demo_mode
+        && db_auth_users_exist_cached() != 1 as ::core::ffi::c_int;
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn httpd_setup_gate_blocks(mut req: *const http_request_t) -> bool {
+    return !req.is_null()
+        && httpd_setup_required() as ::core::ffi::c_int != 0
+        && !setup_gate_path_allowed(&raw const (*req).path as *const ::core::ffi::c_char);
+}
+#[unsafe(no_mangle)]
+pub unsafe extern "C" fn httpd_setup_gate_reject(mut res: *mut http_response_t) {
+    if db_auth_users_exist_cached() == 0 as ::core::ffi::c_int {
+        http_response_set_json_error(
+            res,
+            403 as ::core::ffi::c_int,
+            b"Setup required\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+    } else {
+        http_response_set_json_error(
+            res,
+            503 as ::core::ffi::c_int,
+            b"Account status temporarily unavailable\0".as_ptr() as *const ::core::ffi::c_char,
+        );
+    };
+}
 unsafe extern "C" fn request_allowed_during_required_password_change(
     mut req: *const http_request_t,
     mut user: *const user_t,
@@ -2219,6 +2315,9 @@ unsafe extern "C" fn get_authenticated_user(
     mut allow_scoped_token: bool,
 ) -> ::core::ffi::c_int {
     if req.is_null() || user.is_null() {
+        return 0 as ::core::ffi::c_int;
+    }
+    if httpd_setup_gate_blocks(req) {
         return 0 as ::core::ffi::c_int;
     }
     let mut effective_client_ip: [::core::ffi::c_char; 64] = [
@@ -3016,6 +3115,10 @@ pub unsafe extern "C" fn httpd_check_admin_privileges(
     mut req: *const http_request_t,
     mut res: *mut http_response_t,
 ) -> ::core::ffi::c_int {
+    if httpd_setup_gate_blocks(req) {
+        httpd_setup_gate_reject(res);
+        return 0 as ::core::ffi::c_int;
+    }
     if !g_config.web_auth_enabled {
         return 1 as ::core::ffi::c_int;
     }
@@ -3089,6 +3192,9 @@ unsafe extern "C" fn check_viewer_access(
     if user.is_null() {
         return 0 as ::core::ffi::c_int;
     }
+    if httpd_setup_gate_blocks(req) {
+        return 0 as ::core::ffi::c_int;
+    }
     if get_authenticated_user(req, user, allow_scoped_token) != 0 {
         return 1 as ::core::ffi::c_int;
     }
@@ -3159,6 +3265,10 @@ pub unsafe extern "C" fn httpd_authorize_action(
         0 as ::core::ffi::c_int,
         ::core::mem::size_of::<authorization_evaluation_t>(),
     );
+    if httpd_setup_gate_blocks(req) {
+        httpd_setup_gate_reject(res);
+        return 0 as ::core::ffi::c_int;
+    }
     if httpd_check_action_access(req, user) == 0 {
         audit_log_authorization(
             req,

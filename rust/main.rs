@@ -262,6 +262,8 @@ pub mod src__utils__interruptible_sleep;
 pub mod src__utils__lpr_crypto;
 #[path = "generated/src__utils__memory.rs"]
 pub mod src__utils__memory;
+#[path = "generated/src__utils__setup_token.rs"]
+pub mod src__utils__setup_token;
 #[path = "generated/src__utils__strings.rs"]
 pub mod src__utils__strings;
 #[path = "generated/src__utils__uuid.rs"]

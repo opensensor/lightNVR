@@ -234,6 +234,7 @@ export declare const validateRecordingTagsRequest: ContractValidator<components[
 export declare const validateRecordingTimeline: ContractValidator<components["schemas"]["RecordingTimeline"]>;
 export declare const validateRecordingTimelineByIds: ContractValidator<components["schemas"]["RecordingTimelineByIds"]>;
 export declare const validateRecordingsPage: ContractValidator<components["schemas"]["RecordingsPage"]>;
+export declare const validateSetupCompleteRequest: ContractValidator<components["schemas"]["SetupCompleteRequest"]>;
 export declare const validateSetupStatus: ContractValidator<components["schemas"]["SetupStatus"]>;
 export declare const validateSetupUpdate: ContractValidator<components["schemas"]["SetupUpdate"]>;
 export declare const validateSetupUpdated: ContractValidator<components["schemas"]["SetupUpdated"]>;

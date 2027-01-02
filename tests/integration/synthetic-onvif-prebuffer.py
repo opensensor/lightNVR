@@ -124,7 +124,7 @@ def main():
         processes.append(process)
 
     def request(path, data=None):
-        headers = {"Authorization": "Basic " + base64.b64encode(b"admin:admin").decode()}
+        headers = {"Authorization": "Basic " + base64.b64encode(b"admin:lightnvr-test-only").decode()}
         if data is not None:
             headers["Content-Type"] = "application/json"
         req = urllib.request.Request(

@@ -26,10 +26,17 @@
 void handle_get_setup_status(const http_request_t *req, http_response_t *res);
 
 /**
- * @brief POST /api/setup/complete
+ * @brief POST /api/setup/complete (canonical), also reachable at POST /api/setup/status
  *
- * Marks the setup wizard as finished.  Accepts an empty body or:
- * { "complete": true }
+ * Fresh install (one-time setup token issued at bootstrap): requires
+ *   { "token": "<64 hex chars>", "password": "<operator password>" }
+ * Creates the admin account, marks setup complete, burns the token and
+ * writes an audit entry. Wrong tokens are rejected with 403.
+ *
+ * Legacy (existing installs / configured-password installs):
+ *   { "complete": true } (default) marks setup done; { "complete": false }
+ *   resets the wizard. Unauthenticated callers are only permitted while the
+ *   wizard has never been completed.
  *
  * Response: { "success": true }
  */

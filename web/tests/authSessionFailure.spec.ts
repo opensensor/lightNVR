@@ -64,6 +64,18 @@ describe('session verification failures', () => {
     expect(window.location.href).toContain('/login.html?auth_required=true&reason=session_expired');
   });
 
+  it('stays on the page while first-run setup is pending', async () => {
+    const fetch = jest.spyOn(globalThis, 'fetch').mockImplementation(async url => String(url).includes('/api/setup/status')
+      ? new Response(JSON.stringify({complete: false, setup_completed_at: 0, setup_token_required: true}),
+        {headers: {'Content-Type': 'application/json'}})
+      : response({error: 'Setup required'}, 403));
+    setupSessionValidation(5000);
+    await jest.advanceTimersByTimeAsync(6000);
+    expect(fetch.mock.calls.filter(([url]) => String(url).includes('/api/auth/verify'))).toHaveLength(2);
+    expect(localStorage.getItem('auth')).toBe('fixture-credential');
+    expect(window.location.href).toBe('/streams.html');
+  });
+
   it.each([{}, {authenticated: true}, {authenticated: true, role: 'superadmin'},
     {authenticated: 'true', role: 'admin'}, {authenticated: false, demo_mode: true, role: 'admin'}])(
     'never authenticates malformed verification %j', async body => {

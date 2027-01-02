@@ -80,8 +80,10 @@ bind_ip = 0.0.0.0
 root = /var/lib/lightnvr/www
 auth_enabled = true
 username = admin
-; Only read when the admin account is first created. Set it before the first start to
-; avoid the default admin/admin ever being valid; afterwards manage users in the web UI.
+; Only read when the admin account is first created. Fresh installs (no users and no
+; password set) get no default password: LightNVR prints a one-time setup token to the
+; log and the web UI asks for it on first run (see docs/SETUP.md). Set password here
+; before the first start for unattended installs; afterwards manage users in the web UI.
 ; password =
 auth_timeout_hours = 24  ; Session timeout in hours (default: 24)
 audio_disabled = false  ; Instance-wide audio compliance policy
@@ -354,7 +356,7 @@ web_thread_pool_size = 8
 - `ssl_key_path`: PEM private key for that certificate (unencrypted). In builds with SSL support enabled (`-DENABLE_SSL=ON`), if either file is missing, unreadable or does not match the other, LightNVR does not start the web server and does not fall back to plain HTTP. For native HTTPS deployments, verify your build includes SSL support.
 - `auth_enabled`: Whether to enable authentication for the web interface
 - `username`: Legacy setting. The initial database account is always named `admin`. Manage user accounts on the **Users** page.
-- `password`: Password used **only** when the admin account is first created. If unset, the account is created as `admin` / `admin` — see the warning below. Once the account exists this setting is ignored; passwords live in the database and are changed from the **Users** page.
+- `password`: Password used **only** when the admin account is first created. If unset, no account is created at first start — LightNVR prints a one-time setup token to the log and the web UI asks for it on first run (see [SETUP.md](SETUP.md)). Once the account exists this setting is ignored; passwords live in the database and are changed from the **Users** page.
 - `auth_timeout_hours`: Session timeout in hours (default: 24)
 - `audio_disabled`: Instance-wide compliance policy (default: false). When true,
   LightNVR prevents audio in new recordings, live listening, and two-way talk;
@@ -396,20 +398,20 @@ writer connection is busy. Disk stalls or database locks outside WAL mode can
 still delay reads; a setup-status database failure returns HTTP 503 rather than
 incorrectly reporting that initial setup is incomplete.
 
-> ⚠️ **Default credentials are `admin` / `admin`.** Combined with the default
-> `bind_ip = 0.0.0.0`, anyone who can reach port 8080 can reach your cameras and
-> recordings if an attacker completes first login before you do. Either set `password`
-> before the very first start, or log in with `admin` / `admin` and complete the mandatory
-> password-change screen. Until the change succeeds, that password-authenticated session
-> can only verify its state and change its own password; MFA is evaluated after the new
-> password is set and the user signs in again.
+> ⚠️ **There is no default password.** A fresh install (no users and no `[web] password`)
+> creates no admin account; LightNVR prints a one-time setup token to the log and the web
+> UI asks for it on first run. Combined with the default `bind_ip = 0.0.0.0`, anyone who
+> can read the server log before setup is completed can claim the admin account — set
+> `password` before the very first start for unattended installs, or complete setup
+> promptly. The token is single-use and is invalidated by a restart (a new one is
+> printed on the next start).
 >
-> The requirement is added only when a new administrator is created with the fallback
-> password. Existing users are not flagged on upgrade, and API-key authentication and demo
-> mode are unaffected.
+> Existing users are not affected by this flow; upgrades keep their accounts, and
+> API-key authentication and demo mode are unaffected either way.
 >
 > There is no password-reset flag. If you lose the admin password, stop LightNVR, delete
-> the account row, and restart — it is recreated by the same first-run rules:
+> the account row, and restart — it is recreated by the same rules, including when other
+> non-administrator accounts exist (see [SETUP.md](SETUP.md#recovering-a-lost-administrator)):
 >
 > ```bash
 > sqlite3 /var/lib/lightnvr/data/database/lightnvr.db "DELETE FROM users WHERE username = 'admin';"

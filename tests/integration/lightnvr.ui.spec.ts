@@ -1,4 +1,5 @@
 import { test, expect, Page } from '@playwright/test';
+import { USERS } from './fixtures/test-fixtures';
 
 /**
  * LightNVR UI Tests
@@ -7,8 +8,8 @@ import { test, expect, Page } from '@playwright/test';
  * Run with: npx playwright test --project=ui --headed
  */
 
-const AUTH_USER = process.env.LIGHTNVR_USER || 'admin';
-const AUTH_PASS = process.env.LIGHTNVR_PASS || 'admin';
+const AUTH_USER = process.env.LIGHTNVR_USER || USERS.admin.username;
+const AUTH_PASS = process.env.LIGHTNVR_PASS || USERS.admin.password;
 
 function sleep(ms: number): Promise<void> {
   return new Promise(resolve => setTimeout(resolve, ms));

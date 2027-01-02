@@ -89,13 +89,14 @@ environment variables and upgrades are covered in the [Docker guide](docs/DOCKER
 
 ### First login
 
-> ⚠️ **The default login is `admin` / `admin`, and the web server listens on all
-> interfaces.** Until you change the password, anyone who can reach port 8080 can see your
-> cameras.
+> ⚠️ **There is no default login, and the web server listens on all
+> interfaces.** A fresh install prints a one-time setup token to the log; the web UI
+> asks for it on first run and creates the administrator account with the password you
+> choose. Until setup completes, anyone who can read the log can claim the admin
+> account — complete setup promptly.
 
-LightNVR opens a password-change screen on first login and blocks the rest of the UI until
-you replace the default. To avoid the default ever being valid, set `password` in the
-`[web]` section of `lightnvr.ini` before the first start. Locked out? See
+To skip the token flow on unattended installs, set `password` in the `[web]` section of
+`lightnvr.ini` before the first start. See [docs/SETUP.md](docs/SETUP.md). Locked out? See
 [Authentication issues](docs/TROUBLESHOOTING.md#authentication-issues).
 
 Then add a camera (ONVIF discovery or an RTSP URL), confirm it records, and set a retention

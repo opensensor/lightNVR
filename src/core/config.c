@@ -613,7 +613,7 @@ void load_default_config(config_t *config) {
     config->web_ssl_key_path[0] = '\0';
     config->web_auth_enabled = true;
     safe_strcpy(config->web_username, "admin", 32, 0);
-    // Blank means bootstrap admin/admin; db_auth_init requires first-login replacement.
+    // Blank means no account is created; db_auth_init issues a one-time setup token.
     config->web_password[0] = '\0';
     config->audio_disabled = false;  // Audio is allowed by default
     config->auto_disabled = false;   // Auto view is enabled by default

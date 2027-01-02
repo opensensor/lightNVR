@@ -20,7 +20,7 @@ export const CONFIG = {
 
 // User credentials for different roles
 export const USERS = {
-  admin: { username: 'admin', password: 'admin', role: 0 },
+  admin: { username: 'admin', password: 'lightnvr-test-only', role: 0 },
   // Note: These users need to be created during test setup
   user: { username: 'test_user', password: 'TestUser123!', role: 1 },
   viewer: { username: 'test_viewer', password: 'TestViewer123!', role: 2 },

@@ -9,6 +9,8 @@ import LanguageSelector from './common/LanguageSelector.tsx';
 
 import { login, completeTotpLogin, getLoginConfig, logout, AuthenticationRequestError } from '../../api/authentication.ts';
 import type { LoginRequest } from '../../api/authentication.ts';
+import { getSetupStatus } from '../../api/system.ts';
+import { SetupTokenForm } from './SetupTokenForm.tsx';
 
 /**
  * Returns a safe same-origin redirect path from a candidate URL string.
@@ -56,6 +58,9 @@ export function LoginView() {
   const [rememberDevice, setRememberDevice] = useState(false);
   const [configState, setConfigState] = useState<'loading' | 'ready' | 'unavailable'>('loading');
   const [configAttempt, setConfigAttempt] = useState(0);
+  // Accounts exist but no administrator does: offer the setup token here.
+  const [recoveryAvailable, setRecoveryAvailable] = useState(false);
+  const [showRecovery, setShowRecovery] = useState(false);
   const abortControllerRef = useRef<AbortController>(null);
   const staleSessionLogoutRef = useRef<Promise<unknown>>(null);
   const { t, locale } = useI18n();
@@ -89,6 +94,18 @@ export function LoginView() {
       setTrustedDeviceDays(data.trusted_device_days);
       setConfigState('ready');
     }).catch(() => { if (!controller.signal.aborted) setConfigState('unavailable'); });
+    return () => controller.abort();
+  }, [configAttempt]);
+
+  // A fresh install refuses every login request, so send the user to the setup
+  // wizard instead of leaving them on a form that cannot work.
+  useEffect(() => {
+    const controller = new AbortController();
+    getSetupStatus({signal: controller.signal}).then(status => {
+      if (controller.signal.aborted || !status.setup_token_required) return;
+      if (!status.complete) window.location.replace('/index.html');
+      else setRecoveryAvailable(true);
+    }).catch(() => {}); // Signing in does not depend on the setup status.
     return () => controller.abort();
   }, [configAttempt]);
 
@@ -216,6 +233,20 @@ export function LoginView() {
   const forceMfaCodeLength = forceMfaTotpCode.replace(/[^0-9]/g, '').length;
   const hasPartialForceMfaCode = forceMfaEnabled && forceMfaCodeLength > 0 && forceMfaCodeLength !== 6;
   const isPrimarySubmitDisabled = configState !== 'ready' || isLoggingIn || !username || !password || hasPartialForceMfaCode;
+
+  if (showRecovery) {
+    return (
+      <section id="login-page" className="flex items-center justify-center min-h-screen py-4">
+        <div className="login-container w-full max-w-md p-4 sm:p-6 bg-card text-card-foreground rounded-lg shadow-lg">
+          <SetupTokenForm
+            pendingLogout={staleSessionLogoutRef.current}
+            onBack={() => setShowRecovery(false)}
+            onSetupComplete={() => window.location.assign('/index.html')}
+          />
+        </div>
+      </section>
+    );
+  }
 
   return (
     <section id="login-page" className="page flex items-center justify-center min-h-screen">
@@ -367,8 +398,13 @@ export function LoginView() {
 
         {!totpRequired && (
           <div className="mt-6 text-center text-sm text-muted-foreground">
-            <p>{t('login.defaultCredentials', { username: 'admin', password: 'admin' })}</p>
+            <p>{t('login.defaultCredentials')}</p>
             <p className="mt-2">{t('login.changePasswordHint')}</p>
+            {recoveryAvailable && (
+              <button type="button" className="mt-4 underline hover:text-foreground" onClick={() => setShowRecovery(true)}>
+                {t('login.recoverAdmin')}
+              </button>
+            )}
           </div>
         )}
 

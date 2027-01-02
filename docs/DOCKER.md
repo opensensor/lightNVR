@@ -195,7 +195,8 @@ docker compose logs -f
 
 # Access the web UI
 # http://localhost:8080
-# Default credentials: admin / admin - change immediately, see First Run Experience
+# Fresh install prints a one-time setup token in the log; complete setup in the
+# browser to create the admin account (see First run: setup token below)
 ```
 
 To build the image from source instead, clone the repository (with `git submodule update --init --recursive`) and switch the `image:` line in `docker-compose.yml` to the commented-out `build:` block — see [Building from Source](#building-from-source).
@@ -525,32 +526,41 @@ On first container start, the entrypoint script automatically:
 
 5. **Initializes Database**
    - Creates SQLite database on first access
-   - Sets up default admin user
+   - Issues a one-time setup token (printed to the log) instead of creating a
+     default admin account; see [First run: setup token](#first-run-setup-token)
 
-### Default Credentials
+### First run: setup token
 
-- **Username:** `admin`
-- **Password:** `admin`
 
-⚠️ The web server binds `0.0.0.0` inside the container, so once you publish port 8080
-these credentials are the only thing in front of the first-login flow. LightNVR requires
-the default password to be replaced immediately after login and blocks the rest of the UI
-and password-authenticated APIs until that succeeds. You then sign in again with the new
-password; MFA, when enabled, follows on that sign-in.
+LightNVR does **not** create a default admin account or default password. On a fresh
+install (no users, no `[web] password`), the container log prints a one-time setup
+token:
 
-To avoid the default ever being valid, set `password` in the `[web]` section *before*
-the first start. In the default Compose setup (named volumes), set it in
-`/etc/lightnvr/lightnvr.ini` inside the mounted config volume, and make sure that file is
-populated before the container is started for the first time (for example, by starting a
-temporary container with the config volume mounted and writing `lightnvr.ini` there). If
-you want to manage config from the host, first switch Compose to a `./config` bind mount,
-then edit `./config/lightnvr.ini`. The admin account is created with that password
-instead. The setting is only read when the account is created; afterwards users are
-managed from the **Users** page.
+```bash
+docker logs lightnvr 2>&1 | grep -A3 'Fresh install'
+```
 
-Existing accounts are not flagged during an upgrade. API-key authentication and demo
-mode remain available while a freshly bootstrapped administrator is awaiting a password
-change.
+Open the web UI; it asks for the token and the new admin password, creates the account,
+and signs you in. The token is single-use, kept only in memory, and invalidated by a
+restart (a new one is printed on the next start). See [SETUP.md](SETUP.md) for the full
+flow and failure modes.
+
+⚠️ The web server binds `0.0.0.0` inside the container, so the setup token is the only
+thing in front of the first-run flow until setup completes — anyone who can read the
+container log before setup can claim the admin account. Treat it like a root password
+until you have completed setup.
+
+For unattended installs, set `password` in the `[web]` section *before* the first start.
+In the default Compose setup (named volumes), set it in `/etc/lightnvr/lightnvr.ini`
+inside the mounted config volume, and make sure that file is populated before the
+container is started for the first time (for example, by starting a temporary container
+with the config volume mounted and writing `lightnvr.ini` there). If you want to manage
+config from the host, first switch Compose to a `./config` bind mount, then edit
+`./config/lightnvr.ini`. The admin account is created with that password instead of a
+token being issued. The setting is only read when the account is created; afterwards
+users are managed from the **Users** page.
+
+Existing accounts are not affected by upgrades.
 
 ## WebRTC Configuration
 

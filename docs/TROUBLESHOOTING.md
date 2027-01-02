@@ -341,15 +341,18 @@ when the admin account is first created.
    ```
 
 3. Restart. The account is recreated by the same rules as a first run — with the
-   `[web] password` from `lightnvr.ini` if one is set, otherwise as `admin` / `admin`:
+   `[web] password` from `lightnvr.ini` if one is set (the old default `admin` is ignored);
+   otherwise LightNVR prints a one-time setup token to the log:
    ```bash
    sudo systemctl start lightnvr
    ```
 
-4. Log back in. If the fallback `admin` password was used, complete the mandatory
-   password-change screen and then sign in with the new password. If `[web] password` was
-   supplied before the account was recreated, that operator-selected credential skips the
-   first-login gate.
+4. Log back in. If no `[web] password` was set, use the token from the log to choose the
+   administrator password (see [SETUP.md](SETUP.md)). If other accounts exist, follow
+   **Recover access with the setup token** on the login page; otherwise the setup wizard
+   opens by itself. Recovery is not offered while another active administrator exists:
+   ask them to reset the password from the **Users** page. If `[web] password` was supplied before the account was recreated, that
+   operator-selected credential is the sign-in password.
 
 ## Performance Optimization
 

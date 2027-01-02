@@ -198,7 +198,7 @@ start_lightnvr() {
         setup_lightnvr_dirs
 
         # Check if already running
-        if curl -s -u admin:admin "http://localhost:${LIGHTNVR_PORT}/api/v1/system" > /dev/null 2>&1; then
+        if curl -s -u admin:lightnvr-test-only "http://localhost:${LIGHTNVR_PORT}/api/v1/system" > /dev/null 2>&1; then
             log_info "lightNVR already running on port ${LIGHTNVR_PORT}"
             return 0
         fi
@@ -210,7 +210,7 @@ start_lightnvr() {
 
         # Wait for lightNVR to start
         for i in {1..30}; do
-            if curl -s -u admin:admin "http://localhost:${LIGHTNVR_PORT}/api/v1/system" > /dev/null 2>&1; then
+            if curl -s -u admin:lightnvr-test-only "http://localhost:${LIGHTNVR_PORT}/api/v1/system" > /dev/null 2>&1; then
                 log_info "lightNVR started successfully (PID: $LIGHTNVR_PID)"
                 return 0
             fi
@@ -231,7 +231,7 @@ start_lightnvr() {
 check_lightnvr() {
     log_info "Checking lightNVR connectivity..."
 
-    if ! curl -s -u admin:admin "http://localhost:${LIGHTNVR_PORT}/api/v1/system" > /dev/null 2>&1; then
+    if ! curl -s -u admin:lightnvr-test-only "http://localhost:${LIGHTNVR_PORT}/api/v1/system" > /dev/null 2>&1; then
         log_error "Cannot connect to lightNVR API on port ${LIGHTNVR_PORT}"
         log_info "Start lightNVR with: $LIGHTNVR_BIN -c $LIGHTNVR_TEST_CONFIG"
         log_info "Or run with --start-lightnvr flag"
@@ -480,7 +480,7 @@ test_webrtc_endpoint() {
 test_lightnvr_system_api() {
     log_info "Test: lightNVR system API..."
 
-    local response=$(curl -s -u admin:admin "http://localhost:${LIGHTNVR_PORT}/api/v1/system")
+    local response=$(curl -s -u admin:lightnvr-test-only "http://localhost:${LIGHTNVR_PORT}/api/v1/system")
     local failed=0
 
     # Check for version field
@@ -507,7 +507,7 @@ test_lightnvr_system_api() {
 test_lightnvr_streams_list() {
     log_info "Test: lightNVR streams list API..."
 
-    local response=$(curl -s -u admin:admin "http://localhost:${LIGHTNVR_PORT}/api/v1/streams")
+    local response=$(curl -s -u admin:lightnvr-test-only "http://localhost:${LIGHTNVR_PORT}/api/v1/streams")
 
     # Should return an object with streams array
     if echo "$response" | jq -e '.streams' > /dev/null 2>&1; then
@@ -537,7 +537,7 @@ test_lightnvr_add_stream() {
         "record": false
     }'
 
-    local response=$(curl -s -u admin:admin -X POST \
+    local response=$(curl -s -u admin:lightnvr-test-only -X POST \
         -H "Content-Type: application/json" \
         -d "$stream_data" \
         "http://localhost:${LIGHTNVR_PORT}/api/v1/streams")
@@ -563,7 +563,7 @@ test_lightnvr_add_stream() {
 test_lightnvr_settings() {
     log_info "Test: lightNVR settings API..."
 
-    local response=$(curl -s -u admin:admin "http://localhost:${LIGHTNVR_PORT}/api/v1/settings")
+    local response=$(curl -s -u admin:lightnvr-test-only "http://localhost:${LIGHTNVR_PORT}/api/v1/settings")
     local failed=0
 
     # Check for storage_path field
@@ -590,7 +590,7 @@ test_lightnvr_settings() {
 test_lightnvr_recordings() {
     log_info "Test: lightNVR recordings API..."
 
-    local response=$(curl -s -u admin:admin "http://localhost:${LIGHTNVR_PORT}/api/v1/recordings")
+    local response=$(curl -s -u admin:lightnvr-test-only "http://localhost:${LIGHTNVR_PORT}/api/v1/recordings")
 
     # Should return an object with recordings array
     if echo "$response" | jq -e '.recordings' > /dev/null 2>&1; then
@@ -609,7 +609,7 @@ test_lightnvr_auth() {
     local failed=0
 
     # Test with valid credentials
-    local valid_response=$(curl -s -w "%{http_code}" -o /dev/null -u admin:admin "http://localhost:${LIGHTNVR_PORT}/api/v1/system")
+    local valid_response=$(curl -s -w "%{http_code}" -o /dev/null -u admin:lightnvr-test-only "http://localhost:${LIGHTNVR_PORT}/api/v1/system")
     if [ "$valid_response" = "200" ]; then
         log_test "✓ Valid credentials accepted (HTTP 200)"
     else

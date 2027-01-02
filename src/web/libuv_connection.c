@@ -965,6 +965,19 @@ static int on_message_complete(llhttp_t *parser) {
     libuv_connection_t *conn = (libuv_connection_t *)parser->data;
     conn->message_complete = true;
 
+    // Fresh-install gate: until setup completes, only /api/setup/*,
+    // /api/health*, and static UI assets are reachable. Everything else is
+    // refused before routing so un-provisioned instances serve nothing else.
+    if (httpd_setup_gate_blocks(&conn->request)) {
+        write_complete_action_t gate_action =
+            (conn->keep_alive && llhttp_should_keep_alive(parser))
+                ? WRITE_ACTION_KEEP_ALIVE
+                : WRITE_ACTION_CLOSE;
+        httpd_setup_gate_reject(&conn->response);
+        libuv_send_response_ex(conn, &conn->response, gate_action);
+        return HPE_PAUSED;
+    }
+
     // Find matching handler
     libuv_server_t *server = conn->server;
     request_handler_t handler = NULL;

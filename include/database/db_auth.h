@@ -96,6 +96,43 @@ typedef struct {
 int db_auth_init(void);
 
 /**
+ * @brief Atomically create the administrator with a pending setup token.
+ *
+ * Serves both a fresh install and recovery of an install whose administrator
+ * was removed. Refused once an administrator exists.
+ *
+ * @return 0 on success, 1 for an invalid or no longer applicable token,
+ *         -1 on database error
+ */
+int db_auth_complete_setup(const char *token, const char *password, int64_t *admin_id);
+
+/**
+ * @brief Check whether any user exists in the users table.
+ *
+ * @return 1 if at least one user exists, 0 if the table is empty, -1 on error
+ */
+int db_auth_users_exist(void);
+
+/**
+ * @brief Whether any user exists, without touching the database on hot paths.
+ *
+ * Reads a flag refreshed after bootstrap, setup, user creation and user
+ * deletion, so it is safe on the web server's event-loop thread. While the flag
+ * is unknown it reads through a private read-only connection, which never waits
+ * for the shared writer.
+ *
+ * @return 1 if at least one user exists, 0 if none, -1 on error
+ */
+int db_auth_users_exist_cached(void);
+
+/**
+ * @brief Reject administrator passwords that are among the first to be guessed.
+ *
+ * @return true if the password is a well-known default or trivial pattern
+ */
+bool db_auth_password_is_common(const char *password);
+
+/**
  * @brief Create a new user
  * 
  * @param username Username
