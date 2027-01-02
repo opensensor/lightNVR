@@ -8569,6 +8569,7 @@ unsafe extern "C" fn process_packet(
                 &raw mut (*ctx).post_buffer_end_time,
             ) as time_t
     {
+        let mut rc_2: ::core::ffi::c_int = 0 as ::core::ffi::c_int;
         _log_message_ctx(
             log_level_t::LOG_LEVEL_INFO,
             LOG_COMPONENT,
@@ -8577,11 +8578,14 @@ unsafe extern "C" fn process_packet(
                 as *const ::core::ffi::c_char,
             &raw mut (*ctx).stream_name as *mut ::core::ffi::c_char,
         );
-        udt_stop_recording(ctx);
+        rc_2 = udt_stop_recording(ctx);
         ::core::intrinsics::atomic_store::<_, { ::core::intrinsics::AtomicOrdering::SeqCst }>(
             &raw mut (*ctx).state,
             unified_detection_state_t::UDT_STATE_BUFFERING.0 as ::core::ffi::c_int,
         );
+        if rc_2 < 0 as ::core::ffi::c_int {
+            return rc_2;
+        }
     }
     return 0 as ::core::ffi::c_int;
 }
