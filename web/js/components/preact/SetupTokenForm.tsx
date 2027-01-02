@@ -1,9 +1,10 @@
 /**
  * SetupTokenForm.tsx
- * First-run step shown on fresh installs (when /api/setup/status reports
- * setup_token_required). The operator pastes the one-time setup token printed
- * in the server log and chooses the administrator password. Completing this
- * step creates the admin account via POST /api/setup/complete.
+ * Shown when /api/setup/status reports setup_token_required: as the first-run
+ * step on fresh installs, and from the login page (`recovery`) when accounts
+ * exist but no administrator does. The operator pastes the one-time setup token
+ * printed in the server log and chooses the administrator password. Completing
+ * this step creates the admin account via POST /api/setup/complete.
  */
 
 import { useState } from 'preact/hooks';
@@ -12,7 +13,7 @@ import { useId } from 'preact/hooks';
 import { completeSetup, SystemRequestError } from '../../api/system.ts';
 import { login } from '../../api/authentication.ts';
 
-export function SetupTokenForm({ onSetupComplete }: { onSetupComplete: () => void }) {
+export function SetupTokenForm({ onSetupComplete, recovery = false }: { onSetupComplete: () => void; recovery?: boolean }) {
   const { t } = useI18n();
   const [token, setToken] = useState('');
   const [password, setPassword] = useState('');
@@ -20,14 +21,17 @@ export function SetupTokenForm({ onSetupComplete }: { onSetupComplete: () => voi
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const tokenId = useId();
+  const usernameId = useId();
   const passwordId = useId();
+  const passwordHintId = useId();
   const confirmId = useId();
 
   const handleSubmit = async (event: Event) => {
     event.preventDefault();
     if (submitting) return;
 
-    const trimmedToken = token.trim();
+    // Log viewers wrap long lines, so a pasted token may contain whitespace.
+    const trimmedToken = token.replace(/\s+/g, '').toLowerCase();
     if (!trimmedToken || !password) {
       setError(t('setupWizard.setupTokenMissing'));
       return;
@@ -50,6 +54,9 @@ export function SetupTokenForm({ onSetupComplete }: { onSetupComplete: () => voi
         setError(t('setupWizard.setupTokenInvalid'));
       } else if (err instanceof SystemRequestError && err.status === 503) {
         setError(t('setupWizard.setupTokenUnavailable'));
+      } else if (err instanceof SystemRequestError && err.status === 400 && new TextEncoder().encode(password).length <= 63) {
+        // Length was checked above, so the server refused a well-known password.
+        setError(t('setupWizard.adminPasswordCommon'));
       } else {
         setError(t('setupWizard.setupFailed', { error: err instanceof Error ? err.message : String(err) }));
       }
@@ -77,7 +84,7 @@ export function SetupTokenForm({ onSetupComplete }: { onSetupComplete: () => voi
         <div class="text-5xl mb-4" aria-hidden="true">🔑</div>
         <h2 class="text-2xl font-bold mb-3">{t('setupWizard.setupTokenTitle')}</h2>
         <p class="text-sm text-muted-foreground">
-          {t('setupWizard.setupTokenIntro')}
+          {t(recovery ? 'setupWizard.recoveryIntro' : 'setupWizard.setupTokenIntro')}
         </p>
       </div>
 
@@ -104,17 +111,32 @@ export function SetupTokenForm({ onSetupComplete }: { onSetupComplete: () => voi
         <p class="text-xs text-muted-foreground mt-1">{t('setupWizard.setupTokenHint')}</p>
       </div>
 
+      {/* Read-only so password managers save the new password under the right account. */}
+      <div class="mb-4">
+        <label for={usernameId} class="block text-sm font-medium mb-1">{t('login.username')}</label>
+        <input
+          id={usernameId}
+          type="text"
+          autoComplete="username"
+          class="w-full p-2 border border-input rounded bg-background text-foreground"
+          value="admin"
+          readOnly
+        />
+      </div>
+
       <div class="mb-4">
         <label for={passwordId} class="block text-sm font-medium mb-1">{t('setupWizard.adminPasswordLabel')}</label>
         <input
           id={passwordId}
           type="password"
           autoComplete="new-password"
+          aria-describedby={passwordHintId}
           class="w-full p-2 border border-input rounded bg-background text-foreground"
           value={password}
           onInput={e => setPassword((e.target as HTMLInputElement).value)}
           disabled={submitting}
         />
+        <p id={passwordHintId} class="text-xs text-muted-foreground mt-1">{t('setupWizard.adminPasswordHint')}</p>
       </div>
 
       <div class="mb-6">

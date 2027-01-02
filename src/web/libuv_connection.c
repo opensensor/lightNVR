@@ -973,7 +973,7 @@ static int on_message_complete(llhttp_t *parser) {
             (conn->keep_alive && llhttp_should_keep_alive(parser))
                 ? WRITE_ACTION_KEEP_ALIVE
                 : WRITE_ACTION_CLOSE;
-        http_response_set_json_error(&conn->response, 403, "Setup required");
+        httpd_setup_gate_reject(&conn->response);
         libuv_send_response_ex(conn, &conn->response, gate_action);
         return HPE_PAUSED;
     }

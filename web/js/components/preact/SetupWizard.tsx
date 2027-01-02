@@ -462,7 +462,6 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
 
   useEffect(() => {
     previousFocusRef.current = document.activeElement as HTMLElement | null;
-    dialogRef.current?.focus();
 
     const handleKeyDown = (e: KeyboardEvent) => {
       if (e.key === 'Escape') {
@@ -508,14 +507,18 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
 
   const stepHeadingRef = useRef<HTMLHeadingElement>(null);
 
+  // The loading and token dialogs have no step heading; focus the dialog itself
+  // so keyboard users never stay on the page behind the overlay.
   useEffect(() => {
-    stepHeadingRef.current?.focus();
-  }, [step]);
+    (stepHeadingRef.current ?? dialogRef.current)?.focus();
+  }, [step, setupGate]);
 
   if (setupGate === 'loading' || setupGate === 'token') {
     return (
       <div data-testid="setup-wizard" class="app-modal-overlay app-modal-overlay--dialog fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
         <div
+          ref={dialogRef}
+          tabIndex={-1}
           role="dialog"
           aria-modal="true"
           aria-label={setupGate === 'token' ? t('setupWizard.setupTokenTitle') : t('common.loading')}

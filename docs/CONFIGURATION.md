@@ -410,7 +410,8 @@ incorrectly reporting that initial setup is incomplete.
 > API-key authentication and demo mode are unaffected either way.
 >
 > There is no password-reset flag. If you lose the admin password, stop LightNVR, delete
-> the account row, and restart — it is recreated by the same first-run rules:
+> the account row, and restart — it is recreated by the same rules, including when other
+> non-administrator accounts exist (see [SETUP.md](SETUP.md#recovering-a-lost-administrator)):
 >
 > ```bash
 > sqlite3 /var/lib/lightnvr/data/database/lightnvr.db "DELETE FROM users WHERE username = 'admin';"

@@ -40279,7 +40279,7 @@
           },
           "setup_token_required": {
             "type": "boolean",
-            "description": "True when the instance is a fresh install awaiting first-run setup with the one-time setup token printed in the server log."
+            "description": "True when the one-time setup token printed in the server log can create the administrator. With complete=false this is a fresh install awaiting first-run setup; with complete=true accounts exist but no administrator does."
           }
         },
         "required": [
@@ -40310,7 +40310,7 @@
           "password": {
             "type": "string",
             "minLength": 1,
-            "description": "Password for the administrator account created by setup (8 to 63 UTF-8 bytes)."
+            "description": "Password for the administrator account created by setup (8 to 63 UTF-8 bytes). Well-known passwords are refused."
           }
         },
         "required": [

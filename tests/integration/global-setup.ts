@@ -31,7 +31,7 @@ const GO2RTC_HTTP_BASE = `http://localhost:${GO2RTC_API_PORT}${GO2RTC_BASE_PATH}
 
 // go2rtc API uses the same basic auth as lightNVR's web config in the test ini.
 // If go2rtc auth is disabled in some environments, providing the header is harmless.
-const GO2RTC_AUTH_HEADER = 'Basic ' + Buffer.from('admin:admin').toString('base64');
+const GO2RTC_AUTH_HEADER = 'Basic ' + Buffer.from('admin:lightnvr-test-only').toString('base64');
 
 // Test streams to register with go2rtc and lightNVR
 const TEST_STREAMS = [
@@ -150,7 +150,7 @@ async function startLightNVR(): Promise<void> {
   // Check if already running
   try {
     const response = await fetch(`http://localhost:${LIGHTNVR_PORT}/api/system`, {
-      headers: { 'Authorization': 'Basic ' + Buffer.from('admin:admin').toString('base64') }
+      headers: { 'Authorization': 'Basic ' + Buffer.from('admin:lightnvr-test-only').toString('base64') }
     });
     if (response.ok) {
       console.log('lightNVR already running');
@@ -230,7 +230,7 @@ async function startLightNVR(): Promise<void> {
   }
   
   // Wait for lightNVR to be ready (with auth)
-  const authHeader = 'Basic ' + Buffer.from('admin:admin').toString('base64');
+  const authHeader = 'Basic ' + Buffer.from('admin:lightnvr-test-only').toString('base64');
   const ready = await waitForService(
     `http://localhost:${LIGHTNVR_PORT}/api/system`,
     SKIP_GO2RTC ? 30000 : 45000,
@@ -349,7 +349,7 @@ async function ensureHealthTestViewer(): Promise<void> {
   const response = await fetch(`http://localhost:${LIGHTNVR_PORT}/api/auth/users`, {
     method: 'POST',
     headers: {
-      Authorization: 'Basic ' + Buffer.from('admin:admin').toString('base64'),
+      Authorization: 'Basic ' + Buffer.from('admin:lightnvr-test-only').toString('base64'),
       'Content-Type': 'application/json',
     },
     body: JSON.stringify({
@@ -367,7 +367,7 @@ async function ensureHealthTestViewer(): Promise<void> {
 async function addStreamsToLightNVR(): Promise<void> {
   console.log('Adding test streams to lightNVR...');
 
-  const authHeader = 'Basic ' + Buffer.from('admin:admin').toString('base64');
+  const authHeader = 'Basic ' + Buffer.from('admin:lightnvr-test-only').toString('base64');
 
   for (const stream of TEST_STREAMS) {
     try {

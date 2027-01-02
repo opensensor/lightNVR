@@ -4,12 +4,13 @@ import { useEffect, useState, useRef } from 'preact/hooks';
 import { useI18n } from '../../i18n.ts';
 import {
   clearAuthState,
+  isFirstRunSetupPending,
   redirectToLogin,
   validateSession,
 } from '../../utils/auth-utils.ts';
 import { changePassword } from '../../api/authentication.ts';
-import { getSetupStatus } from '../../api/system.ts';
 import { SetupWizard } from './SetupWizard.tsx';
+import { ToastContainer } from './ToastContainer.tsx';
 import { validateForcedPasswordChange } from './forcedPasswordChange.ts';
 
 type SessionInfo = Awaited<ReturnType<typeof validateSession>>;
@@ -166,16 +167,12 @@ export function AuthGate({ children }: { children?: ComponentChildren }) {
       if (result.status === 'invalid') {
         // A fresh install has no accounts and a gated API; check whether first-run
         // setup is pending before bouncing to the login page.
-        getSetupStatus().then((status) => {
+        isFirstRunSetupPending(result, controller.signal).then((pending) => {
           if (!active || controller.signal.aborted) return;
-          if (!status.complete && status.setup_token_required) {
+          if (pending) {
             setFreshSetup(true);
             return;
           }
-          clearAuthState();
-          redirectToLogin('session_expired');
-        }).catch(() => {
-          if (!active || controller.signal.aborted) return;
           clearAuthState();
           redirectToLogin('session_expired');
         });
@@ -195,7 +192,12 @@ export function AuthGate({ children }: { children?: ComponentChildren }) {
   }, [attempt]);
 
   if (freshSetup) {
-    return <SetupWizard onClose={() => { setFreshSetup(false); setAttempt(value => value + 1); }} />;
+    // The page's own ToastContainer is among the children not rendered yet, and
+    // the wizard reports save and validation errors through toasts.
+    return <>
+      <ToastContainer />
+      <SetupWizard onClose={() => { setFreshSetup(false); setAttempt(value => value + 1); }} />
+    </>;
   }
 
   if (!session && unavailable) {

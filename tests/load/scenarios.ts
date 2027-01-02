@@ -44,7 +44,7 @@ const HEALTH_API: Scenario[] = [
 const AUTH_API: Scenario[] = [
   { name: 'Auth verify',  method: 'GET',  path: '/api/auth/verify', tags: ['api', 'auth'], weight: 3, expectedStatus: [200, 401] },
   { name: 'Auth login',   method: 'POST', path: '/api/auth/login',
-    body: { username: 'admin', password: 'admin' },
+    body: { username: 'admin', password: 'lightnvr-test-only' },
     headers: { 'Content-Type': 'application/json' },
     expectedStatus: [200, 302, 400],
     tags: ['api', 'auth'], weight: 2 },

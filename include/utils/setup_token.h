@@ -10,9 +10,10 @@
  * @brief One-time setup token for fresh-install bootstrap
  *
  * The setup token is a 256-bit random secret generated at bootstrap when the
- * database has no users and no administrator password is configured. Only the
- * SHA-256 hash of the token is kept in memory; the raw token is printed once
- * to the log at startup and is never written to disk. The token is valid
+ * database has no administrator and no administrator password is configured.
+ * Only the SHA-256 hash of the token is kept in memory; the raw token is
+ * printed once to the configured log outputs (console, log file, syslog) and
+ * is never stored in the database or configuration. The token is valid
  * until the setup wizard completes or the process restarts (restart
  * invalidates it and a new token is issued on the next boot).
  *

@@ -34,6 +34,7 @@
 #include "database/db_auth.h"
 #include "database/db_system_settings.h"
 #include "core/config.h"
+#include "core/logger.h"
 #include "web/httpd_utils.h"
 #include "web/request_response.h"
 #include "web/api_handlers_setup.h"
@@ -139,7 +140,8 @@ void test_token_issued_only_without_users_and_password(void) {
     make_get(&req, "/api/streams");
     TEST_ASSERT_FALSE(httpd_setup_gate_blocks(&req));
 
-    /* Existing installations must not gain a new default administrator. */
+    /* An install whose administrator is gone must not silently gain a new one,
+     * but must offer recovery through a token. Existing users keep working. */
     TEST_ASSERT_EQUAL_INT(SQLITE_OK,
                           sqlite3_exec(db, "DELETE FROM users;", NULL, NULL, NULL));
     g_config.web_password[0] = '\0';
@@ -149,7 +151,8 @@ void test_token_issued_only_without_users_and_password(void) {
                                                  true, &viewer_id));
     setup_token_clear();
     TEST_ASSERT_EQUAL_INT(0, db_auth_init());
-    TEST_ASSERT_FALSE(setup_token_active());
+    TEST_ASSERT_TRUE(setup_token_active());
+    TEST_ASSERT_TRUE(db_is_setup_complete());
     memset(&admin, 0, sizeof(admin));
     TEST_ASSERT_NOT_EQUAL(0, db_auth_get_user_by_username("admin", &admin));
     make_get(&req, "/api/streams");
@@ -309,6 +312,258 @@ void test_setup_completion_emits_audit_row(void) {
     TEST_ASSERT_EQUAL_INT(1, db_auth_users_exist());
 }
 
+/* ---- Regressions found in review ----------------------------------------- */
+
+static int post_setup(const char *token, const char *password) {
+    char body[512];
+    snprintf(body, sizeof(body), "{\"token\":\"%s\",\"password\":\"%s\"}", token, password);
+    http_request_t req;
+    http_response_t res;
+    http_response_init(&res);
+    make_post(&req, "/api/setup/complete", body);
+    handle_post_setup_complete(&req, &res);
+    int status = res.status_code;
+    http_response_free(&res);
+    return status;
+}
+
+static bool status_contains(const char *needle) {
+    http_request_t req;
+    http_response_t res;
+    http_response_init(&res);
+    make_get(&req, "/api/setup/status");
+    handle_get_setup_status(&req, &res);
+    bool found = res.status_code == 200 && res.body && strstr(res.body, needle);
+    http_response_free(&res);
+    return found;
+}
+
+/* Re-run bootstrap as a restart would and return the token it printed. */
+static void bootstrap_capturing_token(log_level_t level, char token[SETUP_TOKEN_STRING_SIZE]) {
+    setup_token_clear();
+    char path[] = "/tmp/lightnvr_setup_log_XXXXXX";
+    int fd = mkstemp(path);
+    TEST_ASSERT_GREATER_OR_EQUAL(0, fd);
+    fflush(stdout);
+    int saved = dup(STDOUT_FILENO);
+    dup2(fd, STDOUT_FILENO);
+    set_log_level(level);
+    int rc = db_auth_init();
+    set_log_level(LOG_LEVEL_INFO);
+    fflush(stdout);
+    dup2(saved, STDOUT_FILENO);
+    close(saved);
+    char output[8192] = {0};
+    ssize_t length = pread(fd, output, sizeof(output) - 1, 0);
+    close(fd);
+    unlink(path);
+    TEST_ASSERT_EQUAL_INT(0, rc);
+    TEST_ASSERT_GREATER_THAN(0, length);
+    token[0] = '\0';
+    for (char *line = strstr(output, "***    "); line; line = strstr(line + 1, "***    ")) {
+        if (sscanf(line, "***    %64[0-9a-f]", token) == 1 &&
+            strlen(token) == SETUP_TOKEN_HEX_LEN) return;
+    }
+    TEST_FAIL_MESSAGE("setup token was not printed");
+}
+
+void test_token_is_printed_at_every_log_level(void) {
+    reset_to_fresh_install();
+    char token[SETUP_TOKEN_STRING_SIZE];
+    for (int level = LOG_LEVEL_ERROR; level <= LOG_LEVEL_DEBUG; level++) {
+        bootstrap_capturing_token((log_level_t)level, token);
+        TEST_ASSERT_TRUE(setup_token_check(token));
+    }
+}
+
+void test_lost_administrator_is_recoverable_with_other_users(void) {
+    reset_to_fresh_install();
+    int64_t viewer_id = 0;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("viewer", "viewer-password", NULL,
+                                                 USER_ROLE_VIEWER, true, &viewer_id));
+    char token[SETUP_TOKEN_STRING_SIZE];
+    bootstrap_capturing_token(LOG_LEVEL_INFO, token);
+    TEST_ASSERT_TRUE(status_contains("\"complete\":true"));
+    TEST_ASSERT_TRUE(status_contains("\"setup_token_required\":true"));
+    http_request_t req;
+    make_get(&req, "/api/streams");
+    TEST_ASSERT_FALSE(httpd_setup_gate_blocks(&req));
+
+    TEST_ASSERT_EQUAL_INT(200, post_setup(token, "recovered-password"));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_authenticate("admin", "recovered-password", NULL));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_authenticate("viewer", "viewer-password", NULL));
+    TEST_ASSERT_TRUE(status_contains("\"setup_token_required\":false"));
+}
+
+void test_token_is_retired_once_an_administrator_exists(void) {
+    reset_to_fresh_install();
+    char token[SETUP_TOKEN_STRING_SIZE];
+    bootstrap_capturing_token(LOG_LEVEL_INFO, token);
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("owner", "owner-password", NULL,
+                                                 USER_ROLE_ADMIN, true, NULL));
+    TEST_ASSERT_EQUAL_INT(403, post_setup(token, "second-admin-password"));
+    TEST_ASSERT_FALSE(setup_token_active());
+    /* A renamed administrator is still an administrator after a restart. */
+    TEST_ASSERT_EQUAL_INT(0, db_auth_init());
+    TEST_ASSERT_FALSE(setup_token_active());
+}
+
+void test_setup_is_optional_without_auth_or_in_demo_mode(void) {
+    for (int demo = 0; demo < 2; demo++) {
+        reset_to_fresh_install();
+        g_config.web_auth_enabled = demo;
+        g_config.demo_mode = demo;
+        TEST_ASSERT_TRUE(status_contains("\"setup_token_required\":false"));
+        http_request_t req;
+        http_response_t res;
+        http_response_init(&res);
+        make_post(&req, "/api/setup/status", "{\"complete\":true}");
+        handle_post_setup_complete(&req, &res);
+        TEST_ASSERT_EQUAL_INT(200, res.status_code);
+        http_response_free(&res);
+        TEST_ASSERT_TRUE(status_contains("\"complete\":true"));
+
+        /* Turning authentication on later must lead back to account creation. */
+        g_config.web_auth_enabled = true;
+        g_config.demo_mode = false;
+        TEST_ASSERT_TRUE(status_contains("\"complete\":false"));
+        TEST_ASSERT_TRUE(status_contains("\"setup_token_required\":true"));
+        make_get(&req, "/api/streams");
+        TEST_ASSERT_TRUE(httpd_setup_gate_blocks(&req));
+    }
+}
+
+void test_gate_does_not_wait_for_the_database(void) {
+    reset_to_fresh_install();
+    http_request_t req;
+    make_get(&req, "/api/streams");
+    TEST_ASSERT_TRUE(httpd_setup_gate_blocks(&req));
+    /* Hide the table: a gate that still queried would now report an error, and
+     * after a user is created it would fail closed instead of opening. */
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("cached", "cached-password", NULL,
+                                                 USER_ROLE_ADMIN, true, NULL));
+    sqlite3 *db = get_db_handle();
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db,
+        "CREATE TEMP TABLE users(id INTEGER);", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_users_exist());
+    bool blocked = httpd_setup_gate_blocks(&req);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db,
+        "DROP TABLE temp.users;", NULL, NULL, NULL));
+    TEST_ASSERT_FALSE(blocked);
+}
+
+void test_unknown_account_state_is_unavailable_not_fresh(void) {
+    reset_to_fresh_install();
+    int64_t id = 0;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("owner", "owner-password", NULL,
+                                                 USER_ROLE_ADMIN, true, &id));
+    sqlite3 *db = get_db_handle();
+    /* A rolled-back deletion leaves the cached state unknown. */
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db, "BEGIN;", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_delete_user(id));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL));
+
+    /* Make the existence query fail, as an I/O error would. */
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db,
+        "ALTER TABLE users RENAME TO users_hidden;", NULL, NULL, NULL));
+    http_request_t req;
+    http_response_t res;
+    http_response_init(&res);
+    make_get(&req, "/api/streams");
+    bool blocked = httpd_setup_gate_blocks(&req);
+    httpd_setup_gate_reject(&res);
+    int gate_status = res.status_code;
+    http_response_free(&res);
+    http_response_init(&res);
+    make_get(&req, "/api/setup/status");
+    handle_get_setup_status(&req, &res);
+    int setup_status = res.status_code;
+    http_response_free(&res);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db,
+        "ALTER TABLE users_hidden RENAME TO users;", NULL, NULL, NULL));
+    TEST_ASSERT_TRUE(blocked);
+    TEST_ASSERT_EQUAL_INT(503, gate_status);
+    TEST_ASSERT_EQUAL_INT(503, setup_status);
+
+    /* The next request recovers and settles the cache. */
+    make_get(&req, "/api/streams");
+    TEST_ASSERT_FALSE(httpd_setup_gate_blocks(&req));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db,
+        "ALTER TABLE users RENAME TO users_hidden;", NULL, NULL, NULL));
+    blocked = httpd_setup_gate_blocks(&req);
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db,
+        "ALTER TABLE users_hidden RENAME TO users;", NULL, NULL, NULL));
+    TEST_ASSERT_FALSE(blocked);
+}
+
+void test_setup_administrator_gets_a_policy_grant(void) {
+    reset_to_fresh_install();
+    char token[SETUP_TOKEN_STRING_SIZE];
+    bootstrap_capturing_token(LOG_LEVEL_INFO, token);
+    TEST_ASSERT_EQUAL_INT(200, post_setup(token, "operator-chosen-password"));
+    sqlite3_stmt *stmt = NULL;
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(get_db_handle(),
+        "SELECT COUNT(*) FROM users u JOIN authz_grants g ON g.user_id = u.id "
+        "WHERE u.username = 'admin' AND u.authorization_mode = 'policy' "
+        "AND g.scope_type = 'all';", -1, &stmt, NULL));
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
+    int grants = sqlite3_column_int(stmt, 0);
+    sqlite3_finalize(stmt);
+    TEST_ASSERT_EQUAL_INT(1, grants);
+}
+
+void test_gate_follows_user_deletion(void) {
+    reset_to_fresh_install();
+    int64_t id = 0;
+    TEST_ASSERT_EQUAL_INT(0, db_auth_create_user("temporary", "temporary-password", NULL,
+                                                 USER_ROLE_ADMIN, true, &id));
+    http_request_t req;
+    make_get(&req, "/api/streams");
+    TEST_ASSERT_FALSE(httpd_setup_gate_blocks(&req));
+
+    /* A rolled-back deletion must not leave the gate closed. */
+    sqlite3 *db = get_db_handle();
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db, "BEGIN;", NULL, NULL, NULL));
+    TEST_ASSERT_EQUAL_INT(0, db_auth_delete_user(id));
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_exec(db, "ROLLBACK;", NULL, NULL, NULL));
+    TEST_ASSERT_FALSE(httpd_setup_gate_blocks(&req));
+
+    TEST_ASSERT_EQUAL_INT(0, db_auth_delete_user(id));
+    TEST_ASSERT_TRUE(httpd_setup_gate_blocks(&req));
+}
+
+void test_legacy_default_config_password_is_ignored(void) {
+    reset_to_fresh_install();
+    setup_token_clear();
+    safe_strcpy(g_config.web_password, "admin", sizeof(g_config.web_password), 0);
+    TEST_ASSERT_EQUAL_INT(0, db_auth_init());
+    TEST_ASSERT_TRUE(setup_token_active());
+    TEST_ASSERT_EQUAL_INT(0, db_auth_users_exist());
+}
+
+void test_common_passwords_are_refused_without_burning_the_token(void) {
+    reset_to_fresh_install();
+    char token[SETUP_TOKEN_STRING_SIZE];
+    bootstrap_capturing_token(LOG_LEVEL_INFO, token);
+    TEST_ASSERT_EQUAL_INT(400, post_setup(token, "Password123"));
+    TEST_ASSERT_EQUAL_INT(400, post_setup(token, "aaaaaaaaaaaa"));
+    TEST_ASSERT_EQUAL_INT(400, post_setup(token, "LightNVR"));
+    TEST_ASSERT_TRUE(setup_token_check(token));
+    TEST_ASSERT_EQUAL_INT(200, post_setup(token, "correct horse battery staple"));
+}
+
+void test_denied_attempts_do_not_flood_the_audit_log(void) {
+    reset_to_fresh_install();
+    char token[SETUP_TOKEN_STRING_SIZE];
+    bootstrap_capturing_token(LOG_LEVEL_INFO, token);
+    int before = audit_setup_rows("denied");
+    for (int i = 0; i < 100; i++)
+        TEST_ASSERT_EQUAL_INT(403, post_setup("nope", "whatever-password"));
+    TEST_ASSERT_LESS_OR_EQUAL(before + 10, audit_setup_rows("denied"));
+    /* The operator is never locked out by someone else's guesses. */
+    TEST_ASSERT_EQUAL_INT(200, post_setup(token, "operator-chosen-password"));
+}
+
 int main(void) {
     unlink(TEST_DB_PATH);
     if (init_database(TEST_DB_PATH) != 0) {
@@ -327,6 +582,17 @@ int main(void) {
     RUN_TEST(test_demo_mode_bypasses_gate);
     RUN_TEST(test_wrong_token_then_right_token);
     RUN_TEST(test_setup_completion_emits_audit_row);
+    RUN_TEST(test_token_is_printed_at_every_log_level);
+    RUN_TEST(test_lost_administrator_is_recoverable_with_other_users);
+    RUN_TEST(test_token_is_retired_once_an_administrator_exists);
+    RUN_TEST(test_setup_is_optional_without_auth_or_in_demo_mode);
+    RUN_TEST(test_gate_does_not_wait_for_the_database);
+    RUN_TEST(test_unknown_account_state_is_unavailable_not_fresh);
+    RUN_TEST(test_setup_administrator_gets_a_policy_grant);
+    RUN_TEST(test_gate_follows_user_deletion);
+    RUN_TEST(test_legacy_default_config_password_is_ignored);
+    RUN_TEST(test_common_passwords_are_refused_without_burning_the_token);
+    RUN_TEST(test_denied_attempts_do_not_flood_the_audit_log);
     int result = UNITY_END();
     shutdown_database();
     unlink(TEST_DB_PATH);

@@ -12,6 +12,9 @@
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <strings.h>
+#include <stdatomic.h>
+#include <pthread.h>
 #include <time.h>
 #include <sqlite3.h>
 #include <stdbool.h>
@@ -39,6 +42,7 @@
 #include <mbedtls/entropy.h>
 #include <mbedtls/ctr_drbg.h>
 #include <mbedtls/pkcs5.h>
+#include <mbedtls/platform_util.h>
 
 // Salt length for password hashing
 #define SALT_LENGTH 16
@@ -515,8 +519,7 @@ static int hex_to_bin(const char *hex, unsigned char *data, size_t data_length) 
 /**
  * Check whether any user exists. Shared with the setup gate and the web layer.
  */
-int db_auth_users_exist(void) {
-    sqlite3 *db = get_db_handle();
+static int users_exist_on(sqlite3 *db) {
     if (!db) {
         return -1;
     }
@@ -538,51 +541,156 @@ int db_auth_users_exist(void) {
     return -1;
 }
 
+int db_auth_users_exist(void) {
+    return users_exist_on(get_db_handle());
+}
+
+/* -1 until bootstrap has established the state, then 0 or 1. */
+static atomic_int g_users_exist = -1;
+static pthread_mutex_t g_users_exist_mutex = PTHREAD_MUTEX_INITIALIZER;
+
+/* Call after the change that may have altered the answer has been committed.
+ * The mutex keeps the query and the store together, so the last writer always
+ * publishes the latest state. */
+static void refresh_users_exist(void) {
+    pthread_mutex_lock(&g_users_exist_mutex);
+    atomic_store(&g_users_exist, db_auth_users_exist());
+    pthread_mutex_unlock(&g_users_exist_mutex);
+}
+
+/* Inside an open transaction the change may still be rolled back, so publish
+ * "unknown" and let readers query until the next committed change. */
+static void users_changed(sqlite3 *db) {
+    if (sqlite3_get_autocommit(db)) refresh_users_exist();
+    else {
+        pthread_mutex_lock(&g_users_exist_mutex);
+        atomic_store(&g_users_exist, -1);
+        pthread_mutex_unlock(&g_users_exist_mutex);
+    }
+}
+
+int db_auth_users_exist_cached(void) {
+    int state = atomic_load(&g_users_exist);
+    if (state >= 0) return state;
+
+    /* Unknown after a change inside a transaction, or a read error. Ask through
+     * a private connection: the shared one may be held by a slow writer, and it
+     * also sees changes that can still be rolled back. */
+    sqlite3 *reader = NULL;
+    if (db_open_readonly_connection(&reader) != 0) return -1;
+    sqlite3_busy_timeout(reader, 1000);
+    pthread_mutex_lock(&g_users_exist_mutex);
+    /* Keep the answer only if no transaction is open that could change it. */
+    sqlite3 *db = get_db_handle();
+    bool settled = db && sqlite3_get_autocommit(db);
+    state = users_exist_on(reader);
+    if (settled && state >= 0) atomic_store(&g_users_exist, state);
+    pthread_mutex_unlock(&g_users_exist_mutex);
+    db_close_readonly_connection(reader);
+    return state;
+}
+
+bool db_auth_password_is_common(const char *password) {
+    /* Only entries that satisfy the 8-byte minimum matter here. */
+    static const char *const common[] = {
+        "password", "password1", "password12", "password123", "password1234",
+        "passw0rd", "p@ssw0rd", "p@ssword", "12345678", "123456789",
+        "1234567890", "87654321", "123123123", "abc12345", "abcd1234",
+        "qwerty12", "qwerty123", "qwertyuiop", "1q2w3e4r", "1qaz2wsx",
+        "iloveyou", "letmein1", "letmein123", "welcome1", "welcome123",
+        "changeme", "changeme1", "changeme123", "default1", "security",
+        "admin123", "admin1234", "admin12345", "adminadmin", "administrator",
+        "lightnvr", "lightnvr1", "lightnvr123", "camera123", "surveillance",
+    };
+    if (!password || password[0] == '\0') return true;
+    if (strspn(password, (const char[]){password[0], '\0'}) == strlen(password)) return true;
+    for (size_t i = 0; i < sizeof(common) / sizeof(common[0]); i++) {
+        if (strcasecmp(password, common[i]) == 0) return true;
+    }
+    return false;
+}
+
+/**
+ * Whether bootstrap must leave administrators alone. A row named "admin" counts
+ * even when disabled or demoted: that is a deliberate operator choice.
+ *
+ * @return 1 if present, 0 if absent, -1 on error
+ */
+static int administrator_exists(sqlite3 *db) {
+    sqlite3_stmt *stmt = NULL;
+    if (!db || sqlite3_prepare_v2(db,
+            "SELECT EXISTS(SELECT 1 FROM users WHERE (role = ? AND is_active = 1) "
+            "OR username = 'admin');", -1, &stmt, NULL) != SQLITE_OK) {
+        log_error("Failed to prepare administrator check");
+        return -1;
+    }
+    sqlite3_bind_int(stmt, 1, USER_ROLE_ADMIN);
+    int result = sqlite3_step(stmt) == SQLITE_ROW ? sqlite3_column_int(stmt, 0) : -1;
+    sqlite3_finalize(stmt);
+    return result;
+}
+
+static int issue_setup_token(bool recovery) {
+    /* A restored or emptied users table can leave an old wizard flag. With
+     * accounts present the install is provisioned, so keep the wizard closed:
+     * recovery is offered on the login page instead. */
+    if (db_is_setup_complete() != recovery &&
+        db_set_system_setting("setup_complete", recovery ? "1" : "0") != 0)
+        return -1;
+    if (setup_token_active()) {
+        log_info("Setup is pending; a setup token was already issued this process lifetime");
+        return 0;
+    }
+    char token[SETUP_TOKEN_STRING_SIZE];
+    if (setup_token_generate(token) != 0) {
+        log_error("FATAL: could not generate the one-time setup token; "
+                  "refusing to create a default administrator credential");
+        return -1;
+    }
+    log_always("********************************************************");
+    log_always(recovery
+        ? "***  No administrator account - recovery available      ***"
+        : "***  Fresh install detected - setup required            ***");
+    log_always("***  One-time setup token (valid until restart):       ***");
+    log_always("***    %s", token);
+    log_always(recovery
+        ? "***  Use it at /login.html to create an administrator   ***"
+        : "***  Complete setup at / with this token                ***");
+    log_always("********************************************************");
+    mbedtls_platform_zeroize(token, sizeof(token));
+    return 0;
+}
+
 /**
  * Initialize the authentication system
  */
 static int bootstrap_admin_locked(void) {
     log_info("Initializing authentication system");
 
-    // Fresh install: no users and no configured password. Do NOT create a
-    // usable admin credential. Issue a one-time setup token instead; the raw
-    // token is printed once to the log and only its hash is kept in memory.
-    // The operator completes setup via /api/setup/complete, which creates the
-    // admin account with an operator-chosen password.
-    bool used_config_password = (g_config.web_password[0] != '\0');
     int users_exist = db_auth_users_exist();
-    if (users_exist < 0) {
-        log_error("Failed to check whether any users exist during bootstrap");
+    int admin_exists = administrator_exists(get_db_handle());
+    if (users_exist < 0 || admin_exists < 0) {
+        log_error("Failed to check existing accounts during bootstrap");
         return -1;
     }
-    if (users_exist) {
-        // An operator may have renamed or removed the original administrator.
+    if (admin_exists) {
+        // An operator may have renamed the original administrator.
         setup_token_clear();
         return 0;
     }
-    if (!used_config_password) {
-        // A restored or emptied users table can leave an old wizard flag.
-        if (db_is_setup_complete() && db_set_system_setting("setup_complete", "0") != 0)
-            return -1;
-        char token[SETUP_TOKEN_STRING_SIZE];
-        if (setup_token_active()) {
-            log_info("Fresh install pending setup; setup token already issued this process lifetime");
-            return 0;
-        }
-        if (setup_token_generate(token) != 0) {
-            log_error("FATAL: could not generate the one-time setup token; "
-                      "refusing to create a default administrator credential");
-            return -1;
-        }
-        log_info("********************************************************");
-        log_info("***  Fresh install detected - setup required            ***");
-        log_info("***  One-time setup token (valid until restart):       ***");
-        log_info("***    %s", token);
-        log_info("***  Complete setup at / with this token                ***");
-        log_info("********************************************************");
-        memset(token, 0, sizeof(token));
-        return 0;
+
+    // No administrator. Never create one with a guessable credential: without a
+    // configured password, issue a one-time setup token that /api/setup/complete
+    // exchanges for an account with an operator-chosen password.
+    bool use_config_password = g_config.web_password[0] != '\0';
+    if (strcmp(g_config.web_password, "admin") == 0) {
+        // Older Docker images wrote this value into the persistent config.
+        log_warn("Ignoring the legacy default [web] password; remove it from the configuration");
+        use_config_password = false;
     }
+    if (!use_config_password) return issue_setup_token(users_exist == 1);
+    if (db_auth_password_is_common(g_config.web_password))
+        log_warn("The configured [web] password is easily guessed; change it after signing in");
 
     sqlite3 *db = get_db_handle();
     if (!db || sqlite3_exec(db, "BEGIN IMMEDIATE;", NULL, NULL, NULL) != SQLITE_OK) {
@@ -622,7 +730,13 @@ int db_auth_complete_setup(const char *token, const char *password, int64_t *adm
     if (!setup_token_check(token)) {
         result = 1;
     } else if (sqlite3_exec(db, "BEGIN IMMEDIATE", NULL, NULL, NULL) == SQLITE_OK) {
-        if (db_auth_users_exist() == 0 &&
+        int admin_exists = administrator_exists(db);
+        if (admin_exists == 1) {
+            // Another path already provided an administrator; retire the token.
+            sqlite3_exec(db, "ROLLBACK", NULL, NULL, NULL);
+            setup_token_clear();
+            result = 1;
+        } else if (admin_exists == 0 &&
             db_auth_create_user("admin", password, NULL, USER_ROLE_ADMIN, true, admin_id) == 0 &&
             db_mark_setup_complete() == 0 &&
             sqlite3_exec(db, "COMMIT", NULL, NULL, NULL) == SQLITE_OK) {
@@ -632,6 +746,12 @@ int db_auth_complete_setup(const char *token, const char *password, int64_t *adm
             sqlite3_exec(db, "ROLLBACK", NULL, NULL, NULL);
         }
     }
+    refresh_users_exist();
+    /* Give the new administrator the same policy grant bootstrap and the users
+     * API provide. The account is already committed and usable, so a failure is
+     * not a setup failure; the migration runs again at the next start. */
+    if (result == 0 && db_authorization_migrate_legacy_users(NULL) != 0)
+        log_error("Could not provision the administrator's policy grant; restart to retry");
     pthread_mutex_unlock(mutex);
     return result;
 }
@@ -643,6 +763,7 @@ int db_auth_init(void) {
     // throughout bootstrap, including password hashing and the final COMMIT.
     pthread_mutex_lock(mutex);
     int result = bootstrap_admin_locked();
+    if (result == 0) refresh_users_exist();
     pthread_mutex_unlock(mutex);
     return result == 0 ? db_authorization_migrate_legacy_users(NULL) : result;
 }
@@ -770,6 +891,9 @@ int db_auth_create_user(const char *username, const char *password, const char *
     }
 
     sqlite3_finalize(stmt);
+
+    /* Creation cannot change the answer once a user exists. */
+    if (atomic_load(&g_users_exist) != 1) users_changed(db);
 
     log_info("User created successfully: %s (ID: %lld)", username, (long long)id);
     return 0;
@@ -1178,6 +1302,7 @@ int db_auth_delete_user(int64_t user_id) {
 
     sqlite3_finalize(stmt);
 
+    users_changed(db);
     log_info("User deleted successfully: %lld", (long long)user_id);
     return 0;
 }

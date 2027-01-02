@@ -4,10 +4,12 @@
  */
 
 import { enhancedFetch } from '../fetch-utils.ts';
+import { getSetupStatus } from '../api/system.ts';
 import type {} from '../types/global.d.ts';
 import type { AuthVerifyResponse, SessionInfo, SessionUser } from '../types/core.ts';
 
 const SESSION_TIMEOUT_MS = 10000;
+const SETUP_STATUS_TIMEOUT_MS = 5000;
 let authGeneration = 0;
 let stopPreviousValidation: (() => void) | undefined;
 
@@ -69,6 +71,11 @@ export function clearAuthState(): void {
       try { channel.postMessage('cleared'); } finally { channel.close(); }
     } catch { /* Cross-tab messaging can be disabled by the browser. */ }
   }
+}
+
+function rejectedSession(httpStatus: unknown): SessionInfo {
+  if (httpStatus === 403) return {valid: false, status: 'invalid', forbidden: true};
+  return {valid: false, status: httpStatus === 401 ? 'invalid' : 'unavailable'};
 }
 
 /**
@@ -133,11 +140,11 @@ export async function validateSession(options: {signal?: AbortSignal; verifyUrl?
         auth_enabled: data.auth_enabled
       };
     }
-    return {valid: false, status: response.status === 401 || response.status === 403 ? 'invalid' : 'unavailable'};
+    return rejectedSession(response.status);
   } catch (error) {
     if (controller.signal.aborted || generation !== authGeneration) return {valid: false, status: 'unavailable'};
     const status = error && typeof error === 'object' && 'status' in error ? error.status : undefined;
-    return {valid: false, status: status === 401 || status === 403 ? 'invalid' : 'unavailable'};
+    return rejectedSession(status);
   } finally {
     clearTimeout(deadline);
     options.signal?.removeEventListener('abort', abort);
@@ -223,6 +230,21 @@ export function redirectToLogin(reason: string | null = null): void {
 }
 
 /**
+ * Whether a rejected session means first-run setup is pending rather than that
+ * the user is signed out: a fresh install has no accounts and refuses every
+ * other API with 403. False when the status cannot be read.
+ */
+export async function isFirstRunSetupPending(session: SessionInfo, signal?: AbortSignal): Promise<boolean> {
+  if (!session.forbidden) return false; // An expired session is signed out without delay.
+  try {
+    const status = await getSetupStatus({signal, retries: 0, timeout: SETUP_STATUS_TIMEOUT_MS});
+    return !status.complete && status.setup_token_required === true;
+  } catch {
+    return false;
+  }
+}
+
+/**
  * Setup periodic session validation
  * @param {number} intervalMs - Interval in milliseconds (default: 5 minutes)
  * @returns {number|null} - Interval ID that can be used to clear the interval, or null if not setup
@@ -242,6 +264,9 @@ export function setupSessionValidation(intervalMs: number = 5 * 60 * 1000): Retu
       const session = await validateSession({signal: controller.signal});
       if (stopped || paused || controller.signal.aborted) return;
       if (session.status === 'invalid') {
+        // AuthGate shows the setup wizard; leaving the page would interrupt it.
+        const setupPending = await isFirstRunSetupPending(session, controller.signal);
+        if (setupPending || stopped || paused || controller.signal.aborted) return;
         clearAuthState();
         redirectToLogin('session_expired');
       }

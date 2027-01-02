@@ -74,7 +74,7 @@ wait_for_lightnvr() {
     log_info "Waiting for lightNVR to be ready (port $LIGHTNVR_PORT)..."
     
     while [ $wait_time -lt $max_wait ]; do
-        if curl -s -u admin:admin "http://localhost:${LIGHTNVR_PORT}/api/v1/system" >/dev/null 2>&1; then
+        if curl -s -u admin:lightnvr-test-only "http://localhost:${LIGHTNVR_PORT}/api/v1/system" >/dev/null 2>&1; then
             log_info "lightNVR is ready!"
             return 0
         fi
@@ -148,7 +148,7 @@ status_lightnvr() {
         if kill -0 "$pid" 2>/dev/null; then
             log_info "lightNVR is running (PID: $pid)"
             # Check API
-            if curl -s -u admin:admin "http://localhost:${LIGHTNVR_PORT}/api/v1/system" >/dev/null 2>&1; then
+            if curl -s -u admin:lightnvr-test-only "http://localhost:${LIGHTNVR_PORT}/api/v1/system" >/dev/null 2>&1; then
                 log_info "API is responsive on port $LIGHTNVR_PORT"
             else
                 log_warn "API is not responding"

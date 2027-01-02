@@ -248,7 +248,7 @@ bind_ip = 127.0.0.1
 root = {ROOT}/web/dist
 auth_enabled = true
 username = admin
-password = admin
+password = lightnvr-test-only
 [streams]
 max_streams = 8
 [models]
@@ -267,7 +267,7 @@ stun_enabled = false
         self.log = None
         self.generation = 0
         self.managed = {}
-        self.password = 'admin'
+        self.password = 'lightnvr-test-only'
 
     def request(self, route, method='GET', body=None, headers=None):
         auth = base64.b64encode(f'admin:{self.password}'.encode()).decode()
@@ -334,8 +334,8 @@ stun_enabled = false
 
         wait_for('recorder startup', ready)
         wait_for('owned managed go2rtc child', self.children)
-        if self.password == 'admin':
-            self.json('/api/auth/users/1/password', 'PUT', {'old_password': 'admin', 'new_password': PASSWORD})
+        if self.password == 'lightnvr-test-only':
+            self.json('/api/auth/users/1/password', 'PUT', {'old_password': 'lightnvr-test-only', 'new_password': PASSWORD})
             self.password = PASSWORD
         return time.monotonic() - started
 

@@ -244,23 +244,33 @@ void httpd_sanitize_attachment_filename(const char *input, char *output,
 int httpd_is_demo_mode(void);
 
 /**
+ * @brief Whether this install must create its first account before use.
+ *
+ * True while web auth is enabled, demo mode is off, and no user exists.
+ * Independent of the setup wizard's own completion flag, so enabling web auth
+ * later on an install that skipped setup still leads to account creation.
+ */
+bool httpd_setup_required(void);
+
+/**
  * @brief Setup-gate check for fresh installs.
  *
- * Returns true when the request must be refused before setup has completed:
- * a fresh install (web auth enabled, no users in the database) whose setup
- * has not been marked complete may only reach the setup API, the health API,
- * and non-API paths (static UI assets). Everything else is blocked so an
- * un-provisioned instance cannot be used or probed.
- *
- * Configured-password installs and installs with existing users (or with
- * auth disabled) return false, preserving existing behavior. Demo mode is
- * also exempt, matching the existing demo-mode exemption elsewhere in the
- * auth stack (demo viewers get unauthenticated viewer access by operator
- * choice).
+ * While httpd_setup_required() holds, only the setup API, the health API and
+ * non-API paths (static UI assets) are reachable. Everything else is blocked
+ * so an un-provisioned instance cannot be used or probed.
  *
  * @param req HTTP request to test
- * @return true if the request must be refused with 403
+ * @return true if the request must be refused; httpd_setup_gate_reject() builds
+ *         the response
  */
 bool httpd_setup_gate_blocks(const http_request_t *req);
+
+/**
+ * @brief Write the refusal for a request httpd_setup_gate_blocks() blocked.
+ *
+ * 403 when setup is pending. 503 when a database error leaves that unknown, so
+ * clients of a configured server retry instead of treating it as signed out.
+ */
+void httpd_setup_gate_reject(http_response_t *res);
 
 #endif /* HTTPD_UTILS_H */

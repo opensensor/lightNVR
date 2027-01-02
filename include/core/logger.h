@@ -90,6 +90,16 @@ void log_info(const char *format, ...);
 void log_debug(const char *format, ...);
 
 /**
+ * Log a message at INFO severity regardless of the configured log level.
+ * Reserved for output the operator cannot proceed without, such as the
+ * one-time setup token.
+ *
+ * @param format Printf-style format string
+ * @param ... Format arguments
+ */
+void log_always(const char *format, ...);
+
+/**
  * Log a message at the specified level
  * 
  * @param level Log level

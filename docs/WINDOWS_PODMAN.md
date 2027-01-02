@@ -250,7 +250,7 @@ podman run -d `
 just put it all on one line.)
 
 The `-p 127.0.0.1:8080:8080` mapping keeps the web UI local-only for first start. After
-you change the default password, recreate the container with a non-loopback bind if you
+you complete first-run setup, recreate the container with a non-loopback bind if you
 want LAN access:
 
 ```powershell

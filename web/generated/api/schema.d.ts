@@ -7031,7 +7031,7 @@ export interface components {
             [key: string]: unknown;
         };
         SetupCompleteRequest: {
-            /** @description Password for the administrator account created by setup (8 to 63 UTF-8 bytes). */
+            /** @description Password for the administrator account created by setup (8 to 63 UTF-8 bytes). Well-known passwords are refused. */
             password: string;
             /** @description One-time setup token printed in the server log on first start. Single-use; never persisted. */
             token: string;
@@ -7041,7 +7041,7 @@ export interface components {
         SetupStatus: {
             complete: boolean;
             setup_completed_at: number;
-            /** @description True when the instance is a fresh install awaiting first-run setup with the one-time setup token printed in the server log. */
+            /** @description True when the one-time setup token printed in the server log can create the administrator. With complete=false this is a fresh install awaiting first-run setup; with complete=true accounts exist but no administrator does. */
             setup_token_required: boolean;
         } & {
             [key: string]: unknown;

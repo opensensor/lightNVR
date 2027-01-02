@@ -35,7 +35,7 @@ const go2rtcPath = (p: string) => `${GO2RTC_BASE_PATH}${p.startsWith('/') ? p : 
 const GO2RTC_RTSP_PORT = process.env.GO2RTC_RTSP_PORT || '18554';
 
 const GO2RTC_API_USERNAME = process.env.GO2RTC_API_USERNAME || 'admin';
-const GO2RTC_API_PASSWORD = process.env.GO2RTC_API_PASSWORD || 'admin';
+const GO2RTC_API_PASSWORD = process.env.GO2RTC_API_PASSWORD || 'lightnvr-test-only';
 const GO2RTC_AUTH_HEADER =
   'Basic ' + Buffer.from(`${GO2RTC_API_USERNAME}:${GO2RTC_API_PASSWORD}`).toString('base64');
 

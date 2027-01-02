@@ -284,6 +284,8 @@ export interface AuthVerifyResponse {
 export interface SessionInfo {
   /** Unavailable is not rejection; callers must not clear credentials for it. */
   status: 'valid' | 'invalid' | 'unavailable';
+  /** Rejected with 403, which a fresh install also answers until setup is done. */
+  forbidden?: boolean;
   valid: boolean;
   authenticated?: boolean;
   demo_mode?: boolean;
@@ -299,7 +301,7 @@ export interface SessionInfo {
 }
 
 /** What getUserInfo() in utils/auth-utils.ts resolves with. */
-export type SessionUser = Omit<SessionInfo, 'status' | 'valid' | 'authenticated' | 'demo_mode' | 'auth_enabled'>;
+export type SessionUser = Omit<SessionInfo, 'status' | 'forbidden' | 'valid' | 'authenticated' | 'demo_mode' | 'auth_enabled'>;
 
 // ---------------------------------------------------------------------------
 // Client configuration: api_handlers_settings.c

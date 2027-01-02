@@ -425,21 +425,27 @@ static bool setup_gate_path_allowed(const char *path) {
     return true;
 }
 
-// True when a fresh install has not finished setup and the request must be
-// refused. Configured-password and pre-existing installs are unaffected:
-// once any user exists, or once setup is marked complete, the gate is off.
-// Installs with web auth disabled keep the pre-existing (unauthenticated)
-// behavior. Calls to a broken database fail closed (gate stays on).
+bool httpd_setup_required(void) {
+    /* Installs with web auth disabled have no accounts to protect, and demo mode
+     * is an explicit operator opt-in to anonymous browsing (the evaluator denies
+     * what demo viewers cannot see). Both keep working without setup. */
+    return g_config.web_auth_enabled && !g_config.demo_mode &&
+           db_auth_users_exist_cached() != 1;
+}
+
+// True when a fresh install has no account yet and the request must be refused.
+// Runs on the event-loop thread for every request, so it reads a cached flag and
+// queries SQLite only while that flag is unknown: see db_auth_users_exist_cached().
+// A database error fails closed (gate on).
 bool httpd_setup_gate_blocks(const http_request_t *req) {
-    if (!req) return false;
-    if (!g_config.web_auth_enabled) return false;
-    /* Demo mode is an explicit operator opt-in to anonymous browsing; it
-     * keeps its existing behavior (the evaluator denies what demo viewers
-     * cannot see). Consistent with request_allowed_during_required_password_change. */
-    if (g_config.demo_mode) return false;
-    if (db_is_setup_complete()) return false;
-    if (db_auth_users_exist() == 1) return false;
-    return !setup_gate_path_allowed(req->path);
+    return req && httpd_setup_required() && !setup_gate_path_allowed(req->path);
+}
+
+void httpd_setup_gate_reject(http_response_t *res) {
+    if (db_auth_users_exist_cached() == 0)
+        http_response_set_json_error(res, 403, "Setup required");
+    else
+        http_response_set_json_error(res, 503, "Account status temporarily unavailable");
 }
 
 static bool request_allowed_during_required_password_change(
@@ -624,7 +630,7 @@ int httpd_get_authenticated_user(const http_request_t *req, user_t *user) {
 
 int httpd_check_admin_privileges(const http_request_t *req, http_response_t *res) {
     if (httpd_setup_gate_blocks(req)) {
-        http_response_set_json_error(res, 403, "Setup required");
+        httpd_setup_gate_reject(res);
         return 0;
     }
 
@@ -701,7 +707,7 @@ int httpd_authorize_action(const http_request_t *req, http_response_t *res,
     memset(user, 0, sizeof(*user));
     memset(evaluation, 0, sizeof(*evaluation));
     if (httpd_setup_gate_blocks(req)) {
-        http_response_set_json_error(res, 403, "Setup required");
+        httpd_setup_gate_reject(res);
         return 0;
     }
     if (!httpd_check_action_access(req, user)) {

@@ -545,7 +545,7 @@ static void *bootstrap_storage_worker(void *unused) {
 static void test_admin_bootstrap_serializes_with_storage_transactions(void) {
     /* Use a configured password so the re-created bootstrap admin can
      * authenticate (fresh installs no longer create a default credential). */
-    safe_strcpy(g_config.web_password, "admin", sizeof(g_config.web_password), 0);
+    safe_strcpy(g_config.web_password, "bootstrap-secret", sizeof(g_config.web_password), 0);
     atomic_store(&bootstrap_worker_stop, false);
     atomic_store(&bootstrap_worker_runs, 0);
     bootstrap_worker_errors = 0;
@@ -560,7 +560,7 @@ static void test_admin_bootstrap_serializes_with_storage_transactions(void) {
         pthread_mutex_lock(get_db_mutex());
         int deleted = sqlite3_exec(get_db_handle(), "DELETE FROM users WHERE username='admin';", NULL, NULL, NULL);
         pthread_mutex_unlock(get_db_mutex());
-        if (deleted != SQLITE_OK || db_auth_init() != 0 || db_auth_authenticate("admin", "admin", NULL) != 0) {
+        if (deleted != SQLITE_OK || db_auth_init() != 0 || db_auth_authenticate("admin", "bootstrap-secret", NULL) != 0) {
             succeeded = false;
             break;
         }

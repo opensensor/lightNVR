@@ -142,7 +142,7 @@ class Server:
         self.child = None
         self.output = None
         self.generation = 0
-        self.password = "admin"
+        self.password = "lightnvr-test-only"
         self.base = ""
         self.db = directory / "lightnvr.db"
 
@@ -189,7 +189,7 @@ bind_ip = 127.0.0.1
 root = {ROOT}/web/dist
 auth_enabled = true
 username = admin
-password = admin
+password = lightnvr-test-only
 web_thread_pool_size = 4
 [streams]
 max_streams = 8
@@ -273,7 +273,7 @@ def run_matrix(directory, binary, library):
     try:
         server.start()
         server.request("/api/auth/users/1/password", "PUT",
-                       {"old_password": "admin", "new_password": PASSWORD})
+                       {"old_password": "lightnvr-test-only", "new_password": PASSWORD})
         server.password = PASSWORD
         server.request("/api/setup/status", "POST", {"complete": True})
         server.request("/api/streams", "POST", {"name": "storage-fixture", "url": "rtsp://127.0.0.1:9/test",

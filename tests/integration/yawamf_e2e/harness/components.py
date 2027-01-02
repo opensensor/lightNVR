@@ -373,10 +373,10 @@ class LightNvr:
             f"[general]\npid_file = {workdir}/lightnvr.pid\nlog_file = {workdir}/server.log\nlog_level = 2\nsyslog_enabled = false\n"
             f"[storage]\npath = {workdir}/recordings\nmax_size = 0\nrecord_mp4_directly = false\n"
             f"[database]\npath = {self.db_path}\n"
-            f"[web]\nport = {port}\nbind_ip = 127.0.0.1\nroot = {web_root}\nauth_enabled = true\nusername = admin\npassword = admin\nweb_thread_pool_size = 8\n"
+            f"[web]\nport = {port}\nbind_ip = 127.0.0.1\nroot = {web_root}\nauth_enabled = true\nusername = admin\npassword = lightnvr-test-only\nweb_thread_pool_size = 8\n"
             f"[streams]\nmax_streams = 16\n[models]\npath = {workdir}/models\n[go2rtc]\nenabled = false\nauto_start = false\n"
             f"[mqtt]\nenabled = true\nbroker_host = 127.0.0.1\nbroker_port = {mqtt_port}\ntopic_prefix = {topic_prefix}\nqos = 1\n")
-        self.admin = basic("admin", "admin")
+        self.admin = basic("admin", "lightnvr-test-only")
 
     def _log_offset(self) -> int:
         return self.log_path.stat().st_size if self.log_path.exists() else 0
@@ -401,7 +401,7 @@ class LightNvr:
         wait_for(ready, 60, 0.2, "lightNVR to listen")
         if self.generation == 1:
             # First start: replace the bootstrap password, as an operator would.
-            http_json("PUT", f"{self.base}/api/auth/users/1/password", {"old_password": "admin", "new_password": self.ADMIN_PASSWORD}, self.admin)
+            http_json("PUT", f"{self.base}/api/auth/users/1/password", {"old_password": "lightnvr-test-only", "new_password": self.ADMIN_PASSWORD}, self.admin)
             self.admin = basic("admin", self.ADMIN_PASSWORD)
             http_json("POST", f"{self.base}/api/setup/status", {"complete": True}, self.admin)
 
