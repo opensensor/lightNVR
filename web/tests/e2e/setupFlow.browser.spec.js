@@ -93,6 +93,7 @@ it.each([[true, 1], [false, 0]])('offers administrator recovery only when a toke
     expect(await page.locator('#login-form').count()).toBe(1);
     if (!count) return;
     await recover.click();
+    await page.getByRole('heading', {name: 'setupWizard.recoveryTitle'}).waitFor();
     await page.getByText('setupWizard.recoveryIntro').waitFor();
     await page.getByRole('button', {name: 'login.backToLogin'}).click();
     await page.locator('#login-form').waitFor();
@@ -112,5 +113,43 @@ it('keeps a fresh install in the wizard across session checks and shows its erro
     expect(await page.getByLabel('setupWizard.setupTokenLabel').count()).toBe(1);
     await page.evaluate(() => window.showToast('Fixture save failed', 'error'));
     await page.getByText('Fixture save failed').waitFor();
+  } finally {await browser.close();}
+});
+
+it('checks UTF-8 bytes and offers sign-in after account creation if automatic login fails', async () => {
+  const {browser, page, posts, releaseStatus} = await openPage('/index.html', 'SetupWizard', {complete: false, setup_completed_at: 0, setup_token_required: true});
+  try {
+    releaseStatus();
+    await page.getByLabel('setupWizard.setupTokenLabel').fill('a'.repeat(64));
+    const submit = page.getByRole('button', {name: 'setupWizard.setupTokenSubmit'});
+    const enterPassword = async value => {
+      await page.getByLabel('setupWizard.adminPasswordLabel').fill(value);
+      await page.getByLabel('setupWizard.adminPasswordConfirmLabel').fill(value);
+      await submit.click();
+    };
+    await enterPassword('é'.repeat(32));
+    await page.getByText('setupWizard.adminPasswordLength', {exact: true}).first().waitFor();
+    await page.waitForFunction(() => document.activeElement?.getAttribute('role') === 'alert');
+    expect(posts).toHaveLength(0);
+    await page.keyboard.press('Shift+Tab');
+    expect(await focusInDialog(page)).toBe(true);
+    await page.route('**/api/setup/complete', route => route.fulfill({json: {success: true}}));
+    await enterPassword('é'.repeat(31) + 'x');
+    await page.getByText('setupWizard.signInAfterSetup').waitFor();
+    expect(await submit.count()).toBe(0);
+    await page.getByRole('link', {name: 'login.signIn'}).click();
+    await page.waitForURL('http://fixture.invalid/login.html');
+  } finally {await browser.close();}
+});
+
+it('retries a failed status check before showing any settings', async () => {
+  const {browser, page, releaseStatus} = await openPage('/index.html', 'SetupWizard', {});
+  try {
+    releaseStatus();
+    await page.getByText('setupWizard.statusFailed').waitFor();
+    await page.keyboard.press('Escape');
+    await page.route('**/api/setup/status', route => route.fulfill({json: {complete: false, setup_completed_at: 0, setup_token_required: true}}));
+    await page.getByRole('button', {name: 'common.retry'}).click();
+    await page.getByLabel('setupWizard.setupTokenLabel').waitFor();
   } finally {await browser.close();}
 });

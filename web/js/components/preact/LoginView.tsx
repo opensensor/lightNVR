@@ -236,15 +236,13 @@ export function LoginView() {
 
   if (showRecovery) {
     return (
-      <section id="login-page" className="page flex items-center justify-center min-h-screen">
-        <div className="login-container w-full max-w-md p-6 bg-card text-card-foreground rounded-lg shadow-lg">
-          {/* The form signs in with the new account; index.html returns here if that failed. */}
-          <SetupTokenForm recovery onSetupComplete={() => window.location.assign('/index.html')} />
-          <div className="mt-4 text-center">
-            <button type="button" className="text-sm text-muted-foreground hover:underline" onClick={() => setShowRecovery(false)}>
-              {t('login.backToLogin')}
-            </button>
-          </div>
+      <section id="login-page" className="flex items-center justify-center min-h-screen py-4">
+        <div className="login-container w-full max-w-md p-4 sm:p-6 bg-card text-card-foreground rounded-lg shadow-lg">
+          <SetupTokenForm
+            pendingLogout={staleSessionLogoutRef.current}
+            onBack={() => setShowRecovery(false)}
+            onSetupComplete={() => window.location.assign('/index.html')}
+          />
         </div>
       </section>
     );

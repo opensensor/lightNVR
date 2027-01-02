@@ -247,7 +247,8 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
   const [maxStreamsCeiling, setMaxStreamsCeiling] = useState(1024);
   // 'loading' until the first-run status is known; 'token' on fresh installs that
   // require the one-time setup token; 'ready' for the regular wizard.
-  const [setupGate, setSetupGate] = useState<'loading' | 'token' | 'ready'>('loading');
+  const [statusAttempt, setStatusAttempt] = useState(0);
+  const [setupGate, setSetupGate] = useState<'loading' | 'token' | 'ready' | 'error'>('loading');
   const setupCompletedViaTokenRef = useRef(false);
   const dirtyFieldsRef = useRef<Record<keyof WizardForm, boolean>>({
     storagePath: false,
@@ -282,10 +283,10 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
         setSetupGate(!status.complete && status.setup_token_required ? 'token' : 'ready');
       })
       .catch(() => {
-        if (!cancelled) setSetupGate('ready');
+        if (!cancelled) setSetupGate('error');
       });
     return () => { cancelled = true; };
-  }, []);
+  }, [statusAttempt]);
 
   useEffect(() => {
     if (setupGate !== 'ready') return;
@@ -488,7 +489,7 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
       const active = document.activeElement as HTMLElement | null;
 
       if (e.shiftKey) {
-        if (active === first || active === dialogRef.current || active === stepHeadingRef.current) {
+        if (active === first || !active || !Array.from(focusable).includes(active)) {
           e.preventDefault();
           last.focus();
         }
@@ -513,7 +514,7 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
     (stepHeadingRef.current ?? dialogRef.current)?.focus();
   }, [step, setupGate]);
 
-  if (setupGate === 'loading' || setupGate === 'token') {
+  if (setupGate !== 'ready') {
     return (
       <div data-testid="setup-wizard" class="app-modal-overlay app-modal-overlay--dialog fixed inset-0 flex items-center justify-center bg-black/60 backdrop-blur-sm p-4">
         <div
@@ -521,12 +522,20 @@ export function SetupWizard({ onClose }: { onClose: () => void }) {
           tabIndex={-1}
           role="dialog"
           aria-modal="true"
-          aria-label={setupGate === 'token' ? t('setupWizard.setupTokenTitle') : t('common.loading')}
-          class="bg-card text-card-foreground rounded-2xl shadow-2xl w-full max-w-lg p-8 max-h-[calc(100vh-2rem)] overflow-y-auto"
+          aria-label={setupGate === 'loading' ? t('common.loading') : t('setupWizard.setupTokenTitle')}
+          class="bg-card text-card-foreground rounded-2xl shadow-2xl w-full max-w-lg p-4 sm:p-8 max-h-[calc(100dvh-2rem)] overflow-y-auto"
         >
           {setupGate === 'token'
             ? <SetupTokenForm onSetupComplete={() => { setupCompletedViaTokenRef.current = true; setSetupGate('ready'); }} />
-            : <p class="text-center text-muted-foreground">{t('common.loading')}</p>}
+            : setupGate === 'error' ? (
+              <div class="text-center">
+                <p role="alert" class="mb-4">{t('setupWizard.statusFailed')}</p>
+                <button type="button" class="btn btn-primary" onClick={() => {
+                  setSetupGate('loading');
+                  setStatusAttempt(value => value + 1);
+                }}>{t('common.retry')}</button>
+              </div>
+            ) : <p class="text-center text-muted-foreground">{t('common.loading')}</p>}
         </div>
       </div>
     );

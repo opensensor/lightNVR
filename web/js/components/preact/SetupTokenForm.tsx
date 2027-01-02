@@ -7,25 +7,38 @@
  * this step creates the admin account via POST /api/setup/complete.
  */
 
-import { useState } from 'preact/hooks';
+import { useEffect, useId, useRef, useState } from 'preact/hooks';
 import { useI18n } from '../../i18n.ts';
-import { useId } from 'preact/hooks';
 import { completeSetup, SystemRequestError } from '../../api/system.ts';
 import { login } from '../../api/authentication.ts';
 
-export function SetupTokenForm({ onSetupComplete, recovery = false }: { onSetupComplete: () => void; recovery?: boolean }) {
+export function SetupTokenForm({ onSetupComplete, onBack, pendingLogout }: {
+  onSetupComplete: () => void;
+  onBack?: () => void;
+  pendingLogout?: Promise<unknown> | null;
+}) {
+  const recovery = Boolean(onBack);
   const { t } = useI18n();
   const [token, setToken] = useState('');
   const [password, setPassword] = useState('');
   const [confirm, setConfirm] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
+  const [needsLogin, setNeedsLogin] = useState(false);
+  const alertRef = useRef<HTMLDivElement>(null);
+  const loginRef = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (error) alertRef.current?.focus();
+    if (needsLogin) loginRef.current?.focus();
+  }, [error, needsLogin]);
+  const tokenHintId = useId();
   const tokenId = useId();
   const usernameId = useId();
   const passwordId = useId();
   const passwordHintId = useId();
   const confirmId = useId();
 
+  const bytes = new TextEncoder().encode(password).length;
   const handleSubmit = async (event: Event) => {
     event.preventDefault();
     if (submitting) return;
@@ -36,8 +49,8 @@ export function SetupTokenForm({ onSetupComplete, recovery = false }: { onSetupC
       setError(t('setupWizard.setupTokenMissing'));
       return;
     }
-    if (password.length < 8) {
-      setError(t('setupWizard.adminPasswordTooShort'));
+    if (bytes < 8 || bytes > 63) {
+      setError(t('setupWizard.adminPasswordLength'));
       return;
     }
     if (password !== confirm) {
@@ -54,7 +67,7 @@ export function SetupTokenForm({ onSetupComplete, recovery = false }: { onSetupC
         setError(t('setupWizard.setupTokenInvalid'));
       } else if (err instanceof SystemRequestError && err.status === 503) {
         setError(t('setupWizard.setupTokenUnavailable'));
-      } else if (err instanceof SystemRequestError && err.status === 400 && new TextEncoder().encode(password).length <= 63) {
+      } else if (err instanceof SystemRequestError && err.status === 400) {
         // Length was checked above, so the server refused a well-known password.
         setError(t('setupWizard.adminPasswordCommon'));
       } else {
@@ -64,56 +77,69 @@ export function SetupTokenForm({ onSetupComplete, recovery = false }: { onSetupC
       return;
     }
 
-    // Best effort: open a session so the rest of the wizard can load settings.
-    // If this fails the wizard still proceeds; the operator can log in afterwards.
-    try {
-      await login({ username: 'admin', password });
-    } catch {
-      // Ignored: setup already completed; login can happen later.
-    }
+    // The account already exists. Never ask for the consumed token again.
     setPassword('');
     setConfirm('');
     setToken('');
-    setSubmitting(false);
-    onSetupComplete();
+    let authenticated = false;
+    try {
+      await pendingLogout;
+      const result = await login({ username: 'admin', password });
+      authenticated = result.kind === 'authenticated';
+    } catch {
+      // Network errors and MFA both require a manual sign-in.
+    }
+    if (authenticated) onSetupComplete();
+    else setNeedsLogin(true);
   };
 
+  if (needsLogin) {
+    return (
+      <div class="text-center">
+        <p role="status" class="mb-4">{t('setupWizard.signInAfterSetup')}</p>
+        <a ref={loginRef} href="/login.html" class="btn btn-primary">{t('login.signIn')}</a>
+      </div>
+    );
+  }
+
   return (
-    <form onSubmit={handleSubmit} class="text-start">
-      <div class="text-center mb-4">
-        <div class="text-5xl mb-4" aria-hidden="true">🔑</div>
-        <h2 class="text-2xl font-bold mb-3">{t('setupWizard.setupTokenTitle')}</h2>
+    <form onSubmit={handleSubmit} onInput={() => setError('')} class="text-start">
+      <div class="text-center sm:mb-4">
+        <div class="hidden sm:block text-5xl mb-4" aria-hidden="true">🔑</div>
+        <h2 class="text-xl sm:text-2xl font-bold mb-3">{t(recovery ? 'setupWizard.recoveryTitle' : 'setupWizard.setupTokenTitle')}</h2>
         <p class="text-sm text-muted-foreground">
           {t(recovery ? 'setupWizard.recoveryIntro' : 'setupWizard.setupTokenIntro')}
         </p>
       </div>
 
       {error && (
-        <div class="mb-4 rounded-lg border border-red-400 bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-200 p-3 text-sm" role="alert">
+        <div class="mb-4 rounded-lg border border-red-400 bg-red-50 dark:bg-red-900/20 text-red-800 dark:text-red-200 p-3 text-sm" ref={alertRef} tabIndex={-1} role="alert">
           {error}
         </div>
       )}
 
-      <div class="mb-4">
-        <label for={tokenId} class="block text-sm font-medium mb-1">{t('setupWizard.setupTokenLabel')}</label>
+      <div class="sm:mb-4">
+        <label for={tokenId} class="flex items-end sm:items-center text-sm font-medium mb-1">{t('setupWizard.setupTokenLabel')}</label>
         <input
           id={tokenId}
+          aria-describedby={tokenHintId}
           type="text"
           autoComplete="off"
           autoCapitalize="off"
           spellcheck={false}
-          class="w-full p-2 border border-input rounded bg-background text-foreground font-mono"
+          class="w-full p-2 border border-input rounded bg-background text-foreground font-mono text-ellipsis placeholder:text-xs placeholder:font-sans"
           placeholder={t('setupWizard.setupTokenPlaceholder')}
           value={token}
           onInput={e => setToken((e.target as HTMLInputElement).value)}
+          required
           disabled={submitting}
         />
-        <p class="text-xs text-muted-foreground mt-1">{t('setupWizard.setupTokenHint')}</p>
+        <p id={tokenHintId} class="text-xs text-muted-foreground mt-1">{t('setupWizard.setupTokenHint')}</p>
       </div>
 
       {/* Read-only so password managers save the new password under the right account. */}
-      <div class="mb-4">
-        <label for={usernameId} class="block text-sm font-medium mb-1">{t('login.username')}</label>
+      <div class="sm:mb-4">
+        <label for={usernameId} class="flex items-end sm:items-center text-sm font-medium mb-1">{t('login.username')}</label>
         <input
           id={usernameId}
           type="text"
@@ -124,8 +150,8 @@ export function SetupTokenForm({ onSetupComplete, recovery = false }: { onSetupC
         />
       </div>
 
-      <div class="mb-4">
-        <label for={passwordId} class="block text-sm font-medium mb-1">{t('setupWizard.adminPasswordLabel')}</label>
+      <div class="sm:mb-4">
+        <label for={passwordId} class="flex items-end sm:items-center text-sm font-medium mb-1">{t('setupWizard.adminPasswordLabel')}</label>
         <input
           id={passwordId}
           type="password"
@@ -134,13 +160,20 @@ export function SetupTokenForm({ onSetupComplete, recovery = false }: { onSetupC
           class="w-full p-2 border border-input rounded bg-background text-foreground"
           value={password}
           onInput={e => setPassword((e.target as HTMLInputElement).value)}
+          required
           disabled={submitting}
         />
-        <p id={passwordHintId} class="text-xs text-muted-foreground mt-1">{t('setupWizard.adminPasswordHint')}</p>
+        <div id={passwordHintId} class="text-xs text-muted-foreground mt-1">
+          <p>{t('setupWizard.adminPasswordHint')}</p>
+          <p class="flex justify-between gap-2">
+            {t('setupWizard.adminPasswordLength')}
+            <bdi class="tabular-nums">{bytes}/63</bdi>
+          </p>
+        </div>
       </div>
 
       <div class="mb-6">
-        <label for={confirmId} class="block text-sm font-medium mb-1">{t('setupWizard.adminPasswordConfirmLabel')}</label>
+        <label for={confirmId} class="flex items-end sm:items-center text-sm font-medium mb-1">{t('setupWizard.adminPasswordConfirmLabel')}</label>
         <input
           id={confirmId}
           type="password"
@@ -148,6 +181,7 @@ export function SetupTokenForm({ onSetupComplete, recovery = false }: { onSetupC
           class="w-full p-2 border border-input rounded bg-background text-foreground"
           value={confirm}
           onInput={e => setConfirm((e.target as HTMLInputElement).value)}
+          required
           disabled={submitting}
         />
       </div>
@@ -155,10 +189,17 @@ export function SetupTokenForm({ onSetupComplete, recovery = false }: { onSetupC
       <button
         type="submit"
         disabled={submitting || !token.trim() || !password || !confirm}
-        class="w-full px-6 py-2 rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
+        class="w-full px-3 sm:px-6 py-2 rounded bg-primary text-primary-foreground hover:bg-primary/90 transition-colors disabled:opacity-50"
       >
         {submitting ? t('setupWizard.setupTokenSubmitting') : t('setupWizard.setupTokenSubmit')}
       </button>
+      {onBack && (
+        <div class="mt-4 text-center">
+          <button type="button" disabled={submitting} class="text-sm text-muted-foreground hover:underline" onClick={onBack}>
+            {t('login.backToLogin')}
+          </button>
+        </div>
+      )}
     </form>
   );
 }
