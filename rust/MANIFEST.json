@@ -1340,9 +1340,9 @@
     },
     {
       "c": "src/video/unified_detection_thread.c",
-      "c_sha256": "564ecc231d4c9afd23140b37cf119dd7a9a3ae519b20cb1cb8c5066769a53816",
+      "c_sha256": "670c4bc9f54c004998c27d023d0cc42fb76447e6dcc9a706b293776d3ca30a01",
       "rust": "generated/src__video__unified_detection_thread.rs",
-      "rust_sha256": "05965be9716ad9a7203babc7cd1ff5f76283499da68f3f1a9b6bd267190808f2",
+      "rust_sha256": "f7e1c4287c9e5aef79a4bddaf7b9f723172cb15b2093b442cfce0a36d796d83b",
       "adapted": true
     },
     {
