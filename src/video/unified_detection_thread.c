@@ -46,6 +46,7 @@
 #include "video/ffmpeg_utils.h"
 
 #include "core/logger.h"
+#include "utils/secrets_crypto.h"
 #include "core/config.h"
 #include "core/path_utils.h"
 #include "core/shutdown_coordinator.h"
@@ -1497,7 +1498,8 @@ int start_unified_detection_thread(const char *stream_name, const char *model_pa
     // A connected secondary decoder suppresses main-stream keyframe checks.
     // ONVIF-only streams need those checks to consume the async motion flag.
     if (config.detection_url[0] && ctx->engine_count > 0 &&
-        !(ctx->engine_count == 1 && ctx->has_onvif_engine)) {
+        !(ctx->engine_count == 1 && ctx->has_onvif_engine) &&
+        !secrets_is_encrypted(config.detection_url)) {
         safe_strcpy(ctx->detection_stream_url, config.detection_url,
                     sizeof(ctx->detection_stream_url), 0);
         if (start_detection_stream_thread(ctx) != 0) {
@@ -1516,6 +1518,11 @@ int start_unified_detection_thread(const char *stream_name, const char *model_pa
             log_info("[%s] Detection stream thread started for url=%s",
                      stream_name, safe_detection_url);
         }
+    } else if (config.detection_url[0] && ctx->engine_count > 0 &&
+               secrets_is_encrypted(config.detection_url)) {
+        log_error("[%s] detection_url is stored encrypted and cannot be decrypted "
+                  "(secrets key missing or wrong); skipping secondary detection stream",
+                  stream_name);
     }
 
     // Store context in slot

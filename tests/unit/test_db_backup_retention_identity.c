@@ -271,6 +271,21 @@ void tearDown(void) {
     TEST_ASSERT_EQUAL_INT(0, cleanup);
 }
 
+void test_latest_backup_tracks_sidecar_and_removes_stale_copy(void) {
+    char latest_sidecar[512], source_sidecar[512];
+    snprintf(db_backup_path, sizeof(db_backup_path), "%s/latest.bak", root);
+    snprintf(latest_sidecar, sizeof(latest_sidecar), "%s/latest.bak.secrets", root);
+    snprintf(source_sidecar, sizeof(source_sidecar), "%s.secrets", old_path);
+    TEST_ASSERT_EQUAL_INT(0, write_bytes(source_sidecar, "metadata"));
+    TEST_ASSERT_EQUAL_INT(0, refresh_latest_backup(old_path));
+    assert_bytes(latest_sidecar, "metadata");
+    TEST_ASSERT_EQUAL_INT(0, refresh_latest_backup(newer_path));
+    TEST_ASSERT_FALSE(exists(latest_sidecar));
+    assert_bytes(source_sidecar, "metadata");
+    TEST_ASSERT_EQUAL_INT(0, prune(1));
+    TEST_ASSERT_FALSE(exists(source_sidecar));
+}
+
 void test_retention_keeps_newest_and_excludes_unpublished_artifacts(void) {
     char temporary[384], note[384];
     snprintf(temporary, sizeof(temporary), "%s/20230101T000000Z.sqlite3.partial", backups);
@@ -492,6 +507,7 @@ static void test_distinct_hardlinked_names_keep_filename_count_semantics(void) {
 int main(void) {
     init_logger();
     UNITY_BEGIN();
+    RUN_TEST(test_latest_backup_tracks_sidecar_and_removes_stale_copy);
     RUN_TEST(test_retention_keeps_newest_and_excludes_unpublished_artifacts);
     RUN_TEST(test_retention_within_limit_preserves_all_bytes);
     RUN_TEST(test_retention_orders_same_second_suffixes_numerically);

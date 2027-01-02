@@ -35,6 +35,7 @@
 #include "core/logger.h"
 #include "core/url_utils.h"
 #include "utils/strings.h"
+#include "utils/secrets_crypto.h"
 #include "database/db_streams.h"
 
 // Default API host
@@ -206,6 +207,12 @@ static bool go2rtc_stream_register_locked(const char *stream_id, const char *str
         log_error("Invalid parameters for go2rtc_stream_register");
         return false;
     }
+    if (secrets_is_encrypted(stream_url)) {
+        /* Stored ciphertext with an unavailable/wrong key: fail closed. */
+        log_error("stream %s: source URL cannot be decrypted (secrets key missing or wrong); stream unavailable",
+                  stream_id);
+        return false;
+    }
 
     // Use the raw stream_id for registration. The go2rtc API client
     // (go2rtc_api_add_stream / _multi) URL-escapes the name itself when it
@@ -254,6 +261,11 @@ static bool go2rtc_stream_register_locked(const char *stream_id, const char *str
     memset(&pub_cfg, 0, sizeof(pub_cfg));
     bool have_config = get_stream_config_by_name(stream_id, &pub_cfg) == 0;
     bool publish_enabled = have_config && pub_cfg.publish_url[0] != '\0';
+    if (publish_enabled && secrets_is_encrypted(pub_cfg.publish_url)) {
+        log_error("stream %s: publish URL cannot be decrypted (secrets key missing or wrong); skipping restream",
+                  stream_id);
+        publish_enabled = false;
+    }
 
     if (g_config.audio_disabled) {
         backchannel_enabled = false;

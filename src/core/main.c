@@ -88,6 +88,7 @@ void init_recordings_system(void);
 #include "database/db_storage_targets.h"
 #include "database/db_recordings_sync.h"
 #include "database/db_system_settings.h"
+#include "database/db_secrets_backfill.h"
 #include <sqlite3.h>
 #include "web/http_server.h"
 #include "web/libuv_server.h"
@@ -946,6 +947,16 @@ int main(int argc, char *argv[]) {
     if (init_database(config.db_path) != 0) {
         log_error("Failed to initialize database");
         goto cleanup;
+    }
+
+    // Encrypt any plaintext secrets at rest (idempotent, resumable). Runs
+    // before serving and before any stream/ONVIF/destination configuration is
+    // loaded. Honors the one-shot [security] secrets_decrypt_on_start
+    // downgrade flag instead when set. Non-fatal on failure: with no key
+    // available the backfill logs a loud warning and marks the database
+    // secrets_backfill_blocked so the admin UI/CLI can surface it.
+    if (db_secrets_backfill_run_startup() != 0) {
+        log_warn("Secrets backfill did not complete cleanly; see earlier log lines. Continuing startup.");
     }
 
     // authz_actions records the bit layout every issued API token was minted

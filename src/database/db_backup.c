@@ -27,6 +27,7 @@
 
 #include "database/db_core.h"
 #include "database/db_backup.h"
+#include "database/db_secrets_backfill.h"
 #include "database/db_schema_utils.h"
 #include "core/config.h"
 #include "core/logger.h"
@@ -497,6 +498,18 @@ int backup_database(const char *source_path, const char *dest_path, bool abortab
     backup_in_progress = true;
     pthread_mutex_unlock(&backup_mutex);
 
+    /* Secrets preflight: never produce a keyless copy of an encrypted
+     * database. A backup of enc:v1: values without the key would restore
+     * as unreadable ciphertext on another host, so refuse to create one. */
+    char preflight_tables[1024] = {0};
+    if (db_secrets_backup_preflight(source_path, NULL, 0,
+                                    preflight_tables, sizeof(preflight_tables)) != 0) {
+        pthread_mutex_lock(&backup_mutex);
+        backup_in_progress = false;
+        pthread_mutex_unlock(&backup_mutex);
+        return -1;
+    }
+
     backup_deadline_t deadline;
     backup_deadline_start(&deadline, abortable);
 
@@ -760,7 +773,12 @@ int backup_database(const char *source_path, const char *dest_path, bool abortab
         rc = SQLITE_IOERR_FSYNC;
         goto cleanup;
     }
-    
+
+    /* Record which secrets key made this backup so a restore can refuse a
+     * mismatched (or missing) key. Best-effort: the backup itself stays
+     * valid even if the sidecar cannot be written. */
+    db_secrets_write_backup_sidecar(dest_path, preflight_tables);
+
     log_info("Database backup completed successfully");
     rc = 0;
 
@@ -805,6 +823,12 @@ int restore_database_from_backup(const char *backup_path, const char *db_path) {
     if (!backup_path || !db_path || backup_path[0] == '\0' ||
         db_path[0] == '\0') {
         log_error("Restore requires non-empty backup and database paths");
+        return -1;
+    }
+
+    /* Secrets preflight: refuse to restore a backup whose encrypted secrets
+     * cannot be read with the available key. */
+    if (db_secrets_restore_preflight(backup_path) != 0) {
         return -1;
     }
 

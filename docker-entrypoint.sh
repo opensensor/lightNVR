@@ -148,6 +148,24 @@ init_config() {
 
     # Create default config if it doesn't exist
     if [ ! -f /etc/lightnvr/lightnvr.ini ]; then
+        # Only provision a key alongside a brand-new configuration and DB.
+        # Never silently replace a missing key on an existing installation.
+        # HA may symlink just the INI into its persistent config volume.
+        config_dir=$(dirname "$(readlink -f /etc/lightnvr/lightnvr.ini)")
+        key_path="$config_dir/secrets.key"
+        if [ -z "${LIGHTNVR_SECRETS_KEY_HEX+x}" ] &&
+           [ ! -e "$key_path" ] &&
+           [ ! -e /var/lib/lightnvr/data/database/lightnvr.db ]; then
+            (
+                umask 077
+                key_tmp=$(mktemp "$config_dir/.secrets.XXXXXX")
+                trap 'rm -f "$key_tmp"' EXIT
+                od -An -N32 -tx1 /dev/urandom | tr -d ' \n' > "$key_tmp"
+                test "$(wc -c < "$key_tmp")" -eq 64
+                ln "$key_tmp" "$key_path"
+            )
+            log_info "Created $key_path. Back it up separately from the database."
+        fi
         log_info "Creating default configuration file..."
         resolved_max_streams=${MAX_STREAMS:-32}
         case "$resolved_max_streams" in
@@ -206,6 +224,9 @@ path = /var/lib/lightnvr/data/database/lightnvr.db
 ;   off (default)   - skip the boot check; run it during maintenance instead
 ; startup_check = off
 ; backup_retention_count = 6  ; timestamped backups to keep (each is a full copy)
+
+[security]
+secrets_key_file = $key_path
 
 [web]
 port = 8080

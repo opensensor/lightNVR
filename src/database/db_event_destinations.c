@@ -12,6 +12,7 @@
 #include <ctype.h>
 #include <pthread.h>
 #include <sqlite3.h>
+#include "utils/secrets_crypto.h"
 #include <stdarg.h>
 #include <stdatomic.h>
 #include <stdbool.h>
@@ -440,6 +441,13 @@ db_event_destination_result_t db_event_destination_create(
     if (lightnvr_uuid_generate_v4(destination->uuid) != 0) {
         return DB_EVENT_DESTINATION_ERROR;
     }
+    char encrypted[512];
+    if (password && *password && secrets_crypto_available()) {
+        if (secrets_encrypt_string(encrypted, sizeof(encrypted), password,
+                                   "event_destinations.password") != 0)
+            return DB_EVENT_DESTINATION_ERROR;
+        password = encrypted;
+    }
     char normalized_name[EVENT_DESTINATION_NAME_MAX];
     copy_trimmed_value(normalized_name, sizeof(normalized_name),
                        destination->name, 0);
@@ -519,6 +527,13 @@ db_event_destination_result_t db_event_destination_update(
             destination, password, replace_password, error, sizeof(error)) !=
             DB_EVENT_DESTINATION_OK) {
         return DB_EVENT_DESTINATION_INVALID;
+    }
+    char encrypted[512];
+    if (replace_password && password && *password && secrets_crypto_available()) {
+        if (secrets_encrypt_string(encrypted, sizeof(encrypted), password,
+                                   "event_destinations.password") != 0)
+            return DB_EVENT_DESTINATION_ERROR;
+        password = encrypted;
     }
     char normalized_name[EVENT_DESTINATION_NAME_MAX];
     copy_trimmed_value(normalized_name, sizeof(normalized_name),
@@ -674,9 +689,8 @@ db_event_destination_result_t db_event_destination_get_password(
         } else {
             const char *value =
                 (const char *)sqlite3_column_text(statement, 1);
-            size_t length = value ? strlen(value) : 0;
-            if (length < password_size) {
-                safe_strcpy(password, value ? value : "", password_size, 0);
+            if (secrets_decrypt_if_encrypted(password, password_size, value ? value : "",
+                                             "event_destinations.password") == 0) {
                 outcome = DB_EVENT_DESTINATION_OK;
             }
         }

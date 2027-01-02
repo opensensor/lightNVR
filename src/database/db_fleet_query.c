@@ -20,6 +20,8 @@
 #include "database/db_fleet_query.h"
 #include "telemetry/stream_metrics.h"
 #include "utils/strings.h"
+#include "utils/memory.h"
+#include "utils/secrets_crypto.h"
 
 static void copy_column(char *destination, size_t destination_size,
                         sqlite3_stmt *stmt, int column) {
@@ -167,11 +169,18 @@ static int load_fleet_cameras_on_connection(sqlite3 *db,
             copy_column(camera->camera_uuid, sizeof(camera->camera_uuid), stmt, 0);
             copy_column(camera->name, sizeof(camera->name), stmt, 1);
             char raw_url[MAX_URL_LENGTH];
-            copy_column(raw_url, sizeof(raw_url), stmt, 2);
-            if (copy_safe_address(raw_url, camera->address,
-                                  sizeof(camera->address)) != 0) {
+            /* Only the decoded URL is bounded by MAX_URL_LENGTH. */
+            const char *stored = (const char *)sqlite3_column_text(stmt, 2);
+            if (secrets_decrypt_if_encrypted(raw_url, sizeof(raw_url), stored ? stored : "",
+                                             "streams.url") != 0) {
+                log_error("fleet query: cannot decrypt streams.url for stream '%s'; address hidden",
+                          camera->name);
+                camera->address[0] = '\0';
+            } else if (copy_safe_address(raw_url, camera->address,
+                                         sizeof(camera->address)) != 0) {
                 camera->address[0] = '\0';
             }
+            secure_zero_memory(raw_url, sizeof(raw_url));
             copy_column(camera->legacy_tags, sizeof(camera->legacy_tags), stmt, 3);
             camera->enabled = sqlite3_column_int(stmt, 4) != 0;
             camera->streaming_enabled = sqlite3_column_int(stmt, 5) != 0;

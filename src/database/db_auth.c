@@ -35,6 +35,7 @@
 #include "core/config.h"
 #include "utils/strings.h"
 #include "utils/setup_token.h"
+#include "utils/secrets_crypto.h"
 
 // For password hashing
 #include <mbedtls/sha256.h>
@@ -2698,11 +2699,18 @@ int db_auth_get_totp_info(int64_t user_id, char *secret, size_t secret_size, boo
     }
 
     const char *db_secret = (const char *)sqlite3_column_text(stmt, 0);
-    if (db_secret && db_secret[0] != '\0') {
-        safe_strcpy(secret, db_secret, secret_size, 0);
-    }
-
     *enabled = sqlite3_column_int(stmt, 1) != 0;
+    if (db_secret && db_secret[0] != '\0') {
+        if (secrets_decrypt_if_encrypted(secret, secret_size, db_secret,
+                                         "users.totp_secret") != 0) {
+            /* Fail closed: leave the secret empty so verification cannot
+             * succeed, but keep *enabled accurate so callers still enforce
+             * the MFA challenge instead of letting the user skip it. */
+            log_error("totp: cannot decrypt stored secret for user %lld (secrets key missing or wrong)",
+                      (long long)user_id);
+            secret[0] = '\0';
+        }
+    }
     sqlite3_finalize(stmt);
 
     return 0;
@@ -2713,6 +2721,22 @@ int db_auth_get_totp_info(int64_t user_id, char *secret, size_t secret_size, boo
  */
 int db_auth_set_totp_secret(int64_t user_id, const char *secret) {
     if (!secret || !*secret) return db_auth_disable_totp(user_id, NULL);
+    /* Encrypt at rest. With no secrets key available, store plaintext with a
+     * loud warning (matches the backfill's no-key behavior); with a key, a
+     * ciphertext value is stored and the plaintext never reaches the database. */
+    char encrypted_secret[256];
+    const char *secret_to_store = secret;
+    if (secrets_crypto_available()) {
+        if (secrets_encrypt_string(encrypted_secret, sizeof(encrypted_secret),
+                                   secret, "users.totp_secret") != 0) {
+            log_error("totp: failed to encrypt new secret for user %lld; refusing to store it",
+                      (long long)user_id);
+            return DB_AUTH_IDENTITY_ERROR;
+        }
+        secret_to_store = encrypted_secret;
+    } else {
+        log_warn("totp: secrets key unavailable; storing TOTP secret unencrypted");
+    }
     sqlite3 *db = lock_auth_database();
     if (!db) return DB_AUTH_IDENTITY_ERROR;
     sqlite3_stmt *stmt = NULL;
@@ -2720,7 +2744,7 @@ int db_auth_set_totp_secret(int64_t user_id, const char *secret) {
     if (sqlite3_prepare_v2(db,
         "UPDATE users SET totp_secret=?1,updated_at=?2,totp_setup_expires_at=?2+600,totp_last_used_step=-1 "
         "WHERE id=?3 AND totp_enabled=0;", -1, &stmt, NULL) == SQLITE_OK) {
-        sqlite3_bind_text(stmt, 1, secret, -1, SQLITE_STATIC);
+        sqlite3_bind_text(stmt, 1, secret_to_store, -1, SQLITE_STATIC);
         sqlite3_bind_int64(stmt, 2, time(NULL));
         sqlite3_bind_int64(stmt, 3, user_id);
         if (sqlite3_step(stmt) == SQLITE_DONE)
@@ -2931,7 +2955,7 @@ static int check_account_totp_locked(sqlite3 *db, int64_t user_id, const char *c
         sqlite3_finalize(stmt);
         return step == SQLITE_DONE ? DB_AUTH_IDENTITY_INVALID : result;
     }
-    char secret[64] = {0};
+    char secret[128] = {0};
     const char *stored = (const char *)sqlite3_column_text(stmt, 0);
     bool enabled = sqlite3_column_int(stmt, 1) != 0;
     int64_t last = sqlite3_column_int64(stmt, 2);
@@ -2939,8 +2963,16 @@ static int check_account_totp_locked(sqlite3 *db, int64_t user_id, const char *c
     int64_t started = sqlite3_column_int64(stmt, 4);
     int64_t setup_expiry = sqlite3_column_int64(stmt, 5);
     bool active = sqlite3_column_int(stmt, 6) != 0;
-    bool valid_secret = stored && *stored && strlen(stored) < sizeof(secret);
-    if (valid_secret) safe_strcpy(secret, stored, sizeof(secret), 0);
+    bool valid_secret = stored && *stored;
+    if (valid_secret) {
+        if (secrets_decrypt_if_encrypted(secret, sizeof(secret), stored,
+                                         "users.totp_secret") != 0) {
+            log_error("totp: cannot decrypt stored secret for user %lld; verification fails closed",
+                      (long long)user_id);
+            valid_secret = false;
+            secret[0] = '\0';
+        }
+    }
     sqlite3_finalize(stmt); stmt = NULL;
     int64_t now = time(NULL);
     if (now < 0) return result;

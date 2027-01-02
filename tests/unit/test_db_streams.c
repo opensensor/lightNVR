@@ -842,8 +842,121 @@ void test_observation_evidence_settings_round_trip_update_and_get_all(void) {
  * main
  * ================================================================ */
 
+
+static void raw_column_starts_with_sentinel(const char *name, const char *column,
+                                            char *out, size_t out_size) {
+    sqlite3 *db = get_db_handle();
+    char sql[256];
+    snprintf(sql, sizeof(sql),
+             "SELECT %s FROM streams WHERE name = ?;", column);
+    sqlite3_stmt *stmt = NULL;
+    TEST_ASSERT_EQUAL_INT(SQLITE_OK, sqlite3_prepare_v2(db, sql, -1, &stmt, NULL));
+    sqlite3_bind_text(stmt, 1, name, -1, SQLITE_STATIC);
+    TEST_ASSERT_EQUAL_INT(SQLITE_ROW, sqlite3_step(stmt));
+    const char *value = (const char *)sqlite3_column_text(stmt, 0);
+    if (value && out_size > 0) {
+        safe_strcpy(out, value, out_size, 0);
+    } else if (out_size > 0) {
+        out[0] = '\0';
+    }
+    sqlite3_finalize(stmt);
+}
+
+void test_stream_secrets_encrypted_at_rest_and_decrypted_on_read(void) {
+    setenv("LIGHTNVR_SECRETS_KEY_HEX",
+           "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", 1);
+
+    stream_config_t s = make_stream("enc_at_rest", true);
+    safe_strcpy(s.url, "rtsp://cam:urlpass@192.0.2.10/stream", sizeof(s.url), 0);
+    safe_strcpy(s.sub_stream_url, "rtsp://cam:subpass@192.0.2.10/sub", sizeof(s.sub_stream_url), 0);
+    safe_strcpy(s.publish_url, "rtmp://pub:pubpass@rtmp.example.test/live", sizeof(s.publish_url), 0);
+    safe_strcpy(s.detection_url, "rtsp://cam:detpass@192.0.2.11/detect", sizeof(s.detection_url), 0);
+    safe_strcpy(s.go2rtc_source_override, "rtsp://cam:ovrpass@192.0.2.12/override",
+                sizeof(s.go2rtc_source_override), 0);
+    safe_strcpy(s.onvif_password, "cam-onvif-password", sizeof(s.onvif_password), 0);
+    TEST_ASSERT_NOT_EQUAL(0, add_stream_config(&s));
+
+    /* At rest, every secret column carries the sentinel. */
+    char raw[512] = {0};
+    raw_column_starts_with_sentinel("enc_at_rest", "url", raw, sizeof(raw));
+    TEST_ASSERT_TRUE(strncmp(raw, "enc:v1:", 7) == 0);
+    raw_column_starts_with_sentinel("enc_at_rest", "sub_stream_url", raw, sizeof(raw));
+    TEST_ASSERT_TRUE(strncmp(raw, "enc:v1:", 7) == 0);
+    raw_column_starts_with_sentinel("enc_at_rest", "publish_url", raw, sizeof(raw));
+    TEST_ASSERT_TRUE(strncmp(raw, "enc:v1:", 7) == 0);
+    raw_column_starts_with_sentinel("enc_at_rest", "detection_url", raw, sizeof(raw));
+    TEST_ASSERT_TRUE(strncmp(raw, "enc:v1:", 7) == 0);
+    raw_column_starts_with_sentinel("enc_at_rest", "go2rtc_source_override", raw, sizeof(raw));
+    TEST_ASSERT_TRUE(strncmp(raw, "enc:v1:", 7) == 0);
+    raw_column_starts_with_sentinel("enc_at_rest", "onvif_password", raw, sizeof(raw));
+    TEST_ASSERT_TRUE(strncmp(raw, "enc:v1:", 7) == 0);
+
+    /* Reads (the path the API and go2rtc use) return plaintext. */
+    stream_config_t got;
+    memset(&got, 0, sizeof(got));
+    TEST_ASSERT_EQUAL_INT(0, get_stream_config_by_name("enc_at_rest", &got));
+    TEST_ASSERT_EQUAL_STRING("rtsp://cam:urlpass@192.0.2.10/stream", got.url);
+    TEST_ASSERT_EQUAL_STRING("rtsp://cam:subpass@192.0.2.10/sub", got.sub_stream_url);
+    TEST_ASSERT_EQUAL_STRING("rtmp://pub:pubpass@rtmp.example.test/live", got.publish_url);
+    TEST_ASSERT_EQUAL_STRING("rtsp://cam:detpass@192.0.2.11/detect", got.detection_url);
+    TEST_ASSERT_EQUAL_STRING("rtsp://cam:ovrpass@192.0.2.12/override", got.go2rtc_source_override);
+    TEST_ASSERT_EQUAL_STRING("cam-onvif-password", got.onvif_password);
+
+    stream_config_t all[64];
+    memset(all, 0, sizeof(all));
+    int count = get_all_stream_configs(all, 64);
+    bool found = false;
+    for (int i = 0; i < count; i++) {
+        if (strcmp(all[i].name, "enc_at_rest") == 0) {
+            found = true;
+            TEST_ASSERT_EQUAL_STRING("rtsp://cam:urlpass@192.0.2.10/stream", all[i].url);
+            TEST_ASSERT_EQUAL_STRING("cam-onvif-password", all[i].onvif_password);
+        }
+    }
+    TEST_ASSERT_TRUE(found);
+
+    /* Locked updates must preserve even ciphertext larger than the struct field. */
+    unsetenv("LIGHTNVR_SECRETS_KEY_HEX");
+    stream_config_t locked;
+    memset(&locked, 0, sizeof(locked));
+    TEST_ASSERT_EQUAL_INT(0, get_stream_config_by_name("enc_at_rest", &locked));
+    TEST_ASSERT_TRUE(strncmp(locked.url, "enc:v1:", 7) == 0);
+    TEST_ASSERT_TRUE(strncmp(locked.onvif_password, "enc:v1:", 7) == 0);
+    TEST_ASSERT_TRUE(strncmp(locked.sub_stream_url, "enc:v1:", 7) == 0);
+    locked.enabled = !locked.enabled;
+    TEST_ASSERT_EQUAL_INT(0, update_stream_config("enc_at_rest", &locked));
+
+    setenv("LIGHTNVR_SECRETS_KEY_HEX",
+           "0123456789abcdef0123456789abcdef0123456789abcdef0123456789abcdef", 1);
+    memset(&locked, 0, sizeof(locked));
+    TEST_ASSERT_EQUAL_INT(0, get_stream_config_by_name("enc_at_rest", &locked));
+    TEST_ASSERT_EQUAL_STRING("rtsp://cam:urlpass@192.0.2.10/stream", locked.url);
+    TEST_ASSERT_EQUAL_STRING("cam-onvif-password", locked.onvif_password);
+
+    unsetenv("LIGHTNVR_SECRETS_KEY_HEX");
+}
+
+static const char *migrations_dir_path(void) {
+    static char path[900];
+    char source[600];
+    snprintf(source, sizeof(source), "%.500s", __FILE__);
+    char *slash = strrchr(source, '/');
+    if (!slash) return NULL;
+    *slash = '\0'; /* tests/unit */
+    slash = strrchr(source, '/');
+    if (!slash) return NULL;
+    *slash = '\0'; /* tests */
+    slash = strrchr(source, '/');
+    if (!slash) return NULL;
+    *slash = '\0'; /* repo root */
+    snprintf(path, sizeof(path), "%s/db/migrations", source);
+    return path;
+}
+
 int main(void) {
     unlink(TEST_DB_PATH);
+    const char *migrations = migrations_dir_path();
+    if (migrations) setenv("LIGHTNVR_MIGRATIONS_DIR", migrations, 1);
     if (init_database(TEST_DB_PATH) != 0) {
         fprintf(stderr, "FATAL: init_database() failed\n");
         return 1;
@@ -892,6 +1005,7 @@ int main(void) {
     RUN_TEST(test_eptz_config_round_trip_update_and_get_all);
     RUN_TEST(test_observation_evidence_settings_default_from_zeroed_config);
     RUN_TEST(test_observation_evidence_settings_round_trip_update_and_get_all);
+    RUN_TEST(test_stream_secrets_encrypted_at_rest_and_decrypted_on_read);
 
     int result = UNITY_END();
     shutdown_database();

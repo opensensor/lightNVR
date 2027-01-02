@@ -28,6 +28,7 @@ expect() {
     fi
 }
 wait_ready | grep -q '"setup_token_required":true'
+docker exec "$cid" sh -c 'test "$(stat -c %a /etc/lightnvr/secrets.key)" = 600'
 expect 200 /
 expect 200 /api/health
 expect 403 /api/streams

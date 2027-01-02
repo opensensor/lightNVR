@@ -33,6 +33,7 @@
 
 #include "database/db_motion_config.h"
 #include "database/db_auth.h"
+#include "utils/secrets_crypto.h"
 #include "video/go2rtc/go2rtc_integration.h"
 #include "video/unified_detection_thread.h"
 
@@ -73,17 +74,35 @@ static void get_stream_api_credentials(const stream_config_t *config,
         return;
     }
 
-    safe_strcpy(safe_url, config->url, safe_url_size, 0);
+    /* Decrypt any stored ciphertext on the way out. The DB layer already
+     * decrypts, so this is normally a plaintext passthrough; it guards the
+     * expose-sensitive-config path against ever emitting an enc:v1: blob.
+     * On failure the field is emptied (fail closed) rather than leaked. */
+    char plain_url[MAX_URL_LENGTH];
+    char plain_onvif_password[sizeof(config->onvif_password)];
+    if (secrets_decrypt_if_encrypted(plain_url, sizeof(plain_url),
+                                     config->url, "streams.url") != 0) {
+        log_error("streams API: cannot decrypt stored URL (secrets key missing or wrong); emitting empty URL");
+        plain_url[0] = '\0';
+    }
+    if (secrets_decrypt_if_encrypted(plain_onvif_password, sizeof(plain_onvif_password),
+                                     config->onvif_password,
+                                     "streams.onvif_password") != 0) {
+        log_error("streams API: cannot decrypt stored ONVIF password (secrets key missing or wrong); emitting empty password");
+        plain_onvif_password[0] = '\0';
+    }
+
+    safe_strcpy(safe_url, plain_url, safe_url_size, 0);
 
     safe_strcpy(onvif_username, config->onvif_username, onvif_username_size, 0);
-    safe_strcpy(onvif_password, config->onvif_password, onvif_password_size, 0);
+    safe_strcpy(onvif_password, plain_onvif_password, onvif_password_size, 0);
 
     use_separate_credentials = config->is_onvif ||
                               config->onvif_username[0] != '\0' ||
-                              config->onvif_password[0] != '\0';
+                              plain_onvif_password[0] != '\0';
     if (use_separate_credentials &&
         (onvif_username[0] == '\0' || onvif_password[0] == '\0') &&
-        url_extract_credentials(config->url,
+        url_extract_credentials(plain_url,
                                 extracted_username, sizeof(extracted_username),
                                 extracted_password, sizeof(extracted_password)) == 0) {
         if (onvif_username[0] == '\0' && extracted_username[0] != '\0') {
@@ -95,11 +114,11 @@ static void get_stream_api_credentials(const stream_config_t *config,
     }
 
     if (use_separate_credentials || !expose_sensitive_config) {
-        if (url_strip_credentials(config->url, safe_url, safe_url_size) != 0) {
+        if (url_strip_credentials(plain_url, safe_url, safe_url_size) != 0) {
             /* A viewer must never receive a URL that may contain credentials.
              * Elevated users retain the legacy value so stream editing does
              * not lose unsupported/custom URL formats. */
-            safe_strcpy(safe_url, expose_sensitive_config ? config->url : "",
+            safe_strcpy(safe_url, expose_sensitive_config ? plain_url : "",
                         safe_url_size, 0);
         }
     }

@@ -756,3 +756,12 @@ target_link_options(test_motion_pulse_sleep PRIVATE
     "-Wl,--wrap=unified_detection_notify_motion"
     "-Wl,--wrap=process_motion_event")
 set_tests_properties(test_motion_pulse_sleep PROPERTIES TIMEOUT 10)
+
+# Secrets crypto helper (T-G2A)
+add_layer2_test(test_secrets_crypto CI_UNIT CI_SANITIZER)
+
+# Secrets backfill + backup/restore key preflight (T-G2B)
+add_layer2_test(test_secrets_backfill CI_UNIT CI_SANITIZER)
+
+# G2C: plaintext secrets scan script fixture coverage
+add_layer2_test(test_check_plaintext_secrets CI_UNIT CI_SANITIZER)
